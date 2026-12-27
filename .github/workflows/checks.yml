@@ -1,5 +1,6 @@
 # Runs what the pre-push hook runs (tools/check.py pre-push), so a push that passes its
-# hook passes CI. Actions are pinned by commit; the comment gives the release.
+# hook passes CI, on the platforms of design 0002 (D2). Actions are pinned by commit; the
+# comment gives the release. Tool versions match mise.toml.
 name: checks
 
 on:
@@ -16,9 +17,19 @@ concurrency:
 
 jobs:
   pre-push:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            gitleaks: linux_x64
+          - os: macos-15
+            gitleaks: darwin_arm64
+    name: pre-push (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     env:
       GITLEAKS_VERSION: "8.30.1"
+      CLANG_FORMAT_VERSION: "23.1.5"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,14 +38,54 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      - name: Install build tools (Linux)
+        if: runner.os == 'Linux'
+        # SDL3's X11 and Wayland backends need these (vcpkg's sdl3 port lists them), and
+        # some ports build with autotools.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config \
+            autoconf autoconf-archive automake libtool bison \
+            libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev \
+            libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev
+      - name: Install build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja pkgconf
+      - name: Install clang-format
+        run: python3 -m pip install "clang-format==${CLANG_FORMAT_VERSION}"
       - name: Install gitleaks
         run: |
           cd "$RUNNER_TEMP"
+          name="gitleaks_${GITLEAKS_VERSION}_${{ matrix.gitleaks }}.tar.gz"
           base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
-          curl -fsSLO "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "$base/$name"
           curl -fsSLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
-          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          grep " $name\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | shasum -a 256 -c -
+          tar -xzf "$name" gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Get vcpkg
+        run: python3 tools/bootstrap_vcpkg.py
+      - name: Restore vcpkg's binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-
+      - name: Configure (builds the dependencies on a cache miss)
+        run: cmake --preset ci
+      - name: Save vcpkg's binary cache
+        # Saved before the checks, so a failing check doesn't throw away the libraries.
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+
       - name: Checks
         run: python3 tools/check.py pre-push
+      - name: vcpkg's build logs, on failure
+        if: failure()
+        run: find .cache/vcpkg/buildtrees -name '*.log' -newer vcpkg.json -exec tail -n 40 {} + 2>/dev/null || true

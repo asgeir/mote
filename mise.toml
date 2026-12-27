@@ -1,0 +1,14 @@
+# The tools the build and the checks use; python runs tools/check.py in the git hooks.
+# CI installs the same versions of clang-format and gitleaks
+# (.github/workflows/checks.yml), whose versions change what the checks say; keep the two
+# in step.
+[tools]
+cmake = "4.4.5"
+ninja = "1.13.2"
+python = "3.13.18"
+"pipx:clang-format" = "23.1.5"
+gitleaks = "8.30.1"
+
+[tasks.bootstrap]
+description = "Get vcpkg at the baseline vcpkg.json pins, into .cache/vcpkg (design 0002)"
+run = "python3 tools/bootstrap_vcpkg.py"

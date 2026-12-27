@@ -18,19 +18,22 @@ other documents link to them.
 | `src/` | The engine's implementation |
 | `tests/` | Unit tests |
 | `examples/roguelike/` | The example game: its C++ entry point and Lua content |
-| `cmake/` | CMake modules |
+| `cmake/` | CMake modules, and vcpkg's triplets with Mote's settings (`cmake/triplets/`) |
+| `vcpkg.json`, `CMakePresets.json`, `mise.toml` | The dependencies and their pinned baseline, the presets (`dev`, `ci`, `release`), and the pinned tools |
 | `docs/guide/` | The guides: [developing.md](docs/guide/developing.md), [reviewing.md](docs/guide/reviewing.md) |
 | `docs/design/` | Numbered design documents: why things are as they are ([0001](docs/design/0001-design-documents.md) says how they work) |
 | `docs/roadmap.md` | What is being worked on, what comes next, and what is waiting |
 | `tools/check.py`, `tools/checks.toml` | The checks the hooks and CI run |
-| `.github/workflows/checks.yml` | CI: runs `tools/check.py pre-push` on every pull request |
+| `.github/workflows/checks.yml` | CI: runs `tools/check.py pre-push` on Linux and macOS, for every pull request |
+| `.sonde/config.json` | How `sonde start` builds and runs the sandbox, with Sonde (the `dev` preset) |
 
 ## Build and check
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-ctest --test-dir build --output-on-failure -j8
+mise run bootstrap                  # vcpkg, at the baseline vcpkg.json pins, into .cache/vcpkg
+cmake --preset ci                   # or dev, with Sonde; the first configure builds the dependencies
+cmake --build --preset ci
+ctest --preset ci -j8
 python3 tools/check.py pre-push     # everything the pre-push hook runs: run it before saying you're done
 ```
 
