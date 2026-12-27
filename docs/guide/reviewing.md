@@ -95,6 +95,7 @@ bug report finds one that a reviewer could have caught, add a row.
 | Problem | Why it slipped through | What to check |
 |---------|------------------------|---------------|
 | A body resting on a floor that was carved away hung in the air (design 0005) | Box2D v3.2's `b2DestroyBody` destroys the contacts without waking the bodies on them; its documentation doesn't say so | Code that destroys or replaces static Box2D bodies or shapes wakes the bodies near them |
+| A Lua error raised in a call from C++ vanished, and the C++ code went on (design 0006, the spike) | sol2's `lua["f"]()` returns a result that holds the error; nothing reads it, and nothing fails | Every call into Lua goes through `protected_call` in `src/scripts.cpp`, and its result is checked |
 | A box fell out of the world and on for ever (design 0005) | The grid can't move a cell out of the world, and every body test had a floor | Whatever moves outside the grid (bodies, particles) is held in at the world's edges, or removed there |
 
 ## Writing review comments

@@ -1,0 +1,428 @@
+#include "scripts.h"
+
+#include "lua_world.h"
+
+#include <mote/game.h>
+#include <mote/world.h>
+
+#include <sol/sol.hpp>
+
+#if MOTE_WITH_SONDE
+#  include <sonde/log.h>
+#endif
+
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <utility>
+
+namespace mote {
+
+namespace {
+
+/// Lua that each new state runs once its libraries are open (design 0006, D4 and D5).
+/// Its arguments: the world's seed, for math.random, and the engine's log, for print.
+constexpr std::string_view prelude = R"lua(
+local seed, log = ...
+local type, error, select, tostring = type, error, select, tostring
+local byte, concat, sort = string.byte, table.concat, table.sort
+
+-- Text only: no bytecode, no reader functions (D4).
+local raw_load = load
+function load(chunk, name, _mode, env)
+    if type(chunk) ~= "string" then
+        error("load: takes the text of a chunk", 2)
+    end
+    if byte(chunk, 1) == 27 then
+        error("load: takes text, not bytecode", 2)
+    end
+    return raw_load(chunk, name, "t", env)
+end
+function loadstring(text, name)
+    return load(text, name)
+end
+dofile, loadfile, collectgarbage = nil, nil, nil
+
+-- The same numbers for the same world (D5).
+math.randomseed(seed)
+math.randomseed = nil
+
+function print(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        parts[i] = tostring((select(i, ...)))
+    end
+    log(concat(parts, "\t"))
+end
+
+-- pairs() visits keys in an order that changes from one state to the next (D5).
+local function before(a, b)
+    local ta, tb = type(a), type(b)
+    if ta ~= tb then
+        return ta == "number"
+    end
+    return a < b
+end
+function sorted_pairs(t)
+    local keys = {}
+    for k in pairs(t) do
+        local tk = type(k)
+        if tk ~= "number" and tk ~= "string" then
+            error("sorted_pairs: keys must be numbers or strings, not " .. tk, 2)
+        end
+        keys[#keys + 1] = k
+    end
+    sort(keys, before)
+    local i = 0
+    return function()
+        i = i + 1
+        local k = keys[i]
+        if k ~= nil then
+            return k, t[k]
+        end
+    end
+end
+)lua";
+
+/// The error handler of every call into Lua: the message, with a traceback.
+int traceback(lua_State *L)
+{
+    const char *message = lua_tostring(L, 1);
+    if (message == nullptr)
+        message = lua_pushfstring(L, "(an error that is a %s)", luaL_typename(L, 1));
+    luaL_traceback(L, L, message, 1);
+    return 1;
+}
+
+/// Calls the function under `nargs` arguments on top of the stack, protected, with a
+/// traceback (design 0006, D7). False, and the error, if it raised one.
+bool protected_call(lua_State *L, int nargs, int nresults, std::string &error)
+{
+    const int base = lua_gettop(L) - nargs;
+    lua_pushcfunction(L, traceback);
+    lua_insert(L, base);
+    const int status = lua_pcall(L, nargs, nresults, base);
+    lua_remove(L, base);
+    if (status != 0) {
+        const char *message = lua_tostring(L, -1);
+        error = message != nullptr ? message : "(an error with no message)";
+        lua_pop(L, 1);
+        return false;
+    }
+    return true;
+}
+
+bool read_file(const std::filesystem::path &path, std::string &text)
+{
+    const std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return false;
+    std::ostringstream all;
+    all << in.rdbuf();
+    text = all.str();
+    return true;
+}
+
+/// A module's name: letters, digits and _, in parts joined by dots ("items.potions").
+/// Nothing else, so it can't name a file outside the scripts' folder (D4).
+bool valid_module(std::string_view name)
+{
+    if (name.empty() || name.front() == '.' || name.back() == '.')
+        return false;
+    char last = 0;
+    for (const char c : name) {
+        const bool word = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || c == '_';
+        if (!word && (c != '.' || last == '.'))
+            return false;
+        last = c;
+    }
+    return true;
+}
+
+/// require(name): name.lua from the scripts' folder, run once per state. Its upvalues are
+/// the folder and the table of the modules already run.
+int lua_require(lua_State *L)
+{
+    const char *name = luaL_checkstring(L, 1);
+    if (!valid_module(name)) {
+        return luaL_error(L,
+                          "require: \"%s\" isn't a module's name: letters, digits and _, in "
+                          "parts joined by dots",
+                          name);
+    }
+    lua_getfield(L, lua_upvalueindex(2), name);
+    if (!lua_isnil(L, -1))
+        return 1;
+    lua_pop(L, 1);
+
+    std::string relative(name);
+    for (char &c : relative) {
+        if (c == '.')
+            c = '/';
+    }
+    relative += ".lua";
+    const std::filesystem::path path =
+            std::filesystem::path(lua_tostring(L, lua_upvalueindex(1))) / relative;
+    std::string text;
+    if (!read_file(path, text))
+        return luaL_error(L, "require: no module \"%s\" (no file %s)", name, path.c_str());
+    const std::string chunk = "@" + relative;
+    if (luaL_loadbufferx(L, text.data(), text.size(), chunk.c_str(), "t") != 0)
+        return lua_error(L);
+    lua_call(L, 0, 1);
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        lua_pushboolean(L, 1);
+    }
+    lua_pushvalue(L, -1);
+    lua_setfield(L, lua_upvalueindex(2), name);
+    return 1;
+}
+
+/// print's way out: standard output, and Sonde's log.
+int lua_log(lua_State *L)
+{
+    const char *text = luaL_checkstring(L, 1);
+    (void)std::printf("lua: %s\n", text);
+#if MOTE_WITH_SONDE
+    Sonde::log(Sonde::LogLevel::Info, "lua", text);
+#endif
+    return 0;
+}
+
+const char *event_type(Event::Type type)
+{
+    switch (type) {
+    case Event::Type::mouse_down:
+        return "mouse_down";
+    case Event::Type::mouse_up:
+        return "mouse_up";
+    case Event::Type::mouse_move:
+        return "mouse_move";
+    case Event::Type::key_down:
+        return "key_down";
+    case Event::Type::key_up:
+        return "key_up";
+    }
+    return "?";
+}
+
+/// Calls the global function `name`, if the scripts define one, with the arguments
+/// `push` pushes. False, and the error, if it raised one.
+template <typename Push>
+bool call_hook(lua_State *L, const char *name, Push push, std::string &error)
+{
+    lua_getglobal(L, name);
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 1);
+        return true;
+    }
+    return protected_call(L, push(L), 0, error);
+}
+
+int no_arguments(lua_State * /*L*/)
+{
+    return 0;
+}
+
+bool has_global_function(lua_State *L, const char *name)
+{
+    lua_getglobal(L, name);
+    const bool is = lua_isfunction(L, -1);
+    lua_pop(L, 1);
+    return is;
+}
+
+} // namespace
+
+struct Scripts::State
+{
+    sol::state lua;
+};
+
+Scripts::Scripts(World &world, std::filesystem::path folder)
+    : m_world(world), m_folder(std::move(folder))
+{
+}
+
+Scripts::~Scripts() = default;
+
+bool Scripts::enabled() const noexcept
+{
+    return !m_folder.empty();
+}
+
+const std::filesystem::path &Scripts::folder() const noexcept
+{
+    return m_folder;
+}
+
+const Scripts::Status &Scripts::status() const noexcept
+{
+    return m_status;
+}
+
+std::unique_ptr<Scripts::State> Scripts::make_state(std::string &error)
+{
+    auto state = std::make_unique<State>();
+    sol::state &lua = state->lua;
+    // D4: no io, os, ffi, jit, debug or package. bit32 is LuaJIT's `bit`.
+    lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table,
+                       sol::lib::bit32, sol::lib::coroutine);
+    lua_State *L = lua.lua_state();
+    bind_world(sol::state_view(L), m_world);
+
+    lua_pushstring(L, m_folder.c_str());
+    lua_newtable(L);
+    lua_pushcclosure(L, lua_require, 2);
+    lua_setglobal(L, "require");
+
+    if (luaL_loadbufferx(L, prelude.data(), prelude.size(), "=prelude", "t") != 0) {
+        error = lua_tostring(L, -1);
+        return nullptr;
+    }
+    // LuaJIT seeds from a double: the seed's low 53 bits, which it holds exactly.
+    lua_pushnumber(L, static_cast<double>(m_world.seed() & ((std::uint64_t{ 1 } << 53) - 1)));
+    lua_pushcfunction(L, lua_log);
+    if (!protected_call(L, 2, 0, error))
+        return nullptr;
+
+    lua_getglobal(L, "require");
+    lua_pushstring(L, "main");
+    if (!protected_call(L, 1, 0, error))
+        return nullptr;
+    return state;
+}
+
+void Scripts::report(const std::string &where, const std::string &error)
+{
+    ++m_status.errors;
+    m_status.last_error = where + ": " + error;
+    // An error repeated every tick is counted, but printed once (D7).
+    if (m_status.last_error == m_last_reported)
+        return;
+    m_last_reported = m_status.last_error;
+    (void)std::fprintf(stderr, "lua: %s\n", m_status.last_error.c_str());
+#if MOTE_WITH_SONDE
+    Sonde::log(Sonde::LogLevel::Error, "lua", m_status.last_error);
+#endif
+}
+
+bool Scripts::start()
+{
+    if (!enabled())
+        return false;
+    std::string error;
+    m_state = make_state(error);
+    if (!m_state) {
+        report("loading main.lua", error);
+        m_status.loaded = false;
+        return false;
+    }
+    m_status.loaded = true;
+    if (!call_hook(m_state->lua.lua_state(), "on_start", no_arguments, error)) {
+        report("on_start", error);
+        return false;
+    }
+    return true;
+}
+
+bool Scripts::reload(std::string *error_out)
+{
+    std::string error;
+    std::string where = "reloading main.lua";
+    std::unique_ptr<State> state = enabled() ? make_state(error) : nullptr;
+    if (!enabled())
+        error = "the game has no scripts' folder";
+    if (state) {
+        lua_State *L = state->lua.lua_state();
+        const char *hook = has_global_function(L, "on_reload") ? "on_reload" : "on_start";
+        if (call_hook(L, hook, no_arguments, error)) {
+            m_state = std::move(state);
+            m_status.loaded = true;
+            ++m_status.reloads;
+            m_last_reported.clear();
+            return true;
+        }
+        where = hook;
+    }
+    // The old state keeps running (D6).
+    report(where, error);
+    if (error_out != nullptr)
+        *error_out = where + ": " + error;
+    return false;
+}
+
+void Scripts::on_tick()
+{
+    if (!m_state)
+        return;
+    std::string error;
+    if (!call_hook(m_state->lua.lua_state(), "on_tick", no_arguments, error))
+        report("on_tick", error);
+}
+
+void Scripts::on_event(const Event &event)
+{
+    if (!m_state)
+        return;
+    const auto push = [&event](lua_State *L) {
+        lua_createtable(L, 0, 5);
+        lua_pushstring(L, event_type(event.type));
+        lua_setfield(L, -2, "type");
+        lua_pushnumber(L, static_cast<double>(event.x));
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, static_cast<double>(event.y));
+        lua_setfield(L, -2, "y");
+        lua_pushinteger(L, event.button);
+        lua_setfield(L, -2, "button");
+        lua_pushstring(L, event.key.c_str());
+        lua_setfield(L, -2, "key");
+        return 1;
+    };
+    std::string error;
+    if (!call_hook(m_state->lua.lua_state(), "on_event", push, error))
+        report("on_event", error);
+}
+
+Scripts::Result Scripts::run(std::string_view code)
+{
+    if (!m_state)
+        return { false, "no scripts are loaded" };
+    lua_State *L = m_state->lua.lua_state();
+    const int top = lua_gettop(L);
+    // An expression first, so "world.tick()" returns its value; then statements.
+    const std::string expression = "return " + std::string(code);
+    if (luaL_loadbufferx(L, expression.data(), expression.size(), "=sonde", "t") != 0) {
+        lua_pop(L, 1);
+        if (luaL_loadbufferx(L, code.data(), code.size(), "=sonde", "t") != 0) {
+            Result result{ false, lua_tostring(L, -1) };
+            lua_settop(L, top);
+            return result;
+        }
+    }
+    std::string error;
+    if (!protected_call(L, 0, LUA_MULTRET, error)) {
+        lua_settop(L, top);
+        return { false, error };
+    }
+    Result result{ true, { } };
+    for (int i = top + 1; i <= lua_gettop(L); ++i) {
+        lua_getglobal(L, "tostring");
+        lua_pushvalue(L, i);
+        std::string text;
+        if (protected_call(L, 1, 1, text)) {
+            const char *s = lua_tostring(L, -1);
+            text = s != nullptr ? s : "?";
+            lua_pop(L, 1);
+        }
+        if (i > top + 1)
+            result.text += ", ";
+        result.text += text;
+    }
+    lua_settop(L, top);
+    return result;
+}
+
+} // namespace mote

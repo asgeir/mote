@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0006: scripting in Lua" (2026-12-27) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the loop's hooks, D7) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (dependencies), [0005](0005-rigid-bodies.md) (bodies, and determinism) |
 
@@ -481,6 +482,51 @@ It is short, and it is the example the guide shows.
 - **Through Sonde:**
   - `lua.reload` and `lua.run` work, and report errors;
   - the properties follow the state.
+
+## Implementation notes
+
+All in "Implement design 0006: scripting in Lua" (2026-12-27).
+
+- **Where the tests are.** `Scripts` is inside the engine (D2), and the tests need a
+  world with no window, so `run()` can't drive them. They are in a second test program,
+  `mote-internal-tests`, which sees `src/`. `mote-tests` still uses the public API only.
+  A game will want to test its own scripts the same way; that is for the design of
+  milestone 4, with the game's own bindings.
+- **Bindings.** The `world` table is bound with sol2. Each function takes its arguments as
+  `sol::variadic_args` and checks them itself, so a mistake names the argument, as D7
+  asks; sol2's own messages give only the stack position. `require`, `print`'s output,
+  the hooks and `lua.run` use the Lua C API directly, around `protected_call`, which is
+  the one way C++ calls Lua.
+- **A Lua error inside a binding** is raised with `luaL_error`, outside any `catch`
+  block. LuaJIT's unwinding runs the C++ destructors on the way out, as the spike showed.
+- **`math.random`'s seed** is the world's seed's low 53 bits: LuaJIT seeds from a
+  double, which holds no more exactly.
+- **`print`** writes to standard output and Sonde's log. The engine has no log of its
+  own, and the panel shows the scripts' state and last error, not their output. The
+  sandbox's script prints a line every 600 ticks there, in place of the panel.
+- **`lua.reload` fails with the error**, where D10 says "returns false and the error".
+  Sonde's values are single numbers, strings and booleans, so a failed call is the way to
+  carry the error; it is also what an agent sees first.
+- **A new mark, `tick.scripts_done`,** follows `on_tick`, so the scripts' cost shows in
+  `sonde marks`. In the sandbox, with sand raining from the script, `on_tick` took 21 µs
+  a tick at p50 and 62 µs at most, over 300 ticks.
+- **`spawn_body`'s rows may differ in length;** the short ones are padded with air.
+- **`on_reload` failing** counts as a failed reload: the new state is thrown away, as D6
+  says, though whatever `on_reload` did to the world before its error stays.
+- **Checked through Sonde** in the `dev` sandbox:
+  - `lua.run` with expressions, statements and errors;
+  - a cart dropped by playing a key event to the script;
+  - a broken file refused, with the old scripts still running;
+  - a hook failing every tick: 121 errors counted, one logged;
+  - the fixed file reloaded, and `on_reload` run;
+  - `print` and errors in Sonde's log.
+- **Not checked by eye:** F5 and the panel's button. Sonde can't send key presses or
+  clicks yet (docs/rough-edges.md). Both call the same `Scripts::reload` that Sonde's
+  `lua.reload` does.
+- **LuaJIT's unwinding on Linux:** in an arm64 Ubuntu 24.04 container with GCC, all 47
+  tests pass, the ones whose errors cross LuaJIT included. CI's Linux job checks x64.
+- **The determinism test works:** with `pairs` in place of `sorted_pairs` in its script,
+  it failed three runs out of three.
 
 ## Open questions
 
