@@ -151,10 +151,12 @@ python3 tools/check.py run clang-tidy
   steps marked `tested_tree` pass and nothing is left unstaged, the tree is recorded. A
   push of the same tree, or of one that differs only outside `code_paths` (a
   documentation commit after a tested one), skips those steps.
-- **At a commit, the file checks see what is staged.** A step that takes `{files}`, such
-  as formatting, checks a file whose working copy differs from what is staged through
-  its `stdin` command, given the staged content. A step without one fails for such a
-  file and says so: stage it, or set the rest aside with `git stash --keep-index`.
+- **At a commit, the file checks see what is staged.** A step with a `fix` command, such
+  as formatting, first fixes the staged files whose working copy is what is staged, and
+  stages the result: a new file needn't be formatted by hand first. A file with unstaged
+  changes isn't fixed, since that would commit them. The step checks it through its
+  `stdin` command, given the staged content; a step without one fails for such a file and
+  says so: stage it, or set the rest aside with `git stash --keep-index`.
 - **Builds and tests see the working tree.** Unstaged changes are part of what they
   check; the hook says when there are any. Stashing them for the hook instead would risk
   losing work when the stash fails to apply.
@@ -176,7 +178,9 @@ python3 tools/check.py run clang-tidy
     what your Mac vouched for, one merge later. To run it on a pull request's branch,
     use "Run workflow" on the "checks" workflow in GitHub's Actions tab.
 
-Run one step with `python3 tools/check.py run NAME`, such as `run "fix format"`.
+Run one step with `python3 tools/check.py run NAME`, such as `run "fix format"`. It
+runs on the files git tracks, and names the untracked ones it leaves out; `run NAME
+--untracked` takes them too.
 
 ### The fields of checks.toml
 
@@ -199,6 +203,7 @@ changelog = ["pre-push"]
 name = "format"                 # its name in the output and in `check.py run`
 run = "formatter --check {files}"   # a shell command; {files} becomes the files it applies to
 stdin = "formatter --check --stdin-name {file} -"  # the same, on one file's staged content
+fix = "formatter {files}"       # at a commit, fixes the wholly staged files first, and stages them
 files = ["*.ext"]               # at a commit, the step runs only if a staged file matches
 stages = ["pre-commit", "pre-push"] # or [] for a step run only by hand
 when_code = false               # at a commit, run only if a file under code_paths is staged
