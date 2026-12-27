@@ -28,6 +28,12 @@ Each needs a design document of its own.
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
 - **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
   unidentified items, and monster AI in Lua.
+- **A production renderer:** today the world is one texture, a colour per cell. A
+  renderer for the game proper would add a material system (how each material looks:
+  shading, glow, variation, transparency), visual particles (sparks, smoke, splashes
+  that are only drawn, unlike the grid's particles of [design
+  0005](design/0005-rigid-bodies.md), D7), and lighting and post-processing. Starts with
+  a discussion of the requirements, before its design document.
 
 ## Waiting
 
