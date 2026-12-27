@@ -50,6 +50,18 @@ mote::Materials materials()
             .density = 1.1f,
             .colours = { mote::rgb(150, 214, 96), mote::rgb(136, 200, 84),
                          mote::rgb(164, 226, 110) } });
+    // Drains (design 0014, D4): iron grates in the floor that liquid beside them drains
+    // into. Nothing eats or burns them.
+    m.add({ .name = "drain",
+            .state = mote::State::solid,
+            .density = 7.8f,
+            .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) } });
+    for (const char *liquid : { "water", "oil", "acid" }) {
+        m.add({ .material = "drain",
+                .neighbour = liquid,
+                .neighbour_becomes = "air",
+                .probability = 0.05f });
+    }
     return m;
 }
 

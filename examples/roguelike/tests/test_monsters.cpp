@@ -52,6 +52,13 @@ constexpr const char *placed = R"((function()
     return table.concat(out, " ")
 end)())";
 
+/// Where the monster `id` is, for a failure's message.
+std::string where(Game &game, const std::string &id)
+{
+    return game.lua("(function() local c = world.character(" + id
+                    + ") return c and (math.floor(c.x) .. ',' .. math.floor(c.y)) end)()");
+}
+
 } // namespace
 
 TEST_CASE("a monster wakes when it sees the player, and not through a wall",
@@ -204,4 +211,38 @@ TEST_CASE("a reload keeps a monster's mind", "[roguelike][monsters]")
     CHECK(state(game, goblin) == "hunting");
     CHECK(game.lua("game.monsters[" + goblin + "].kind") == "goblin");
     REQUIRE(game.run_until([&](const auto &) { return health(game) < 100; }, 600));
+}
+
+TEST_CASE("a monster stops at a drop it couldn't climb, and goes down it to the player",
+          "[roguelike][monsters]")
+{
+    Game game;
+    game.run(10);
+    // A pit 30 cells deep between the player, at 30, and a rat.
+    game.lua("world.fill_rect(38, 344, 47, 373, 'air')");
+    const std::string rat = spawn(game, "rat", 56);
+    game.run(300);
+    INFO("the rat at " << where(game, rat));
+    CHECK(state(game, rat) == "hunting");
+    CHECK(game.number("world.character(" + rat + ").x") > 47);
+    CHECK(game.number("world.character(" + rat + ").y") < 344);
+    // The pit widened under the player: they fall in, and the rat comes down after them.
+    game.lua("world.fill_rect(24, 344, 37, 373, 'air')");
+    CHECK(game.run_until(
+            [&](const auto &) { return game.number("world.character(" + rat + ").y") > 360; },
+            600));
+}
+
+TEST_CASE("a monster sees through its own body, and through no wall", "[roguelike][monsters]")
+{
+    Game game;
+    game.run(10);
+    const std::string goblin = spawn(game, "goblin", 56);
+    game.run(2);
+    const std::string sees = "(function() local me, you = world.character(" + goblin
+            + "), world.character(game.player) return require('monsters').sees(game, " + goblin
+            + ", me, you, 160) end)()";
+    CHECK(game.lua(sees) == "true");
+    game.lua("world.fill_rect(42, 300, 46, 343, 'stone')");
+    CHECK(game.lua(sees) == "false");
 }

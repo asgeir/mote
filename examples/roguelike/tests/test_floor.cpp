@@ -42,6 +42,63 @@ TEST_CASE("every room template keeps the rules for exits", "[roguelike][floor]")
           == "ok");
 }
 
+TEST_CASE("a room with a fountain must have a drain", "[roguelike][floor]")
+{
+    Game game;
+    CHECK(game.lua(R"((function()
+        local floor, rooms = require("floor"), require("rooms")
+        for _, t in ipairs(rooms) do
+            local has = false
+            for _, row in ipairs(t) do has = has or row:find("F", 1, true) ~= nil end
+            if has then
+                local copy = {}
+                for r, row in ipairs(t) do copy[r] = row:gsub("_", "#") end
+                return select(2, floor.lint(copy))
+            end
+        end
+    end)())")
+          == "a fountain with no drain");
+}
+
+TEST_CASE("a drain takes liquid away, and stays", "[roguelike][floor]")
+{
+    Game game;
+    game.run(10);
+    // A box on the first level's floor, between the wall and the crate, with a grate.
+    game.lua("world.fill_rect(440, 320, 441, 343, 'stone') "
+             "world.fill_rect(470, 320, 471, 343, 'stone') "
+             "world.fill_rect(442, 344, 469, 344, 'drain') "
+             "world.fill_rect(442, 330, 469, 343, 'water')");
+    const auto water = [&] { return game.number("world.count(456, 337, 20, 'water')"); };
+    REQUIRE(water() > 350);
+    game.run(900);
+    CHECK(water() < 10);
+    CHECK(game.number("world.count(456, 344, 14, 'drain')") == 28);
+}
+
+TEST_CASE("a fountain gives its budget, and no more, across a reload", "[roguelike][floor]")
+{
+    Game game;
+    game.run(10);
+    // A fountain high over the first level's pool, whose water falls away from it.
+    game.lua("game.spring = { liquid = 'water', fountains = { { x = 300, y = 250 } } }");
+    const auto pour = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            game.run(1);
+            game.lua("require('floor').tick(game.spring)");
+        }
+    };
+    const auto given = [&] { return game.number("game.spring.fountains[1].given"); };
+    pour(4000);
+    const double budget = game.number("require('floor').fountain_budget");
+    CHECK(given() >= budget);
+    CHECK(given() < budget + 6); // a circle of radius 1 is 5 cells
+    REQUIRE(game.simulation().reload());
+    const double before = given();
+    pour(200);
+    CHECK(given() == before);
+}
+
 TEST_CASE("every floor of 200 seeds and 5 depths reaches its stairs, with no dead end",
           "[roguelike][floor]")
 {

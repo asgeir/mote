@@ -165,6 +165,32 @@ auto bound(const char *function, int count, F f)
     };
 }
 
+/// As bound(), for a function whose last arguments may be left out: from `least` to
+/// `most` of them. `f` gets the count too.
+template <typename F>
+auto bound_between(const char *function, int least, int most, F f)
+{
+    return [function, least, most, f](sol::this_state state, const sol::variadic_args &args) {
+        const Arguments a(state, function, args);
+        const auto count = static_cast<int>(args.size());
+        if (count < least || count > most) {
+            a.fail("takes " + std::to_string(least) + " to " + std::to_string(most)
+                   + " arguments, not " + std::to_string(count));
+        }
+        return f(a, state, count);
+    };
+}
+
+/// Category bits from Lua: a whole number that fits 32 bits, unsigned or, as LuaJIT's
+/// `bit` library gives them, signed (design 0014, D5).
+std::uint32_t category_bits(const Arguments &a, double n, const char *name)
+{
+    if (std::floor(n) != n || n < -2'147'483'648.0 || n > 4'294'967'295.0)
+        a.fail(std::string(name) + " must be a whole number of 32 bits");
+    return n < 0 ? static_cast<std::uint32_t>(static_cast<std::int32_t>(n))
+                 : static_cast<std::uint32_t>(n);
+}
+
 /// world.spawn_body's rows and legend: the cells, row by row, 0 for air.
 std::vector<MaterialId> body_cells(const World &world, const Arguments &a, const sol::table &rows,
                                    const sol::table &legend, int &width, int &height)
@@ -216,6 +242,7 @@ sol::object body_table(sol::this_state state, const BodyState &b)
     t["mass"] = b.mass;
     t["awake"] = b.awake;
     t["character"] = b.character;
+    t["category"] = b.category;
     return t;
 }
 
@@ -261,7 +288,7 @@ double id_number(BodyId id)
 }
 
 void bind_tools(sol::table &t, World *w);
-void bind_sight(sol::table &t, const World *w);
+void bind_sight(sol::table &t, World *w);
 
 } // namespace
 
@@ -362,10 +389,10 @@ void bind_world(sol::state_view lua, World &world)
                        const CharacterDef def = character_def(*w, a, a.table(2, "def"));
                        return id_number(a.guard([&] { return w->spawn_character(x, y, def); }));
                    }));
-    t.set_function("steer", bound("world.steer", 3, [w](A a, S) {
+    t.set_function("steer", bound("world.steer", 4, [w](A a, S) {
                        const BodyId id = a.body(0, "id");
                        const auto throttle = static_cast<float>(a.number(1, "throttle", 1));
-                       return w->steer(id, throttle, a.boolean(2, "jump"));
+                       return w->steer(id, throttle, a.boolean(2, "jump"), a.boolean(3, "dive"));
                    }));
     t.set_function("character", bound("world.character", 1, [w](A a, S state) -> sol::object {
                        const std::optional<CharacterState> c = w->character(a.body(0, "id"));
@@ -410,14 +437,24 @@ void bind_tools(sol::table &t, World *w)
 }
 
 /// Lines of sight (design 0013, D3).
-void bind_sight(sol::table &t, const World *w)
+void bind_sight(sol::table &t, World *w)
 {
     using A = const Arguments &;
     using S = sol::this_state;
-    t.set_function("cast", bound("world.cast", 4, [w](A a, S state) {
+    t.set_function("cast", bound_between("world.cast", 4, 5, [w](A a, S state, int count) {
+                       CastFilter filter;
+                       if (count == 5) {
+                           const sol::table f = a.table(4, "filter");
+                           filter.mask = category_bits(
+                                   a, a.field(f, "mask", 4'294'967'295.0, 4'294'967'295.0), "mask");
+                           const double through = a.field(f, "through", 4'294'967'295.0, 0);
+                           if (std::floor(through) != through || through < 0)
+                               a.fail("through must be a body's id: a whole number, 0 for none");
+                           filter.through = BodyId{ static_cast<std::uint32_t>(through) };
+                       }
                        const std::optional<CastHit> h =
                                w->cast(a.integer(0, "x0"), a.integer(1, "y0"), a.integer(2, "x1"),
-                                       a.integer(3, "y1"));
+                                       a.integer(3, "y1"), filter);
                        sol::variadic_results out;
                        if (h) {
                            out.push_back(sol::make_object(state, h->x));
@@ -428,6 +465,11 @@ void bind_sight(sol::table &t, const World *w)
                            out.push_back(sol::make_object(state, sol::lua_nil));
                        }
                        return out;
+                   }));
+    t.set_function("set_category", bound("world.set_category", 2, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       return w->set_category(
+                               id, category_bits(a, a.number(1, "bits", 4'294'967'295.0), "bits"));
                    }));
 }
 

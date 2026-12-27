@@ -2,7 +2,8 @@
 --
 --   #  stone              .  air                =  a wooden platform
 --   ~  water              D  a door's foot      F  a fountain's spout
---   i  an item, later     m  a monster, later   (all of the last four are air)
+--   i  an item            m  a monster          (D, F, i and m are air)
+--   _  a drain: stone, with a grate of drain along its top (design 0014, D4)
 --
 -- One tile up is a step the player can jump, and two are not (design 0008: 15 cells).
 -- Exits are only where the floor's rooms meet:
@@ -10,7 +11,8 @@
 --   top and bottom: columns 10-11 of rows 1 and 12.
 -- Which exits a room joins is not written here: floor.lua works it out from the tiles,
 -- and uses a room only where it joins what the path needs. A door's foot is under two
--- air tiles and a stone lintel; a fountain's spout is above a basin of stone.
+-- air tiles and a stone lintel; a fountain's spout is above a basin of stone. A room with
+-- a fountain has a drain in its floor, a little way from the basin.
 
 return {
     -- Through, with a bump and a platform.
@@ -39,7 +41,7 @@ return {
         ".........F..........",
         "....................",
         "...D................",
-        "########....########",
+        "#####_##....##_#####",
         "####################",
         "####################",
     },
@@ -159,7 +161,7 @@ return {
         "....................",
         "....................",
         "..............m.....",
-        "#########..#########",
+        "##_###__#..#########",
         "#########..#########",
         "#########..#########",
     },

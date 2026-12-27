@@ -98,8 +98,23 @@ What changed in each release of Mote. The design documents in
   the terrain's or a body's, for sight (design 0013, D3).
 - `.sonde/config.json` names both programs: `sonde start --app roguelike` runs the
   roguelike beside the sandbox. The `dev` build needs Sonde 1.28.
+- Diving ([design 0014](docs/design/0014-polish-diving-drains-and-sight.md)): a fourth
+  argument to `World::steer` and `world.steer`, `dive`, a stroke down in liquid. In the
+  roguelike, Down or S dives, away from the stairs, and monsters dive after the player.
+- Body categories and a cast's filter (design 0014): `mote::category`,
+  `World::set_category` and `world.set_category`, `category` in `BodyState` and
+  `world.body`; `mote::CastFilter`, and a fifth argument to `world.cast`, a table of
+  `mask` and `through`.
+- The roguelike's drains (design 0014): the material drain, which water, oil and acid
+  beside it drain into, as the tile `_` in the floors of the rooms with fountains. Each
+  fountain gives at most 1,200 cells, kept across a reload. Monsters stop at a drop
+  deeper than they could climb back up, unless the player is below.
 
 ### Changed
+
+- `world.steer` takes four arguments: `id, throttle, jump, dive`.
+- A swimming character's legs no longer hold it to the bottom, so one lighter than the
+  liquid floats up from it.
 
 - `mote::World` refuses a world of more than 2^31 − 1 cells, whose cells an `int` can't
   index.
@@ -113,6 +128,11 @@ What changed in each release of Mote. The design documents in
   may fail in copying `keep`.
 
 ### Fixed
+
+- The roguelike's monsters never jumped a wall: they took a number, the fraction of them
+  in liquid, as true when it was 0, so they always swam. And a short monster took a
+  taller player as above it, and jumped toward them, over gaps: heights are now
+  compared at the feet.
 
 - A character as short as it was wide (`height - step == width`) walked through walls:
   Box2D 3.2 refuses a capsule of no length, and returned no shape. Such a character now

@@ -1,14 +1,15 @@
 -- The roguelike: its first level, and a player who walks, jumps and swims (design 0008),
 -- is stained by what they touch, swings a sword, and drinks and throws potions (design
 -- 0009), goes down the dungeon's floors (design 0011), and finds items (design 0012)
--- and monsters (design 0013) there.
+-- and monsters (design 0013) there. They dive, and the fountains have drains (design
+-- 0014).
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up
 --   F: swing the sword toward the pointer
 --   1 to 9: choose a slot of the pack; G: pick up the item nearest
 --   E: use the chosen item (drink a potion, read a scroll); Q: throw it at the pointer
---   Down or S, at the stairs: go down
+--   Down or S, at the stairs: go down; elsewhere, in liquid, dive (design 0014)
 --   R, once dead: start again
 --
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
@@ -239,7 +240,7 @@ function on_tick()
 
     game.health = math.max(0, game.health - stains.update(game.stains, me.touching))
     if not alive() then
-        world.steer(game.player, 0, false)
+        world.steer(game.player, 0, false, false)
         return
     end
     -- Burning, the player sets fire above their head: clear of it, or they would touch it.
@@ -254,7 +255,8 @@ function on_tick()
     if throttle ~= 0 then
         game.facing = throttle
     end
-    world.steer(game.player, throttle, any(up))
+    -- Down dives, held, away from the stairs (design 0014, D2); in the air it does nothing.
+    world.steer(game.player, throttle, any(up), any(down) and not at_stairs())
     -- The sword hurts a monster once a swing (design 0013, D5).
     for _, id in ipairs(sword.update(game.swing, game.player)) do
         game.swing.hurt = game.swing.hurt or {}

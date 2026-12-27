@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0014: polish" (2026-12-27) |
 | **Related** | [0008](0008-the-player.md) (characters, and swimming), [0011](0011-the-dungeon-floor.md) (the floors, and their fountains), [0013](0013-monsters.md) (monsters, and `world.cast`) |
 
 ## Summary
@@ -254,6 +255,45 @@ searching monster turns round.
   a drain takes water away and leaves stone; a fountain stops at its budget, and the
   budget survives a reload; a floor run for a long time (a few minutes of ticks) doesn't
   fill; a monster stops at a ledge, and goes down it when the player is below.
+
+## Implementation notes
+
+In "Implement design 0014: polish" (2026-12-27):
+
+- **The legs held a swimmer to the bottom.** A character dived well, but didn't float
+  up again: the spring of its legs, which holds it over the ground, pulled it down onto
+  the pool's floor. The spring now pulls only while the character is out of liquid
+  (less than half its cells beside it), as it already didn't while jumping. Flesh, 0.9
+  in water, takes about 1,000 ticks to rise from a 30-cell pool's bottom.
+- **The monsters' wall check had never run.** Design 0013's `go()` tested `if
+  me.submerged`, a number, and in Lua 0 is true: every monster took itself to be
+  swimming, so it never looked for a wall to jump. Found by writing the drop check
+  beside it. It now compares the number with `monsters.swimming`, 0.5.
+- **Heights are compared at the feet.** `go()` took how far the target was above it
+  from the bodies' middles, so a rat, 6 cells tall, took the player, 16, as 5 cells
+  above it, and jumped toward them as soon as it was near: over a pit, which is how the
+  drop test first failed. `go()` now takes where the target's feet are, `m.seen` keeps
+  the player's feet, and a monster jumps toward a target more than its step above it.
+- **The drop check looks as far as the monster goes before it thinks again.** One
+  column ahead wasn't enough: a rat, at 70 cells a second, goes about 5 cells between
+  thoughts. `drop_ahead()` casts down in each column from its front to that far, and 2
+  more. It runs on the ground or coming down, not rising in a jump, so that a jump onto
+  a ledge isn't cut short. A stopped character's `vy` can be -0.0001, so the ground
+  counts too, not only `vy >= 0`.
+- **D6's "lower than the drop's top"** became: the target's feet more than the kind's
+  `drop` below the monster's. A monster dives after a target whose feet are more than 4
+  cells below its own.
+- **The cast's filter**: `through` is a body's id, 0 for none; `mask` takes the signed
+  numbers LuaJIT's `bit` library gives as well as unsigned ones. `world.cast` checks for
+  4 or 5 arguments with a new helper, `bound_between`.
+- **A fountain's `given`** counts the cells its spout actually added, not a circle's
+  size, so a spout half in liquid doesn't use up its budget.
+- **What Sonde showed.** On floor 5 (seed 1), five fountains of water reached their
+  budget, 1,200 (one 1,203), within four minutes, while the floor's water held between
+  3,150 and 3,275 cells; floors 1 to 5 had 24 to 104 cells of drain. The player dived
+  from 341 to the pool's bottom with Down, and rose again. Four monsters set to wander
+  for a minute each kept to their level. The slime didn't move: by its numbers, it is
+  between drops deeper than its 6 cells, which wasn't looked into.
 
 ## Open questions
 
