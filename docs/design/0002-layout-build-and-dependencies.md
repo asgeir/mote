@@ -256,12 +256,16 @@ All in "Implement design 0002: the engine library, the sandbox and the build"
   triplet sets `GLAD_PROFILE`. Overlay triplets in `cmake/triplets/` (vcpkg's own, plus
   that setting for the glad port) give the core profile.
 - **SDL3's features on Linux.** SDL3's default features on Linux bring PipeWire,
-  PulseAudio, JACK, D-Bus, libsystemd and liburing, about 75 ports in all. Turning them
-  off in `vcpkg.json` has no effect: Dear ImGui's `sdl3-binding` feature depends on plain
-  `sdl3`, and vcpkg installs a port's default features when any dependent asks for them.
-  The alternative, an overlay port of imgui, would have to be kept in step with
-  upstream, so Mote takes the defaults. They cost a longer first build, which the binary
-  cache then saves. Found in the first Linux CI run.
+  PulseAudio, JACK, D-Bus, libsystemd and liburing, about 30 more ports. Turning them off
+  in `vcpkg.json` alone has no effect: Dear ImGui's `sdl3-binding` feature depends on
+  plain `sdl3`, and vcpkg installs a port's default features when any dependent asks for
+  them. Taking the defaults ("Build SDL3's default features on Linux, with libltdl for
+  them", 2026-12-27) failed too: `gitlab.freedesktop.org` serves bzip2 data for
+  PipeWire's `.tar.gz` archive, so its checksum fails. So `cmake/ports/imgui` is an
+  overlay of the imgui port whose SDL3 bindings ask for `sdl3` without default features,
+  and `vcpkg.json` asks for X11, Wayland and ALSA only. The overlay has to be copied
+  again when the baseline moves ([cmake/ports/README.md](../../cmake/ports/README.md)).
+  Found in the first Linux CI runs.
 - **Who owns the Sonde server (D4).** The design has the game's `main()` own
   `Sonde::EmbeddedServer` and the thread port. They are wrapped in
   `mote::Introspection`, which `main()` owns, so a game needs no `#if MOTE_WITH_SONDE`:

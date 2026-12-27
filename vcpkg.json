@@ -4,7 +4,15 @@
   "version": "0.1.0",
   "builtin-baseline": "42b4d1e6837c17c1208345c539dc3589fa184084",
   "dependencies": [
-    "sdl3",
+    {
+      "name": "sdl3",
+      "default-features": false,
+      "features": [
+        { "name": "x11", "platform": "linux" },
+        { "name": "wayland", "platform": "linux" },
+        { "name": "alsa", "platform": "linux" }
+      ]
+    },
     {
       "name": "glad",
       "default-features": false,

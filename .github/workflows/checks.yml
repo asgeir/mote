@@ -41,8 +41,8 @@ jobs:
 
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
-        # SDL3's X11 and Wayland backends need these (vcpkg's sdl3 port lists them); its
-        # audio and D-Bus dependencies build with autotools and need libltdl.
+        # SDL3's X11 and Wayland backends need these (vcpkg's sdl3 port lists them), and
+        # some ports build with autotools (libxcrypt's needs libltdl).
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build pkg-config \
@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'cmake/ports/**') }}
           restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-
       - name: Configure (builds the dependencies on a cache miss)
         run: cmake --preset ci
@@ -82,7 +82,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'cmake/ports/**') }}
 
       - name: Checks
         run: python3 tools/check.py pre-push
