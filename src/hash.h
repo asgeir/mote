@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+
+namespace mote::detail {
+
+/// What a random draw is for, so that two draws for one cell in one tick differ.
+enum class Purpose : std::uint8_t { side, spread_side, reaction, lifetime, variant, neighbour };
+
+/// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.
+constexpr std::uint64_t mix(std::uint64_t z) noexcept
+{
+    z += 0x9e3779b97f4a7c15ULL;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+
+/// The world's randomness (design 0003, D6): a function of where and when, with no state,
+/// so the order cells are visited in, or the thread, changes nothing.
+constexpr std::uint64_t draw(std::uint64_t seed, std::uint64_t tick, int x, int y,
+                             Purpose purpose) noexcept
+{
+    const std::uint64_t position = static_cast<std::uint64_t>(static_cast<std::uint32_t>(x))
+            | static_cast<std::uint64_t>(static_cast<std::uint32_t>(y)) << 32;
+    return mix(mix(mix(seed ^ static_cast<std::uint64_t>(purpose) << 56) ^ tick) ^ position);
+}
+
+/// A draw as a number in [0, 1).
+constexpr float unit(std::uint64_t value) noexcept
+{
+    return static_cast<float>(value >> 40) * (1.0f / 16777216.0f);
+}
+
+} // namespace mote::detail

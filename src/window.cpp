@@ -1,4 +1,4 @@
-#include <mote/window.h>
+#include "window.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -84,7 +84,7 @@ Window::Window(const WindowConfig &config) : d(std::make_unique<Private>())
 
 Window::~Window() = default;
 
-bool Window::poll_events()
+bool Window::poll_events(const std::function<void(const SDL_Event &)> &handle)
 {
     bool open = true;
     SDL_Event event;
@@ -95,8 +95,23 @@ bool Window::poll_events()
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED
             && event.window.windowID == SDL_GetWindowID(d->window))
             open = false;
+        handle(event);
     }
     return open;
+}
+
+Size Window::pixel_size() const
+{
+    Size size;
+    SDL_GetWindowSizeInPixels(d->window, &size.width, &size.height);
+    return size;
+}
+
+Size Window::point_size() const
+{
+    Size size;
+    SDL_GetWindowSize(d->window, &size.width, &size.height);
+    return size;
 }
 
 void Window::begin_frame()
@@ -106,15 +121,15 @@ void Window::begin_frame()
     ImGui::NewFrame();
 }
 
-void Window::end_frame()
+void Window::end_frame(const std::function<void()> &draw_scene)
 {
     ImGui::Render();
-    int width = 0;
-    int height = 0;
-    SDL_GetWindowSizeInPixels(d->window, &width, &height);
-    glViewport(0, 0, width, height);
-    glClearColor(0.08f, 0.08f, 0.10f, 1.0f);
+    const Size size = pixel_size();
+    glViewport(0, 0, size.width, size.height);
+    glClearColor(0.04f, 0.04f, 0.05f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+    draw_scene();
+    glViewport(0, 0, size.width, size.height);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     SDL_GL_SwapWindow(d->window);
 }

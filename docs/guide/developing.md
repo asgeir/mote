@@ -56,6 +56,29 @@ ctest --preset dev -j8
 build/dev/examples/sandbox/mote-sandbox
 ```
 
+In the sandbox, the left mouse button paints the material chosen in the "Brush" panel
+and the right one carves. The "Mote" panel pauses and steps the world, and outlines the
+cells each tick visits. `mote-sandbox --frames N` quits after N frames; `--seed S` sets
+the world's seed.
+
+**Driving it through Sonde.** In the `dev` build, `sonde start` runs the sandbox, and
+the port `game-loop` has two objects:
+
+```bash
+sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
+sonde call object_invoke '{"object":"world_debug","method":"spawn_circle","args":[320,200,15,"acid"]}'
+sonde call object_invoke '{"object":"sim_stats","method":"step_once"}'
+sonde call object_invoke '{"object":"world_debug","method":"count_material","args":[320,200,40,"acid"]}'
+sonde marks --legs tick.start,tick.grid_done --for 3
+```
+
+`sonde status` may say the sandbox isn't answering when it is; give `sonde call` the
+socket with `--local mote-sandbox-<instance>` (`sonde endpoint` names it) until Sonde's
+fix is in.
+
+**The tick's benchmark** is left out of `ctest`. Run it on the `release` build:
+`build/release/tests/mote-tests "[benchmark]"`.
+
 The presets are `dev` (Debug, with Sonde), `ci` (Debug, without Sonde: what the git
 hooks and CI build) and `release`. Each builds in `build/<preset>`. Warnings are errors
 in all of them.

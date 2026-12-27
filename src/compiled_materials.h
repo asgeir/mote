@@ -1,0 +1,58 @@
+#pragma once
+
+#include <mote/materials.h>
+
+#include <cstdint>
+#include <vector>
+
+namespace mote::detail {
+
+/// A Materials, with names resolved to ids and what the tick asks precomputed.
+struct CompiledMaterials
+{
+    struct Rule
+    {
+        MaterialId neighbour;
+        MaterialId material_becomes; ///< Or `unchanged`.
+        MaterialId neighbour_becomes;
+        float probability;
+    };
+    static constexpr MaterialId unchanged = 0xffff;
+
+    explicit CompiledMaterials(const Materials &materials);
+
+    /// Whether a cell of `moving` moving down (or, for a gas, up) may swap with `target`:
+    /// the target isn't solid, and is lighter (heavier, for a gas). Like The Powder Toy's
+    /// can_move table (design 0003, D2).
+    bool sinks_into(MaterialId moving, MaterialId target) const noexcept
+    {
+        return m_sinks[moving * m_count + target] != 0;
+    }
+    bool rises_into(MaterialId moving, MaterialId target) const noexcept
+    {
+        return m_rises[moving * m_count + target] != 0;
+    }
+    /// Sideways, a liquid moves only into lighter gases (air included), so liquids don't mix
+    /// by spreading, and a gas only into heavier gases.
+    bool spreads_into(MaterialId moving, MaterialId target) const noexcept
+    {
+        return m_spreads[moving * m_count + target] != 0;
+    }
+
+    const std::vector<Rule> &rules(MaterialId material) const noexcept { return m_rules[material]; }
+
+    std::size_t count() const noexcept { return m_count; }
+    const MaterialDef &def(MaterialId id) const noexcept { return m_defs[id]; }
+    MaterialId becomes(MaterialId id) const noexcept { return m_becomes[id]; }
+
+private:
+    std::size_t m_count = 0;
+    std::vector<MaterialDef> m_defs;
+    std::vector<MaterialId> m_becomes;
+    std::vector<std::uint8_t> m_sinks;
+    std::vector<std::uint8_t> m_rises;
+    std::vector<std::uint8_t> m_spreads;
+    std::vector<std::vector<Rule>> m_rules;
+};
+
+} // namespace mote::detail

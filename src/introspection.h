@@ -1,0 +1,36 @@
+#pragma once
+
+#include "loop_state.h"
+
+#include <memory>
+#include <string>
+
+namespace mote {
+
+class World;
+
+/// Sonde in the engine (design 0002, D4): its server, and the game loop's port with the
+/// objects sim_stats and world_debug (design 0003, D9). Without Sonde in the build it
+/// does nothing.
+class Introspection
+{
+public:
+    /// Starts Sonde's server; make it before the window (Sonde's design 0068).
+    Introspection(std::string name, std::string version);
+    ~Introspection();
+    Introspection(const Introspection &) = delete;
+    Introspection &operator=(const Introspection &) = delete;
+
+    bool running() const noexcept;
+    /// Shows `world` and `state` to agents, until the Introspection ends. Both must
+    /// outlive it.
+    void show(World &world, LoopState &state);
+    /// Runs agents' requests, on the loop's thread: once a frame, before anything else.
+    void pump();
+
+private:
+    struct Private;
+    std::unique_ptr<Private> d;
+};
+
+} // namespace mote
