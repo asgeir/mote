@@ -39,5 +39,8 @@ What changed in each release of Mote. The design documents in
 - `mote::World` refuses a world of more than 2^31 − 1 cells, whose cells an `int` can't
   index.
 - clang-tidy runs in the pre-push hook and in CI, with the checks `.clang-tidy` lists.
+- The pre-commit hook formats the staged C++ files that need it, and stages the result,
+  unless a file also has unstaged changes. `check.py run STEP` names the untracked files
+  it leaves out, and takes them with `--untracked` (project-workflow 0.4.0).
 
 ### Fixed
