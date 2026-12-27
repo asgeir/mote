@@ -3,10 +3,13 @@
 # comment gives the release. Tool versions match mise.toml.
 name: checks
 
+# The macOS job runs on pushes to main, and by hand ("Run workflow", on any branch): a pull
+# request's macOS check is the status macos-local, from the developer's Mac (design 0004).
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,12 +22,12 @@ jobs:
   pre-push:
     strategy:
       fail-fast: false
+      # A pull request gets Linux only; its macOS check is the status macos-local. A job's
+      # `if` can't see the matrix, so the matrix itself depends on the event.
       matrix:
-        include:
-          - os: ubuntu-24.04
-            gitleaks: linux_x64
-          - os: macos-15
-            gitleaks: darwin_arm64
+        include: ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"os":"ubuntu-24.04","gitleaks":"linux_x64"}]'
+          || '[{"os":"ubuntu-24.04","gitleaks":"linux_x64"},{"os":"macos-15","gitleaks":"darwin_arm64"}]') }}
     name: pre-push (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     env:
