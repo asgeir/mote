@@ -15,3 +15,4 @@ new one that updates or supersedes it.
 | [0002](0002-layout-build-and-dependencies.md) | Repository layout, build and dependencies | Implemented | 2026-12-27 |
 | [0003](0003-the-pixel-grid.md) | The pixel grid, its tick and the sandbox | Implemented | 2026-12-27 |
 | [0004](0004-macos-checks-from-the-developers-mac.md) | macOS checks from the developer's Mac | Implemented | 2026-12-27 |
+| [0005](0005-rigid-bodies.md) | Rigid bodies made of pixels | Accepted (not yet implemented) | |
