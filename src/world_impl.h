@@ -74,6 +74,7 @@ struct Character
     float pogo_velocity = 0;
     float throttle = 0;
     bool jump_wanted = false;
+    bool dive_wanted = false;
     bool on_ground = false;
     bool walkable = false;
     bool jumping = false;
@@ -108,6 +109,8 @@ struct Body
     /// The speed of the impacts reported for it, in cells a second; 0 if it isn't watched
     /// (design 0009, D3).
     float watch = 0;
+    /// Its category bits (design 0014, D5).
+    std::uint32_t category = category::body;
 };
 
 /// A cell in flight (design 0005, D7): in cells, and cells a second.
@@ -248,6 +251,7 @@ struct World::Impl
     void steer_characters();
     void steer(detail::Body &body, detail::Character &character);
     void jump(detail::Body &body, detail::Character &character);
+    void dive(detail::Body &body, detail::Character &character);
     detail::Body *character_body(BodyId id);
     void destroy_body(std::uint32_t slot);
     void destroy_all_bodies();

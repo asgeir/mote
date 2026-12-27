@@ -17,6 +17,14 @@ namespace mote {
 enum class BodyId : std::uint32_t { none = 0 };
 
 /// Where a body is and how it moves, in cells and seconds.
+/// The categories a body may be in (design 0014, D5): bits that a query's mask picks
+/// out. Bodies start in `body`, characters in `character`; the terrain is `terrain`.
+namespace category {
+constexpr std::uint32_t terrain = 1;
+constexpr std::uint32_t body = 2;
+constexpr std::uint32_t character = 4;
+} // namespace category
+
 struct BodyState
 {
     float x = 0; ///< Its centre of mass.
@@ -29,6 +37,7 @@ struct BodyState
     float mass = 0; ///< Its cells' densities added up: a cell of water weighs 1.
     bool awake = false; ///< Box2D hasn't put it to sleep.
     bool character = false; ///< A character's body (design 0008).
+    std::uint32_t category = category::body; ///< Its category bits (design 0014, D5).
 };
 
 /// A character (design 0008): a body that doesn't turn, walks and jumps under control.
@@ -70,6 +79,14 @@ struct Hit
     float x = 0; ///< Where they met.
     float y = 0;
     float speed = 0; ///< How fast they met, in cells a second.
+};
+
+/// What World::cast() sees past (design 0014, D5): cells whose category shares no bit
+/// with `mask`, and the cells of `through`.
+struct CastFilter
+{
+    std::uint32_t mask = ~std::uint32_t{ 0 };
+    BodyId through = BodyId::none;
 };
 
 /// The first cell on a line that blocks sight: World::cast() (design 0013, D3).
@@ -137,9 +154,10 @@ public:
     /// capsule doesn't fit over its legs, and std::out_of_range for an unknown material.
     BodyId spawn_character(int x, int y, const CharacterDef &def);
     /// The character's input from the next tick on, until steered again: `throttle` from
-    /// -1 (left) to 1 (right), and whether to jump, on the ground, or to swim up, in
-    /// liquid. A jump is taken once. False if the id isn't a character's.
-    bool steer(BodyId id, float throttle, bool jump);
+    /// -1 (left) to 1 (right), whether to jump, on the ground, or to swim up, in liquid,
+    /// and whether to dive, a stroke down in liquid (design 0014, D1). A jump or a dive
+    /// is taken once. False if the id isn't a character's.
+    bool steer(BodyId id, float throttle, bool jump, bool dive = false);
     /// None if the id isn't a character's.
     std::optional<CharacterState> character(BodyId id) const;
     /// Each character, in an order that depends only on the world.
@@ -173,8 +191,13 @@ public:
     /// is left out, and (x1, y1) is in. The line rounds max(|dx|, |dy|) evenly spaced
     /// points to their cells, as Red Blob Games' "Line drawing on a grid" does. A diagonal
     /// step is blocked where the cells on both of its sides are, and a cell outside the
-    /// world blocks, as the world's edge.
-    std::optional<CastHit> cast(int x0, int y0, int x1, int y1) const;
+    /// world blocks, as the world's edge. `filter` leaves out the cells of a body, and those
+    /// whose category isn't in its mask (design 0014, D5); the world's edge always blocks.
+    std::optional<CastHit> cast(int x0, int y0, int x1, int y1,
+                                const CastFilter &filter = { }) const;
+    /// Puts the body in the categories `bits`; a body that breaks keeps them in each piece.
+    /// False if the body is gone.
+    bool set_category(BodyId id, std::uint32_t bits);
     /// None once the body is gone: burnt, dissolved, or broken into pieces too small.
     std::optional<BodyState> body(BodyId id) const;
     /// An impulse at the body's centre of mass, in density × cells × cells a second (a

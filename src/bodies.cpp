@@ -227,6 +227,7 @@ void World::Impl::rebuild(std::uint32_t slot)
     const float spin = b2Body_GetAngularVelocity(old.b2);
     const b2BodyId old_b2 = old.b2;
     const float watched = old.watch;
+    const std::uint32_t category = old.category;
     const auto found = islands(local, old.width, old.height);
 
     struct Plan
@@ -283,6 +284,7 @@ void World::Impl::rebuild(std::uint32_t slot)
         const std::uint32_t piece = create_body(
                 piece_id, plan.piece.width, plan.piece.height, std::move(plan.piece.cells),
                 b2WorldTransform{ origin, where.q }, plan.velocity, spin);
+        bodies[piece].category = category;
         if (keeps_id)
             watch(piece, watched);
     }
@@ -788,6 +790,7 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int piece_width, int pi
     }
     Body &body = bodies[slot];
     body.id = id;
+    body.category = category::body;
     body.width = piece_width;
     body.height = piece_height;
     body.cells = std::move(local);
@@ -1022,6 +1025,7 @@ BodyState state_of(const Body &body)
     state.mass = b2Body_GetMass(body.b2);
     state.awake = b2Body_IsAwake(body.b2);
     state.character = body.character != nullptr;
+    state.category = body.category;
     return state;
 }
 
@@ -1035,11 +1039,20 @@ BodyId World::body_at(int x, int y) const noexcept
     return slot == 0 ? BodyId::none : BodyId{ d->bodies[slot].id };
 }
 
-std::optional<CastHit> World::cast(int x0, int y0, int x1, int y1) const
+std::optional<CastHit> World::cast(int x0, int y0, int x1, int y1, const CastFilter &filter) const
 {
     const Materials &table = materials();
     const auto blocks = [&](int x, int y) {
-        return !d->inside(x, y) || table[d->at(x, y).material].state == State::solid;
+        if (!d->inside(x, y))
+            return true;
+        const Cell &cell = d->at(x, y);
+        if (table[cell.material].state != State::solid)
+            return false;
+        const std::uint32_t slot = detail::slot_of(cell);
+        if (slot == 0)
+            return (filter.mask & category::terrain) != 0;
+        const Body &body = d->bodies[slot];
+        return BodyId{ body.id } != filter.through && (filter.mask & body.category) != 0;
     };
     const auto hit = [&](int x, int y) {
         return CastHit{ x, y, material_at(x, y), body_at(x, y) };
@@ -1061,6 +1074,15 @@ std::optional<CastHit> World::cast(int x0, int y0, int x1, int y1) const
         py = y;
     }
     return std::nullopt;
+}
+
+bool World::set_category(BodyId id, std::uint32_t bits)
+{
+    const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == d->slot_of_id.end())
+        return false;
+    d->bodies[it->second].category = bits;
+    return true;
 }
 
 std::optional<BodyState> World::body(BodyId id) const

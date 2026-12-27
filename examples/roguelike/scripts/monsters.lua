@@ -20,22 +20,23 @@ monsters.bite_every = 60 -- ticks between bites
 
 -- The kinds (D6). `def` is the character's; `reach` is in cells between their bodies;
 -- `harm` is what a bite takes, or `stain` the stain it gives instead; `sight` is in
--- cells; it flees at `flee` health or less; `ignores` are materials it doesn't feel.
+-- cells; it flees at `flee` health or less; `ignores` are materials it doesn't feel;
+-- `drop` is the deepest drop it walks off, what it could climb back up (design 0014, D6).
 monsters.kinds = {
     rat = {
         name = "rat",
         def = { material = "flesh", width = 4, height = 6, step = 2, max_speed = 70, jump_speed = 45 },
-        health = 10, reach = 2, harm = 3, sight = 120, flee = 5,
+        health = 10, reach = 2, harm = 3, sight = 120, flee = 5, drop = 10,
     },
     goblin = {
         name = "goblin",
         def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 45 },
-        health = 30, reach = 3, harm = 8, sight = 160, flee = 0,
+        health = 30, reach = 3, harm = 8, sight = 160, flee = 0, drop = 14,
     },
     slime = {
         name = "acid slime",
         def = { material = "slime", width = 6, height = 8, step = 2, max_speed = 20, jump_speed = 30 },
-        health = 25, reach = 2, stain = "acid", sight = 80, flee = 0,
+        health = 25, reach = 2, stain = "acid", sight = 80, flee = 0, drop = 6,
         ignores = { acid = true }, spills = "acid",
     },
 }
@@ -77,26 +78,6 @@ function monsters.place(game, marks, seed, depth, start)
     end
 end
 
--- The first thing the line from (x0, y0) to (x1, y1) meets that isn't the body `self`:
--- its body id, 0 for the terrain, or nil if nothing. world.cast stops at the caster's
--- own cells, so it is cast again from there.
-local function first(self, x0, y0, x1, y1)
-    for _ = 1, 16 do
-        local x, y, _, body = world.cast(x0, y0, x1, y1)
-        if x == nil then
-            return nil
-        end
-        if body ~= self then
-            return body
-        end
-        if x == x1 and y == y1 then
-            return nil
-        end
-        x0, y0 = x, y
-    end
-    return nil
-end
-
 -- Whether the monster `id` sees the player (D3): a line from its eye, a cell below its
 -- top, to the player's middle meets the player first, within its sight.
 function monsters.sees(game, id, me, you, range)
@@ -109,34 +90,72 @@ function monsters.sees(game, id, me, you, range)
     end
     local k = monsters.kinds[game.monsters[id].kind]
     local eye = math.floor(me.y - k.def.height / 2 + 1)
-    return first(id, math.floor(me.x), eye, math.floor(you.x), math.floor(you.y)) == game.player
+    local _, _, _, body = world.cast(math.floor(me.x), eye, math.floor(you.x), math.floor(you.y),
+        { through = id })
+    return body == game.player
 end
+
+monsters.swimming = 0.5 -- as much of it beside liquid as the engine's swimming takes
+
+-- What stops a monster: the terrain and bodies, not characters (design 0014, D5).
+local walls = { mask = 3 }
 
 local function sign(v)
     return v > 0 and 1 or (v < 0 and -1 or 0)
 end
 
--- Toward x, jumping what is in the way (D4): `up` is how far above the target is.
-local function go(id, k, me, x, up)
+-- Whether there is a drop deeper than the kind's `drop` just ahead of it, going the way
+-- `throttle` says (design 0014, D6): in any column from its front to as far as it goes
+-- before it thinks again, and a little more. Liquid isn't ground: a deep pool is a drop.
+local function drop_ahead(id, k, me, throttle)
+    local feet = math.floor(me.y + k.def.height / 2)
+    local front = me.x + throttle * k.def.width / 2
+    local reach = math.ceil(k.def.max_speed * monsters.every / 60) + 2
+    walls.through = id
+    local drop = false
+    for i = 1, reach do
+        local x = math.floor(front + throttle * i)
+        if world.cast(x, feet - 1, x, feet + k.drop, walls) == nil then
+            drop = true
+            break
+        end
+    end
+    walls.through = nil
+    return drop
+end
+
+-- Toward x, jumping what is in the way (D4), and diving or swimming up in liquid (design
+-- 0014, D1). `y` is where the target's feet are, or nil to keep to its own level.
+-- Returns false if it stopped at a drop.
+local function go(id, k, me, x, y)
+    local feet = me.y + k.def.height / 2
+    local up = y and feet - y or 0 -- how far above its feet the target's are
     local dx = x - me.x
     local throttle = math.abs(dx) > 2 and sign(dx) or 0
-    local jump = false
-    if me.submerged then
+    local jump, dive = false, false
+    if me.submerged >= monsters.swimming then
         jump = up > 0
+        dive = up < -4
+    elseif throttle ~= 0 and (me.on_ground or me.vy >= 0) and up > -k.drop
+        and drop_ahead(id, k, me, throttle) then
+        -- A drop ahead it couldn't climb back up, and nothing it is after below: on the
+        -- ground or coming down, not rising in a jump, which would end on what it jumps to.
+        world.steer(id, 0, false, false)
+        return false
     elseif me.on_ground and throttle ~= 0 then
-        -- A wall ahead, above the step its legs take.
-        local feet = math.floor(me.y + k.def.height / 2)
-        local y = feet - (k.def.step or 4) - 1
+        -- A wall ahead, above the step its legs take: the terrain, or a body that isn't a
+        -- character, such as a door or a crate. A character in the way is no wall.
+        local wall = math.floor(feet) - (k.def.step or 4) - 1
         local ahead = math.floor(me.x + throttle * (k.def.width / 2 + 2))
-        -- The terrain, or a body that isn't a character: a door, a crate. A character in
-        -- the way, the player or another monster, is no wall to jump.
-        local hit = first(id, math.floor(me.x), y, ahead, y)
-        jump = hit == 0 or (hit ~= nil and not world.body(hit).character)
+        walls.through = id
+        jump = world.cast(math.floor(me.x), wall, ahead, wall, walls) ~= nil
+        walls.through = nil
     end
-    if me.on_ground and up > k.def.height / 2 and math.abs(dx) < 24 then
+    if me.on_ground and up > (k.def.step or 4) and math.abs(dx) < 24 then
         jump = true
     end
-    world.steer(id, throttle, jump)
+    world.steer(id, throttle, jump, dive)
+    return true
 end
 
 -- Whether the player is within the monster's reach: the gap between their bodies.
@@ -155,20 +174,21 @@ function states.asleep(s)
     if s.hurt or monsters.sees(s.game, s.id, s.me, s.you, s.kind.sight / 2) then
         return "hunting"
     end
-    world.steer(s.id, 0, false)
+    world.steer(s.id, 0, false, false)
 end
 
 function states.hunting(s)
     local m = s.m
     if s.sees then
-        m.seen = { x = s.you.x, y = s.you.y }
+        -- Where the player's feet were (design 0014): heights are compared at the feet.
+        m.seen = { x = s.you.x, y = s.you.y + s.player.height / 2 }
         if m.health <= s.kind.flee then
             return "fleeing"
         end
         if within(s.kind, s.me, s.you, s.player) then
             return "fighting"
         end
-        go(s.id, s.kind, s.me, s.you.x, s.me.y - s.you.y)
+        go(s.id, s.kind, s.me, s.you.x, m.seen.y)
         return nil
     end
     m.deadline = world.tick() + monsters.search
@@ -179,7 +199,7 @@ function states.fighting(s)
     if not s.sees or not within(s.kind, s.me, s.you, s.player) then
         return "hunting"
     end
-    world.steer(s.id, 0, false)
+    world.steer(s.id, 0, false, false)
     local m = s.m
     if world.tick() >= (m.bite_at or 0) then
         m.bite_at = world.tick() + monsters.bite_every
@@ -193,7 +213,7 @@ function states.searching(s)
         return "hunting"
     end
     if m.seen and world.tick() < m.deadline and math.abs(m.seen.x - s.me.x) > 4 then
-        go(s.id, s.kind, s.me, m.seen.x, s.me.y - m.seen.y)
+        go(s.id, s.kind, s.me, m.seen.x, m.seen.y)
         return nil
     end
     -- Wandering: a new way every two seconds or so.
@@ -202,20 +222,22 @@ function states.searching(s)
         m.wander = math.random(2) == 1 and -1 or 1
         m.wander_until = world.tick() + 90 + math.random(60)
     end
-    go(s.id, s.kind, s.me, s.me.x + m.wander * 16, 0)
+    if not go(s.id, s.kind, s.me, s.me.x + m.wander * 16) then
+        m.wander = -m.wander -- a drop: the other way
+    end
 end
 
 function states.fleeing(s)
     local m = s.m
     if s.sees then
         m.deadline = world.tick() + monsters.calm
-        go(s.id, s.kind, s.me, s.me.x - sign(s.you.x - s.me.x) * 32, 0)
+        go(s.id, s.kind, s.me, s.me.x - sign(s.you.x - s.me.x) * 32)
         return nil
     end
     if world.tick() >= (m.deadline or 0) then
         return "hunting"
     end
-    world.steer(s.id, 0, false)
+    world.steer(s.id, 0, false, false)
 end
 
 -- A bite (D5): harm and a push, or the kind's stain.

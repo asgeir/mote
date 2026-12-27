@@ -8,10 +8,9 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Polish:** diving, drains and a budget for fountains, a cast that sees through the
-  caster, and monsters that stop at drops ([design
-  0014](design/0014-polish-diving-drains-and-sight.md), accepted). Each mends something
-  found by playing the game.
+- Nothing: the polish is done. Diving, drains and a budget for fountains, a cast that
+  sees through the caster, and monsters that stop at drops are in ([design
+  0014](design/0014-polish-diving-drains-and-sight.md)).
 - Milestone 5, the dungeon, is done. Its floors ([design
   0011](design/0011-the-dungeon-floor.md)), items and identification ([design
   0012](design/0012-items-and-identification.md)) and monsters ([design
@@ -21,7 +20,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-After the polish, a choice between a game loop (a goal, floors that are kept, stairs
+A choice between a game loop (a goal, floors that are kept, stairs
 up) and richer minds for monsters and NPCs ("Later"), still to be made. The game loop
 first would give the minds goals to plan for.
 

@@ -186,9 +186,10 @@ TEST_CASE("the world table changes the world, with materials by name")
             run(simulation, "world.spawn_character(60, 250, { material = 'wood', step = 3 })");
     CHECK(player != "0");
     CHECK(run(simulation, "world.body(" + player + ").character") == "true");
+    CHECK(run(simulation, "world.body(" + player + ").category") == "4");
     CHECK(run(simulation, "world.body(" + box + ").character") == "false");
-    CHECK(run(simulation, "world.steer(" + player + ", 0.5, false)") == "true");
-    CHECK(run(simulation, "world.steer(" + box + ", 0.5, false)") == "false");
+    CHECK(run(simulation, "world.steer(" + player + ", 0.5, false, false)") == "true");
+    CHECK(run(simulation, "world.steer(" + box + ", 0.5, false, false)") == "false");
     for (int i = 0; i < 30; ++i)
         simulation.step();
     CHECK(run(simulation, "world.character(" + player + ").throttle") == "0.5");
@@ -234,6 +235,17 @@ TEST_CASE("the world table changes the world, with materials by name")
     CHECK(run(simulation, "world.cast(60, 11, 61, 10) ~= nil") == "true");
     run(simulation, "world.carve_circle(61, 11, 0)");
     CHECK(run(simulation, "world.cast(60, 11, 61, 10)") == "nil");
+    // A filter (design 0014, D5): a body to see through, and a mask of categories.
+    CHECK(run(simulation, "world.cast(122, 30, 160, 30, { through = " + wall + " })") == "nil");
+    CHECK(run(simulation, "world.cast(122, 30, 160, 30, { mask = 1 })") == "nil");
+    CHECK(run(simulation, "(select(4, world.cast(122, 30, 160, 30, { mask = 2 })))") == wall);
+    CHECK(run(simulation, "world.cast(110, 30, 130, 30, { mask = 2 })") == "nil"); // stone
+    CHECK(run(simulation, "world.body(" + wall + ").category") == "2");
+    CHECK(run(simulation, "world.set_category(" + wall + ", bit.bor(8, 0x80000000))") == "true");
+    CHECK(run(simulation, "world.body(" + wall + ").category") == "2147483656");
+    CHECK(run(simulation, "world.cast(122, 30, 160, 30, { mask = 2 })") == "nil");
+    CHECK(run(simulation, "(select(4, world.cast(122, 30, 160, 30, { mask = 8 })))") == wall);
+    CHECK(run(simulation, "world.set_category(0, 1)") == "false");
     // The world's edge blocks; a line to where it starts is clear.
     CHECK(run(simulation, "table.concat({ world.cast(3, 30, -5, 30) }, ',')") == "-1,30,air,0");
     CHECK(run(simulation, "world.cast(3, 30, 3, 30)") == "nil");
@@ -312,10 +324,16 @@ TEST_CASE("a mistake in a call to the world names the function and the argument"
                ContainsSubstring("world.spawn_character: width must be a number, not string"));
     CHECK_THAT(error("world.spawn_character(10, 10, { material = 'wood', height = 4 })"),
                ContainsSubstring("world.spawn_character: mote::World: a character's capsule"));
-    CHECK_THAT(error("world.steer(1, 2, false)"),
+    CHECK_THAT(error("world.steer(1, 2, false, false)"),
                ContainsSubstring("world.steer: throttle must be a finite number within ±1"));
-    CHECK_THAT(error("world.steer(1, 0, 1)"),
+    CHECK_THAT(error("world.steer(1, 0, 1, false)"),
                ContainsSubstring("world.steer: jump must be a boolean, not number"));
+    CHECK_THAT(error("world.steer(1, 0, false)"),
+               ContainsSubstring("world.steer: takes 4 arguments, not 3"));
+    CHECK_THAT(error("world.cast(0, 0, 1, 1, { mask = 1.5 })"),
+               ContainsSubstring("world.cast: mask must be a whole number of 32 bits"));
+    CHECK_THAT(error("world.cast(0, 0, 1)"),
+               ContainsSubstring("world.cast: takes 4 to 5 arguments, not 3"));
     CHECK_THAT(error("world.watch_hits(1, -1)"),
                ContainsSubstring("world.watch_hits: mote::World: a hit's speed must be 0 or more"));
     CHECK_THAT(error("world.bodies_in(1, 2)"),

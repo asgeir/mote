@@ -170,6 +170,7 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
     if (B2_IS_NULL(made))
         throw std::logic_error("mote::World: Box2D refused a character's shape");
     body.shapes = 1;
+    body.category = category::character;
     b2MotionLocks locks{ };
     locks.angularZ = true;
     b2Body_SetMotionLocks(body.b2, locks);
@@ -234,12 +235,31 @@ void World::Impl::jump(Body &body, Character &c)
     c.jump_ticks = 0;
 }
 
+/// A dive: a stroke down in liquid, as a stroke up is one up, sharing its cooldown
+/// (design 0014, D1). Nothing out of liquid.
+void World::Impl::dive(Body &body, Character &c)
+{
+    if (body.submerged < swimming || c.stroke_cooldown > 0)
+        return;
+    const float mass = b2Body_GetMass(body.b2);
+    const float vy = b2Body_GetLinearVelocity(body.b2).y;
+    const float speed = stroke * c.def.jump_speed / std::fmax(1.0f, body.liquid_density);
+    // Down is +y: the kick brings its speed down to `speed`, no more.
+    const float dv = std::fmax(0.0f, speed - vy);
+    b2Body_ApplyLinearImpulseToCenter(body.b2, vec(0, mass * dv), true);
+    c.stroke_cooldown = stroke_ticks;
+}
+
 // One piece, so it reads in the order of Box2D's sample, DynamicMover::Update.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void World::Impl::steer(Body &body, Character &c)
 {
     if (c.stroke_cooldown > 0)
         --c.stroke_cooldown;
+    if (c.dive_wanted) {
+        dive(body, c);
+        c.dive_wanted = false;
+    }
     if (c.jump_wanted) {
         jump(body, c);
         c.jump_wanted = false;
@@ -326,8 +346,10 @@ void World::Impl::steer(Body &body, Character &c)
         pogo.hertz = pogo_hertz;
         pogo.dampingRatio = pogo_damping;
         pogo.maxCompressionForce = pogo_force * weight;
-        // Jumping, it mustn't pull the character back down.
-        pogo.maxTensionForce = c.jumping ? 0.0f : pogo_force * weight;
+        // Jumping, it mustn't pull the character back down; nor swimming, where a
+        // character lighter than the liquid floats up off the bottom (design 0014, D1).
+        const bool swims = body.submerged >= swimming;
+        pogo.maxTensionForce = c.jumping || swims ? 0.0f : pogo_force * weight;
         pogo.impulse = c.pogo_impulse;
         pogo.velocity = c.pogo_velocity;
         c.pogo = b2CreatePogoJoint(physics, &pogo);
@@ -373,13 +395,14 @@ BodyId World::spawn_character(int x, int y, const CharacterDef &def)
     return d->spawn_character(x, y, def);
 }
 
-bool World::steer(BodyId id, float throttle, bool jump)
+bool World::steer(BodyId id, float throttle, bool jump, bool dive)
 {
     Body *body = d->character_body(id);
     if (body == nullptr)
         return false;
     body->character->throttle = std::isfinite(throttle) ? std::clamp(throttle, -1.0f, 1.0f) : 0;
     body->character->jump_wanted = body->character->jump_wanted || jump;
+    body->character->dive_wanted = body->character->dive_wanted || dive;
     return true;
 }
 

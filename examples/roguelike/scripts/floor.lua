@@ -18,7 +18,7 @@ floor.tile = 8
 floor.cols, floor.rows = 20, 12 -- tiles in a room
 floor.across, floor.down = 4, 4 -- rooms in a floor
 
-local solid = { ["#"] = true, ["="] = true }
+local solid = { ["#"] = true, ["="] = true, ["_"] = true }
 
 local function passable(t)
     return t ~= nil and not solid[t]
@@ -371,6 +371,15 @@ function floor.lint(template)
             return false, "column " .. c .. "'s exit has no floor"
         end
     end
+    -- A fountain has a drain (design 0014, D4).
+    local fountain, drain = false, false
+    for r = 1, floor.rows do
+        fountain = fountain or template[r]:find("F", 1, true) ~= nil
+        drain = drain or template[r]:find("_", 1, true) ~= nil
+    end
+    if fountain and not drain then
+        return false, "a fountain with no drain"
+    end
     -- An item or a monster stands on something, or it would fall: a bottle, and break.
     for r = 1, floor.rows do
         for c = 1, floor.cols do
@@ -388,7 +397,7 @@ local function feet(c, r)
     return (c - 1) * floor.tile + floor.tile / 2, r * floor.tile
 end
 
-local materials = { ["#"] = "stone", ["="] = "wood", ["~"] = "water" }
+local materials = { ["#"] = "stone", ["="] = "wood", ["~"] = "water", ["_"] = "stone" }
 floor.liquids = { "water", "water", "water", "oil", "acid", "poison_gas" }
 
 -- Makes the floor in the world, which must be clear: its tiles, roughened, its doors,
@@ -442,7 +451,11 @@ function floor.make(depth, seed)
         for c = 1, w do
             local tile = get(c, row)
             local x, y = feet(c, row)
-            if tile == "D" then
+            if tile == "_" then
+                -- A drain's grate, along the top of its stone.
+                local left = (c - 1) * t
+                world.fill_rect(left, (row - 1) * t, left + t - 1, (row - 1) * t, "drain")
+            elseif tile == "D" then
                 local id = world.spawn_box(x - 3, y - 23, 6, 23, "wood")
                 info.doors[#info.doors + 1] = id
             elseif tile == "F" then
@@ -490,14 +503,21 @@ function floor.safe_places(seed, depth)
     return places
 end
 
--- Each tick: the fountains keep their basins full of the floor's liquid.
+floor.fountain_budget = 1200 -- the most a fountain gives, in cells (design 0014, D3)
+
+-- Each tick: the fountains keep their basins full of the floor's liquid, until each has
+-- given its budget. `given` is kept with the floor, so a reload doesn't refill it.
 function floor.tick(info)
     if world.tick() % 4 ~= 0 then
         return
     end
     for _, f in ipairs(info.fountains) do
-        if world.material_at(f.x, f.y) == "air" and world.count(f.x, f.y + 12, 14, info.liquid) < 120 then
+        local given = f.given or 0
+        if given < floor.fountain_budget and world.material_at(f.x, f.y) == "air"
+            and world.count(f.x, f.y + 12, 14, info.liquid) < 120 then
+            local before = world.count(f.x, f.y, 1, info.liquid)
             world.spawn_circle(f.x, f.y, 1, info.liquid)
+            f.given = given + world.count(f.x, f.y, 1, info.liquid) - before
         end
     end
 end

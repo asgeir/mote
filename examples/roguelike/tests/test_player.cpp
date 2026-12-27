@@ -111,6 +111,22 @@ TEST_CASE("the player floats in water, and swims out of it", "[roguelike]")
     CHECK(game.run_until([](const Player &p) { return p.x > water_x1 + 10 && p.on_ground; }, 600));
 }
 
+TEST_CASE("Down dives in the pool, and the player floats up when it is let go", "[roguelike]")
+{
+    Game game;
+    walk_to_water(game);
+    game.release("D");
+    REQUIRE(game.run_until([](const Player &p) { return p.submerged > 0.5; }, 300));
+    game.run(180);
+    const Player floating = game.player();
+    REQUIRE(floating.y < floor_y + 10);
+    // The bottom is 30 cells down; the player's middle is 8 cells over their feet.
+    game.press("Down");
+    CHECK(game.run_until([](const Player &p) { return p.y > floor_y + 15; }, 300));
+    game.release("Down");
+    CHECK(game.run_until([&](const Player &p) { return p.y < floating.y + 2; }, 1800));
+}
+
 TEST_CASE("a wall of 6 cells stops the player, and a jump clears it", "[roguelike]")
 {
     Game game;

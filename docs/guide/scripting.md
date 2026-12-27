@@ -62,11 +62,12 @@ cells, from the top left; y grows downwards.
 | `world.spawn_ball(x, y, radius, material)` | A round body; returns its id, or 0 |
 | `world.spawn_body(x, y, rows, legend)` | A body drawn in rows, its top left at (x, y); returns its id, or 0 |
 | `world.body_at(x, y)` | The id of the body there, or 0 |
-| `world.cast(x0, y0, x1, y1)` | The first cell on the line that blocks sight, a solid cell of the terrain or of a body, as `x, y, material, body` (`body` is 0 for the terrain); nil if the line is clear. The first cell is left out; liquids, powders and gases don't block it |
-| `world.body(id)` | A table: `x`, `y`, `angle`, `vx`, `vy`, `spin`, `cells`, `mass`, `awake`, `character`; or nil once the body is gone |
+| `world.cast(x0, y0, x1, y1 [, filter])` | The first cell on the line that blocks sight, a solid cell of the terrain or of a body, as `x, y, material, body` (`body` is 0 for the terrain); nil if the line is clear. The first cell is left out; liquids, powders and gases don't block it. `filter`, a table, may say `mask`, the categories that block (all, if left out), and `through`, a body whose cells don't |
+| `world.body(id)` | A table: `x`, `y`, `angle`, `vx`, `vy`, `spin`, `cells`, `mass`, `awake`, `character`, `category`; or nil once the body is gone |
+| `world.set_category(id, bits)` | Puts the body in the categories `bits`, which a cast's `mask` picks out: by default 2 for a body and 4 for a character, and 1 is the terrain. A body that breaks keeps them in each piece. False if the body is gone |
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
-| `world.steer(id, throttle, jump)` | Its input from the next tick on: `throttle` from -1 to 1, and whether to jump; false if it isn't a character |
+| `world.steer(id, throttle, jump, dive)` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, and whether to dive; false if it isn't a character |
 | `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`, `touching`; or nil if it isn't a character |
 | `world.watch_hits(id, speed)` | Calls `on_hit` for the body's impacts at `speed` cells a second or faster; 0 stops it. False if the body is gone |
 | `world.shatter_body(id)` | Breaks the body into its cells, which fly off and land; false if it is gone |
@@ -103,13 +104,15 @@ don't take its cells.
 
 `steer` holds until the next `steer`, so a script can steer from the keys held. A jump
 works from the ground. In liquid, with at least half its cells beside it, a jump is a
-swim stroke instead: one every quarter of a second, weaker in denser liquids. `on_ground`
-is true when it stands on ground it can walk on: up to 45°.
+swim stroke instead: one every quarter of a second, weaker in denser liquids. A dive is
+the same stroke down, and does nothing out of liquid. A character lighter than the
+liquid floats back up when it stops. `on_ground` is true when it stands on ground it can
+walk on: up to 45°.
 
 ```lua
 local player = world.spawn_character(30, 344, { material = "flesh" })
 function on_tick()
-    world.steer(player, (right and 1 or 0) - (left and 1 or 0), jumping)
+    world.steer(player, (right and 1 or 0) - (left and 1 or 0), jumping, false)
 end
 ```
 

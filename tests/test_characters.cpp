@@ -187,6 +187,50 @@ TEST_CASE("a character swims up", "[characters]")
     CHECK(bottom - highest > 20);
 }
 
+TEST_CASE("a character dives to the bottom, and floats up when it stops", "[characters]")
+{
+    World world(materials(), 4, 4, 1);
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(0, 100, world.width() - 1, 199, id("water"));
+    run(world, 60);
+    // Flesh floats in water (design 0014, D1).
+    const BodyId p = world.spawn_character(100, 120, player());
+    run(world, 300);
+    const float floating = state(world, p).y;
+    float deepest = floating;
+    for (int i = 0; i < 300; ++i) {
+        world.steer(p, 0, false, true);
+        world.step();
+        deepest = std::fmax(deepest, state(world, p).y);
+    }
+    INFO("floating at " << floating << ", down to " << deepest);
+    CHECK(deepest > 185); // its middle 8 cells above its feet, on the bottom at 200
+    // Let go, it floats back up: slowly, as it is only a little lighter than water.
+    int ticks = 0;
+    while (state(world, p).y > floating + 2 && ticks < 1800) {
+        world.step();
+        ++ticks;
+    }
+    INFO("back up in " << ticks << " ticks");
+    CHECK(ticks < 1800);
+}
+
+TEST_CASE("a dive does nothing on dry ground", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    run(world, 30);
+    const CharacterState before = state(world, p);
+    for (int i = 0; i < 30; ++i) {
+        world.steer(p, 0, false, true);
+        world.step();
+    }
+    const CharacterState after = state(world, p);
+    CHECK(after.on_ground);
+    CHECK(std::abs(after.y - before.y) < 0.1f);
+    CHECK(std::abs(after.vy) < 0.1f);
+}
+
 TEST_CASE("a character pushes a crate", "[characters]")
 {
     World world = world_with_floor();
