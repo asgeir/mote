@@ -117,6 +117,18 @@ own steps (formatting, the build, the tests, the linters) are in `tools/checks.t
   is on Ctrl-C; so is anything a step leaves running when it finishes.
 - **Skip the hooks once** with `git commit --no-verify` or `git push --no-verify`, for
   a work-in-progress commit on your own branch. CI runs the checks anyway.
+- **Your Mac vouches for macOS** ([design 0004](../design/0004-macos-checks-from-the-developers-mac.md)).
+  A pull request's macOS check is the commit status `macos-local`, not a hosted job:
+  hosted macOS runners can take hours to come. When the pre-push hook passes on a Mac,
+  it posts `macos-local` to each pushed commit whose tree is the one it checked, with
+  nothing left uncommitted. A process in the background posts it once GitHub has the
+  commit, through `gh`, which needs to be signed in with write access to the repository.
+  - `python3 tools/check.py vouch-log` shows what it posted, or why it didn't.
+  - After a push with `--no-verify`, or one from Linux, `python3 tools/check.py vouch`
+    on a Mac runs the checks and posts for `HEAD`.
+  - The hosted macOS job still runs on every push to `main`, so a clean machine checks
+    what your Mac vouched for, one merge later. To run it on a pull request's branch,
+    use "Run workflow" on the "checks" workflow in GitHub's Actions tab.
 
 Run one step with `python3 tools/check.py run NAME`, such as `run "fix format"`.
 

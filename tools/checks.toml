@@ -12,7 +12,15 @@ cache_key_files = ["build/ci/CMakeCache.txt"]
 branch = ["pre-commit"]
 links = ["pre-commit", "pre-push"]
 design = ["pre-commit", "pre-push"]
+roadmap = ["pre-push"]
 changelog = ["pre-push"]
+
+# Design 0004: a push from a Mac whose checks pass posts the commit status macos-local,
+# which branch protection requires in place of the hosted macOS job.
+[vouch]
+context = "macos-local"
+platform = "darwin"
+remote_wait = 120
 
 # Secrets: an agent pastes tokens and .env contents into files more readily than a person
 # does. gitleaks checks what is staged at a commit, and the whole history at a push (and

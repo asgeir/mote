@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted (not yet implemented) |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0004: macOS checks from the developer's Mac" (2026-12-27), and in the project-workflow plugin, "Vouch for a platform's checks from the pre-push hook" (2026-12-27) |
 | **Updates** | [0002](0002-layout-build-and-dependencies.md) (CI on macOS and Linux) |
 
 ## Summary
@@ -205,6 +206,38 @@ requests keep needing the hosted macOS job.
 **What it relies on:** `gh`, signed in with an account that has write access to the
 repository. Without it, the poster logs why and posts nothing, and the pull request waits
 for a vouch by hand or a hosted run.
+
+## Implementation notes
+
+From "Implement design 0004: macOS checks from the developer's Mac" (2026-12-27), which
+copies the project-workflow plugin's "Vouch for a platform's checks from the pre-push
+hook" (2026-12-27).
+
+- **The workflow chooses its matrix by the event,** not with an `if` on the macOS job: a
+  job's `if` can't see the `matrix` context, which GitHub expands after it. A pull
+  request's matrix is Linux only; a push to `main` and "Run workflow" get both. The Linux
+  job keeps its name, `pre-push (ubuntu-24.04)`, which the ruleset requires.
+- **The hook now passes git's arguments and lines on.** `.githooks/pre-push` used to read
+  git's lines and drop them; it now pipes them to `check.py pre-push REMOTE URL`, which
+  vouches only when it is given them. CI and a run by hand give none, so they never
+  vouch.
+- **Copying the plugin's `check.py` brought its 0.3.0 checks too:** the roadmap check (an
+  Accepted design must be linked from the roadmap) and `check.py roster --fix`. Mote's
+  `[builtin]` table lists each built-in check's stages, so it gets `roadmap =
+  ["pre-push"]`.
+- **The scaffold takes a doubled brace for a placeholder.** The plugin's first version
+  asked git for `f"{commit}^{{tree}}"`, and bootstrapping a project then failed with
+  "answers missing: tree". It is written without an f-string now, with a comment.
+- **A commit GitHub doesn't have:** `gh api repos/asgeir/mote/commits/<sha>` answers 422,
+  "No commit found for SHA", so the poster waits on that. Whether a status posted before
+  the push lands is refused wasn't tried; the poster never does it.
+- **Tested in the plugin** (`tests/check_plugin.py`, with a fake `gh` on `PATH` that
+  records its calls): a passing push posts to the commit it checked, under `[vouch]`'s
+  context; `vouch-log` shows it; a pushed commit with another tree, a remote not on
+  GitHub, CI, and changes not committed each post nothing, and say why; and a real `git
+  push` to a local remote shows that the hook gives `check.py` git's arguments and lines.
+- **The ruleset changes once this is on `main`,** as the design says: from requiring
+  `pre-push (macos-15)` to requiring `macos-local` from any source.
 
 ## Open questions
 
