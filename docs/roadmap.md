@@ -8,14 +8,14 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Input from Sonde:** Sonde's input tools in the game's window, through two surfaces,
-  `window` and `world`: [design 0007](design/0007-input-from-sonde.md), implemented, in review.
+- **Milestone 4, the player:** the example roguelike begins with a player who walks,
+  climbs, swims and pushes crates: [design 0008](design/0008-the-player.md), accepted.
+  Stains, weapon swings and throwable potions follow in a second design document.
 
 ## Next
 
-- **Milestone 4, the player:** the example roguelike begins: a player controller with
-  slope stepping and buoyancy, stains, weapon swings and throwable potions. Needs a
-  design document.
+- **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
+  unidentified items, and monster AI in Lua.
 
 ## Later
 
@@ -25,8 +25,6 @@ Each needs a design document of its own.
   0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
-- **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
-  unidentified items, and monster AI in Lua.
 - **A production renderer:** today the world is one texture, a colour per cell. A
   renderer for the game proper would add a material system (how each material looks:
   shading, glow, variation, transparency), visual particles (sparks, smoke, splashes
