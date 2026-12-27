@@ -18,12 +18,12 @@ namespace {
 /// The standard materials, and flesh: a solid a little lighter than water.
 const Materials &materials()
 {
-    static const Materials m = [] {
+    static const Materials all = [] {
         Materials m = mote::standard_materials();
         m.add({ .name = "flesh", .density = 0.9f, .colours = { mote::rgb(220, 170, 140) } });
         return m;
     }();
-    return m;
+    return all;
 }
 
 mote::MaterialId id(const char *name)
