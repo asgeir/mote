@@ -25,6 +25,25 @@ mote::Materials materials()
             .spread = 2,
             .lifetime = 200,
             .lifetime_variation = 55 });
+    // Scrolls (design 0012, D1): light, and quick to burn, straight to flame.
+    m.add({ .name = "paper",
+            .state = mote::State::solid,
+            .density = 0.8f,
+            .colours = { mote::rgb(232, 224, 196), mote::rgb(222, 212, 182),
+                         mote::rgb(240, 234, 210) } });
+    m.add({ .material = "paper",
+            .neighbour = "fire",
+            .material_becomes = "fire",
+            .probability = 0.3f });
+    m.add({ .material = "paper",
+            .neighbour = "embers",
+            .material_becomes = "fire",
+            .probability = 0.2f });
+    m.add({ .material = "acid",
+            .neighbour = "paper",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.2f });
     return m;
 }
 

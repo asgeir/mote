@@ -1,0 +1,99 @@
+-- Scrolls (design 0012, D5): a roll of paper, read once. Reading one shows what it is.
+
+local floor = require("floor")
+
+local scrolls = {}
+
+scrolls.kinds = {
+    { name = "fire" },
+    { name = "teleportation" },
+    { name = "identify" },
+}
+
+scrolls.roll = { "pppp", "pppp" }
+local paper = { p = "paper" }
+scrolls.fire_radius = 12
+
+-- A scroll of the item lying with its foot's middle at (x, y), recorded in `lying`, the
+-- scrolls in the world by id. Returns its id, or 0.
+function scrolls.spawn(lying, item, x, y)
+    local id = world.spawn_body(math.floor(x) - 2, math.floor(y) - #scrolls.roll, scrolls.roll, paper)
+    if id ~= 0 then
+        lying[id] = item
+    end
+    return id
+end
+
+-- Throws a scroll from the character `self`, toward `angle`: light, it goes a short way.
+function scrolls.throw(lying, item, self, angle)
+    local me = world.character(self)
+    local dx, dy = math.cos(angle), math.min(math.sin(angle), 0.3)
+    local id = scrolls.spawn(lying, item, me.x + dx * 9, me.y + 4)
+    if id ~= 0 then
+        local b = world.body(id)
+        world.push_body(id, dx * 40 * b.mass, dy * 40 * b.mass)
+    end
+    return id
+end
+
+local read = {}
+
+-- Fire in a ring around the reader, who isn't spared it.
+function read.fire(game)
+    local me = world.character(game.player)
+    for i = 0, 47 do
+        local a = i * math.pi * 2 / 48
+        local x = math.floor(me.x + math.cos(a) * scrolls.fire_radius)
+        local y = math.floor(me.y + math.sin(a) * scrolls.fire_radius)
+        if world.material_at(x, y) == "air" then
+            world.spawn_circle(x, y, 1, "fire")
+        end
+    end
+    return "Flames burst out around you!"
+end
+
+-- To a place on the floor that the stairs can be reached from: the character is made
+-- again there, with a new id.
+function read.teleportation(game, spawn_player)
+    if game.depth == 0 then
+        return "You feel a wrench, and stay where you are."
+    end
+    local places = floor.safe_places(world.seed(), game.depth)
+    local to = places[math.random(#places)]
+    world.remove_body(game.player)
+    spawn_player(to.x, to.y)
+    return "You are somewhere else."
+end
+
+-- One unknown kind in the pack becomes known.
+function read.identify(game, _, items)
+    local unknown, seen = {}, {}
+    for slot = 1, 9 do
+        local item = game.pack[slot]
+        if item and not item.labelled and not items.known(game, item) then
+            local k = item.class .. ":" .. item.kind
+            if not seen[k] then
+                seen[k] = true
+                unknown[#unknown + 1] = item
+            end
+        end
+    end
+    if #unknown == 0 then
+        return "You feel knowledgeable, but about nothing you carry."
+    end
+    table.sort(unknown, function(a, b)
+        return a.class .. a.kind < b.class .. b.kind
+    end)
+    local item = unknown[math.random(#unknown)]
+    local was = items.name(game, item)
+    items.learn(game, item)
+    return was:sub(1, 1):upper() .. was:sub(2) .. " is " .. items.name(game, item) .. "."
+end
+
+-- Reads a scroll of `kind`: its effect, and a message. spawn_player(x, y) makes the
+-- player anew; `items` is the items module, for identify.
+function scrolls.read(kind, game, spawn_player, items)
+    return read[kind](game, spawn_player, items)
+end
+
+return scrolls

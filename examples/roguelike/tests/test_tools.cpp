@@ -197,7 +197,7 @@ TEST_CASE("a reload keeps the player, their health and stains, and bottles in fl
     CHECK(game.lua("game.player") == player);
     CHECK(health(game) == health_before);
     CHECK(stain(game, "acid") == acid);
-    CHECK(game.lua("game.potion") == "2");
+    CHECK(game.lua("game.chosen") == "2");
     // The bottle still breaks, and the game goes on.
     REQUIRE(game.run_until([&](const Player &) { return game.lua("next(game.bottles)") == "nil"; },
                            240));

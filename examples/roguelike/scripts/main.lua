@@ -1,12 +1,14 @@
 -- The roguelike: its first level, and a player who walks, jumps and swims (design 0008),
 -- is stained by what they touch, swings a sword, and drinks and throws potions (design
--- 0009).
+-- 0009), goes down the dungeon's floors (design 0011), and finds items there (design
+-- 0012).
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up
 --   F: swing the sword toward the pointer
---   1 to 4: pick a potion (water, oil, acid, poison)
---   Q: throw it toward the pointer; E: drink it
+--   1 to 9: choose a slot of the pack; G: pick up the item nearest
+--   E: use the chosen item (drink a potion, read a scroll); Q: throw it at the pointer
+--   Down or S, at the stairs: go down
 --   R, once dead: start again
 --
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
@@ -16,6 +18,8 @@ local stains = require("stains")
 local sword = require("sword")
 local potions = require("potions")
 local floor = require("floor")
+local items = require("items")
+local scrolls = require("scrolls")
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
 -- keep, so a reload keeps it (design 0010): the player, their health and stains, and
@@ -33,16 +37,27 @@ local player = {
 local left = { A = true, Left = true }
 local right = { D = true, Right = true }
 local up = { Space = true, W = true, Up = true }
-local picks = { ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4 }
+local picks = {}
+for slot = 1, items.slots do
+    picks[tostring(slot)] = slot
+end
 local down = { Down = true, S = true }
 
--- What isn't in the world: health, stains, input.
+-- What isn't in the world: health, stains, the pack, input. The pack starts with a
+-- labelled potion of each kind (design 0012, D7).
 local function fresh()
     game.held = {}
     game.health = 100
     game.stains = stains.new()
-    game.potion = 1
-    game.bottles = {}
+    game.pack = {}
+    for slot, kind in ipairs(potions.kinds) do
+        game.pack[slot] = { class = "potion", kind = kind.name, labelled = true }
+    end
+    game.chosen = 1
+    game.known = {}
+    game.appearances = items.appearances(world.seed())
+    game.bottles = {} -- the bottles in the world, lying or flying, by id
+    game.scrolls = {} -- the scrolls in the world, by id
     game.facing = 1
     game.pointer = nil
     game.swing = nil
@@ -58,7 +73,8 @@ function on_start()
     game.floor = nil
     game.stairs = level.stairs
     fresh()
-    print("roguelike started: A and D to walk, Space to jump, F to swing, Q to throw, E to drink, Down at the stairs")
+    print("roguelike started: A and D to walk, Space to jump, F to swing, 1 to 9 to choose, "
+        .. "G to pick up, E to use, Q to throw, Down at the stairs")
 end
 
 function on_reload()
@@ -88,9 +104,65 @@ local function descend()
     game.player = world.spawn_character(game.floor.start.x, game.floor.start.y, player)
     game.door = nil
     game.bottles = {}
+    game.scrolls = {}
+    items.place(game, game.floor.items, world.seed(), game.depth)
     game.swing = nil
     game.broken = nil
     game.message = "You go down to floor " .. game.depth .. "."
+end
+
+-- "a murky potion" to "A murky potion", to start a sentence.
+local function capital(s)
+    return s:sub(1, 1):upper() .. s:sub(2)
+end
+
+local function spawn_player(x, y)
+    game.player = world.spawn_character(x, y, player)
+end
+
+-- A bottle broke at (x, y): seeing what it spilled identifies its kind (D4).
+local function broke(item, x, y)
+    game.broken = { x = x, y = y, potion = item.kind }
+    local was = items.name(game, item)
+    if items.learn(game, item) then
+        game.message = capital(was) .. " was " .. item.kind .. "."
+    else
+        game.message = "A bottle of " .. item.kind .. " breaks."
+    end
+end
+
+-- Uses the chosen item (D2): drinks a potion, reads a scroll. Either identifies it.
+local function use()
+    local item = game.pack[game.chosen]
+    if not item then
+        game.message = "Slot " .. game.chosen .. " is empty."
+        return
+    end
+    game.pack[game.chosen] = nil
+    local was = items.name(game, item)
+    if item.class == "potion" then
+        game.health = game.health - potions.drink(potions.kind(item.kind), game.stains)
+        items.learn(game, item)
+        game.message = "You drink " .. was .. ": " .. item.kind .. "."
+    else
+        items.learn(game, item)
+        game.message = "You read " .. was .. ". "
+            .. scrolls.read(item.kind, game, spawn_player, items)
+    end
+end
+
+local function throw()
+    local item = game.pack[game.chosen]
+    if not item then
+        game.message = "Slot " .. game.chosen .. " is empty."
+        return
+    end
+    game.pack[game.chosen] = nil
+    if item.class == "potion" then
+        potions.throw(game.bottles, item, game.player, aim())
+    else
+        scrolls.throw(game.scrolls, item, game.player, aim())
+    end
 end
 
 local function at_stairs()
@@ -113,11 +185,13 @@ function on_event(e)
         if e.key == "F" then
             game.swing = sword.start(game.swing, aim())
         elseif picks[e.key] then
-            game.potion = picks[e.key]
+            game.chosen = picks[e.key]
+        elseif e.key == "G" then
+            game.message = items.pick_up(game, game.player)
         elseif e.key == "Q" then
-            potions.throw(game.bottles, potions.kinds[game.potion], game.player, aim())
+            throw()
         elseif e.key == "E" then
-            game.health = game.health - potions.drink(potions.kinds[game.potion], game.stains)
+            use()
         elseif down[e.key] and at_stairs() then
             descend()
         end
@@ -127,10 +201,9 @@ function on_event(e)
 end
 
 function on_hit(e)
-    local kind = potions.on_hit(game.bottles, e)
-    if kind then
-        game.broken = { x = e.x, y = e.y, potion = kind.name }
-        game.message = "A bottle of " .. kind.name .. " breaks."
+    local item = potions.on_hit(game.bottles, e)
+    if item then
+        broke(item, e.x, e.y)
     end
 end
 
@@ -148,6 +221,11 @@ function on_tick()
         level.tick()
     else
         floor.tick(game.floor)
+    end
+    if world.tick() % 10 == 0 then
+        for _, b in ipairs(items.tidy(game)) do
+            broke(b.item, b.x, b.y)
+        end
     end
     local me = world.character(game.player)
     if not me then
@@ -182,7 +260,14 @@ function on_ui()
     ui.bar("Health", game.health / 100)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
-    ui.text("Potion: " .. potions.kinds[game.potion].name .. " (1-4, Q throws, E drinks)")
+    for slot = 1, items.slots do
+        local item = game.pack[slot]
+        if item or slot == game.chosen then
+            ui.text((slot == game.chosen and "> " or "  ") .. slot .. " "
+                .. (item and items.name(game, item) or "(empty)"))
+        end
+    end
+    ui.text("1-9 choose, G picks up, E uses, Q throws")
     if game.message then
         ui.text(game.message)
     end
