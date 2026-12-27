@@ -16,6 +16,7 @@
 #include <array>
 #include <memory>
 #include <unordered_map>
+#include <optional>
 #include <vector>
 
 namespace mote::detail {
@@ -63,6 +64,16 @@ struct Stamp
     int local = 0;
 };
 
+/// A cell a stamp displaced, and how fast it would be thrown.
+struct Displaced
+{
+    int x = 0;
+    int y = 0;
+    Cell cell;
+    float vx = 0;
+    float vy = 0;
+};
+
 /// What makes a body a character (design 0008): its mover's state, after Box2D's
 /// dynamic mover sample. In cells, cells a second, and y downwards.
 struct Character
@@ -97,6 +108,9 @@ struct Body
     std::size_t count = 0;
     /// Its cells in the world, while it is stamped.
     std::vector<Stamp> stamped;
+    /// The world cells its last stamp covered, kept by the lift for the next stamp: what
+    /// it displaces goes into those it left (design 0015, D1).
+    std::vector<int> was;
     bool in_world = false;
     /// It lost cells, so its shapes are rebuilt.
     bool damaged = false;
@@ -258,8 +272,17 @@ struct World::Impl
     /// Puts a cell displaced from (x, y) back into the world: as a particle with this
     /// velocity, or at the first free cell above: a gas, a slow liquid or powder, or any
     /// cell with too many particles in flight. Lost when there is none.
-    void displace(int x, int y, const detail::Cell &cell, float vx, float vy);
-    void place(int x, int y, const detail::Cell &cell);
+    void displace(int x, int y, const detail::Cell &cell, float vx, float vy,
+                  std::uint32_t from = 0);
+    void place(int x, int y, const detail::Cell &cell, std::uint32_t from = 0);
+    std::optional<std::pair<int, int>> free_spot(int x, int y, std::uint32_t from) const;
+    void put(int x, int y, const detail::Cell &cell);
+    bool fluid(const detail::Cell &cell) const;
+    std::vector<std::pair<int, int>> left_behind(const detail::Body &body, b2Vec2 u) const;
+    void pair_round(std::vector<std::pair<int, int>> &left, std::vector<std::size_t> &flowing,
+                    const std::vector<detail::Displaced> &displaced, b2Vec2 u,
+                    std::vector<std::uint8_t> &gone);
+    void flow_round(detail::Body &body, b2Vec2 v, std::vector<detail::Displaced> &displaced);
     BodyId spawn(int x, int y, int piece_width, int piece_height,
                  std::span<const MaterialId> materials_);
     b2AABB bounds(const detail::Body &body) const;

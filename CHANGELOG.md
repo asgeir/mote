@@ -112,6 +112,13 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Water flows round a moving body ([design
+  0015](docs/design/0015-water-flows-round-bodies.md)): the liquid or gas a body moves
+  into goes into the cells it has just left, on the same line across its motion, and
+  only cells at a liquid's surface are thrown, as a bow wave. A block pushed along under
+  water threw water 27 cells up; now 3. A displaced cell no longer goes up through the
+  body that displaced it while a free cell is near: a splash comes out from under a
+  falling body's sides.
 - `world.steer` takes four arguments: `id, throttle, jump, dive`.
 - A swimming character's legs no longer hold it to the bottom, so one lighter than the
   liquid floats up from it.

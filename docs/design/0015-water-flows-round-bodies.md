@@ -2,9 +2,11 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0015: water flows round bodies" (2026-12-27) |
+| **Updates** | [0005](0005-rigid-bodies.md) (D6, D7: what a body displaces) |
 | **Related** | [0005](0005-rigid-bodies.md) (D6 and D7: what a body displaces, and particles), [0008](0008-the-player.md) (characters, which swim) |
 
 ## Summary
@@ -153,6 +155,50 @@ as much as before. Buoyancy is measured as now.
 
 In the roguelike: the player swimming across the first pool raises the water at most 6
 cells, through Sonde and in a test.
+
+## Implementation notes
+
+In "Implement design 0015: water flows round bodies" (2026-12-27):
+
+- **What showed the spout.** A body pushing through water, not one floating on it. In
+  `mote-tests`' world (`tests/test_bodies.cpp`), with the old code and then the new:
+  - a stone block, 12 by 12, held 23 cells under the surface and pushed at 38 cells a
+    second: the water rose 27 cells, 142 in flight at once; now 3, with 10;
+  - the same block half out of the water: rose 6, 348 in flight; now 4, with 75;
+  - a heavy character walking along the bottom of water 8, 12 and 24 cells deep: rose
+    21, 26 and 21; now 10, 9 and 4.
+
+  The roguelike's swimmer, floating, rose 1 cell either way once settled. The 22
+  measured through Sonde for the design was mostly the splash as the player dropped in
+  off the bank.
+- **Which left cells take water.** D1 said those still air. That put water into cells
+  that had been air: behind a swimmer, above the surface, and on top of a block falling
+  in, which then didn't splash. A left cell now takes it only if, looking behind it
+  against the motion, past the other cells the body left, the first cell is fluid.
+- **The surface (D3)** looks up past the body's own cells, but counts what it displaced
+  as liquid, which was there before it came. Looking at the cells just above, the body
+  was in the way, and nothing was at the surface; looking past the body without counting
+  what it displaced, everything under a body at the surface was.
+- **The pairs.** Paired by rank, a cell went to a line far from its own when the two
+  lists differed in length. Cells are paired on the same line first, then each left over
+  to the nearest line.
+- **Up through the body.** A displaced cell looked for the first free cell straight up,
+  through bodies, so what a swimmer pushed flew from over their head, and what a falling
+  block displaced from on top of it. It now stops at the body that displaced it, looks
+  round about within 8, and only then goes up through it (`free_spot`). Cells displaced
+  when a body breaks, which have no body, go as before.
+- **A roguelike test changed what it does, not what it checks.** "The player
+  pushes the crate into the oil" held D on, so the player followed the crate in and
+  stood on it; wood (0.7) and flesh (0.9) together are nearly as dense as oil (0.8), and
+  it sank. The test now lets go at the edge, and presses D again to go on. Before, the
+  spout had happened to throw the player off.
+- **Sand isn't tested.** Settled sand is terrain (design 0005, D5): a body runs into it
+  rather than displacing it, so the test of sand thrown in front of a block couldn't be
+  set up. Powders are left out of the pairing in the code, as D2 says.
+- **What is left.** A character walking waist-deep at full speed still throws a wave 9
+  or 10 cells high, more than the "few cells" the goals hoped for: the top 2 cells of
+  each column are thrown at up to 0.4 of its speed. Gentler throwing at the surface is a
+  tuning left for later.
 
 ## Open questions
 
