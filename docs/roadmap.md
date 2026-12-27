@@ -9,8 +9,9 @@ changelog and the design documents keep it.
 ## Now
 
 - **Milestone 4, the player's tools:** stains, weapon swings and throwable potions, with
-  the contact events they need. Needs a design document. The player who walks, climbs,
-  swims and pushes crates is done ([design 0008](design/0008-the-player.md)).
+  the impacts they need: [design 0009](design/0009-stains-weapons-and-potions.md),
+  accepted. The player who walks, climbs, swims and pushes crates is done ([design
+  0008](design/0008-the-player.md)).
 
 ## Next
 
