@@ -11,8 +11,8 @@ changelog and the design documents keep it.
 - **Milestone 1, the pixel grid in the sandbox:** a grid in 64×64 chunks with sand,
   water, oil, stone, wood, acid and fire on a fixed 60 Hz tick, a world texture on a
   quad, the sandbox's panel (material brush, pause and step), and the Sonde objects
-  (`sim_stats`, `world_debug`) and frame marks. Needs a design document for the cell
-  layout, the update order and the loop.
+  (`sim_stats`, `world_debug`) and frame marks: implement [design
+  0003](design/0003-the-pixel-grid.md) (accepted).
 
 ## Next
 
