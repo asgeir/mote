@@ -23,6 +23,7 @@ other documents link to them.
 | `docs/design/` | Numbered design documents: why things are as they are ([0001](docs/design/0001-design-documents.md) says how they work) |
 | `docs/roadmap.md` | What is being worked on, what comes next, and what is waiting |
 | `tools/check.py`, `tools/checks.toml` | The checks the hooks and CI run |
+| `.github/workflows/checks.yml` | CI: runs `tools/check.py pre-push` on every pull request |
 
 ## Build and check
 
