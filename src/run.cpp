@@ -1,0 +1,207 @@
+#include <mote/game.h>
+#include <mote/introspection.h>
+#include <mote/marks.h>
+#include <mote/version.h>
+
+#include "introspection.h"
+#include "loop_state.h"
+#include "renderer.h"
+#include "window.h"
+#include "world_access.h"
+
+#include <SDL3/SDL.h>
+#include <imgui.h>
+
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <vector>
+
+namespace mote {
+
+namespace {
+
+/// 60 ticks a second (design 0003, D7).
+constexpr std::uint64_t tick_ns = 1'000'000'000 / 60;
+/// The most ticks a frame runs; time beyond them is dropped.
+constexpr int max_ticks_per_frame = 4;
+
+/// Turns window points into world cells, through the last frame's layout.
+struct PointToCell
+{
+    float density = 1; ///< Pixels a point.
+    WorldView view;
+
+    void map(float px, float py, float &x, float &y) const noexcept
+    {
+        x = (px * density - static_cast<float>(view.x)) / static_cast<float>(view.scale);
+        y = (py * density - static_cast<float>(view.y)) / static_cast<float>(view.scale);
+    }
+};
+
+/// The engine's own panel: the loop's state and controls.
+void engine_panel(const World &world, LoopState &state, const Introspection &introspection)
+{
+    ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Mote");
+    ImGui::Text("Mote %s, %.0f frames a second", std::string(version()).c_str(),
+                static_cast<double>(ImGui::GetIO().Framerate));
+    ImGui::Text("Sonde: %s",
+                !introspection_available()        ? "not in this build"
+                        : introspection.running() ? "listening"
+                                                  : "didn't start");
+    ImGui::Separator();
+    ImGui::Text("Tick %llu, %d this frame", static_cast<unsigned long long>(world.tick()),
+                state.ticks_last_frame);
+    ImGui::Text("%zu chunks awake, %zu cells changed", world.awake_chunks(), world.updated_cells());
+    ImGui::Checkbox("Pause", &state.paused);
+    ImGui::SameLine();
+    if (ImGui::Button("Step")) {
+        state.paused = true;
+        state.step();
+    }
+    ImGui::Checkbox("Show the chunks' dirty rectangles", &state.show_chunks);
+    ImGui::End();
+}
+
+/// Outlines the rectangle each awake chunk visited, and the chunks' grid.
+void chunk_overlay(const World &world, const PointToCell &mapping)
+{
+    ImDrawList *draw = ImGui::GetBackgroundDrawList();
+    const float scale = static_cast<float>(mapping.view.scale) / mapping.density;
+    const float ox = static_cast<float>(mapping.view.x) / mapping.density;
+    const float oy = static_cast<float>(mapping.view.y) / mapping.density;
+    for (int x = 0; x <= world.width(); x += World::chunk_size)
+        draw->AddLine(ImVec2(ox + static_cast<float>(x) * scale, oy),
+                      ImVec2(ox + static_cast<float>(x) * scale,
+                             oy + static_cast<float>(world.height()) * scale),
+                      IM_COL32(255, 255, 255, 30));
+    for (int y = 0; y <= world.height(); y += World::chunk_size)
+        draw->AddLine(ImVec2(ox, oy + static_cast<float>(y) * scale),
+                      ImVec2(ox + static_cast<float>(world.width()) * scale,
+                             oy + static_cast<float>(y) * scale),
+                      IM_COL32(255, 255, 255, 30));
+    WorldAccess::for_each_dirty_rect(world, [&](int x0, int y0, int x1, int y1) {
+        draw->AddRect(
+                ImVec2(ox + static_cast<float>(x0) * scale, oy + static_cast<float>(y0) * scale),
+                ImVec2(ox + static_cast<float>(x1 + 1) * scale,
+                       oy + static_cast<float>(y1 + 1) * scale),
+                IM_COL32(255, 60, 60, 200));
+    });
+}
+
+bool to_event(const SDL_Event &in, const PointToCell &mapping, Event &out)
+{
+    const ImGuiIO &io = ImGui::GetIO();
+    switch (in.type) {
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (io.WantCaptureMouse && in.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+            return false;
+        out.type = in.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? Event::Type::mouse_down
+                                                          : Event::Type::mouse_up;
+        out.button = in.button.button;
+        mapping.map(in.button.x, in.button.y, out.x, out.y);
+        return true;
+    case SDL_EVENT_MOUSE_MOTION:
+        out.type = Event::Type::mouse_move;
+        mapping.map(in.motion.x, in.motion.y, out.x, out.y);
+        return true;
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        if (io.WantCaptureKeyboard)
+            return false;
+        out.type = in.type == SDL_EVENT_KEY_DOWN ? Event::Type::key_down : Event::Type::key_up;
+        out.key = SDL_GetKeyName(in.key.key);
+        return true;
+    default:
+        return false;
+    }
+}
+
+int run_loop(Game &game, const Materials &materials, const RunConfig &config)
+{
+    World world(materials, config.chunks_x, config.chunks_y, config.seed);
+    LoopState state;
+    state.step = [&] {
+        MOTE_MARK("tick.start", world.tick() + 1);
+        world.step();
+        MOTE_MARK("tick.grid_done", world.tick());
+        game.on_tick(world);
+    };
+
+    // Sonde starts before the window, and stops after it (Sonde's design 0068).
+    Introspection introspection(config.name, std::string(version()));
+    introspection.show(world, state);
+
+    Window window(
+            { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
+    WorldRenderer renderer(world.width(), world.height());
+    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(world.width())
+                                    * static_cast<std::size_t>(world.height()));
+    PointToCell mapping;
+
+    game.on_start(world);
+
+    std::uint64_t accumulated = 0;
+    std::uint64_t last = SDL_GetTicksNS();
+    for (std::uint64_t frame = 0; config.frame_limit == 0 || frame < config.frame_limit; ++frame) {
+        MOTE_MARK("frame.start", frame);
+        introspection.pump();
+
+        const Size pixels = window.pixel_size();
+        const Size points = window.point_size();
+        mapping.density = points.width > 0
+                ? static_cast<float>(pixels.width) / static_cast<float>(points.width)
+                : 1.0f;
+        mapping.view = renderer.layout(pixels.width, pixels.height);
+        const bool open = window.poll_events([&](const SDL_Event &in) {
+            Event event;
+            if (to_event(in, mapping, event))
+                game.on_event(event);
+        });
+        if (!open)
+            break;
+
+        const std::uint64_t now = SDL_GetTicksNS();
+        int ticks = 0;
+        if (state.paused) {
+            accumulated = 0;
+        } else {
+            accumulated += now - last;
+            while (accumulated >= tick_ns && ticks < max_ticks_per_frame) {
+                state.step();
+                accumulated -= tick_ns;
+                ++ticks;
+            }
+            if (accumulated >= tick_ns) // too slow: drop the rest
+                accumulated = 0;
+        }
+        last = now;
+        state.ticks_last_frame = ticks;
+
+        world.colour(rgba);
+        window.begin_frame();
+        engine_panel(world, state, introspection);
+        game.on_ui(world);
+        if (state.show_chunks)
+            chunk_overlay(world, mapping);
+        window.end_frame([&] { renderer.draw(rgba, pixels.width, pixels.height); });
+        MOTE_MARK("render.done", frame);
+    }
+    return 0;
+}
+
+} // namespace
+
+int run(Game &game, const Materials &materials, const RunConfig &config)
+{
+    try {
+        return run_loop(game, materials, config);
+    } catch (const std::exception &error) {
+        std::fprintf(stderr, "%s: %s\n", config.name.c_str(), error.what());
+        return 1;
+    }
+}
+
+} // namespace mote

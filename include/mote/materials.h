@@ -1,0 +1,84 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mote {
+
+/// A material's index in its Materials. 0 is air, which every Materials has.
+using MaterialId = std::uint16_t;
+
+/// A colour as RGBA bytes in memory, the order the world texture takes.
+constexpr std::uint32_t rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept
+{
+    return std::uint32_t{ r } | std::uint32_t{ g } << 8 | std::uint32_t{ b } << 16
+            | std::uint32_t{ 0xff } << 24;
+}
+
+/// How a material moves (design 0003, D2): the engine has one routine for each.
+enum class State : std::uint8_t { solid, powder, liquid, gas };
+
+/// One row of the material table.
+struct MaterialDef
+{
+    std::string name;
+    State state = State::solid;
+    /// Relative: air is 0.001, water 1. Heavier displaces lighter; gases rise through
+    /// heavier ones.
+    float density = 1.0f;
+    /// Picked by each cell's variant when the cell is made.
+    std::vector<std::uint32_t> colours = { rgb(255, 0, 255) };
+    /// Cells a tick a liquid or gas moves sideways, at most.
+    std::uint8_t spread = 0;
+    /// Ticks a cell of it lasts, 0 for ever, and how many more at random.
+    std::uint8_t lifetime = 0;
+    std::uint8_t lifetime_variation = 0;
+    /// What it becomes when its lifetime runs out.
+    std::string becomes = "air";
+};
+
+/// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for
+/// each such pair, the cell becomes `material_becomes` and the neighbour
+/// `neighbour_becomes`. An empty name leaves that cell as it is.
+struct Reaction
+{
+    std::string material;
+    std::string neighbour;
+    std::string material_becomes;
+    std::string neighbour_becomes;
+    float probability = 1.0f;
+};
+
+/// The material table and the reactions (design 0003, D2). Names are resolved when a
+/// World is made from it, so materials and reactions can be added in any order.
+class Materials
+{
+public:
+    Materials();
+
+    /// Adds a material; throws std::invalid_argument for a name already there.
+    MaterialId add(MaterialDef material);
+    void add(Reaction reaction);
+
+    /// Throws std::out_of_range for an unknown name.
+    MaterialId id(std::string_view name) const;
+    bool contains(std::string_view name) const noexcept;
+    const MaterialDef &operator[](MaterialId id) const;
+    std::size_t size() const noexcept { return m_materials.size(); }
+
+    const std::vector<MaterialDef> &all() const noexcept { return m_materials; }
+    const std::vector<Reaction> &reactions() const noexcept { return m_reactions; }
+
+private:
+    std::vector<MaterialDef> m_materials;
+    std::vector<Reaction> m_reactions;
+};
+
+/// The materials of milestone 1: sand, water, oil, stone, wood, acid and fire, with the
+/// embers, smoke and steam they make (design 0003, "The materials" and its implementation
+/// notes).
+Materials standard_materials();
+
+} // namespace mote

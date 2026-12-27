@@ -5,7 +5,9 @@ include(Catch)
 
 add_executable(mote-tests
     test_introspection.cpp
+    test_materials.cpp
     test_version.cpp
+    test_world.cpp
 )
 target_link_libraries(mote-tests PRIVATE mote::engine Catch2::Catch2WithMain)
 target_compile_definitions(mote-tests PRIVATE MOTE_EXPECTED_VERSION="${PROJECT_VERSION}")

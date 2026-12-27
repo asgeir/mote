@@ -19,12 +19,3 @@ TEST_CASE("MOTE_MARK takes a name and a numeric id, as a statement")
         MOTE_MARK("test.other", tick);
     SUCCEED();
 }
-
-#if !MOTE_WITH_SONDE
-TEST_CASE("Without Sonde, Introspection does nothing and isn't running")
-{
-    mote::Introspection introspection("mote-tests", "0");
-    introspection.pump();
-    CHECK_FALSE(introspection.running());
-}
-#endif

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted (not yet implemented) |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0003: the pixel grid, its tick and the sandbox" (2026-12-27) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (layout, build and dependencies) |
 
 ## Summary
@@ -476,6 +477,72 @@ engine's panel. A bottom row of stone and two stone walls make a basin to play i
   after 1,000 ticks; a different seed gives a different world.
 - *Sleeping:* a settled world has no awake chunks.
 - *Benchmark:* a `BENCHMARK` of one tick of a full, busy 640×384 world.
+
+## Implementation notes
+
+From "Implement design 0003: the pixel grid, its tick and the sandbox" (2026-12-27).
+
+- **D1's parity bit doesn't survive sleeping chunks.** A cell is skipped when its bit
+  equals the tick's parity. A cell that is visited and doesn't move keeps its bit, and
+  so does every cell of a chunk that sleeps; two ticks later the parity is back to that
+  bit, and the cell would be skipped though it never moved. One bit can't tell "moved
+  this tick" from "moved two ticks ago". So bit 0 of `flags` is a *moved* flag: set
+  when a cell moves or changes, and cleared at the end of the tick from a list of the
+  positions that set it. Each chunk keeps its own list, so the checkerboard's threads
+  (D5) still write only their own. The cell is still 8 bytes.
+- **The moved flag travels with the cell,** so a position has to be listed every time
+  a flagged cell lands on it, even if the cell was already flagged elsewhere. The first
+  version listed a position only when its flag went from clear to set: a flagged cell
+  swapped onto an unlisted position kept its flag for ever, was never visited again,
+  and its chunk went to sleep around it. The fire test found it: fire and smoke froze
+  in mid-air.
+- **A reaction that could still happen keeps its cell awake.** Acid resting on stone
+  doesn't move, so its chunk would sleep before the reaction's draw ever came up. When
+  a cell has a neighbour it could react with, the tick wakes it for the next tick.
+- **Wood burns as embers, a material the design's table doesn't have.** Fire is a gas:
+  wood that became fire rose off at once, and the fire never reached the wood below.
+  Wood next to fire becomes *embers*, a solid with a lifetime that spreads through wood,
+  gives off fire into the air beside it, and leaves smoke. Water turns embers to smoke.
+  It is all data in `standard_materials()`, through D2's tables; no engine code.
+- **Steam always becomes water** when its lifetime runs out, where the table said
+  "water, rarely; else air". A material has one `becomes`, and a chance between two
+  would be a new kind of rule. The amounts are small.
+- **Gases spread sideways only into heavier gases,** and liquids only into lighter ones,
+  through a third precomputed table beside D2's `can_displace` (here `sinks_into` and
+  `rises_into`, one for each direction).
+- **Falling gathers speed,** one cell a tick per tick, up to 8 cells a tick, under the
+  32-cell bound of D3.
+- **`World` has a few more calls than the design's sketch:** `fill_rect()`, `clear()`,
+  `seed()`, `materials()`, `awake_chunks()`, `updated_cells()`, and `count()` over the
+  whole world. `Game` has `on_start()`. `RunConfig` has `name` (the game's name in
+  Sonde) and `frame_limit`, for scripted runs.
+- **`mote::Introspection` is no longer public.** `run()` owns Sonde now, so the class
+  moved into `src/`; `<mote/introspection.h>` keeps `introspection_available()`. Its
+  port objects are added after the world is made and removed before it ends.
+- **`step_once` runs the tick inside the request,** and returns the new tick, rather
+  than asking the loop for one. An agent then reads the result in the next call with no
+  waiting. It pauses the loop first.
+- **Checked by using it** (macOS, Apple silicon):
+  - `ctest`: 21 tests pass in `ci` and in `dev`. The benchmark is tagged `[.]` and run
+    by hand: `build/release/tests/mote-tests "[benchmark]"` measured one tick of a busy
+    640×384 world (16 columns each of sand and water falling) at 4.2 ms in `release`.
+  - The sandbox, through Sonde: `sim_stats.paused` set to true; `world_debug.clear`;
+    a stone disc of radius 30 (2,821 cells) and an acid disc of radius 15 above it;
+    121 calls of `step_once`. The stone went down to 2,569 cells, and `material_at`
+    below the disc still read "stone". Wrong input came back as errors: `no material
+    "lava"`, `"y" must be a whole number`, `"radius" must be within ±1000000`.
+    `model_read` listed the 11 materials.
+- **Circles visit only the cells inside the world.** Review found that a radius from
+  Sonde was unbounded: `spawn_circle` with a radius of a million would have looped
+  4×10¹² times on the game's thread, and squared past `int`. The loops are clamped to the
+  world and use 64-bit distances, and `world_debug` refuses numbers beyond ±1,000,000.
+  - With 16 discs of sand and water falling in the `dev` build (Debug), `sonde marks`
+    timed `tick.start → tick.grid_done` at p50 17 ms, p99 27 ms: under 60 ticks a
+    second, so the loop's cap of 4 ticks a frame dropped time as D7 says. Frames took
+    8.3 ms at p50 once the world had settled. The `release` build has no Sonde, so its
+    tick was measured by the benchmark above.
+  - Painting with the mouse wasn't driven: Sonde can't move SDL's pointer. The brush
+    goes through `World::spawn_circle()`, which the tests and `world_debug` use.
 
 ## Open questions
 

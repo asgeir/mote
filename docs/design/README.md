@@ -13,4 +13,4 @@ new one that updates or supersedes it.
 |-----|-------|--------|-------------|
 | [0001](0001-design-documents.md) | Design documents | Active | |
 | [0002](0002-layout-build-and-dependencies.md) | Repository layout, build and dependencies | Implemented | 2026-12-27 |
-| [0003](0003-the-pixel-grid.md) | The pixel grid, its tick and the sandbox | Accepted | |
+| [0003](0003-the-pixel-grid.md) | The pixel grid, its tick and the sandbox | Implemented | 2026-12-27 |
