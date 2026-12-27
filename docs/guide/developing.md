@@ -69,9 +69,17 @@ change takes effect, and the world stays. `--scripts DIR` runs another folder of
 [scripting.md](scripting.md) describes the Lua API.
 
 The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example game
-(design 0008). Its first level tries the player's moves: A and D or the arrows walk,
-and Space, W or Up jumps, or swims up in liquid. The game is its Lua scripts, in
-`examples/roguelike/scripts/`; it takes the sandbox's options.
+(designs 0008 and 0009). Its first level tries the player's moves and tools:
+- A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid;
+- F swings a sword toward the pointer: left of the start, a door to cut through, and a
+  brazier beyond it;
+- 1 to 4 pick a potion (water, oil, acid, poison), Q throws it toward the pointer, and
+  E drinks it;
+- what the player touches stains them (wet, oiled, burning, acid, poisoned), and the
+  HUD at the top left shows their health and stains; R starts again once dead.
+
+The game is its Lua scripts, in `examples/roguelike/scripts/`; it takes the sandbox's
+options.
 
 **Driving it through Sonde.** In the `dev` build, `sonde start` runs the sandbox, and
 the port `game-loop` has five objects: `sim_stats`, `world_debug`, `pixel_bodies`,
@@ -140,8 +148,8 @@ fix is in.
 
 **The tests** use the public API only, as a game would. `mote-tests` tests the engine;
 it runs scripts through `mote::Simulation`, a world and its scripts without a window.
-`roguelike-tests` tests the roguelike's player through its own scripts and keys, in a
-`Simulation` too. `ctest` runs both.
+`roguelike-tests` tests the roguelike's player and tools through its own scripts, keys
+and pointer, in a `Simulation` too. `ctest` runs both.
 
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:

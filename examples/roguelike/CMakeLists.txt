@@ -17,7 +17,7 @@ mote_set_warnings(mote-roguelike)
 if(MOTE_BUILD_TESTS)
     find_package(Catch2 3 CONFIG REQUIRED)
     include(Catch)
-    add_executable(roguelike-tests tests/test_player.cpp)
+    add_executable(roguelike-tests tests/test_player.cpp tests/test_tools.cpp)
     target_link_libraries(roguelike-tests PRIVATE roguelike-content Catch2::Catch2WithMain)
     target_compile_definitions(roguelike-tests
         PRIVATE MOTE_ROGUELIKE_SCRIPTS="${CMAKE_CURRENT_SOURCE_DIR}/scripts"

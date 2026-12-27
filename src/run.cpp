@@ -257,6 +257,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         world.colour(rgba);
         window.begin_frame();
         engine_panel(world, state, introspection, scripts);
+        simulation.ui();
         game.on_ui(world);
         if (state.show_chunks)
             chunk_overlay(world, mapping);

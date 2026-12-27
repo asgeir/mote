@@ -11,4 +11,16 @@ class World;
 /// function and the argument; a C++ exception becomes a Lua error with its message.
 void bind_world(sol::state_view lua, World &world);
 
+/// Where the scripts' on_ui() is: the `ui` table's functions work only inside it.
+struct UiFrame
+{
+    bool active = false; ///< In on_ui(), within a Dear ImGui frame.
+    bool window_open = false; ///< ui.window() began a window, to end.
+};
+
+/// Makes the global table `ui` in `lua` (design 0009, D6): windows, text, bars and
+/// buttons, drawn by Dear ImGui. Each raises a Lua error outside on_ui(), and the ones
+/// that draw, before ui.window().
+void bind_ui(sol::state_view lua, UiFrame &frame);
+
 } // namespace mote

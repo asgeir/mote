@@ -5,7 +5,15 @@
 namespace mote::detail {
 
 /// What a random draw is for, so that two draws for one cell in one tick differ.
-enum class Purpose : std::uint8_t { side, spread_side, reaction, lifetime, variant, neighbour };
+enum class Purpose : std::uint8_t {
+    side,
+    spread_side,
+    reaction,
+    lifetime,
+    variant,
+    neighbour,
+    scatter
+};
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.
 constexpr std::uint64_t mix(std::uint64_t z) noexcept

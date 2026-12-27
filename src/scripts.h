@@ -12,6 +12,8 @@ namespace mote {
 
 class World;
 struct Event;
+struct Hit;
+struct UiFrame;
 
 /// The game's Lua scripts (design 0006): one LuaJIT state, the libraries of D4, the
 /// `world` table of D8, and the hooks of D3. A reload (D6) builds a new state, and keeps
@@ -42,6 +44,10 @@ public:
 
     void on_tick();
     void on_event(const Event &event);
+    /// on_hit(e) for a watched body's impact (design 0009, D3).
+    void on_hit(const Hit &hit);
+    /// on_ui(), within a Dear ImGui frame (design 0009, D6).
+    void on_ui();
 
     struct Result
     {
@@ -61,6 +67,7 @@ private:
     std::filesystem::path m_folder;
     std::unique_ptr<State> m_state;
     Status m_status;
+    std::unique_ptr<UiFrame> m_ui;
     std::string m_last_reported;
 };
 

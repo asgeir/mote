@@ -61,7 +61,7 @@ Capsule capsule_of(const CharacterDef &def)
 }
 
 /// The ray cast down from the capsule: the nearest hit that isn't the character itself.
-struct Hit
+struct RayHit
 {
     bool hit = false;
     b2Vec2 point = { };
@@ -72,7 +72,7 @@ struct Hit
 struct Cast
 {
     b2BodyId self = b2_nullBodyId;
-    Hit hit;
+    RayHit hit;
 };
 
 float cast_callback(b2ShapeId shape, b2Vec2 point, b2Vec2 normal, float fraction, void *context)
@@ -241,7 +241,7 @@ void World::Impl::steer(Body &body, Character &c)
     const b2Vec2 origin = b2Body_GetWorldPoint(body.b2, capsule.bottom);
     Cast cast{ body.b2, { } };
     b2World_CastRay(physics, origin, vec(0, reach), b2DefaultQueryFilter(), cast_callback, &cast);
-    const Hit &hit = cast.hit;
+    const RayHit &hit = cast.hit;
 
     if (c.jumping) {
         // Time to leave the ground; then the jump ends as it comes down to it.
@@ -351,6 +351,7 @@ CharacterState state_of(const Body &body)
     state.throttle = body.character->throttle;
     state.on_ground = body.character->on_ground && body.character->walkable;
     state.submerged = body.submerged;
+    state.touching = body.character->touching;
     return state;
 }
 

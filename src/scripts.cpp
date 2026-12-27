@@ -5,12 +5,14 @@
 #include <mote/game.h>
 #include <mote/world.h>
 
+#include <imgui.h>
 #include <sol/sol.hpp>
 
 #if MOTE_WITH_SONDE
 #  include <sonde/log.h>
 #endif
 
+#include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -242,7 +244,7 @@ struct Scripts::State
 };
 
 Scripts::Scripts(World &world, std::filesystem::path folder)
-    : m_world(world), m_folder(std::move(folder))
+    : m_world(world), m_folder(std::move(folder)), m_ui(std::make_unique<UiFrame>())
 {
 }
 
@@ -272,6 +274,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(std::string &error)
                        sol::lib::bit32, sol::lib::coroutine);
     lua_State *L = lua.lua_state();
     bind_world(sol::state_view(L), m_world);
+    bind_ui(sol::state_view(L), *m_ui);
 
     lua_pushstring(L, m_folder.c_str());
     lua_newtable(L);
@@ -384,6 +387,43 @@ void Scripts::on_event(const Event &event)
     std::string error;
     if (!call_hook(m_state->lua.lua_state(), "on_event", push, error))
         report("on_event", error);
+}
+
+void Scripts::on_hit(const Hit &hit)
+{
+    if (!m_state)
+        return;
+    const auto push = [&hit](lua_State *L) {
+        lua_createtable(L, 0, 5);
+        lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(hit.body)));
+        lua_setfield(L, -2, "body");
+        lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(hit.other)));
+        lua_setfield(L, -2, "other");
+        lua_pushnumber(L, static_cast<double>(hit.x));
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, static_cast<double>(hit.y));
+        lua_setfield(L, -2, "y");
+        lua_pushnumber(L, static_cast<double>(hit.speed));
+        lua_setfield(L, -2, "speed");
+        return 1;
+    };
+    std::string error;
+    if (!call_hook(m_state->lua.lua_state(), "on_hit", push, error))
+        report("on_hit", error);
+}
+
+void Scripts::on_ui()
+{
+    if (!m_state)
+        return;
+    m_ui->active = true;
+    std::string error;
+    const bool ok = call_hook(m_state->lua.lua_state(), "on_ui", no_arguments, error);
+    if (m_ui->window_open)
+        ImGui::End();
+    *m_ui = UiFrame{ };
+    if (!ok)
+        report("on_ui", error);
 }
 
 Scripts::Result Scripts::run(std::string_view code)

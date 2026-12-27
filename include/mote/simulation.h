@@ -46,10 +46,14 @@ public:
     /// Loads the scripts again (design 0006, D6), keeping the old ones if the new fail.
     /// False with the error in `error`, if given.
     bool reload(std::string *error = nullptr);
-    /// One tick of the world, then the scripts' on_tick().
+    /// One tick of the world, then the scripts' on_hit() for each of its hits() (design
+    /// 0009, D3), then their on_tick().
     void step();
     /// The scripts' on_event().
     void event(const Event &event);
+    /// The scripts' on_ui(), in which they draw with the `ui` table (design 0009, D6).
+    /// Call it within a Dear ImGui frame, between ImGui::NewFrame() and ImGui::Render().
+    void ui();
     /// Runs Lua in the scripts, as Sonde's lua.run does (design 0006, D11): an expression's
     /// results joined by ", ", or statements'. Throws std::runtime_error with the error,
     /// or if no scripts are running.

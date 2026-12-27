@@ -4,6 +4,8 @@
 
 #include <mote/marks.h>
 
+#include <vector>
+
 namespace mote {
 
 Simulation::Simulation(const Materials &materials, int chunks_x, int chunks_y, std::uint64_t seed,
@@ -38,6 +40,10 @@ void Simulation::step()
 {
     MOTE_MARK("tick.start", d->world.tick() + 1);
     d->world.step(); // marks tick.grid_done, lift_done, box2d_done and stamp_done
+    // A copy: on_hit may clear the world, and the hits with it (design 0009, D3).
+    const std::vector<Hit> hits(d->world.hits().begin(), d->world.hits().end());
+    for (const Hit &hit : hits)
+        d->scripts.on_hit(hit);
     d->scripts.on_tick();
     MOTE_MARK("tick.scripts_done", d->world.tick());
 }
@@ -45,6 +51,11 @@ void Simulation::step()
 void Simulation::event(const Event &event)
 {
     d->scripts.on_event(event);
+}
+
+void Simulation::ui()
+{
+    d->scripts.on_ui();
 }
 
 std::string Simulation::lua(std::string_view code)

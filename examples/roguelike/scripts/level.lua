@@ -1,6 +1,7 @@
 -- The first level (design 0008): one room that tries the player's moves, from left to
 -- right. Its floor's top is at y = 344; x and y are cells, y downwards.
 --
+--   left of the start, a wooden door to cut, and a brazier of fire beyond it (design 0009);
 --   a 30° slope up to a ledge, and a 45° slope down from it;
 --   steps of 1 and 3 cells, which the player walks up, and a sand pile;
 --   a pool of water, which flesh floats in, and must swim out of;
@@ -13,6 +14,8 @@ level.floor = 344
 
 -- Where things are, for the scripts and the tests.
 level.start = { x = 30, y = level.floor }
+level.brazier = { x0 = 8, x1 = 12, height = 10 }
+level.door = { x = 17, width = 6, height = 23 }
 level.ledge = { x0 = 100, x1 = 129, y = level.floor - 23 }
 level.steps = { { x = 180, height = 1 }, { x = 200, height = 3 } }
 level.sand = { x = 236, height = 8 }
@@ -27,6 +30,15 @@ function level.build()
     world.fill_rect(0, floor, w - 1, h - 1, "stone")
     world.fill_rect(0, 0, 7, h - 1, "stone")
     world.fill_rect(w - 8, 0, w - 1, h - 1, "stone")
+
+    -- The brazier: a stone block, with fire kept burning on it by level.tick().
+    local brazier = level.brazier
+    world.fill_rect(brazier.x0, floor - brazier.height, brazier.x1, floor - 1, "stone")
+    -- The door, under a stone lintel that holds it upright.
+    local door = level.door
+    world.fill_rect(door.x - 2, floor - door.height - 3, door.x + door.width + 1,
+        floor - door.height - 1, "stone")
+    level.door.id = world.spawn_box(door.x, floor - door.height, door.width, door.height, "wood")
 
     -- The slopes: 30° up from x 60, flat on the ledge, 45° down after it.
     for x = 60, 99 do
@@ -61,6 +73,20 @@ function level.build()
     -- The oil, dug as the water is.
     local oil = level.oil
     world.fill_rect(oil.x0, dry, oil.x1, floor + oil.depth, "oil")
+end
+
+-- Each tick: the brazier's fire, in the air above it.
+function level.tick()
+    if world.tick() % 3 ~= 0 then
+        return
+    end
+    local brazier = level.brazier
+    local top = level.floor - level.brazier.height - 1
+    for x = brazier.x0, brazier.x1 do
+        if world.material_at(x, top) == "air" then
+            world.spawn_circle(x, top, 0, "fire")
+        end
+    end
 end
 
 return level

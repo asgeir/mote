@@ -12,6 +12,16 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-27: A reload loses all of a game's own state.** Reloading the roguelike
+  through Sonde (`object_invoke` `lua.reload`) left `game.health` nil, and `on_ui` failed
+  every frame; before design 0009, `on_tick` failed every tick on a nil `game.player`.
+  As design 0006 (D6) decided, a reload starts Lua afresh, and whatever the scripts
+  kept is lost: the player's id, health, stains and the bottles in flight. The
+  roguelike's `on_reload` now finds the player again, through `world.bodies_in` over
+  the whole world, and starts the rest afresh. Fix: design 0006's option C, a `keep`
+  table of plain values (numbers, strings, booleans and tables of them) copied into the
+  new state, which a design document would settle.
+
 - **2026-12-27: Sonde: `sonde start` runs one application per checkout.** Mote has two
   programs to drive, the sandbox and the roguelike, and `.sonde/config.json` names one
   command to build and run. To check the roguelike (design 0008), its "build" and "run"
@@ -59,7 +69,11 @@ the entry links to it.
   (design 0007 found the panel's button from ImGui's layout by hand). Fix: a screenshot
   hook on `Sonde::Surface`, which the renderer would fill from the frame it has drawn.
   The input half of this entry was fixed in Sonde 1.27.0 and design 0007: before, the
-  brush (design 0003) could be checked only through `world_debug.spawn_circle`.
+  brush (design 0003) could be checked only through `world_debug.spawn_circle`. Again
+  in design 0009: the roguelike's HUD (the `ui` table) could be checked only by a test
+  that draws it into a headless ImGui context, and `screencapture -l` of its window
+  failed with "could not create image from window", for want of the screen-recording
+  permission.
 - **2026-12-27: Sonde: `sonde start` and `sonde status` say the sandbox isn't answering
   when it is.** `sonde start` waited 30 s and printed "not listening on local socket
   mote-sandbox-<instance> … (does it call listenFromEnvironment()?)"; `sonde status`

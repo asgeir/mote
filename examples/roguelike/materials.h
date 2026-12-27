@@ -4,9 +4,10 @@
 
 namespace roguelike {
 
-/// The standard materials, and the roguelike's own: flesh, which characters are made of
-/// (design 0008). It is a solid a little lighter than water, with no reactions: it floats
-/// in water and sinks in oil.
+/// The standard materials, and the roguelike's own:
+/// - flesh, which characters are made of (design 0008): a solid a little lighter than
+///   water, with no reactions, so it floats in water and sinks in oil;
+/// - glass, for potion bottles, and poison gas, for a poison potion's cloud (design 0009).
 mote::Materials materials();
 
 } // namespace roguelike
