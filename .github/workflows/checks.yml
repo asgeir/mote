@@ -41,12 +41,12 @@ jobs:
 
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
-        # SDL3's X11 and Wayland backends need these (vcpkg's sdl3 port lists them), and
-        # some ports build with autotools.
+        # SDL3's X11 and Wayland backends need these (vcpkg's sdl3 port lists them); its
+        # audio and D-Bus dependencies build with autotools and need libltdl.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build pkg-config \
-            autoconf autoconf-archive automake libtool bison \
+            autoconf autoconf-archive automake libtool libltdl-dev bison \
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev \
             libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev
       - name: Install build tools (macOS)
