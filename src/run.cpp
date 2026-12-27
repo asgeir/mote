@@ -46,10 +46,15 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
     ImGui::Begin("Mote");
     ImGui::Text("Mote %s, %.0f frames a second", std::string(version()).c_str(),
                 static_cast<double>(ImGui::GetIO().Framerate));
-    ImGui::Text("Sonde: %s",
-                !introspection_available()        ? "not in this build"
-                        : introspection.running() ? "listening"
-                                                  : "didn't start");
+    const char *sonde = nullptr;
+    if (!introspection_available()) {
+        sonde = "not in this build";
+    } else if (introspection.running()) {
+        sonde = "listening";
+    } else {
+        sonde = "didn't start";
+    }
+    ImGui::Text("Sonde: %s", sonde);
     ImGui::Separator();
     ImGui::Text("Tick %llu, %d this frame", static_cast<unsigned long long>(world.tick()),
                 state.ticks_last_frame);
@@ -74,16 +79,18 @@ void chunk_overlay(const World &world, const PointToCell &mapping)
     const float scale = static_cast<float>(mapping.view.scale) / mapping.density;
     const float ox = static_cast<float>(mapping.view.x) / mapping.density;
     const float oy = static_cast<float>(mapping.view.y) / mapping.density;
-    for (int x = 0; x <= world.width(); x += World::chunk_size)
+    for (int x = 0; x <= world.width(); x += World::chunk_size) {
         draw->AddLine(ImVec2(ox + static_cast<float>(x) * scale, oy),
                       ImVec2(ox + static_cast<float>(x) * scale,
                              oy + static_cast<float>(world.height()) * scale),
                       IM_COL32(255, 255, 255, 30));
-    for (int y = 0; y <= world.height(); y += World::chunk_size)
+    }
+    for (int y = 0; y <= world.height(); y += World::chunk_size) {
         draw->AddLine(ImVec2(ox, oy + static_cast<float>(y) * scale),
                       ImVec2(ox + static_cast<float>(world.width()) * scale,
                              oy + static_cast<float>(y) * scale),
                       IM_COL32(255, 255, 255, 30));
+    }
     WorldAccess::for_each_dirty_rect(world, [&](int x0, int y0, int x1, int y1) {
         draw->AddRect(
                 ImVec2(ox + static_cast<float>(x0) * scale, oy + static_cast<float>(y0) * scale),
@@ -224,7 +231,7 @@ int run(Game &game, const Materials &materials, const RunConfig &config)
     try {
         return run_loop(game, materials, config);
     } catch (const std::exception &error) {
-        std::fprintf(stderr, "%s: %s\n", config.name.c_str(), error.what());
+        (void)std::fprintf(stderr, "%s: %s\n", config.name.c_str(), error.what());
         return 1;
     }
 }

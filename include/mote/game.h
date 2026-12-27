@@ -30,13 +30,13 @@ class Game
 public:
     virtual ~Game() = default;
     /// Once, before the first tick.
-    virtual void on_start(World &) { }
+    virtual void on_start(World & /*world*/) { }
     /// After each tick.
-    virtual void on_tick(World &) { }
+    virtual void on_tick(World & /*world*/) { }
     /// For each input event ImGui doesn't take.
-    virtual void on_event(const Event &) { }
+    virtual void on_event(const Event & /*event*/) { }
     /// Each frame, while Dear ImGui is drawing: the game's panels.
-    virtual void on_ui(World &) { }
+    virtual void on_ui(World & /*world*/) { }
 };
 
 struct RunConfig

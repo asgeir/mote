@@ -33,6 +33,7 @@ jobs:
     env:
       GITLEAKS_VERSION: "8.30.1"
       CLANG_FORMAT_VERSION: "23.1.5"
+      CLANG_TIDY_VERSION: "23.1.8"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,8 +56,8 @@ jobs:
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja pkgconf
-      - name: Install clang-format
-        run: python3 -m pip install "clang-format==${CLANG_FORMAT_VERSION}"
+      - name: Install clang-format and clang-tidy
+        run: python3 -m pip install "clang-format==${CLANG_FORMAT_VERSION}" "clang-tidy==${CLANG_TIDY_VERSION}"
       - name: Install gitleaks
         run: |
           cd "$RUNNER_TEMP"

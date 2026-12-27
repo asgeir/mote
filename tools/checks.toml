@@ -72,7 +72,12 @@ stages = ["pre-commit", "pre-push"]
 when_code = true
 tested_tree = true
 
+# .clang-tidy says which checks, and makes every finding an error. It reads the build's
+# compile_commands.json, so it runs after the build. The clang-tidy from PyPI doesn't know
+# where macOS keeps the C++ headers: the SDK is passed to it.
 [[step]]
 name = "clang-tidy"
-run = "run-clang-tidy -p build/ci -quiet -warnings-as-errors='*' src examples"
-stages = []                    # clang-tidy is not installed yet: set ["pre-push"] once it is
+timeout = 900
+run = "command -v run-clang-tidy.py >/dev/null || { echo 'clang-tidy is not installed: run mise install'; exit 1; }; run-clang-tidy.py -p build/ci -quiet $(test \"$(uname)\" = Darwin && echo \"-extra-arg=-isysroot$(xcrun --show-sdk-path)\") src examples tests"
+stages = ["pre-push"]
+when_code = true

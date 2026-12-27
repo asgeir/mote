@@ -7,6 +7,9 @@ cmake = "4.4.5"
 ninja = "1.13.2"
 python = "3.13.18"
 "pipx:clang-format" = "23.1.5"
+# PyPI has no clang-tidy 23.1.5, so it is the newest 23.1: the same release series as
+# clang-format, so the two read C++ alike.
+"pipx:clang-tidy" = "23.1.8"
 gitleaks = "8.30.1"
 
 [tasks.bootstrap]

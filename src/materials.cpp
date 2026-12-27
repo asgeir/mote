@@ -2,6 +2,7 @@
 
 #include "compiled_materials.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace mote {
@@ -16,9 +17,10 @@ Materials::Materials()
 
 MaterialId Materials::add(MaterialDef material)
 {
-    if (contains(material.name))
+    if (contains(material.name)) {
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\" is already a material");
+    }
     if (material.colours.empty())
         throw std::invalid_argument("mote::Materials: \"" + material.name + "\" has no colours");
     if (m_materials.size() >= 0xffff)
@@ -34,17 +36,16 @@ void Materials::add(Reaction reaction)
 
 bool Materials::contains(std::string_view name) const noexcept
 {
-    for (const MaterialDef &material : m_materials)
-        if (material.name == name)
-            return true;
-    return false;
+    return std::ranges::any_of(
+            m_materials, [name](const MaterialDef &material) { return material.name == name; });
 }
 
 MaterialId Materials::id(std::string_view name) const
 {
-    for (std::size_t i = 0; i < m_materials.size(); ++i)
+    for (std::size_t i = 0; i < m_materials.size(); ++i) {
         if (m_materials[i].name == name)
             return static_cast<MaterialId>(i);
+    }
     throw std::out_of_range("mote::Materials: no material \"" + std::string(name) + "\"");
 }
 
@@ -80,7 +81,7 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
                     && (m_defs[m].state == State::gas ? mine < theirs : mine > theirs);
         }
     }
-    auto resolve = [&](const std::string &name) {
+    const auto resolve = [&](const std::string &name) {
         return name.empty() ? unchanged : materials.id(name);
     };
     for (const Reaction &reaction : materials.reactions()) {

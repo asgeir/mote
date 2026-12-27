@@ -3,6 +3,7 @@
 #include <glad/glad.h>
 
 #include <algorithm>
+#include <array>
 #include <stdexcept>
 #include <string>
 
@@ -39,10 +40,10 @@ unsigned compile(GLenum type, const char *source)
     GLint ok = 0;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
     if (!ok) {
-        char log[1024] = { };
-        glGetShaderInfoLog(shader, sizeof log, nullptr, log);
+        std::array<char, 1024> log{ };
+        glGetShaderInfoLog(shader, static_cast<GLsizei>(log.size()), nullptr, log.data());
         glDeleteShader(shader);
-        throw std::runtime_error(std::string("the world's shader didn't compile: ") + log);
+        throw std::runtime_error(std::string("the world's shader didn't compile: ") + log.data());
     }
     return shader;
 }
@@ -63,7 +64,8 @@ WorldRenderer::WorldRenderer(int width, int height) : m_width(width), m_height(h
 
     const unsigned vertex = compile(GL_VERTEX_SHADER, vertex_source);
     const unsigned fragment = compile(GL_FRAGMENT_SHADER, fragment_source);
-    m_program = glCreateProgram();
+    // Made in the order of the GL calls, after the shaders it links.
+    m_program = glCreateProgram(); // NOLINT(cppcoreguidelines-prefer-member-initializer)
     glAttachShader(m_program, vertex);
     glAttachShader(m_program, fragment);
     glLinkProgram(m_program);
@@ -91,6 +93,8 @@ WorldView WorldRenderer::layout(int pixels_wide, int pixels_high) const noexcept
     return view;
 }
 
+// Not const: it changes the texture's contents, through GL.
+// NOLINTNEXTLINE(readability-make-member-function-const)
 void WorldRenderer::draw(std::span<const std::uint32_t> rgba, int pixels_wide, int pixels_high)
 {
     glBindTexture(GL_TEXTURE_2D, m_texture);

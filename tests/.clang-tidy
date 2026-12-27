@@ -1,0 +1,5 @@
+# The tests: Mote's checks, less one. Catch's REQUIRE stops a test when an optional is
+# empty, which clang-tidy can't see, so every access after one would be flagged.
+InheritParentConfig: true
+Checks: >
+  -bugprone-unchecked-optional-access

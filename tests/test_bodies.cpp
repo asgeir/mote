@@ -293,9 +293,10 @@ TEST_CASE("a tick with 100 bodies falling into a pool", "[.][benchmark]")
     World world(materials(), 10, 6, 1);
     world.fill_rect(0, 360, world.width() - 1, world.height() - 1, id("stone"));
     world.fill_rect(0, 260, world.width() - 1, 359, id("water"));
-    for (int i = 0; i < 100; ++i)
+    for (int i = 0; i < 100; ++i) {
         world.spawn_box(10 + (i % 25) * 25, 20 + (i / 25) * 40, 12, 10,
                         id(i % 2 ? "wood" : "stone"));
+    }
     // A tick's cost, averaged over the first 600 ticks: the fall, the splash and the rest.
     const auto start = std::chrono::steady_clock::now();
     run(world, 600);

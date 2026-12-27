@@ -72,6 +72,8 @@ Window::Window(const WindowConfig &config) : d(std::make_unique<Private>())
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    // ImGui's flags are ints, by its design.
+    // NOLINTNEXTLINE(bugprone-signed-bitwise)
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     ImGui::GetIO().IniFilename = nullptr;
     d->imgui_sdl = ImGui_ImplSDL3_InitForOpenGL(d->window, d->context);
