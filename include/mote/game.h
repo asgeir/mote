@@ -4,6 +4,7 @@
 #include <mote/world.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 namespace mote {
@@ -24,7 +25,8 @@ struct Event
 };
 
 /// A game, as the engine's loop calls it (design 0003, D7). Everything runs on the loop's
-/// thread.
+/// thread. The scripts' hooks (design 0006, D3) run just before each of on_start, on_tick
+/// and on_event.
 class Game
 {
 public:
@@ -49,6 +51,9 @@ struct RunConfig
     std::uint64_t seed = 1;
     /// Stop after this many frames; 0 runs until the window closes. For scripted runs.
     std::uint64_t frame_limit = 0;
+    /// The folder of the game's Lua scripts, whose main.lua is run first (design 0006).
+    /// Empty: no scripts.
+    std::filesystem::path scripts = { };
 };
 
 /// Runs `game` in a window until it closes (design 0003, D7): Sonde, input, ticks at 60 a

@@ -48,17 +48,25 @@ std::uint64_t number(std::string_view option, const char *text, bool allow_zero)
 
 mote::RunConfig parse(int argc, char *const *argv)
 {
-    mote::RunConfig config{ .title = "Mote sandbox", .name = "mote-sandbox" };
+    // The scripts' source folder, so an edit takes effect at F5 with no build (design
+    // 0006, D9).
+    mote::RunConfig config{ .title = "Mote sandbox",
+                            .name = "mote-sandbox",
+                            .scripts = MOTE_SANDBOX_SCRIPTS };
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
-        if (option != "--frames" && option != "--seed")
+        if (option != "--frames" && option != "--seed" && option != "--scripts")
             usage("unknown argument \"" + std::string(option) + "\"");
-        if (i + 1 == argc)
-            usage(std::string(option) + " needs a number");
+        if (i + 1 == argc) {
+            usage(std::string(option)
+                  + (option == "--scripts" ? " needs a folder" : " needs a number"));
+        }
         if (option == "--frames") {
             config.frame_limit = number(option, argv[++i], false);
-        } else {
+        } else if (option == "--seed") {
             config.seed = number(option, argv[++i], true);
+        } else {
+            config.scripts = argv[++i];
         }
     }
     return config;
@@ -195,9 +203,10 @@ int main(int argc, char *const *argv)
     try {
         config = parse(argc, argv);
     } catch (const Usage &wrong) {
-        (void)std::fprintf(stderr,
-                           "mote-sandbox: %s\nusage: mote-sandbox [--frames N] [--seed S]\n",
-                           wrong.what());
+        (void)std::fprintf(
+                stderr,
+                "mote-sandbox: %s\nusage: mote-sandbox [--frames N] [--seed S] [--scripts DIR]\n",
+                wrong.what());
         return 2;
     }
     Sandbox sandbox;

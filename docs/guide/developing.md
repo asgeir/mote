@@ -63,8 +63,14 @@ pauses and steps the world, counts the bodies and the particles in flight, outli
 cells each tick visits, and draws the bodies' Box2D shapes and the terrain's chains.
 `mote-sandbox --frames N` quits after N frames; `--seed S` sets the world's seed.
 
+The sandbox also runs a Lua script, `examples/sandbox/scripts/main.lua`. Hold R to rain
+sand on the pointer; press B to drop a wooden cart. Edit the script and press F5: the
+change takes effect, and the world stays. `--scripts DIR` runs another folder of scripts.
+[scripting.md](scripting.md) describes the Lua API.
+
 **Driving it through Sonde.** In the `dev` build, `sonde start` runs the sandbox, and
-the port `game-loop` has three objects: `sim_stats`, `world_debug` and `pixel_bodies`.
+the port `game-loop` has four objects: `sim_stats`, `world_debug`, `pixel_bodies` and
+`lua`.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -90,9 +96,21 @@ weighs 1, wood 0.7, stone 2.5) moves 50 cells a second faster for 5000.
 `sim_stats` counts the bodies, the awake ones, the Box2D shapes and the particles, and
 its `show_shapes` and `show_chunks` turn the overlays on.
 
+Lua, through the `lua` object ([scripting.md](scripting.md#through-sonde)):
+
+```bash
+sonde call object_invoke '{"object":"lua","method":"run","args":["world.spawn_circle(320, 100, 10, \"sand\")"]}'
+sonde call object_invoke '{"object":"lua","method":"reload"}'
+sonde call event_read '{"sources":["log"]}'
+```
+
 `sonde status` may say the sandbox isn't answering when it is; give `sonde call` the
 socket with `--local mote-sandbox-<instance>` (`sonde endpoint` names it) until Sonde's
 fix is in.
+
+**Two test programs:** `mote-tests` uses the public API only, as a game would.
+`mote-internal-tests` tests what is inside the engine, such as the scripts, which a
+game reaches only through `RunConfig`. `ctest` runs both.
 
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:

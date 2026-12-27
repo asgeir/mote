@@ -12,6 +12,20 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-27: Sonde: a port method returns one plain value, so it can't say "false,
+  because…".** Design 0006 (D10) has `lua.reload` return false and the error. A
+  `Sonde::Value` is a bool, number or string, so a failed reload throws, and the agent
+  sees `reload threw: reloading main.lua: main.lua:45: '=' expected near 'is'`. That
+  works, but a method that has a result and a reason (`{ok, error}`, `{id, warnings}`)
+  can't return both. Fix: let a method return `Sonde::Values` (a map), as properties
+  do.
+- **2026-12-27: A game can't run its scripts without a window.** The scripts (design
+  0006) run only inside `mote::run()`, which opens a window, so their tests use the
+  engine's internal `Scripts`, in a test program that reaches into `src/`
+  (`mote-internal-tests`). The example game will need the same thing to test its potions
+  and monsters. Fix: a public, headless way to run a world with its scripts, a tick at a
+  time, without sol2 in the API (design 0006, D2). It belongs in the design of
+  milestone 4, with the game's own Lua bindings.
 - **2026-12-27: Sonde: a table row with more cells than headers is padded with an empty
   header, without a word.** `pixel_bodies` (design 0005) gave 10 cells a row and 9
   headers, by mistake; `sonde call model_read '{"object":"pixel_bodies"}'` returned the

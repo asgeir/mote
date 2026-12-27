@@ -1,5 +1,7 @@
 #include "introspection.h"
 
+#include "scripts.h"
+
 #include <mote/world.h>
 
 #if MOTE_WITH_SONDE
@@ -242,6 +244,45 @@ Sonde::PortObject pixel_bodies(World &world)
     return object;
 }
 
+/// The scripts (design 0006, D10 and D11): their state, and methods to reload them and
+/// to run Lua in them.
+Sonde::PortObject lua(Scripts &scripts)
+{
+    Sonde::PortObject object{ "mote::Lua", "lua", [&scripts] {
+                                 const Scripts::Status &s = scripts.status();
+                                 return Sonde::Values{
+                                     { "folder", scripts.folder().string() },
+                                     { "loaded", s.loaded },
+                                     { "reloads", s.reloads },
+                                     { "errors", s.errors },
+                                     { "last_error", s.last_error },
+                                 };
+                             } };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "reload",
+          { },
+          [&scripts](Args) {
+              std::string error;
+              if (!scripts.reload(&error))
+                  throw std::runtime_error(error);
+              return Sonde::Value(true);
+          } },
+        { "run",
+          { "code" },
+          [&scripts](Args a) {
+              const auto *code = std::get_if<std::string>(&argument(a, "code").variant());
+              if (!code)
+                  throw std::invalid_argument("\"code\" must be a string of Lua");
+              Scripts::Result result = scripts.run(*code);
+              if (!result.ok)
+                  throw std::runtime_error(result.text);
+              return Sonde::Value(std::move(result.text));
+          } },
+    };
+    return object;
+}
+
 } // namespace
 
 struct Introspection::Private
@@ -268,7 +309,12 @@ Introspection::Introspection(std::string name, std::string version)
             "and read the world, spawn_box and spawn_ball make rigid bodies of a solid "
             "material and return their ids, and push_body gives one an impulse; its table "
             "lists the materials. pixel_bodies' table lists the bodies: where they are and "
-            "how they move. Cells are counted from the top left; y grows downwards.");
+            "how they move. lua shows the game's Lua scripts: whether they are loaded, how "
+            "often they were reloaded, and their errors; its method reload loads them again "
+            "(failing with the error, the old scripts still running), and run(code) runs Lua "
+            "in them and returns its results as text: the world table is there, as in the "
+            "scripts. Script errors and print() also go to Sonde's log, category \"lua\". "
+            "Cells are counted from the top left; y grows downwards.");
     d->running = d->server.start();
 }
 
@@ -279,11 +325,12 @@ bool Introspection::running() const noexcept
     return d->running;
 }
 
-void Introspection::show(World &world, LoopState &state)
+void Introspection::show(World &world, LoopState &state, Scripts &scripts)
 {
     d->port.addObject(sim_stats(world, state));
     d->port.addObject(world_debug(world));
     d->port.addObject(pixel_bodies(world));
+    d->port.addObject(lua(scripts));
 }
 
 void Introspection::pump()
@@ -308,7 +355,7 @@ bool Introspection::running() const noexcept
     return false;
 }
 
-void Introspection::show(World & /*world*/, LoopState & /*state*/) { }
+void Introspection::show(World & /*world*/, LoopState & /*state*/, Scripts & /*scripts*/) { }
 
 void Introspection::pump() { }
 

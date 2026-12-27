@@ -10,7 +10,7 @@ changelog and the design documents keep it.
 
 - **Milestone 3, scripting:** LuaJIT with sol2, the `world` API (`spawn_circle`,
   `carve_circle`, `spawn_pixel_body`), and hot reloading from F5 and from Sonde: [design
-  0006](design/0006-scripting.md), accepted.
+  0006](design/0006-scripting.md), implemented, in review.
 
 ## Next
 
