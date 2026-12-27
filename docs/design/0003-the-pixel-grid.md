@@ -137,6 +137,14 @@ Opened on 2026-12-27.
   *Used:* `PortObject` for both objects (D9). *Not suitable:* a `Snapshot` alone
   (D9, B).
 
+- **Taskflow** (<https://github.com/taskflow/taskflow>), suggested by the maintainer:
+  - It is a task-parallel library: header-only, MIT-licensed, at v4.1.0, and in vcpkg.
+  - Its GPU offloading uses CUDA Graph only, so it doesn't help on macOS.
+
+  *Watched:* for the thread pool that D5 leaves to a later document, where the four
+  checkerboard passes would be a task graph with a barrier between passes. That
+  document should compare it with a plain `std::jthread` pool.
+
 No stateless hash for the randomness was found in these sources (D6, A is Mote's own).
 SplitMix64's output function is the hash: Sandspiel uses it as a generator.
 

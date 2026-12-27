@@ -28,6 +28,10 @@ Each needs a design document of its own.
   `carve_circle`, `spawn_pixel_body`), and hot reloading from F5 and from Sonde.
 - **Milestone 4, the player:** the example roguelike begins: a player controller with
   slope stepping and buoyancy, stains, weapon swings and throwable potions.
+- **Threads for the tick:** run the checkerboard's four passes ([design
+  0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
+  tick needs it, with ThreadSanitizer in CI. Consider
+  [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
 - **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
   unidentified items, and monster AI in Lua.
 
