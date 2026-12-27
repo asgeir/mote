@@ -8,15 +8,16 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Milestone 4, the player's tools:** stains, weapon swings and throwable potions, with
-  the impacts they need: [design 0009](design/0009-stains-weapons-and-potions.md),
-  accepted. The player who walks, climbs, swims and pushes crates is done ([design
-  0008](design/0008-the-player.md)).
+- **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
+  unidentified items, and monster AI in Lua. Needs a design document. Milestone 4, the
+  player and their tools, is done ([design 0008](design/0008-the-player.md), [design
+  0009](design/0009-stains-weapons-and-potions.md)).
 
 ## Next
 
-- **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
-  unidentified items, and monster AI in Lua.
+- **State that survives a reload:** a `keep` table for the scripts (design 0006, D6,
+  option C), as the roguelike loses its player's health and stains at each F5 ([rough
+  edge](rough-edges.md)). Needs a design document.
 
 ## Later
 

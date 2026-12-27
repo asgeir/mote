@@ -8,6 +8,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace mote {
 
@@ -55,6 +57,19 @@ struct CharacterState
     float throttle = 0; ///< Its input, from -1 to 1.
     bool on_ground = false; ///< It stands on ground it can walk on.
     float submerged = 0; ///< The fraction of its cells beside liquid.
+    /// The cells beside its cells at its last stamp (design 0009, D2), counted by
+    /// material, in the order of their ids; air and its own cells left out.
+    std::vector<std::pair<MaterialId, std::uint32_t>> touching;
+};
+
+/// A watched body's impact (design 0009, D3): Box2D's hit event, in cells.
+struct Hit
+{
+    BodyId body = BodyId::none; ///< The watched body.
+    BodyId other = BodyId::none; ///< The body it hit, or none for the terrain.
+    float x = 0; ///< Where they met.
+    float y = 0;
+    float speed = 0; ///< How fast they met, in cells a second.
 };
 
 /// The simulated world (design 0003): a grid of cells in 64×64 chunks, with rigid bodies
@@ -120,6 +135,27 @@ public:
     std::optional<CharacterState> character(BodyId id) const;
     /// Each character, in an order that depends only on the world.
     void for_each_character(const std::function<void(BodyId, const CharacterState &)> &f) const;
+
+    /// Reports the body's impacts at `speed` cells a second or faster in hits(), or stops
+    /// reporting them at 0 (design 0009, D3). A body that breaks keeps the watch on its
+    /// biggest piece, which keeps its id. False if the body is gone; throws
+    /// std::invalid_argument for a speed that is negative or not finite.
+    bool watch_hits(BodyId id, float speed);
+    /// The watched bodies' impacts in the last tick, in the order Box2D reports them: one
+    /// for each pair of bodies, the fastest. A hit between two watched bodies is in it
+    /// twice, once for each.
+    std::span<const Hit> hits() const noexcept;
+    /// Breaks the body into its cells, each flying off at the body's speed there, with a
+    /// little scatter (design 0009, D4). False if the body is gone.
+    bool shatter_body(BodyId id);
+    /// Takes the body and its cells out of the world. False if the body is gone.
+    bool remove_body(BodyId id);
+    /// The bodies, characters included, with a cell within `radius` of (x, y), in the
+    /// order of their ids (design 0009, D5).
+    std::vector<BodyId> bodies_in(int x, int y, int radius) const;
+    /// Carves the cells within `radius` of (x, y) that are bodies' and not characters':
+    /// the terrain and characters stay whole (design 0009, D5).
+    void cut_circle(int x, int y, int radius);
 
     /// The body whose cell is at (x, y), or none.
     BodyId body_at(int x, int y) const noexcept;

@@ -79,6 +79,8 @@ struct Character
     bool jumping = false;
     int jump_ticks = 0;
     int stroke_cooldown = 0;
+    /// What its cells touched at its last stamp (design 0009, D2).
+    std::vector<std::pair<MaterialId, std::uint32_t>> touching;
 };
 
 /// A rigid body made of cells (design 0005, D1).
@@ -103,6 +105,9 @@ struct Body
     float submerged = 0;
     float liquid_density = 0;
     std::unique_ptr<Character> character; ///< Null for a body that isn't one.
+    /// The speed of the impacts reported for it, in cells a second; 0 if it isn't watched
+    /// (design 0009, D3).
+    float watch = 0;
 };
 
 /// A cell in flight (design 0005, D7): in cells, and cells a second.
@@ -162,6 +167,10 @@ struct World::Impl
     b2WorldId physics = b2_nullWorldId;
     std::vector<detail::Body> bodies; ///< By slot; slot 0 is never used.
     std::vector<std::uint32_t> free_slots;
+    /// Each live body's slot, by its Box2D body's index, to find the bodies in a hit.
+    std::unordered_map<std::int32_t, std::uint32_t> slot_of_b2;
+    /// The watched bodies' impacts in the last tick (design 0009, D3).
+    std::vector<Hit> hits;
     std::uint32_t next_id = 1;
     std::unordered_map<std::uint32_t, std::uint32_t> slot_of_id;
     std::size_t live_bodies = 0;
@@ -226,6 +235,9 @@ struct World::Impl
     void stamp_bodies();
     void stamp(std::uint32_t slot);
     void buoy(std::uint32_t slot, int x0, int y0, int x1, int y1);
+    void touch(std::uint32_t slot);
+    void collect_hits();
+    void watch(std::uint32_t slot, float speed);
     /// A body from its own cells (each island of 4 or more of them), its origin's place
     /// and its velocity. Returns its slot.
     std::uint32_t create_body(std::uint32_t id, int piece_width, int piece_height,
@@ -240,8 +252,8 @@ struct World::Impl
     void destroy_body(std::uint32_t slot);
     void destroy_all_bodies();
     /// Puts a cell displaced from (x, y) back into the world: as a particle with this
-    /// velocity, or, slow or with too many particles in flight, at the first free cell
-    /// above. Lost when there is none.
+    /// velocity, or at the first free cell above: a gas, a slow liquid or powder, or any
+    /// cell with too many particles in flight. Lost when there is none.
     void displace(int x, int y, const detail::Cell &cell, float vx, float vy);
     void place(int x, int y, const detail::Cell &cell);
     BodyId spawn(int x, int y, int piece_width, int piece_height,

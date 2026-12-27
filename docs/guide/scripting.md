@@ -7,6 +7,9 @@ runs. [Design 0006](../design/0006-scripting.md) says why it works this way.
 - [Where scripts live](#where-scripts-live)
 - [The hooks](#the-hooks)
 - [The world table](#the-world-table)
+- [Characters](#characters)
+- [Impacts, breaking and cutting](#impacts-breaking-and-cutting)
+- [The ui table](#the-ui-table)
 - [What scripts can use](#what-scripts-can-use)
 - [Keeping the world deterministic](#keeping-the-world-deterministic)
 - [Reloading](#reloading)
@@ -33,6 +36,8 @@ on the loop's thread:
 | `on_start()` | Once, when the scripts first load, before the game's `on_start` |
 | `on_tick()` | After each tick of the world, before the game's `on_tick` |
 | `on_event(e)` | For each input event, before the game's `on_event`. `e.type` is `"mouse_down"`, `"mouse_up"`, `"mouse_move"`, `"key_down"` or `"key_up"`; `e.x` and `e.y` are in cells, `e.button` is 1, 2 or 3, and `e.key` is the key's name, as SDL gives it (`"R"`, `"Space"`) |
+| `on_hit(e)` | For each impact of a watched body in the last tick, after the tick and before `on_tick` (design 0009). `e.body` is the watched body, `e.other` the body it hit or 0 for the terrain, `e.x` and `e.y` where, and `e.speed` how fast, in cells a second |
+| `on_ui()` | Each frame, while Dear ImGui draws, before the game's `on_ui`: the only place the `ui` table works. Not called without a window |
 | `on_reload()` | After a reload, in place of `on_start` |
 
 The engine looks each hook up by name every time it calls it. After a reload, the new
@@ -60,7 +65,12 @@ cells, from the top left; y grows downwards.
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
 | `world.steer(id, throttle, jump)` | Its input from the next tick on: `throttle` from -1 to 1, and whether to jump; false if it isn't a character |
-| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`; or nil if it isn't a character |
+| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`, `touching`; or nil if it isn't a character |
+| `world.watch_hits(id, speed)` | Calls `on_hit` for the body's impacts at `speed` cells a second or faster; 0 stops it. False if the body is gone |
+| `world.shatter_body(id)` | Breaks the body into its cells, which fly off and land; false if it is gone |
+| `world.remove_body(id)` | Takes the body and its cells away; false if it is gone |
+| `world.bodies_in(x, y, radius)` | The ids of the bodies, characters included, with a cell in the circle, smallest first |
+| `world.cut_circle(x, y, radius)` | Carves the bodies' cells in the circle, but not the terrain's or a character's |
 
 A body's materials must be solid (stone, wood). In `spawn_body`, each character of the
 rows is a cell. The legend names the material of each character, and a space is air:
@@ -101,7 +111,62 @@ function on_tick()
 end
 ```
 
+`touching` counts the cells beside the character's cells, by material, at the last
+tick: `{ stone = 4, water = 12 }`. Air and its own cells aren't in it. A game's stains
+come from it: the roguelike's `stains.lua` makes the player wet from `touching.water`.
+
 The roguelike's `examples/roguelike/scripts/main.lua` is a whole example.
+
+## Impacts, breaking and cutting
+
+Design 0009 gives scripts what a game's weapons and thrown things need:
+
+- **Impacts.** `world.watch_hits(bottle, 30)` asks for `on_hit(e)` whenever the bottle
+  hits something at 30 cells a second or faster. Only watched bodies are reported, as
+  Box2D advises. One impact is one call for each pair of bodies in a tick; a hit between
+  two watched bodies calls `on_hit` for each. A body that breaks keeps the watch on its
+  biggest piece.
+- **Breaking.** `world.shatter_body(id)` turns each of the body's cells loose, flying at
+  the body's speed there, with a little scatter: glass leaves shards where it broke.
+  `world.remove_body(id)` leaves nothing.
+- **Cutting.** `world.cut_circle` carves bodies but spares the stone round them and the
+  character swinging. A sword in Lua sweeps a few such circles along an arc, and pushes
+  what `world.bodies_in` finds with `world.push_body`.
+
+```lua
+function on_hit(e)
+    if bottles[e.body] then
+        world.shatter_body(e.body)
+        world.spawn_circle(math.floor(e.x), math.floor(e.y) - 4, 4, "oil")
+        bottles[e.body] = nil
+    end
+end
+```
+
+The roguelike's `sword.lua` and `potions.lua` are whole examples.
+
+## The ui table
+
+In `on_ui()`, a script draws its own windows with Dear ImGui, through the `ui` table:
+
+| Function | What it does |
+|----------|--------------|
+| `ui.window(title, x, y)` | Starts a window, at (x, y) in points when it first appears; ends the one before |
+| `ui.text(s)` | A line of text |
+| `ui.bar(label, fraction)` | A label and a bar filled from 0 to 1 |
+| `ui.button(label)` | A button; true in the frame it was clicked |
+
+Outside `on_ui`, each raises an error, and so do `text`, `bar` and `button` before a
+`ui.window`. The engine ends the last window. The windows don't take the keyboard from
+the world.
+
+```lua
+function on_ui()
+    ui.window("You", 10, 10)
+    ui.bar("Health", game.health / 100)
+    if ui.button("Drink") then drink() end
+end
+```
 
 ## What scripts can use
 

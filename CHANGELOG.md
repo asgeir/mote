@@ -59,6 +59,21 @@ What changed in each release of Mote. The design documents in
 - Sonde: the table `characters`, and a `character` column in `pixel_bodies`.
 - The example roguelike, `mote-roguelike`: a first level of slopes, steps, sand, water,
   a wall, a crate and oil, and a player who walks, jumps and swims, with its tests.
+- The player's tools ([design 0009](docs/design/0009-stains-weapons-and-potions.md)):
+  - `CharacterState::touching`: the cells beside a character, counted by material.
+  - Impacts: `World::watch_hits` and `hits()`, from Box2D's hit events, and the Lua
+    hook `on_hit(e)`.
+  - `World::shatter_body`, which breaks a body into flying cells, and `remove_body`.
+  - `World::bodies_in`, the bodies in a circle, and `cut_circle`, which cuts bodies
+    but spares the terrain and characters.
+  - In Lua, those as `world.watch_hits`, `shatter_body`, `remove_body`, `bodies_in` and
+    `cut_circle`, and `touching` in `world.character()`'s table.
+  - A `ui` table (`window`, `text`, `bar`, `button`) for a game's HUD, drawn in the
+    hook `on_ui()`, and `Simulation::ui()`, which calls it.
+  - Sonde: a `touching` column in `characters`, and `hits` in `sim_stats`.
+- The roguelike: stains (wet, oiled, burning, acid, poisoned) and health, a sword that
+  cuts and pushes, potions of water, oil, acid and poison to drink or throw, a HUD, a
+  door to cut through and a brazier, and the materials glass and poison gas.
 
 ### Changed
 
@@ -77,3 +92,7 @@ What changed in each release of Mote. The design documents in
   at the top right.
 - A game got no keys until its world was clicked: Dear ImGui's first panel had the
   keyboard focus.
+- A small piece of a broken body could hang in the air for good: a slow solid cell was
+  put back where it was, rather than falling. Solid cells now always fly and land.
+- The roguelike failed on every tick after a reload, which had lost the player's id. Its
+  `on_reload` now finds the player in the world.

@@ -105,6 +105,7 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "awake_bodies", world.awake_bodies() },
                                      { "shapes", world.shape_count() },
                                      { "particles", world.particle_count() },
+                                     { "hits", world.hits().size() },
                                  };
                              } };
     object.write = [&state](const std::string &name, const Sonde::Value &value) {
@@ -260,8 +261,18 @@ Sonde::PortObject characters(World &world)
     Sonde::PortObject object{ "mote::Characters", "characters",
                               [count] { return Sonde::Values{ { "count", count() } }; } };
     object.rows = [&world, count](int first, int n) -> std::optional<Sonde::PortRows> {
-        Sonde::PortRows rows{
-            count(), { "id", "x", "y", "vx", "vy", "throttle", "on_ground", "submerged" }
+        Sonde::PortRows rows{ count(),
+                              { "id", "x", "y", "vx", "vy", "throttle", "on_ground", "submerged",
+                                "touching" } };
+        // What it touches (design 0009, D8), as "water 12, oil 3".
+        const auto touching = [&world](const CharacterState &c) {
+            std::string text;
+            for (const auto &[material, cells] : c.touching) {
+                if (!text.empty())
+                    text += ", ";
+                text += world.materials()[material].name + " " + std::to_string(cells);
+            }
+            return text;
         };
         const auto number = [](float v) {
             char text[32];
@@ -271,9 +282,10 @@ Sonde::PortObject characters(World &world)
         int i = 0;
         world.for_each_character([&](BodyId id, const CharacterState &c) {
             if (i >= first && i < first + n)
-                rows.rows.push_back({ { std::to_string(static_cast<std::uint32_t>(id)), number(c.x),
-                                        number(c.y), number(c.vx), number(c.vy), number(c.throttle),
-                                        c.on_ground ? "yes" : "no", number(c.submerged) } });
+                rows.rows.push_back(
+                        { { std::to_string(static_cast<std::uint32_t>(id)), number(c.x),
+                            number(c.y), number(c.vx), number(c.vy), number(c.throttle),
+                            c.on_ground ? "yes" : "no", number(c.submerged), touching(c) } });
             ++i;
         });
         return rows;
@@ -431,8 +443,10 @@ Introspection::Introspection(std::string name, std::string version)
             "lists the materials. pixel_bodies' table lists the bodies: where they are and "
             "how they move, and whether each is a character. characters' table lists the "
             "characters: where they are, how they move, their input (throttle, from -1 to 1), "
-            "whether they stand on ground they can walk on, and the fraction of their cells "
-            "in liquid. lua shows the game's Lua scripts: whether they are loaded, how "
+            "whether they stand on ground they can walk on, the fraction of their cells "
+            "in liquid, and the cells they touch, counted by material. sim_stats' hits counts "
+            "the last tick's impacts of the bodies the scripts watch. lua shows the game's Lua "
+            "scripts: whether they are loaded, how "
             "often they were reloaded, and their errors; its method reload loads them again "
             "(failing with the error, the old scripts still running), and run(code) runs Lua "
             "in them and returns its results as text: the world table is there, as in the "

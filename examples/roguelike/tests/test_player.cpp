@@ -2,89 +2,18 @@
 // mote::Simulation, without a window. Each test walks the first level from the start
 // (scripts/level.lua) as far as it needs.
 
-#include "materials.h"
-
-#include <mote/simulation.h>
+#include "game.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
-#include <functional>
 #include <string>
 
 namespace {
 
-struct Player
-{
-    double x = 0;
-    double y = 0;
-    double vx = 0;
-    double vy = 0;
-    bool on_ground = false;
-    double submerged = 0;
-};
-
-class Game
-{
-public:
-    Game() : m_simulation(roguelike::materials(), 10, 6, 1, MOTE_ROGUELIKE_SCRIPTS)
-    {
-        REQUIRE(m_simulation.start());
-    }
-
-    void press(const std::string &key) { key_event(mote::Event::Type::key_down, key); }
-    void release(const std::string &key) { key_event(mote::Event::Type::key_up, key); }
-
-    void run(int ticks)
-    {
-        for (int i = 0; i < ticks; ++i)
-            m_simulation.step();
-        REQUIRE(m_simulation.script_status().errors == 0);
-    }
-
-    /// Runs until `done`, for at most `ticks`; false if it never was.
-    bool run_until(const std::function<bool(const Player &)> &done, int ticks)
-    {
-        for (int i = 0; i < ticks; ++i) {
-            if (done(player()))
-                return true;
-            run(1);
-        }
-        return done(player());
-    }
-
-    Player player()
-    {
-        const std::string text =
-                m_simulation.lua("(function() local c = world.character(game.player) "
-                                 "return c.x, c.y, c.vx, c.vy, c.on_ground, c.submerged end)()");
-        Player p;
-        std::size_t at = 0;
-        const auto next = [&] {
-            const std::size_t comma = text.find(", ", at);
-            std::string field = text.substr(at, comma - at);
-            at = comma == std::string::npos ? text.size() : comma + 2;
-            return field;
-        };
-        p.x = std::stod(next());
-        p.y = std::stod(next());
-        p.vx = std::stod(next());
-        p.vy = std::stod(next());
-        p.on_ground = next() == "true";
-        p.submerged = std::stod(next());
-        return p;
-    }
-
-    double number(const std::string &code) { return std::stod(m_simulation.lua(code)); }
-
-private:
-    void key_event(mote::Event::Type type, const std::string &key)
-    {
-        m_simulation.event(mote::Event{ .type = type, .key = key });
-    }
-
-    mote::Simulation m_simulation;
-};
+using roguelike::testing::Game;
+using roguelike::testing::Player;
 
 // Where things are in scripts/level.lua.
 constexpr double floor_y = 344;

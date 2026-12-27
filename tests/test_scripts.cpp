@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <imgui.h>
 
 #include <atomic>
 #include <cstdint>
@@ -194,6 +195,58 @@ TEST_CASE("the world table changes the world, with materials by name")
     CHECK(run(simulation, "world.character(" + player + ").on_ground") == "true");
     CHECK(run(simulation, "world.character(" + player + ").x > 60") == "true");
     CHECK(run(simulation, "world.character(" + box + ")") == "nil");
+    // Standing on stone, touching it, and nothing else (design 0009, D2).
+    CHECK(run(simulation, "world.character(" + player + ").touching.stone > 0") == "true");
+    CHECK(run(simulation, "next(world.character(" + player + ").touching, 'stone')") == "nil");
+
+    // Impacts, breaking and cutting (design 0009, D3 to D5).
+    CHECK(run(simulation, "world.watch_hits(" + box + ", 20)") == "true");
+    CHECK(run(simulation, "world.watch_hits(0, 20)") == "false");
+    CHECK(run(simulation, "#world.bodies_in(105, 105, 1)") == "0"); // it fell
+    const std::string on_floor = run(simulation, "world.spawn_box(200, 240, 10, 10, 'wood')");
+    simulation.step();
+    CHECK(run(simulation, "world.bodies_in(205, 245, 2)[1]") == on_floor);
+    run(simulation, "world.cut_circle(205, 245, 2)");
+    simulation.step();
+    CHECK(run(simulation, "world.body(" + on_floor + ").cells < 100") == "true");
+    CHECK(run(simulation, "world.shatter_body(" + on_floor + ")") == "true");
+    CHECK(run(simulation, "world.body(" + on_floor + ")") == "nil");
+    CHECK(run(simulation, "world.remove_body(" + cart + ")") == "true");
+    CHECK(run(simulation, "world.remove_body(" + cart + ")") == "false");
+}
+
+TEST_CASE("on_hit runs for each hit of a watched body, before on_tick")
+{
+    const Folder folder({ { "main.lua", R"(
+        order = {}
+        function on_start()
+            world.fill_rect(0, 200, world.width() - 1, world.height() - 1, "stone")
+            bottle = world.spawn_box(60, 100, 4, 6, "wood")
+            world.watch_hits(bottle, 30)
+        end
+        function on_hit(e)
+            order[#order + 1] = "hit"
+            hit = e
+            world.shatter_body(e.body)
+        end
+        function on_tick()
+            if hit and order[#order] == "hit" then order[#order + 1] = "tick" end
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    for (int i = 0; i < 240; ++i)
+        simulation.step();
+    CHECK(simulation.script_status().errors == 0);
+    CHECK(run(simulation, "table.concat(order, ' ')") == "hit tick");
+    CHECK(run(simulation, "hit.body == bottle") == "true");
+    CHECK(run(simulation, "hit.other") == "0");
+    CHECK(run(simulation, "hit.speed >= 30") == "true");
+    CHECK(run(simulation, "hit.y > 190 and hit.y < 210") == "true");
+    CHECK(run(simulation, "world.body(bottle)") == "nil");
+    // Its cells, flown and landed.
+    REQUIRE(simulation.world().particle_count() == 0);
+    CHECK(simulation.world().count(simulation.world().materials().id("wood")) == 24);
 }
 
 TEST_CASE("a mistake in a call to the world names the function and the argument")
@@ -231,6 +284,13 @@ TEST_CASE("a mistake in a call to the world names the function and the argument"
                ContainsSubstring("world.steer: throttle must be a finite number within ±1"));
     CHECK_THAT(error("world.steer(1, 0, 1)"),
                ContainsSubstring("world.steer: jump must be a boolean, not number"));
+    CHECK_THAT(error("world.watch_hits(1, -1)"),
+               ContainsSubstring("world.watch_hits: mote::World: a hit's speed must be 0 or more"));
+    CHECK_THAT(error("world.bodies_in(1, 2)"),
+               ContainsSubstring("world.bodies_in: takes 3 arguments, not 2"));
+    CHECK_THAT(error("ui.text('hello')"), ContainsSubstring("ui.text: works only in on_ui"));
+    CHECK_THAT(error("ui.window('Game', 0, 0)"),
+               ContainsSubstring("ui.window: works only in on_ui"));
 }
 
 TEST_CASE("an error in a hook is reported, and the next tick runs")
@@ -401,4 +461,47 @@ TEST_CASE("without a folder there are no scripts")
     std::string error;
     CHECK_FALSE(simulation.reload(&error));
     CHECK_THAT(error, ContainsSubstring("no scripts' folder"));
+}
+
+TEST_CASE("on_ui draws with the ui table, in a Dear ImGui frame")
+{
+    const Folder folder({ { "main.lua", R"(
+        frames, clicked = 0, nil
+        function on_ui()
+            frames = frames + 1
+            ui.window("You", 10, 10)
+            ui.text("Health")
+            ui.bar("Health", 0.5)
+            clicked = ui.button("Drink")
+            ui.window("Stains", 10, 100) -- ends the first
+            ui.text("Wet")
+            if frames == 2 then
+                ui.text(nil) -- an error, after a window was begun
+            end
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(640, 360);
+    io.IniFilename = nullptr;
+    unsigned char *pixels = nullptr;
+    int width = 0;
+    int height = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    for (int frame = 0; frame < 3; ++frame) {
+        ImGui::NewFrame();
+        simulation.ui();
+        // Every window the scripts began is ended, even after an error: ImGui would assert.
+        ImGui::Render();
+    }
+    ImGui::DestroyContext();
+
+    CHECK(run(simulation, "frames") == "3");
+    CHECK(run(simulation, "clicked") == "false");
+    CHECK(simulation.script_status().errors == 1);
+    CHECK_THAT(simulation.script_status().last_error,
+               ContainsSubstring("ui.text: text must be a string, not nil"));
 }

@@ -39,6 +39,10 @@ constexpr float liquid_drag = 0.998f;
 constexpr float powder_drag = 0.99f;
 /// Box2D damping, a second, for a body all under liquid; less for one partly under.
 constexpr float submerged_damping = 2.0f;
+/// How fast a shattered body's cells scatter, each way, in cells a second (design 0009,
+/// D4), and how much faster upwards.
+constexpr float scatter_speed = 20.0f;
+constexpr float scatter_lift = 10.0f;
 
 constexpr Cell air{ };
 
@@ -146,6 +150,7 @@ void World::Impl::step()
     update_terrain();
     steer_characters();
     b2World_Step(physics, detail::tick_seconds, detail::substeps);
+    collect_hits();
     MOTE_MARK("tick.box2d_done", tick);
     step_particles();
     stamp_bodies();
@@ -221,6 +226,7 @@ void World::Impl::rebuild(std::uint32_t slot)
     const b2WorldTransform where = b2Body_GetTransform(old.b2);
     const float spin = b2Body_GetAngularVelocity(old.b2);
     const b2BodyId old_b2 = old.b2;
+    const float watched = old.watch;
     const auto found = islands(local, old.width, old.height);
 
     struct Plan
@@ -271,10 +277,14 @@ void World::Impl::rebuild(std::uint32_t slot)
         }
         const b2Vec2 origin = b2TransformPoint(
                 where, vec(static_cast<float>(plan.piece.x0), static_cast<float>(plan.piece.y0)));
+        const bool keeps_id = !kept;
         const std::uint32_t piece_id = kept ? next_id++ : id;
         kept = true;
-        create_body(piece_id, plan.piece.width, plan.piece.height, std::move(plan.piece.cells),
-                    b2WorldTransform{ origin, where.q }, plan.velocity, spin);
+        const std::uint32_t piece = create_body(
+                piece_id, plan.piece.width, plan.piece.height, std::move(plan.piece.cells),
+                b2WorldTransform{ origin, where.q }, plan.velocity, spin);
+        if (keeps_id)
+            watch(piece, watched);
     }
 }
 
@@ -430,7 +440,11 @@ void World::Impl::step_particles()
 void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy)
 {
     const State state = compiled.def(cell.material).state;
-    if (state == State::gas || vx * vx + vy * vy < min_throw_speed * min_throw_speed
+    // A slow liquid or powder is put back at once, and falls in the grid; a solid would
+    // stay where it was put, in the air, so it flies however slow (design 0009,
+    // implementation notes).
+    const bool slow = vx * vx + vy * vy < min_throw_speed * min_throw_speed;
+    if (state == State::gas || (slow && state != State::solid)
         || particles.size() >= detail::max_particles) {
         place(x, y, cell);
         return;
@@ -599,6 +613,8 @@ void World::Impl::stamp(std::uint32_t slot)
     body.in_world = true;
     for (const Displaced &cell : displaced)
         displace(cell.x, cell.y, cell.cell, cell.vx, cell.vy);
+    if (body.character != nullptr)
+        touch(slot);
 
     buoy(slot, x0, y0, x1, y1);
     // Drag (D6), by multiplying rather than std::pow, which may differ between platforms.
@@ -658,6 +674,82 @@ void World::Impl::buoy(std::uint32_t slot, int x0, int y0, int x1, int y1)
     body.liquid_density = densest;
     b2Body_SetLinearDamping(body.b2, submerged_damping * std::fmin(1.0f, under));
     b2Body_SetAngularDamping(body.b2, submerged_damping * std::fmin(1.0f, under));
+}
+
+/// What a stamped character touches (design 0009, D2): the cells beside its cells, each
+/// counted once, by material; air and its own cells left out.
+void World::Impl::touch(std::uint32_t slot)
+{
+    Body &body = bodies[slot];
+    std::vector<int> beside;
+    beside.reserve(body.stamped.size() * 2);
+    for (const Stamp &stamp : body.stamped) {
+        const int x = stamp.world % width;
+        const int y = stamp.world / width;
+        for (const auto &n : detail::neighbours) {
+            const int nx = x + n[0];
+            const int ny = y + n[1];
+            if (!inside(nx, ny))
+                continue;
+            const Cell &cell = at(nx, ny);
+            if (cell.material != 0 && detail::slot_of(cell) != slot)
+                beside.push_back(index(nx, ny));
+        }
+    }
+    std::sort(beside.begin(), beside.end());
+    beside.erase(std::unique(beside.begin(), beside.end()), beside.end());
+    std::vector<std::uint32_t> counts(compiled.count());
+    for (const int i : beside)
+        ++counts[cells[static_cast<std::size_t>(i)].material];
+    auto &touching = body.character->touching;
+    touching.clear();
+    for (std::size_t m = 0; m < counts.size(); ++m) {
+        if (counts[m] != 0)
+            touching.emplace_back(static_cast<MaterialId>(m), counts[m]);
+    }
+}
+
+/// The watched bodies' impacts in Box2D's last step (design 0009, D3): a Hit for each
+/// watched body in each hit event, at its speed or faster. Box2D reports a hit for each
+/// pair of shapes, and a body is many triangles, so one impact is one Hit for each pair of
+/// bodies, at the fastest of their events, in the order of the first.
+void World::Impl::collect_hits()
+{
+    hits.clear();
+    const b2ContactEvents events = b2World_GetContactEvents(physics);
+    const auto body_of = [this](b2ShapeId shape) -> const Body * {
+        if (!b2Shape_IsValid(shape))
+            return nullptr;
+        const auto it = slot_of_b2.find(b2Shape_GetBody(shape).index1);
+        return it == slot_of_b2.end() ? nullptr : &bodies[it->second];
+    };
+    for (int i = 0; i < events.hitCount; ++i) {
+        const b2ContactHitEvent &event = events.hitEvents[i];
+        const Body *a = body_of(event.shapeIdA);
+        const Body *b = body_of(event.shapeIdB);
+        for (const auto &[self, other] : { std::pair{ a, b }, std::pair{ b, a } }) {
+            if (self == nullptr || self->watch <= 0 || event.approachSpeed < self->watch)
+                continue;
+            const Hit hit{ BodyId{ self->id },
+                           other != nullptr ? BodyId{ other->id } : BodyId::none, event.point.x,
+                           event.point.y, event.approachSpeed };
+            const auto same = std::find_if(hits.begin(), hits.end(), [&hit](const Hit &h) {
+                return h.body == hit.body && h.other == hit.other;
+            });
+            if (same == hits.end()) {
+                hits.push_back(hit);
+            } else if (hit.speed > same->speed) {
+                *same = hit;
+            }
+        }
+    }
+}
+
+void World::Impl::watch(std::uint32_t slot, float speed)
+{
+    Body &body = bodies[slot];
+    body.watch = speed;
+    b2Body_EnableHitEvents(body.b2, speed > 0);
 }
 
 b2AABB World::Impl::bounds(const Body &body) const
@@ -735,6 +827,7 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int piece_width, int pi
     def.linearVelocity = velocity;
     def.angularVelocity = spin;
     body.b2 = b2CreateBody(physics, &def);
+    slot_of_b2[body.b2.index1] = slot;
 
     // Shapes from the outline (D4): marching squares, RDP, earcut, a polygon a triangle.
     b2ShapeDef shape = b2DefaultShapeDef();
@@ -797,6 +890,7 @@ void World::Impl::destroy_body(std::uint32_t slot)
 {
     Body &body = bodies[slot];
     lift(slot, false);
+    slot_of_b2.erase(body.b2.index1);
     b2DestroyBody(body.b2);
     slot_of_id.erase(body.id);
     body = Body{ };
@@ -817,6 +911,7 @@ void World::Impl::destroy_all_bodies()
     }
     particles.clear();
     touched.clear();
+    hits.clear();
 }
 
 BodyId World::Impl::spawn(int x, int y, int piece_width, int piece_height,
@@ -955,6 +1050,102 @@ bool World::push_body(BodyId id, float ix, float iy)
         return false;
     b2Body_ApplyLinearImpulseToCenter(d->bodies[it->second].b2, vec(ix, iy), true);
     return true;
+}
+
+bool World::watch_hits(BodyId id, float speed)
+{
+    if (!std::isfinite(speed) || speed < 0)
+        throw std::invalid_argument("mote::World: a hit's speed must be 0 or more");
+    const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == d->slot_of_id.end())
+        return false;
+    d->watch(it->second, speed);
+    return true;
+}
+
+std::span<const Hit> World::hits() const noexcept
+{
+    return d->hits;
+}
+
+bool World::shatter_body(BodyId id)
+{
+    const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == d->slot_of_id.end())
+        return false;
+    const std::uint32_t slot = it->second;
+    const Body &body = d->bodies[slot];
+    const b2WorldTransform where = b2Body_GetTransform(body.b2);
+    std::vector<Particle> flying;
+    for (int j = 0; j < body.height; ++j) {
+        for (int i = 0; i < body.width; ++i) {
+            const Cell &cell = body.cells[static_cast<std::size_t>(j * body.width + i)];
+            if (cell.material == 0)
+                continue;
+            const b2Vec2 p = b2TransformPoint(
+                    where, vec(static_cast<float>(i) + 0.5f, static_cast<float>(j) + 0.5f));
+            const b2Vec2 v = b2Body_GetWorldPointVelocity(body.b2, p);
+            // Scatter from the world's randomness, by the cell's place in the body.
+            const std::uint64_t r = d->draw(static_cast<int>(id) + i, j, detail::Purpose::scatter);
+            const auto unit = [](std::uint64_t bits) {
+                return static_cast<float>(bits & 0xffffU) / 65535.0f * 2.0f - 1.0f;
+            };
+            Cell loose = cell;
+            loose.flags = 0;
+            flying.push_back({ loose, p.x, p.y, v.x + unit(r) * scatter_speed,
+                               v.y + unit(r >> 16) * scatter_speed - scatter_lift });
+        }
+    }
+    d->destroy_body(slot);
+    for (const Particle &p : flying) {
+        const int x = static_cast<int>(std::floor(p.x));
+        const int y = static_cast<int>(std::floor(p.y));
+        if (!d->inside(x, y))
+            continue;
+        if (d->at(x, y).material == 0 && d->particles.size() < detail::max_particles) {
+            d->particles.push_back(p);
+        } else {
+            d->place(x, y, p.cell);
+        }
+    }
+    return true;
+}
+
+bool World::remove_body(BodyId id)
+{
+    const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == d->slot_of_id.end())
+        return false;
+    d->destroy_body(it->second);
+    return true;
+}
+
+std::vector<BodyId> World::bodies_in(int x, int y, int radius) const
+{
+    std::vector<std::uint32_t> ids;
+    d->for_each_in_circle(x, y, radius, [&](int cx, int cy) {
+        const std::uint32_t slot = detail::slot_of(d->at(cx, cy));
+        if (slot != 0)
+            ids.push_back(d->bodies[slot].id);
+    });
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    std::vector<BodyId> found;
+    found.reserve(ids.size());
+    for (const std::uint32_t i : ids)
+        found.push_back(BodyId{ i });
+    return found;
+}
+
+void World::cut_circle(int x, int y, int radius)
+{
+    d->for_each_in_circle(x, y, radius, [&](int cx, int cy) {
+        const std::uint32_t slot = detail::slot_of(d->at(cx, cy));
+        if (slot == 0 || d->bodies[slot].character != nullptr)
+            return;
+        d->make(cx, cy, 0);
+        d->wake(cx, cy);
+    });
 }
 
 void World::for_each_body(const std::function<void(BodyId, const BodyState &)> &f) const

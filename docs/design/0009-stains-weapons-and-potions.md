@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0009: stains, weapons and potions" (2026-12-27) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies, and their cells as particles), [0006](0006-scripting.md) (Lua and its hooks), [0008](0008-the-player.md) (characters, and D1's split of milestone 4) |
 
 ## Summary
@@ -302,6 +303,59 @@ And in the roguelike's, through its keys:
   once a body, which is simpler for Lua.
 - **A bottle and its thrower.** A bottle spawned inside the player's capsule would hit
   it at once. Spawning it clear works; a collision filter between them may be needed.
+
+## Implementation notes
+
+In "Implement design 0009: stains, weapons and potions" (2026-12-27):
+
+- **One impact is many of Box2D's hit events.** Box2D reports a hit for each pair of
+  shapes, and a body is many triangles (design 0005, D4), so a box landing on the floor
+  gave several hits in the same tick, and a bottle would have shattered, then had hits
+  for a body that was gone. `hits()` has one Hit for each pair of bodies a tick, the
+  fastest of their events. A hit between two watched bodies is in it once for each, as
+  the open question proposed.
+- **A broken body's scraps hung in the air.** The sword's first cuts left single cells
+  of wood in mid-air, which stopped the player like a wall. A piece of a body too small
+  to be one (design 0005, D8) is displaced, and `displace()` put a slow cell straight
+  back where it was. That suits a liquid or powder, which then falls in the grid, but a
+  solid stays where it is put. Solid cells now always fly as particles, and land.
+- **The sword cuts with radius 2, 8 cells from the player.** With a radius of 4, the
+  first trial, one swing carved 108 of the door's 138 cells to air: a hole, not a cut.
+  With a reach of 11, the swing passed beyond the door's fallen pieces, which then
+  blocked the player. Now a swing cuts the door into three pieces that keep most of its
+  cells, and they fall.
+- **The level.** The world was full from left to right, so the door and the brazier are
+  left of the start, and the moves of design 0008 to the right are as they were. The
+  door stands under a stone lintel, which holds it upright. There is no cask of oil:
+  the pool of oil already oils the player. The brazier is a block of stone on which
+  `level.tick()` keeps fire burning.
+- **The rates.** Stains fill in a second and wear off in five, as the open question
+  proposed. Fire takes 5 health a second, acid 4 and poison 2: at 10, 8 and 4 the player
+  burned to death while walking out of the brazier. Water and acid put fire out; oil
+  doesn't, as it burns. Fire dries a wet player and then sets them alight, as Noita's
+  fire depletes Wet.
+- **A bottle and its thrower.** A bottle is spawned 8 cells from the player's centre
+  across, 12 up or down, clear of the capsule, and a throw is never steeper down than a
+  little below level, so that the bottle doesn't start in the floor. No collision filter
+  was needed.
+- **`Simulation::ui()`.** `run()` calls the scripts' `on_ui` through it, as it calls
+  the other hooks, and a test can call it in a headless ImGui frame. A `ui` function
+  outside `on_ui` raises an error; one that draws needs `ui.window()` first. Every
+  window a script began is ended, even after an error. The game's windows neither take
+  the focus nor navigate with the keys, so that the world keeps them.
+- **A reload loses the game's state.** As design 0006 (D6) decided, a reload starts Lua
+  afresh. The roguelike's `on_reload` finds the player again, as the one character in
+  the world, and starts health and stains afresh. A `keep` table that survives a reload
+  (design 0006, D6, option C) is in [rough-edges.md](../rough-edges.md).
+- **Checked through Sonde.** In `mote-roguelike` under Sonde (`.sonde/config.json`
+  pointed at it for the check): the `characters` table showed the player touching
+  `stone 4` at the start and `stone 4, wood 10` against the door. One swing (F, the
+  pointer to the left through `input_move`) split the door into three bodies.
+  Through it, at the brazier, the player touched `stone 9, fire 1`, and the Lua state
+  read through `lua.run` had burning 0.99 and health falling. A potion of water (1, E)
+  put the fire out (wet 0.93), and a thrown bottle of oil (2, Q) broke on the steps at
+  (209, 341), leaving 35 cells of oil and 10 of glass there. The HUD couldn't be seen:
+  Sonde can't capture the window ([rough-edges.md](../rough-edges.md)).
 
 ## References
 

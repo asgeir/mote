@@ -26,7 +26,7 @@ struct Event
 
 /// A game, as the engine's loop calls it (design 0003, D7). Everything runs on the loop's
 /// thread. The scripts' hooks (design 0006, D3) run just before each of on_start, on_tick
-/// and on_event.
+/// (on_hit, then on_tick: design 0009), on_event and on_ui.
 class Game
 {
 public:

@@ -2,7 +2,10 @@
 
 #include <mote/world.h>
 
+#include <imgui.h>
 #include <sol/sol.hpp>
+
+#include <algorithm>
 
 #include <cmath>
 #include <cstdint>
@@ -216,10 +219,14 @@ sol::object body_table(sol::this_state state, const BodyState &b)
     return t;
 }
 
-sol::object character_table(sol::this_state state, const CharacterState &c)
+sol::object character_table(sol::this_state state, const World &world, const CharacterState &c)
 {
     sol::state_view lua(state);
     sol::table t = lua.create_table();
+    sol::table touching = lua.create_table();
+    for (const auto &[material, count] : c.touching)
+        touching[world.materials()[material].name] = count;
+    t["touching"] = touching;
     t["x"] = c.x;
     t["y"] = c.y;
     t["vx"] = c.vx;
@@ -252,6 +259,8 @@ double id_number(BodyId id)
 {
     return static_cast<double>(static_cast<std::uint32_t>(id));
 }
+
+void bind_tools(sol::table &t, World *w);
 
 } // namespace
 
@@ -359,7 +368,93 @@ void bind_world(sol::state_view lua, World &world)
                        const std::optional<CharacterState> c = w->character(a.body(0, "id"));
                        if (!c)
                            return sol::lua_nil;
-                       return character_table(state, *c);
+                       return character_table(state, *w, *c);
+                   }));
+    bind_tools(t, w);
+}
+
+namespace {
+
+/// world's functions for impacts, breaking and cutting (design 0009, D3 to D5).
+void bind_tools(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("watch_hits", bound("world.watch_hits", 2, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const auto speed = static_cast<float>(a.number(1, "speed", 1e6));
+                       return a.guard([&] { return w->watch_hits(id, speed); });
+                   }));
+    t.set_function("shatter_body", bound("world.shatter_body", 1, [w](A a, S) {
+                       return w->shatter_body(a.body(0, "id"));
+                   }));
+    t.set_function("remove_body", bound("world.remove_body", 1, [w](A a, S) {
+                       return w->remove_body(a.body(0, "id"));
+                   }));
+    t.set_function("bodies_in", bound("world.bodies_in", 3, [w](A a, S state) {
+                       const std::vector<BodyId> found = w->bodies_in(
+                               a.integer(0, "x"), a.integer(1, "y"), a.integer(2, "radius"));
+                       sol::table ids = sol::state_view(state).create_table(
+                               static_cast<int>(found.size()), 0);
+                       for (std::size_t i = 0; i < found.size(); ++i)
+                           ids[i + 1] = id_number(found[i]);
+                       return ids;
+                   }));
+    t.set_function("cut_circle", bound("world.cut_circle", 3, [w](A a, S) {
+                       w->cut_circle(a.integer(0, "x"), a.integer(1, "y"), a.integer(2, "radius"));
+                   }));
+}
+
+} // namespace
+
+void bind_ui(sol::state_view lua, UiFrame &frame)
+{
+    UiFrame *const f = &frame;
+    sol::table t = lua.create_named_table("ui");
+    using A = const Arguments &;
+    using S = sol::this_state;
+    // A game's panels don't take the focus, or the keys, from the world (design 0009, D6).
+    // ImGui's flags are a signed int, by its design.
+    // NOLINTNEXTLINE(bugprone-signed-bitwise)
+    constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize
+            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav
+            | ImGuiWindowFlags_NoSavedSettings;
+    const auto in_window = [f](A a) {
+        if (!f->active)
+            a.fail("works only in on_ui");
+        if (!f->window_open)
+            a.fail("call ui.window first");
+    };
+
+    t.set_function("window", bound("ui.window", 3, [f](A a, S) {
+                       const std::string title = a.string(0, "title");
+                       const auto x = static_cast<float>(a.number(1, "x", 100'000));
+                       const auto y = static_cast<float>(a.number(2, "y", 100'000));
+                       if (!f->active)
+                           a.fail("works only in on_ui");
+                       if (f->window_open)
+                           ImGui::End();
+                       ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_FirstUseEver);
+                       ImGui::Begin(title.c_str(), nullptr, flags);
+                       f->window_open = true;
+                   }));
+    t.set_function("text", bound("ui.text", 1, [in_window](A a, S) {
+                       const std::string text = a.string(0, "text");
+                       in_window(a);
+                       ImGui::TextUnformatted(text.c_str());
+                   }));
+    t.set_function("bar", bound("ui.bar", 2, [in_window](A a, S) {
+                       const std::string label = a.string(0, "label");
+                       const auto fraction = static_cast<float>(a.number(1, "fraction", 1e6));
+                       in_window(a);
+                       ImGui::TextUnformatted(label.c_str());
+                       ImGui::SameLine();
+                       ImGui::ProgressBar(std::clamp(fraction, 0.0f, 1.0f), ImVec2(120, 0));
+                   }));
+    t.set_function("button", bound("ui.button", 1, [in_window](A a, S) {
+                       const std::string label = a.string(0, "label");
+                       in_window(a);
+                       return ImGui::Button(label.c_str());
                    }));
 }
 
