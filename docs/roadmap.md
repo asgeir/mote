@@ -8,8 +8,10 @@ changelog and the design documents keep it.
 
 ## Now
 
-- Nothing. Water flows round bodies: what a body moving through liquid displaces goes
-  into the cells it left, and only the surface flies, as a bow wave ([design
+- **The game loop:** an amulet on floor 5 to carry back up, floors that are kept, and
+  stairs up ([design 0016](design/0016-the-game-loop.md), accepted).
+- Water flows round bodies: what a body moving through liquid displaces goes into the
+  cells it left, and only the surface flies, as a bow wave ([design
   0015](design/0015-water-flows-round-bodies.md)).
 - The polish is done. Diving, drains and a budget for fountains, a cast that
   sees through the caster, and monsters that stop at drops are in ([design
@@ -23,9 +25,8 @@ changelog and the design documents keep it.
 
 ## Next
 
-A choice between a game loop (a goal, floors that are kept, stairs
-up) and richer minds for monsters and NPCs ("Later"), still to be made. The game loop
-first would give the minds goals to plan for.
+Richer minds for monsters and NPCs ("Later"), once the game loop gives them goals to
+plan for.
 
 ## Later
 

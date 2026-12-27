@@ -6,6 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0011: the dungeon floor" (2026-12-27) |
+| **Updated by** | [0016](0016-the-game-loop.md) (floors are kept, and the stairs go up) |
 | **Related** | [0008](0008-the-player.md) (the player, and the first level), [0009](0009-stains-weapons-and-potions.md) (doors, the brazier, and the rules in Lua), [0010](0010-state-that-survives-a-reload.md) (`keep`) |
 
 ## Summary
