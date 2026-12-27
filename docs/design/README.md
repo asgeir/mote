@@ -26,3 +26,4 @@ new one that updates or supersedes it.
 | [0013](0013-monsters.md) | Monsters | Implemented | 2026-12-27 |
 | [0014](0014-polish-diving-drains-and-sight.md) | Polish: diving, drains and sight | Implemented | 2026-12-27 |
 | [0015](0015-water-flows-round-bodies.md) | Water flows round bodies | Implemented | 2026-12-27 |
+| [0016](0016-the-game-loop.md) | The game loop | Accepted | |
