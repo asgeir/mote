@@ -1,8 +1,8 @@
 # Rough edges
 
-What we hit while using Mote on Mote: something awkward, missing
-or wrong, found in our own checks and investigations before a user found it
-([AGENTS.md](../AGENTS.md#rules)). Each is written down when it is hit, even when there is
+What we hit while using Mote on Mote, and while using Sonde on Mote: something awkward,
+missing or wrong, found in our own checks and investigations before a user found it
+([AGENTS.md](../AGENTS.md#rules)). An entry about Sonde starts "Sonde:". Each is written down when it is hit, even when there is
 no time to fix it then, so it gets fixed later.
 
 Add an entry at the top of "Open": the date, what happened, the command or call that
@@ -11,5 +11,42 @@ commit's subject. Something that needs a design goes in a design document instea
 the entry links to it.
 
 ## Open
+
+- **2026-12-27: Sonde: a game can't be given mouse input or screenshotted.** Checking the
+  sandbox's brush (design 0003) needed a click and a drag in the SDL window; Sonde's
+  input and window tools work on Qt windows only, so the brush was checked only through
+  `world_debug.spawn_circle`, which it calls. Fix: synthetic input and screenshot hooks
+  an embedding application implements (the maintainer has asked the Sonde session for
+  them).
+- **2026-12-27: Sonde: `sonde start` and `sonde status` say the sandbox isn't answering
+  when it is.** `sonde start` waited 30 s and printed "not listening on local socket
+  mote-sandbox-<instance> … (does it call listenFromEnvironment()?)"; `sonde status`
+  said the socket was "held by pid … which doesn't answer". Meanwhile `sonde call
+  object_tree '{}' --local mote-sandbox-<instance>` answered every time. Reported to
+  the Sonde session; `developing.md` says to pass `--local` until it is fixed.
+- **2026-12-27: Sonde: `sonde marks` names the application differently from the other
+  commands.** `sonde marks --legs tick.start,tick.grid_done --local
+  mote-sandbox-<instance>` failed with "unrecognized arguments: --local"; it takes
+  `local:mote-sandbox-<instance>` as a positional argument, where `sonde call` and
+  `sonde tools` take `--local NAME`. Fix: accept both forms in every command.
+- **2026-12-27: Sonde: the mark buffer overflows within seconds in a game.** With the
+  sandbox busy, `sonde marks --legs tick.start,tick.grid_done --for 3
+  local:mote-sandbox-<instance>` reported "lost 13136 marks before they were read: raise
+  Sonde::setMarkCapacity()": two marks a tick and two a frame at 120 Hz. Fix: a default
+  sized for a game loop, or a capacity in `.sonde/config.json`; and say in `sonde marks
+  --help` that without `--for` it sees only what is still in the buffer.
+- **2026-12-27: Sonde: Qt shows through in an application without Qt.** `sonde call
+  object_inspect '{"object":"sim_stats"}'` on a `PortObject` lists `objectName: QString`,
+  and the port's own values as "(dynamic)" properties. Mote has no Qt in its API, so this
+  is noise to an agent. Fix: list a port object's values as its values.
+- **2026-12-27: Sonde: `object_invoke` takes its arguments only by position.** A port
+  method has argument names (`spawn_circle(x, y, radius, material)`), but `sonde describe
+  object_invoke` gives `args` as an array, and `object_inspect` shows the names only for
+  a method with none (`step_once()`). An agent has to know the order from elsewhere.
+  Fix: show the names in `object_inspect`, and accept an object of named arguments.
+- **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
+  brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
+  ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
+  ticks, for input-driven changes.
 
 ## Fixed

@@ -70,6 +70,11 @@ Each rule ends with how it is enforced: by a check that fails, or by review.
   that is a rough edge. When it is awkward, missing something or wrong along the way,
   say so and propose a fix rather than working around it, and record it with the
   `rough-edge` skill in [docs/rough-edges.md](docs/rough-edges.md). *Review.*
+- **Mote also tests Sonde.** Mote is a realistic use of Sonde, and part of its purpose
+  is to find what Sonde lacks. When Sonde is awkward, missing something, inconsistent or
+  wrong, even if it is easy to work around, tell the maintainer in that reply, and
+  record it in [docs/rough-edges.md](docs/rough-edges.md) with "Sonde:" at the start of
+  its sentence. The maintainer passes these on to Sonde. *Review.*
 - **Output in the documentation is real.** Examples and walkthroughs show the output of
   an actual run. When the output changes, run them again; don't edit it by hand.
   *Review.*
