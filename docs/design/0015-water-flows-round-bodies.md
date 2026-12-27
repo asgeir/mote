@@ -200,6 +200,20 @@ In "Implement design 0015: water flows round bodies" (2026-12-27):
   each column are thrown at up to 0.4 of its speed. Gentler throwing at the surface is a
   tuning left for later.
 
+In "Tune the bow wave" (2026-12-27):
+
+- **Most of the 9 or 10 was the far wall.** The walk ran on into the pool's wall, and the
+  water heaped up against it. Stopped in open water, a character wading 12 deep raised
+  it 6 cells, and 8 deep, 7. The tests now push a body only across open water.
+- **Thrown from in front.** A surface cell with no free cell above found the first free
+  cell round about, often the trough behind the body, and was thrown forward from there,
+  up over the body. It now starts in the free cell most in the way it is thrown. Wading
+  12 deep: 6 → 4. 8 deep: still 7, the trough behind the character refilling from the
+  sides; the block cases are unchanged (3 and 4).
+- **Tried and dropped.** Throwing with the body's own velocity added made it worse (8
+  deep: 13 to 22), and so did dropping the upward part of the push away from the
+  centre (8 deep: 10 against the wall, and the surface block's test failed).
+
 ## Open questions
 
 - A body much faster than the water, such as a thrown stone skimming the surface: does

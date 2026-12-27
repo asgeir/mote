@@ -455,7 +455,7 @@ void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy, s
         return;
     }
     // In flight from the first free cell above, through what the body pushes into.
-    const std::optional<std::pair<int, int>> spot = free_spot(x, y, from);
+    const std::optional<std::pair<int, int>> spot = free_spot(x, y, from, vx, vy);
     if (!spot)
         return;
     Cell flying = cell;
@@ -476,10 +476,13 @@ void World::Impl::place(int x, int y, const Cell &cell, std::uint32_t from)
 /// nearest free cell within 8. A cell displaced by the body in slot `from` doesn't go up
 /// through that body unless nothing nearer is free: the bow wave a swimmer pushes starts
 /// in front of them, not over their head, and a splash comes out from under a falling
-/// body's sides (design 0015, implementation notes).
+/// body's sides (design 0015, implementation notes). Round about, it takes the free cell
+/// most in the way (vx, vy), if one is given: a cell thrown forward starts in front of the
+/// body, not in the trough behind it.
 // One piece, so it reads in the order of the design: up, round about, then up through the body.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-std::optional<std::pair<int, int>> World::Impl::free_spot(int x, int y, std::uint32_t from) const
+std::optional<std::pair<int, int>> World::Impl::free_spot(int x, int y, std::uint32_t from,
+                                                          float vx, float vy) const
 {
     const auto up = [&](bool through) -> std::optional<std::pair<int, int>> {
         for (int k = 0; k <= max_rise; ++k) {
@@ -495,15 +498,27 @@ std::optional<std::pair<int, int>> World::Impl::free_spot(int x, int y, std::uin
     };
     if (auto spot = up(false))
         return spot;
+    const bool aimed = vx != 0 || vy != 0;
     for (int r = 1; r <= 8; ++r) {
+        std::optional<std::pair<int, int>> best;
+        float most = -std::numeric_limits<float>::infinity();
         for (int dy = -r; dy <= r; ++dy) {
             for (int dx = -r; dx <= r; ++dx) {
                 if (std::max(std::abs(dx), std::abs(dy)) != r)
                     continue;
-                if (inside(x + dx, y + dy) && at(x + dx, y + dy).material == 0)
+                if (!inside(x + dx, y + dy) || at(x + dx, y + dy).material != 0)
+                    continue;
+                if (!aimed)
                     return std::pair{ x + dx, y + dy };
+                const float along = static_cast<float>(dx) * vx + static_cast<float>(dy) * vy;
+                if (along > most) {
+                    most = along;
+                    best = std::pair{ x + dx, y + dy };
+                }
             }
         }
+        if (best)
+            return best;
     }
     return from != 0 ? up(true) : std::nullopt;
 }

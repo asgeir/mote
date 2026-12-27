@@ -275,7 +275,8 @@ struct World::Impl
     void displace(int x, int y, const detail::Cell &cell, float vx, float vy,
                   std::uint32_t from = 0);
     void place(int x, int y, const detail::Cell &cell, std::uint32_t from = 0);
-    std::optional<std::pair<int, int>> free_spot(int x, int y, std::uint32_t from) const;
+    std::optional<std::pair<int, int>> free_spot(int x, int y, std::uint32_t from, float vx = 0,
+                                                 float vy = 0) const;
     void put(int x, int y, const detail::Cell &cell);
     bool fluid(const detail::Cell &cell) const;
     std::vector<std::pair<int, int>> left_behind(const detail::Body &body, b2Vec2 u) const;

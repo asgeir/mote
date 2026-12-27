@@ -112,6 +112,9 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- A body's bow wave starts in front of it: a displaced cell thrown from round about a
+  body starts in the free cell most in the way it is thrown, not in the trough behind
+  the body. A character wading waist-deep raised the water 6 cells; now 4.
 - Water flows round a moving body ([design
   0015](docs/design/0015-water-flows-round-bodies.md)): the liquid or gas a body moves
   into goes into the cells it has just left, on the same line across its motion, and
