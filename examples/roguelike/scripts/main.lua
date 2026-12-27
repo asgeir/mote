@@ -2,7 +2,8 @@
 -- is stained by what they touch, swings a sword, and drinks and throws potions (design
 -- 0009), goes down the dungeon's floors (design 0011), and finds items (design 0012)
 -- and monsters (design 0013) there. They dive, and the fountains have drains (design
--- 0014).
+-- 0014). The amulet lies on floor 5: carried back up to the first level, it wins the
+-- run. The floors are kept as the player left them, and the stairs go up (design 0016).
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up
@@ -10,7 +11,8 @@
 --   1 to 9: choose a slot of the pack; G: pick up the item nearest
 --   E: use the chosen item (drink a potion, read a scroll); Q: throw it at the pointer
 --   Down or S, at the stairs: go down; elsewhere, in liquid, dive (design 0014)
---   R, once dead: start again
+--   Up or W, at the archway where a floor starts: go up
+--   R, once dead or once the run is won: start the next run, a new dungeon
 --
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
 
@@ -22,10 +24,12 @@ local floor = require("floor")
 local items = require("items")
 local scrolls = require("scrolls")
 local monsters = require("monsters")
+local amulet = require("amulet")
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
 -- keep, so a reload keeps it (design 0010): the player, their health and stains, and
--- the bottles in flight, and which floor they are on.
+-- the bottles in flight, which floor they are on, and what of the floors they left
+-- lives in Lua (design 0016). The floors' worlds are kept by world.save.
 keep.game = keep.game or {}
 game = keep.game
 
@@ -44,6 +48,7 @@ for slot = 1, items.slots do
     picks[tostring(slot)] = slot
 end
 local down = { Down = true, S = true }
+local climb = { Up = true, W = true }
 
 -- What isn't in the world: health, stains, the pack, input. The pack starts with a
 -- labelled potion of each kind (design 0012, D7).
@@ -57,9 +62,10 @@ local function fresh()
     end
     game.chosen = 1
     game.known = {}
-    game.appearances = items.appearances(world.seed())
+    game.appearances = items.appearances(game.seed)
     game.bottles = {} -- the bottles in the world, lying or flying, by id
     game.scrolls = {} -- the scrolls in the world, by id
+    game.amulets = {} -- the amulet, while it lies in the world, by id
     game.monsters = {} -- the monsters, by their characters' ids
     game.facing = 1
     game.pointer = nil
@@ -68,16 +74,31 @@ local function fresh()
     game.message = nil
 end
 
+-- A world's name for the floor at `depth`, while it is kept.
+local function saved(depth)
+    return "floor " .. depth
+end
+
 function on_start()
+    -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
+    for depth = 0, amulet.depth do
+        world.forget(saved(depth))
+    end
+    game.run = (game.run or 0) + 1
+    game.seed = world.seed() + (game.run - 1) * 1000003
+    game.floors = {} -- by depth: what of each floor left lives in Lua
+    game.started = world.tick()
+    game.won = nil -- the ticks the run took, once won
     level.build()
     game.player = world.spawn_character(level.start.x, level.start.y, player)
     game.door = level.door.id
     game.depth = 0 -- floor 0 is the first level; the dungeon is below it (design 0011)
     game.floor = nil
     game.stairs = level.stairs
+    game.up = nil -- the archway up; the first level has none
     fresh()
     print("roguelike started: A and D to walk, Space to jump, F to swing, 1 to 9 to choose, "
-        .. "G to pick up, E to use, Q to throw, Down at the stairs")
+        .. "G to pick up, E to use, Q to throw, Down at the stairs, Up at the way up")
 end
 
 function on_reload()
@@ -97,32 +118,64 @@ local function alive()
     return game.health > 0
 end
 
--- Down the stairs, to a new floor: the world is made again, and the player keeps their
--- health and stains (design 0011, D4).
-local function descend()
-    game.depth = game.depth + 1
+-- What of the floor in play lives in Lua: kept with its world when the player leaves it.
+local held_with_floor = { "floor", "stairs", "up", "door", "bottles", "scrolls", "amulets", "monsters" }
+
+-- A floor not seen before in this run, made in the cleared world (design 0011, D4).
+local function make_floor(depth)
     world.clear()
-    game.floor = floor.make(game.depth, world.seed())
+    game.floor = floor.make(depth, game.seed, depth == amulet.depth)
     game.stairs = game.floor.stairs
-    game.player = world.spawn_character(game.floor.start.x, game.floor.start.y, player)
+    game.up = game.floor.start
     game.door = nil
-    game.bottles = {}
-    game.scrolls = {}
-    items.place(game, game.floor.items, world.seed(), game.depth)
-    game.monsters = {}
-    monsters.place(game, game.floor.monsters, world.seed(), game.depth, game.floor.start)
+    game.bottles, game.scrolls, game.amulets, game.monsters = {}, {}, {}, {}
+    items.place(game, game.floor.items, game.seed, depth)
+    if game.floor.amulet then
+        local item = {}
+        for k, v in pairs(amulet.item) do
+            item[k] = v
+        end
+        amulet.spawn(game.amulets, item, game.floor.amulet.x, game.floor.amulet.y)
+    end
+    monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start)
+end
+
+local function spawn_player(x, y)
+    game.player = world.spawn_character(x, y, player)
+end
+
+-- To the floor at `depth`, up or down the stairs (design 0016, D2, D3). The floor left is
+-- saved, without the player, who keeps their health, stains and pack; the one reached
+-- is loaded as it was left, or made if it is new. Down, the player comes out at its way
+-- up; up, at its stairs down.
+local function go(depth)
+    local from = game.depth
+    world.remove_body(game.player)
+    local kept = {}
+    for _, k in ipairs(held_with_floor) do
+        kept[k] = game[k]
+    end
+    game.floors[from] = kept
+    world.save(saved(from))
+    game.depth = depth
+    if world.load(saved(depth)) then
+        for _, k in ipairs(held_with_floor) do
+            game[k] = game.floors[depth][k]
+        end
+    else
+        make_floor(depth)
+    end
+    local at = depth > from and game.up or game.stairs
+    spawn_player(at.x, at.y)
     game.swing = nil
     game.broken = nil
-    game.message = "You go down to floor " .. game.depth .. "."
+    local name = depth == 0 and "the first level" or ("floor " .. depth)
+    game.message = "You go " .. (depth > from and "down" or "up") .. " to " .. name .. "."
 end
 
 -- "a murky potion" to "A murky potion", to start a sentence.
 local function capital(s)
     return s:sub(1, 1):upper() .. s:sub(2)
-end
-
-local function spawn_player(x, y)
-    game.player = world.spawn_character(x, y, player)
 end
 
 -- A bottle broke at (x, y): seeing what it spilled identifies its kind (D4).
@@ -141,6 +194,10 @@ local function use()
     local item = game.pack[game.chosen]
     if not item then
         game.message = "Slot " .. game.chosen .. " is empty."
+        return
+    end
+    if item.class == "amulet" then
+        game.message = game.depth == 0 and "The amulet is yours." or "The amulet: carry it up to the first level."
         return
     end
     game.pack[game.chosen] = nil
@@ -165,6 +222,8 @@ local function throw()
     game.pack[game.chosen] = nil
     if item.class == "potion" then
         potions.throw(game.bottles, item, game.player, aim())
+    elseif item.class == "amulet" then
+        amulet.throw(game.amulets, item, game.player, aim())
     else
         scrolls.throw(game.scrolls, item, game.player, aim())
     end
@@ -175,16 +234,22 @@ local function at_stairs()
     return me ~= nil and floor.at_stairs(game.stairs, me, player.height)
 end
 
+local function at_way_up()
+    local me = world.character(game.player)
+    return me ~= nil and floor.at_stairs(game.up, me, player.height)
+end
+
 function on_event(e)
     if e.type == "mouse_move" or e.type == "mouse_down" then
         game.pointer = { x = e.x, y = e.y }
     elseif e.type == "key_down" then
         game.held[e.key] = true
+        if e.key == "R" and (not alive() or game.won) then
+            world.clear()
+            on_start()
+            return
+        end
         if not alive() then
-            if e.key == "R" then
-                world.clear()
-                on_start()
-            end
             return
         end
         if e.key == "F" then
@@ -198,7 +263,11 @@ function on_event(e)
         elseif e.key == "E" then
             use()
         elseif down[e.key] and at_stairs() then
-            descend()
+            game.held[e.key] = nil -- or they would dive on arrival
+            go(game.depth + 1)
+        elseif climb[e.key] and at_way_up() then
+            game.held[e.key] = nil -- or they would jump on arrival
+            go(game.depth - 1)
         end
     elseif e.type == "key_up" then
         game.held[e.key] = nil
@@ -237,6 +306,11 @@ function on_tick()
     if not me then
         return
     end
+    -- Back on the first level with the amulet, the run is won (design 0016, D1).
+    if game.depth == 0 and not game.won and alive() and amulet.carried(game.pack) then
+        game.won = world.tick() - game.started
+        game.message = "You have brought the amulet out of the dungeon!"
+    end
 
     game.health = math.max(0, game.health - stains.update(game.stains, me.touching))
     if not alive() then
@@ -270,7 +344,8 @@ end
 -- The HUD (design 0009, D6).
 function on_ui()
     ui.window("You", 10, 10)
-    ui.text(game.depth == 0 and "The first level" or ("Floor " .. game.depth))
+    ui.text((game.depth == 0 and "The first level" or ("Floor " .. game.depth))
+        .. ", run " .. game.run)
     ui.bar("Health", game.health / 100)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
@@ -288,7 +363,12 @@ function on_ui()
     if at_stairs() then
         ui.text("Stairs down: press Down or S.")
     end
-    if not alive() then
+    if at_way_up() then
+        ui.text("Stairs up: press Up or W.")
+    end
+    if game.won then
+        ui.text("You won, in " .. game.won .. " ticks. Press R for the next run.")
+    elseif not alive() then
         ui.text("You died. Press R to start again.")
     end
 end

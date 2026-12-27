@@ -129,14 +129,28 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
     return object;
 }
 
-Sonde::PortObject world_debug(World &world)
+/// The worlds the scripts saved (design 0016, D2): "name (bytes, bodies)", by name.
+std::string saved_worlds(const Scripts &scripts)
 {
-    Sonde::PortObject object{ "mote::WorldDebug", "world_debug", [&world] {
+    std::string text;
+    for (const auto &[name, saved] : scripts.saves()) {
+        if (!text.empty())
+            text += ", ";
+        text += name + " (" + std::to_string(saved.bytes()) + " bytes, "
+                + std::to_string(saved.bodies()) + " bodies)";
+    }
+    return text;
+}
+
+Sonde::PortObject world_debug(World &world, const Scripts &scripts)
+{
+    Sonde::PortObject object{ "mote::WorldDebug", "world_debug", [&world, &scripts] {
                                  return Sonde::Values{
                                      { "width", world.width() },
                                      { "height", world.height() },
                                      { "seed", world.seed() },
                                      { "materials", world.materials().size() },
+                                     { "saved", saved_worlds(scripts) },
                                  };
                              } };
     object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
@@ -438,7 +452,8 @@ Introspection::Introspection(std::string name, std::string version)
             "tick, whether the loop is paused, and whether the chunks' rectangles and the "
             "bodies' shapes are drawn (all three writable), and a method step_once, which pauses "
             "and runs one tick. world_debug's methods spawn and carve circles of a material "
-            "and read the world, spawn_box and spawn_ball make rigid bodies of a solid "
+            "and read the world, and its value saved lists the worlds the scripts saved, with "
+            "their sizes; spawn_box and spawn_ball make rigid bodies of a solid "
             "material and return their ids, and push_body gives one an impulse; its table "
             "lists the materials. pixel_bodies' table lists the bodies: where they are and "
             "how they move, and whether each is a character. characters' table lists the "
@@ -469,7 +484,7 @@ bool Introspection::running() const noexcept
 void Introspection::show(World &world, LoopState &state, Scripts &scripts)
 {
     d->port.addObject(sim_stats(world, state));
-    d->port.addObject(world_debug(world));
+    d->port.addObject(world_debug(world, scripts));
     d->port.addObject(pixel_bodies(world));
     d->port.addObject(characters(world));
     d->port.addObject(lua(scripts));

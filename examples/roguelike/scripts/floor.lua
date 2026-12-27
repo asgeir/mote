@@ -400,10 +400,24 @@ end
 local materials = { ["#"] = "stone", ["="] = "wood", ["~"] = "water", ["_"] = "stone" }
 floor.liquids = { "water", "water", "water", "oil", "acid", "poison_gas" }
 
+-- An archway of stone over the tile whose foot's middle is (x, y): the stairs down, and
+-- the way up at a floor's start (design 0016, D3).
+local function archway(x, y)
+    local t = floor.tile
+    for ax = x - t - 4, x + t + 3 do
+        for ay = y - 26, y - 25 do
+            if world.material_at(ax, ay) == "air" then
+                world.fill_rect(ax, ay, ax, ay, "stone")
+            end
+        end
+    end
+end
+
 -- Makes the floor in the world, which must be clear: its tiles, roughened, its doors,
--- and where things are, in cells: start, stairs, fountains, their liquid, and the marks
--- for items and monsters. Plain data, to keep (design 0010).
-function floor.make(depth, seed)
+-- and where things are, in cells: start, which is the way up, stairs, fountains, their
+-- liquid, and the marks for items and monsters. Plain data, to keep (design 0010). The
+-- `last` floor has no stairs: `amulet` is where they would be (design 0016, D1).
+function floor.make(depth, seed, last)
     local layout = floor.layout(seed, depth)
     local r = random.new(seed, depth + 0x10000) -- the look, apart from the layout
     local get, t = layout.get, floor.tile
@@ -469,15 +483,13 @@ function floor.make(depth, seed)
     end
     local sx, sy = feet(layout.start.c, layout.start.r)
     info.start = { x = sx, y = sy }
-    -- The stairs: an archway of stone over the tile.
+    archway(sx, sy)
     local ax, ay = feet(layout.stairs.c, layout.stairs.r)
-    info.stairs = { x = ax, y = ay }
-    for x = ax - t - 4, ax + t + 3 do
-        for y = ay - 26, ay - 25 do
-            if world.material_at(x, y) == "air" then
-                world.fill_rect(x, y, x, y, "stone")
-            end
-        end
+    if last then
+        info.amulet = { x = ax, y = ay }
+    else
+        info.stairs = { x = ax, y = ay }
+        archway(ax, ay)
     end
     return info
 end

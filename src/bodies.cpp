@@ -945,24 +945,41 @@ b2AABB World::Impl::bounds(const Body &body) const
 
 // ---- Making and destroying bodies ----
 
+std::uint32_t World::Impl::take_slot(std::uint32_t wanted)
+{
+    if (wanted != 0) {
+        // A load puts a body back in its own slot, which its cells in the grid name
+        // (design 0016, D2).
+        if (wanted > detail::max_slots)
+            throw std::length_error("mote::World: too many bodies");
+        if (bodies.size() <= wanted) {
+            for (auto s = static_cast<std::uint32_t>(bodies.size()); s < wanted; ++s)
+                free_slots.push_back(s);
+            bodies.resize(wanted + 1);
+        }
+        std::erase(free_slots, wanted);
+        return wanted;
+    }
+    if (!free_slots.empty()) {
+        // The lowest free slot, so slots depend only on the world (D9).
+        const auto it = std::min_element(free_slots.begin(), free_slots.end());
+        const std::uint32_t slot = *it;
+        free_slots.erase(it);
+        return slot;
+    }
+    if (bodies.size() > detail::max_slots)
+        throw std::length_error("mote::World: too many bodies");
+    bodies.emplace_back();
+    return static_cast<std::uint32_t>(bodies.size() - 1);
+}
+
 // One piece, so it reads in the order of the design: the shapes of design 0005, D4, with their fallback, read as one recipe.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::uint32_t World::Impl::create_body(std::uint32_t id, int piece_width, int piece_height,
                                        std::vector<Cell> local, b2WorldTransform where,
-                                       b2Vec2 velocity, float spin)
+                                       b2Vec2 velocity, float spin, std::uint32_t wanted)
 {
-    std::uint32_t slot = 0;
-    if (!free_slots.empty()) {
-        // The lowest free slot, so slots depend only on the world (D9).
-        const auto it = std::min_element(free_slots.begin(), free_slots.end());
-        slot = *it;
-        free_slots.erase(it);
-    } else {
-        if (bodies.size() > detail::max_slots)
-            throw std::length_error("mote::World: too many bodies");
-        slot = static_cast<std::uint32_t>(bodies.size());
-        bodies.emplace_back();
-    }
+    const std::uint32_t slot = take_slot(wanted);
     Body &body = bodies[slot];
     body.id = id;
     body.category = category::body;

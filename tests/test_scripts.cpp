@@ -625,3 +625,34 @@ TEST_CASE("what keep can't hold fails the reload, with its path, and the old scr
     REQUIRE(simulation.reload());
     CHECK(run(simulation, "version, keep.ok") == "2, true");
 }
+
+TEST_CASE("world.save and world.load keep whole worlds by name, and a reload keeps them")
+{
+    const Folder folder({ { "main.lua", R"(
+        function on_start()
+            world.fill_rect(0, 100, 127, 127, 'stone')
+            box = world.spawn_box(20, 80, 6, 6, 'wood')
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, "world.save('first')");
+    run(simulation, "world.clear(); world.spawn_circle(60, 30, 4, 'sand'); world.save('second')");
+    CHECK(run(simulation, "world.material_at(60, 30)") == "sand");
+
+    CHECK(run(simulation, "world.load('first')") == "true");
+    CHECK(run(simulation, "world.material_at(60, 30)") == "air");
+    CHECK(run(simulation, "world.material_at(0, 100)") == "stone");
+    CHECK(run(simulation, "world.body(box) ~= nil") == "true");
+    CHECK(run(simulation, "world.load('none')") == "false");
+
+    std::string error;
+    REQUIRE(simulation.reload(&error));
+    CHECK(run(simulation, "world.load('second')") == "true");
+    CHECK(run(simulation, "world.material_at(60, 30)") == "sand");
+    CHECK(run(simulation, "world.forget('second')") == "true");
+    CHECK(run(simulation, "world.forget('second')") == "false");
+    CHECK(run(simulation, "world.load('second')") == "false");
+    CHECK_THAT(attempt(simulation, "world.save(3)").text,
+               ContainsSubstring("world.save: name must be a string"));
+}

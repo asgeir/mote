@@ -274,7 +274,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table,
                        sol::lib::bit32, sol::lib::coroutine);
     lua_State *L = lua.lua_state();
-    bind_world(sol::state_view(L), m_world);
+    bind_world(sol::state_view(L), m_world, m_saves);
     bind_ui(sol::state_view(L), *m_ui);
     // What the old state kept, before main.lua runs (design 0010, D3).
     if (!copy_keep(old != nullptr ? old->lua.lua_state() : nullptr, L, error)) {

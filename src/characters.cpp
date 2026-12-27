@@ -139,7 +139,15 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
             id, def.width, def.height, std::move(local),
             b2WorldTransform{ vec(static_cast<float>(x0), static_cast<float>(y0)), b2Rot_identity },
             vec(0, 0), 0.0f);
+    make_character(slot, def);
+    stamp(slot);
+    return BodyId{ id };
+}
+
+void World::Impl::make_character(std::uint32_t slot, const CharacterDef &def)
+{
     Body &body = bodies[slot];
+    const Capsule capsule = capsule_of(def);
 
     // The capsule in place of the cells' outline, without friction: the joints move it.
     // Its mass stays its cells' (design 0005, D4): locking its rotation recomputes the
@@ -190,9 +198,6 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
     mover.base.bodyIdB = body.b2;
     mover.base.collideConnected = true;
     character.mover = b2CreateMoverJoint(physics, &mover);
-
-    stamp(slot);
-    return BodyId{ id };
 }
 
 void World::Impl::steer_characters()

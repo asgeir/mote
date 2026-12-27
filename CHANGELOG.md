@@ -109,9 +109,24 @@ What changed in each release of Mote. The design documents in
   beside it drain into, as the tile `_` in the floors of the rooms with fountains. Each
   fountain gives at most 1,200 cells, kept across a reload. Monsters stop at a drop
   deeper than they could climb back up, unless the player is below.
+- Saving the world and loading it again ([design
+  0016](docs/design/0016-the-game-loop.md), D2): `World::save` returns a
+  `World::Saved`, the grid, the bodies with their ids and the particles in flight, and
+  `World::load` puts it back. In Lua, `world.save(name)`, `world.load(name)` and
+  `world.forget(name)`, whose saves a reload keeps. Sonde's `world_debug` lists them,
+  with their sizes, as `saved`.
+- The roguelike's game loop (design 0016): an amulet on floor 5, carried back up to the
+  first level, wins the run. The floors the player leaves are kept as they were, and
+  stand still until they come back. Each floor's start has an archway up, which Up or W
+  climbs. Each run, after a death or a win, is a new dungeon; the first run of a seed is
+  the dungeon it always was. The material gold.
 
 ### Changed
 
+- The roguelike's stairs down keep the floor the player leaves, rather than clearing it
+  ([design 0016](docs/design/0016-the-game-loop.md)), and R starts the next run after a
+  win as after a death. `floor.make` takes a third argument, `last`: the deepest floor,
+  with the amulet where its stairs would be.
 - A body's bow wave starts in front of it: a displaced cell thrown from round about a
   body starts in the free cell most in the way it is thrown, not in the trough behind
   the body. A character wading waist-deep raised the water 6 cells; now 4.

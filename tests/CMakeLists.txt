@@ -8,6 +8,7 @@ add_executable(mote-tests
     test_characters.cpp
     test_introspection.cpp
     test_materials.cpp
+    test_saved.cpp
     test_scripts.cpp
     test_tools.cpp
     test_version.cpp

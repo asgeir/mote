@@ -21,6 +21,7 @@ add_library(mote_engine STATIC
     outline.cpp
     renderer.cpp
     run.cpp
+    saved.cpp
     scripts.cpp
     simulation.cpp
     version.cpp
