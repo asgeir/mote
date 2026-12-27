@@ -7,6 +7,7 @@
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0017: minds" (2026-12-27) |
 | **Updates** | [0013](0013-monsters.md) (D2: how a monster decides) |
+| **Updated by** | [0018](0018-people-in-the-dungeon.md) (facts about a foe, not the player) |
 | **Related** | [0010](0010-state-that-survives-a-reload.md) (`keep`), [0014](0014-polish-diving-drains-and-sight.md) (drops, and `world.cast`), [0016](0016-the-game-loop.md) (the amulet, and kept floors) |
 
 ## Summary
