@@ -239,6 +239,13 @@ hook" (2026-12-27).
 - **The ruleset changes once this is on `main`,** as the design says: from requiring
   `pre-push (macos-15)` to requiring `macos-local` from any source.
 
+- **A commit GitHub makes isn't vouched for.** "Update branch" on PR #15 made a merge
+  commit on GitHub; the Mac had never checked it, so it had no `macos-local`, and branch
+  protection blocked the pull request with every check shown green.
+  `python3 tools/check.py vouch` on that commit unblocked it. The guide now says to merge
+  `main` into a branch locally instead ("Say how to bring a branch up to date without
+  losing the macOS status", 2026-12-27).
+
 ## Open questions
 
 - Whether a commit status posted before GitHub has the commit fails, or is kept. D2
