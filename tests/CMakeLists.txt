@@ -14,3 +14,11 @@ target_link_libraries(mote-tests PRIVATE mote::engine Catch2::Catch2WithMain)
 target_compile_definitions(mote-tests PRIVATE MOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 mote_set_warnings(mote-tests)
 catch_discover_tests(mote-tests)
+
+# The scripts (design 0006): Scripts is inside the engine (D2), so its tests see src/,
+# in an executable of their own; the tests above keep to the public API.
+add_executable(mote-internal-tests test_scripts.cpp)
+target_include_directories(mote-internal-tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(mote-internal-tests PRIVATE mote::engine Catch2::Catch2WithMain)
+mote_set_warnings(mote-internal-tests)
+catch_discover_tests(mote-internal-tests)

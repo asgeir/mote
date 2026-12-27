@@ -6,6 +6,7 @@
 #include "introspection.h"
 #include "loop_state.h"
 #include "renderer.h"
+#include "scripts.h"
 #include "window.h"
 #include "world_access.h"
 
@@ -40,7 +41,29 @@ struct PointToCell
 };
 
 /// The engine's own panel: the loop's state and controls.
-void engine_panel(const World &world, LoopState &state, const Introspection &introspection)
+/// The scripts' part of the panel (design 0006, D10).
+void scripts_panel(Scripts &scripts)
+{
+    ImGui::Separator();
+    if (!scripts.enabled()) {
+        ImGui::TextUnformatted("Scripts: none");
+        return;
+    }
+    const Scripts::Status &status = scripts.status();
+    ImGui::Text("Scripts: %s, %llu reloads, %llu errors", status.loaded ? "running" : "not running",
+                static_cast<unsigned long long>(status.reloads),
+                static_cast<unsigned long long>(status.errors));
+    if (ImGui::Button("Reload scripts (F5)"))
+        scripts.reload();
+    if (!status.last_error.empty()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 40.0f);
+        ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "%s", status.last_error.c_str());
+        ImGui::PopTextWrapPos();
+    }
+}
+
+void engine_panel(const World &world, LoopState &state, const Introspection &introspection,
+                  Scripts &scripts)
 {
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::Begin("Mote");
@@ -69,6 +92,7 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
     }
     ImGui::Checkbox("Show the chunks' dirty rectangles", &state.show_chunks);
     ImGui::Checkbox("Show the bodies' shapes and the terrain's chains", &state.show_shapes);
+    scripts_panel(scripts);
     ImGui::End();
 }
 
@@ -150,19 +174,35 @@ bool to_event(const SDL_Event &in, const PointToCell &mapping, Event &out)
     }
 }
 
+/// Hands an input event on: F5 reloads the scripts, before the scripts or the game see it
+/// (design 0006, D10); the rest goes to the scripts, then the game (D3).
+void dispatch(const Event &event, Scripts &scripts, Game &game)
+{
+    if (scripts.enabled() && event.key == "F5") {
+        if (event.type == Event::Type::key_down)
+            scripts.reload();
+        return;
+    }
+    scripts.on_event(event);
+    game.on_event(event);
+}
+
 int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 {
     World world(materials, config.chunks_x, config.chunks_y, config.seed);
+    Scripts scripts(world, config.scripts);
     LoopState state;
     state.step = [&] {
         MOTE_MARK("tick.start", world.tick() + 1);
         world.step(); // marks tick.grid_done, lift_done, box2d_done and stamp_done
+        scripts.on_tick();
+        MOTE_MARK("tick.scripts_done", world.tick());
         game.on_tick(world);
     };
 
     // Sonde starts before the window, and stops after it (Sonde's design 0068).
     Introspection introspection(config.name, std::string(version()));
-    introspection.show(world, state);
+    introspection.show(world, state, scripts);
 
     Window window(
             { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
@@ -171,6 +211,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
                                     * static_cast<std::size_t>(world.height()));
     PointToCell mapping;
 
+    scripts.start();
     game.on_start(world);
 
     std::uint64_t accumulated = 0;
@@ -188,7 +229,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         const bool open = window.poll_events([&](const SDL_Event &in) {
             Event event;
             if (to_event(in, mapping, event))
-                game.on_event(event);
+                dispatch(event, scripts, game);
         });
         if (!open)
             break;
@@ -212,7 +253,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 
         world.colour(rgba);
         window.begin_frame();
-        engine_panel(world, state, introspection);
+        engine_panel(world, state, introspection, scripts);
         game.on_ui(world);
         if (state.show_chunks)
             chunk_overlay(world, mapping);

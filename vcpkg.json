@@ -24,6 +24,8 @@
     },
     "box2d",
     "earcut-hpp",
+    "luajit",
+    "sol2",
     "catch2"
   ]
 }

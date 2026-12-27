@@ -6,14 +6,20 @@ find_package(glad CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(box2d CONFIG REQUIRED)
 find_package(earcut_hpp CONFIG REQUIRED)
+find_package(sol2 CONFIG REQUIRED)
+# vcpkg's LuaJIT installs no CMake package, only luajit.pc.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LUAJIT REQUIRED IMPORTED_TARGET luajit)
 
 add_library(mote_engine STATIC
     bodies.cpp
     introspection.cpp
+    lua_world.cpp
     materials.cpp
     outline.cpp
     renderer.cpp
     run.cpp
+    scripts.cpp
     version.cpp
     window.cpp
     world.cpp
@@ -30,8 +36,12 @@ target_compile_definitions(mote_engine
 # imgui is public: games draw their debug panels and HUD with it.
 target_link_libraries(mote_engine
     PUBLIC imgui::imgui
-    PRIVATE SDL3::SDL3 glad::glad box2d::box2d earcut_hpp::earcut_hpp
+    PRIVATE SDL3::SDL3 glad::glad box2d::box2d earcut_hpp::earcut_hpp PkgConfig::LUAJIT
+            sol2::sol2
 )
+# sol2 checks every argument from Lua (design 0006, D7): Lua runs per tick and per
+# event, never per cell, so the checks cost little.
+target_compile_definitions(mote_engine PRIVATE SOL_LUAJIT=1 SOL_ALL_SAFETIES_ON=1)
 # Box2D builds itself this way for determinism across platforms; the engine's own float
 # code (stamping, particles, buoyancy) must too (design 0005, D9).
 target_compile_options(mote_engine PRIVATE

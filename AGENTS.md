@@ -20,7 +20,7 @@ other documents link to them.
 | `examples/roguelike/` | The example game: its C++ entry point and Lua content |
 | `cmake/` | CMake modules, and vcpkg's triplets with Mote's settings (`cmake/triplets/`) |
 | `vcpkg.json`, `CMakePresets.json`, `mise.toml` | The dependencies and their pinned baseline, the presets (`dev`, `ci`, `release`), and the pinned tools |
-| `docs/guide/` | The guides: [developing.md](docs/guide/developing.md), [reviewing.md](docs/guide/reviewing.md) |
+| `docs/guide/` | The guides: [developing.md](docs/guide/developing.md), [reviewing.md](docs/guide/reviewing.md), [scripting.md](docs/guide/scripting.md) |
 | `docs/design/` | Numbered design documents: why things are as they are ([0001](docs/design/0001-design-documents.md) says how they work) |
 | `docs/roadmap.md` | What is being worked on, what comes next, and what is waiting |
 | `tools/check.py`, `tools/checks.toml` | The checks the hooks and CI run |

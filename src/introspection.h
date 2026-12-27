@@ -7,6 +7,7 @@
 
 namespace mote {
 
+class Scripts;
 class World;
 
 /// Sonde in the engine (design 0002, D4): its server, and the game loop's port with the
@@ -22,9 +23,9 @@ public:
     Introspection &operator=(const Introspection &) = delete;
 
     bool running() const noexcept;
-    /// Shows `world` and `state` to agents, until the Introspection ends. Both must
-    /// outlive it.
-    void show(World &world, LoopState &state);
+    /// Shows `world`, `state` and `scripts` to agents, until the Introspection ends. They
+    /// must outlive it.
+    void show(World &world, LoopState &state, Scripts &scripts);
     /// Runs agents' requests, on the loop's thread: once a frame, before anything else.
     void pump();
 

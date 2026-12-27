@@ -34,6 +34,16 @@ What changed in each release of Mote. The design documents in
   `spawn_ball` and `push_body`; body, shape and particle counts in `sim_stats`, and its
   overlays writable; marks `tick.lift_done`, `tick.box2d_done` and `tick.stamp_done`.
 
+- Lua scripting ([design 0006](docs/design/0006-scripting.md)), with LuaJIT and sol2:
+  `RunConfig::scripts` names a folder whose `main.lua` the engine runs. Scripts define
+  `on_start`, `on_tick`, `on_event` and `on_reload`. They change the world through a
+  `world` table with materials by name, and get only the libraries that stay inside the
+  game. `math.random` follows the world's seed, and `sorted_pairs` iterates in order.
+  F5 and the panel reload the scripts, and errors are reported without stopping the game.
+- Sonde: the object `lua`, with `reload` and `run(code)`; script errors and `print` in
+  Sonde's log; the mark `tick.scripts_done`.
+- The sandbox's script: R rains sand, B drops a cart; `--scripts DIR`.
+
 ### Changed
 
 - `mote::World` refuses a world of more than 2^31 − 1 cells, whose cells an `int` can't
