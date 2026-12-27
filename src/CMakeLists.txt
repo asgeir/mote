@@ -7,8 +7,12 @@ find_package(imgui CONFIG REQUIRED)
 
 add_library(mote_engine STATIC
     introspection.cpp
+    materials.cpp
+    renderer.cpp
+    run.cpp
     version.cpp
     window.cpp
+    world.cpp
 )
 add_library(mote::engine ALIAS mote_engine)
 

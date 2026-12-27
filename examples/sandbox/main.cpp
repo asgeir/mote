@@ -1,88 +1,130 @@
-// The sandbox: for now a window with an ImGui panel, so the engine's dependencies are
-// exercised end to end. Milestone 1 turns it into the material sandbox.
+// The material sandbox (milestone 1): paint the standard materials into a stone basin and
+// watch them settle, burn and dissolve. The engine's panel pauses and steps the world.
 //
-//     mote-sandbox [--frames N]     N: quit after N frames, for a scripted run
+//     mote-sandbox [--frames N] [--seed S]
+//
+//     --frames N   quit after N frames, for a scripted run
+//     --seed S     the world's seed (1 by default)
+//
+// Left button paints the chosen material; right button carves.
 
-#include <mote/introspection.h>
-#include <mote/marks.h>
-#include <mote/version.h>
-#include <mote/window.h>
+#include <mote/game.h>
 
 #include <imgui.h>
 
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <exception>
 #include <string>
 #include <string_view>
 
 namespace {
 
-[[noreturn]] void usage(const char *problem)
+[[noreturn]] void usage(const std::string &problem)
 {
-    std::fprintf(stderr, "mote-sandbox: %s\nusage: mote-sandbox [--frames N]\n", problem);
+    std::fprintf(stderr, "mote-sandbox: %s\nusage: mote-sandbox [--frames N] [--seed S]\n",
+                 problem.c_str());
     std::exit(2);
 }
 
-// 0 means no limit.
-std::uint64_t frame_limit(int argc, char **argv)
+std::uint64_t number(std::string_view option, const char *text, bool allow_zero)
 {
-    std::uint64_t frames = 0;
-    for (int i = 1; i < argc; ++i) {
-        if (std::string_view(argv[i]) != "--frames")
-            usage((std::string("unknown argument \"") + argv[i] + "\"").c_str());
-        if (i + 1 == argc)
-            usage("--frames needs a number");
-        const std::string_view value(argv[++i]);
-        const auto [end, error] =
-                std::from_chars(value.data(), value.data() + value.size(), frames);
-        if (error != std::errc() || end != value.data() + value.size() || frames == 0)
-            usage((std::string("--frames takes a number above 0, not \"") + argv[i] + "\"")
-                          .c_str());
-    }
-    return frames;
+    const std::string_view value(text);
+    std::uint64_t n = 0;
+    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), n);
+    if (error != std::errc() || end != value.data() + value.size() || (n == 0 && !allow_zero))
+        usage(std::string(option) + " takes a number" + (allow_zero ? "" : " above 0") + ", not \""
+              + std::string(value) + "\"");
+    return n;
 }
 
-const char *sonde_state(const mote::Introspection &introspection)
+mote::RunConfig parse(int argc, char **argv)
 {
-    if (!mote::introspection_available())
-        return "not in this build";
-    return introspection.running() ? "listening" : "didn't start";
+    mote::RunConfig config{ .title = "Mote sandbox", .name = "mote-sandbox" };
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view option(argv[i]);
+        if (option != "--frames" && option != "--seed")
+            usage("unknown argument \"" + std::string(option) + "\"");
+        if (i + 1 == argc)
+            usage(std::string(option) + " needs a number");
+        if (option == "--frames")
+            config.frame_limit = number(option, argv[++i], false);
+        else
+            config.seed = number(option, argv[++i], true);
+    }
+    return config;
 }
+
+class Sandbox : public mote::Game
+{
+public:
+    void on_start(mote::World &world) override
+    {
+        const mote::MaterialId stone = world.materials().id("stone");
+        const int w = world.width();
+        const int h = world.height();
+        world.fill_rect(0, h - 8, w - 1, h - 1, stone);
+        world.fill_rect(0, h / 3, 7, h - 1, stone);
+        world.fill_rect(w - 8, h / 3, w - 1, h - 1, stone);
+        m_material = world.materials().id("sand");
+    }
+
+    void on_event(const mote::Event &event) override
+    {
+        using Type = mote::Event::Type;
+        m_x = static_cast<int>(std::floor(event.x));
+        m_y = static_cast<int>(std::floor(event.y));
+        if (event.type == Type::mouse_down && event.button == 1)
+            m_painting = true;
+        if (event.type == Type::mouse_down && event.button == 3)
+            m_carving = true;
+        if (event.type == Type::mouse_up && event.button == 1)
+            m_painting = false;
+        if (event.type == Type::mouse_up && event.button == 3)
+            m_carving = false;
+    }
+
+    void on_ui(mote::World &world) override
+    {
+        // The brush works while the world is paused too, so it isn't tied to ticks.
+        if (m_painting)
+            world.spawn_circle(m_x, m_y, m_radius, m_material);
+        if (m_carving)
+            world.carve_circle(m_x, m_y, m_radius);
+
+        ImGui::SetNextWindowPos(ImVec2(10, 170), ImGuiCond_FirstUseEver);
+        ImGui::Begin("Brush");
+        const auto &materials = world.materials().all();
+        for (std::size_t i = 1; i < materials.size(); ++i) {
+            if (ImGui::RadioButton(materials[i].name.c_str(), m_material == i))
+                m_material = static_cast<mote::MaterialId>(i);
+        }
+        ImGui::SliderInt("Radius", &m_radius, 1, 24);
+        ImGui::Text("Left paints, right carves");
+        ImGui::Text("(%d, %d): %s", m_x, m_y, materials[world.material_at(m_x, m_y)].name.c_str());
+        if (ImGui::Button("Clear")) {
+            world.clear();
+            on_start(world);
+        }
+        ImGui::End();
+    }
+
+private:
+    mote::MaterialId m_material = 1;
+    int m_radius = 6;
+    int m_x = 0;
+    int m_y = 0;
+    bool m_painting = false;
+    bool m_carving = false;
+};
 
 } // namespace
 
 int main(int argc, char **argv)
 {
-    const std::uint64_t limit = frame_limit(argc, argv);
-
-    // Sonde starts before the window, and stops after it (Sonde's design 0068).
-    mote::Introspection introspection("mote-sandbox", std::string(mote::version()));
-
-    try {
-        mote::Window window({ .title = "Mote sandbox" });
-        std::uint64_t frame = 0;
-        while (window.poll_events() && (limit == 0 || frame < limit)) {
-            introspection.pump();
-            MOTE_MARK("frame.start", frame);
-
-            window.begin_frame();
-            ImGui::Begin("Mote");
-            ImGui::Text("Mote %s", std::string(mote::version()).c_str());
-            ImGui::Text("%.1f frames a second", static_cast<double>(ImGui::GetIO().Framerate));
-            ImGui::Text("Sonde: %s", sonde_state(introspection));
-            ImGui::End();
-            window.end_frame();
-
-            MOTE_MARK("render.done", frame);
-            ++frame;
-        }
-        std::printf("mote-sandbox: %llu frames\n", static_cast<unsigned long long>(frame));
-    } catch (const std::exception &error) {
-        std::fprintf(stderr, "mote-sandbox: %s\n", error.what());
-        return 1;
-    }
-    return 0;
+    const mote::RunConfig config = parse(argc, argv);
+    Sandbox sandbox;
+    return mote::run(sandbox, mote::standard_materials(), config);
 }
