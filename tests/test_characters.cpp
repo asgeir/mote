@@ -1,0 +1,232 @@
+// Characters (design 0008), through the public API.
+
+#include <mote/world.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <stdexcept>
+
+using mote::BodyId;
+using mote::CharacterDef;
+using mote::CharacterState;
+using mote::Materials;
+using mote::World;
+
+namespace {
+
+/// The standard materials, and flesh: a solid a little lighter than water.
+const Materials &materials()
+{
+    static const Materials all = [] {
+        Materials m = mote::standard_materials();
+        m.add({ .name = "flesh", .density = 0.9f, .colours = { mote::rgb(220, 170, 140) } });
+        return m;
+    }();
+    return all;
+}
+
+mote::MaterialId id(const char *name)
+{
+    return materials().id(name);
+}
+
+constexpr int floor_y = 200;
+
+/// A 4 × 4 chunk world with a stone floor from floor_y down.
+World world_with_floor()
+{
+    World world(materials(), 4, 4, 1);
+    world.fill_rect(0, floor_y, world.width() - 1, world.height() - 1, id("stone"));
+    return world;
+}
+
+CharacterDef player()
+{
+    return { .material = id("flesh") };
+}
+
+void run(World &world, int ticks)
+{
+    for (int i = 0; i < ticks; ++i)
+        world.step();
+}
+
+CharacterState state(const World &world, BodyId id)
+{
+    const auto s = world.character(id);
+    REQUIRE(s);
+    return *s;
+}
+
+/// Where its feet are: its body's lowest cell's row, plus one.
+int feet(const World &world, int x)
+{
+    for (int y = world.height() - 1; y >= 0; --y) {
+        if (world.material_at(x, y) == id("flesh"))
+            return y + 1;
+    }
+    return -1;
+}
+
+} // namespace
+
+TEST_CASE("a character stands on the floor", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    REQUIRE(p != BodyId::none);
+    run(world, 120);
+    const CharacterState s = state(world, p);
+    CHECK(s.on_ground);
+    CHECK(std::fabs(s.x - 100) < 1);
+    CHECK(std::fabs(s.vx) < 0.5f);
+    CHECK(std::fabs(s.vy) < 0.5f);
+    // Its legs reach the floor, give or take a cell.
+    CHECK(std::abs(feet(world, 100) - floor_y) <= 1);
+    const auto body = world.body(p);
+    REQUIRE(body);
+    CHECK(body->character);
+    CHECK(body->angle == 0);
+}
+
+TEST_CASE("a character walks where it is steered", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    run(world, 30);
+    REQUIRE(world.steer(p, 1, false));
+    run(world, 60);
+    CharacterState s = state(world, p);
+    CHECK(s.throttle == 1);
+    CHECK(s.x > 140);
+    CHECK(s.vx > 50);
+    CHECK(s.on_ground);
+    REQUIRE(world.steer(p, 0, false));
+    run(world, 60);
+    s = state(world, p);
+    CHECK(std::fabs(s.vx) < 0.5f);
+    const float stopped = s.x;
+    world.steer(p, -1, false);
+    run(world, 60);
+    CHECK(state(world, p).x < stopped - 40);
+}
+
+TEST_CASE("a character walks up a low step but not a wall", "[characters]")
+{
+    World world = world_with_floor();
+    // A 3-cell step at x 140, and a 10-cell wall at x 200.
+    world.fill_rect(140, floor_y - 3, 255, floor_y - 1, id("stone"));
+    world.fill_rect(200, floor_y - 13, 255, floor_y - 4, id("stone"));
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    run(world, 30);
+    world.steer(p, 1, false);
+    run(world, 180);
+    const CharacterState s = state(world, p);
+    CHECK(s.x > 150);
+    CHECK(s.x < 200);
+    CHECK(s.on_ground);
+    CHECK(std::abs(feet(world, static_cast<int>(s.x)) - (floor_y - 3)) <= 1);
+}
+
+TEST_CASE("a character jumps from the ground, and lands", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    run(world, 30);
+    const float standing = state(world, p).y;
+    world.steer(p, 0, true);
+    float highest = standing;
+    for (int i = 0; i < 60; ++i) {
+        world.step();
+        highest = std::fmin(highest, state(world, p).y);
+    }
+    CHECK(standing - highest > 8);
+    run(world, 60);
+    CHECK(state(world, p).on_ground);
+    CHECK(std::fabs(state(world, p).y - standing) < 1);
+}
+
+TEST_CASE("a character floats in water and sinks in oil", "[characters]")
+{
+    World world(materials(), 4, 4, 1);
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(0, 100, 99, 199, id("water"));
+    world.fill_rect(100, 0, 103, 199, id("stone"));
+    world.fill_rect(104, 100, 255, 199, id("oil"));
+    run(world, 60);
+    const BodyId swimmer = world.spawn_character(50, 150, player());
+    const BodyId sinker = world.spawn_character(180, 150, player());
+    run(world, 600);
+    const CharacterState a = state(world, swimmer);
+    const CharacterState b = state(world, sinker);
+    INFO("in water at " << a.y << ", in oil at " << b.y);
+    CHECK(a.y < 110);
+    CHECK(a.submerged > 0.3f);
+    CHECK(b.y > 180);
+    CHECK(b.on_ground);
+}
+
+TEST_CASE("a character swims up", "[characters]")
+{
+    World world(materials(), 4, 4, 1);
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(0, 60, world.width() - 1, 199, id("water"));
+    run(world, 60);
+    // Heavier than water, so it sinks unless it swims.
+    const BodyId p = world.spawn_character(100, 199, { .material = id("stone"), .jump_speed = 55 });
+    run(world, 120);
+    const float bottom = state(world, p).y;
+    float highest = bottom;
+    for (int i = 0; i < 120; ++i) {
+        world.steer(p, 0, true);
+        world.step();
+        highest = std::fmin(highest, state(world, p).y);
+    }
+    INFO("from " << bottom << " up to " << highest);
+    CHECK(bottom - highest > 20);
+}
+
+TEST_CASE("a character pushes a crate", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId crate = world.spawn_box(130, floor_y - 10, 10, 10, id("wood"));
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    run(world, 30);
+    const float crate_x = world.body(crate)->x;
+    world.steer(p, 1, false);
+    run(world, 120);
+    INFO("the crate from " << crate_x << " to " << world.body(crate)->x);
+    CHECK(world.body(crate)->x > crate_x + 20);
+    CHECK(state(world, p).x < world.body(crate)->x);
+}
+
+TEST_CASE("a character's cells aren't carved", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    run(world, 30);
+    const std::size_t cells = world.body(p)->cells;
+    world.carve_circle(100, floor_y - 8, 5);
+    run(world, 5);
+    CHECK(world.body(p)->cells == cells);
+    CHECK(world.count(100, floor_y - 8, 2, id("flesh")) > 0);
+}
+
+TEST_CASE("characters are checked", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId box = world.spawn_box(10, 10, 4, 4, id("wood"));
+    CHECK_FALSE(world.steer(box, 1, false));
+    CHECK_FALSE(world.character(box));
+    CHECK_FALSE(world.steer(BodyId{ 999 }, 1, false));
+    CHECK_THROWS_AS(world.spawn_character(50, 50, { .material = id("water") }),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(world.spawn_character(50, 50, { .material = 999 }), std::out_of_range);
+    CHECK_THROWS_AS(world.spawn_character(50, 50, { .material = id("flesh"), .height = 8 }),
+                    std::invalid_argument);
+    int characters = 0;
+    world.spawn_character(60, floor_y, player());
+    world.for_each_character([&](BodyId, const CharacterState &) { ++characters; });
+    CHECK(characters == 1);
+}

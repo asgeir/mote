@@ -13,6 +13,7 @@ pkg_check_modules(LUAJIT REQUIRED IMPORTED_TARGET luajit)
 
 add_library(mote_engine STATIC
     bodies.cpp
+    characters.cpp
     introspection.cpp
     lua_world.cpp
     materials.cpp
@@ -20,6 +21,7 @@ add_library(mote_engine STATIC
     renderer.cpp
     run.cpp
     scripts.cpp
+    simulation.cpp
     version.cpp
     window.cpp
     world.cpp

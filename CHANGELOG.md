@@ -49,6 +49,17 @@ What changed in each release of Mote. The design documents in
   0007](docs/design/0007-input-from-sonde.md)). Builds with Sonde need Sonde 1.27 or
   later.
 
+- Characters ([design 0008](docs/design/0008-the-player.md)): bodies that don't turn,
+  walk up slopes and low steps, jump, float or sink by density, and swim up, moved by
+  Box2D's dynamic mover. `World::spawn_character`, `steer`, `character` and
+  `for_each_character`, and in Lua `world.spawn_character`, `world.steer` and
+  `world.character`. `BodyState::character` marks their bodies.
+- `mote::Simulation`: a world and its scripts, stepped without a window, for a game's
+  tests and tools. `run()` uses one.
+- Sonde: the table `characters`, and a `character` column in `pixel_bodies`.
+- The example roguelike, `mote-roguelike`: a first level of slopes, steps, sand, water,
+  a wall, a crate and oil, and a player who walks, jumps and swims, with its tests.
+
 ### Changed
 
 - `mote::World` refuses a world of more than 2^31 − 1 cells, whose cells an `int` can't
@@ -57,8 +68,12 @@ What changed in each release of Mote. The design documents in
 - The pre-commit hook formats the staged C++ files that need it, and stages the result,
   unless a file also has unstaged changes. `check.py run STEP` names the untracked files
   it leaves out, and takes them with `--untracked` (project-workflow 0.4.0).
+- The script tests run through `mote::Simulation`, in `mote-tests`;
+  `mote-internal-tests` is gone.
 
 ### Fixed
 
 - The sandbox's Brush panel covered the engine panel's "Reload scripts" button; it is now
   at the top right.
+- A game got no keys until its world was clicked: Dear ImGui's first panel had the
+  keyboard focus.

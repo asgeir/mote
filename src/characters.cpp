@@ -1,0 +1,390 @@
+// Characters (design 0008): pixel bodies that don't turn, moved by Box2D's dynamic mover.
+//
+// The mover follows Box2D 3.2's samples/dynamic_mover.cpp, turned for y downwards: a mover
+// joint to a static anchor drives the horizontal velocity, and a pogo joint, made afresh
+// each tick from a ray cast down, holds the capsule over the ground at the length of its
+// legs.
+
+#include "world_impl.h"
+
+#include <algorithm>
+#include <memory>
+#include <cmath>
+#include <stdexcept>
+#include <string>
+
+namespace mote {
+
+using detail::Body;
+using detail::Cell;
+using detail::Character;
+
+namespace {
+
+// The sample's parameters, in cells and seconds where they have units.
+constexpr float min_speed = 1.0f; ///< Slower than this on the ground, it stops.
+constexpr float stop_speed = 30.0f; ///< Below this, friction slows it by a fixed amount.
+constexpr float accelerate = 20.0f; ///< A second, as a multiple of max_speed.
+constexpr float friction = 8.0f; ///< A second.
+/// The mover joint's force, as a multiple of the character's weight.
+constexpr float ground_force = 5.0f;
+constexpr float pogo_hertz = 5.0f;
+constexpr float pogo_damping = 0.8f;
+/// How hard the pogo may push or pull, as a multiple of the character's weight.
+constexpr float pogo_force = 100.0f;
+/// Ground steeper than this, as the up component of its normal, isn't walkable (45°).
+constexpr float min_ground_normal = 0.7f;
+/// Half or more of its cells beside liquid, a jump is a swim stroke (D4).
+constexpr float swimming = 0.5f;
+/// A stroke's speed up, as a fraction of the jump's, in water; less in denser liquid.
+constexpr float stroke = 0.6f;
+constexpr int stroke_ticks = 15;
+
+b2Vec2 vec(float x, float y)
+{
+    return b2Vec2{ x, y };
+}
+
+/// The capsule's ends, in the body's own cells: the top one first.
+struct Capsule
+{
+    b2Vec2 top;
+    b2Vec2 bottom;
+    float radius;
+};
+
+Capsule capsule_of(const CharacterDef &def)
+{
+    const float r = 0.5f * static_cast<float>(def.width);
+    const float cx = r;
+    return { vec(cx, r), vec(cx, static_cast<float>(def.height - def.step) - r), r };
+}
+
+/// The ray cast down from the capsule: the nearest hit that isn't the character itself.
+struct Hit
+{
+    bool hit = false;
+    b2Vec2 point = { };
+    b2Vec2 normal = { };
+    b2BodyId body = b2_nullBodyId;
+};
+
+struct Cast
+{
+    b2BodyId self = b2_nullBodyId;
+    Hit hit;
+};
+
+float cast_callback(b2ShapeId shape, b2Vec2 point, b2Vec2 normal, float fraction, void *context)
+{
+    auto *cast = static_cast<Cast *>(context);
+    const b2BodyId body = b2Shape_GetBody(shape);
+    if (B2_ID_EQUALS(body, cast->self))
+        return -1.0f; // its own capsule, which the ray starts in
+    cast->hit = { true, point, normal, body };
+    return fraction;
+}
+
+} // namespace
+
+BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
+{
+    if (def.material == 0 || def.material >= compiled.count())
+        throw std::out_of_range("mote::World: no material " + std::to_string(def.material));
+    if (compiled.def(def.material).state != State::solid) {
+        throw std::invalid_argument("mote::World: a character's cells must be solid, and "
+                                    + compiled.def(def.material).name + " isn't");
+    }
+    if (def.width < 2 || def.step < 0 || def.height - def.step < def.width || def.height > 256) {
+        throw std::invalid_argument("mote::World: a character's capsule must be at least 2 "
+                                    "cells wide, and fit above its legs: height - step >= "
+                                    "width, height at most 256");
+    }
+    // Written so that NaN fails too.
+    const auto within = [](float v, float lo, float hi) { return v >= lo && v <= hi; };
+    constexpr float any = 1e6f;
+    if (!within(def.max_speed, 0, any) || !within(def.jump_speed, 0, any)
+        || !within(def.air_steer, 0, 1)) {
+        throw std::invalid_argument("mote::World: a character's speeds must be 0 or more, and "
+                                    "its air_steer from 0 to 1");
+    }
+
+    // Its cells: the capsule's, then legs a cell in from each side.
+    const Capsule capsule = capsule_of(def);
+    const int x0 = x - def.width / 2;
+    const int y0 = y - def.height;
+    std::vector<Cell> local(static_cast<std::size_t>(def.width * def.height));
+    for (int j = 0; j < def.height; ++j) {
+        for (int i = 0; i < def.width; ++i) {
+            const float px = static_cast<float>(i) + 0.5f;
+            const float py = static_cast<float>(j) + 0.5f;
+            bool in = false;
+            if (j < def.height - def.step) {
+                const float sy = std::clamp(py, capsule.top.y, capsule.bottom.y);
+                const float dx = px - capsule.top.x;
+                const float dy = py - sy;
+                in = dx * dx + dy * dy <= capsule.radius * capsule.radius;
+            } else {
+                in = def.width < 4 || (i > 0 && i < def.width - 1);
+            }
+            if (in) {
+                local[static_cast<std::size_t>(j * def.width + i)] =
+                        new_cell(x0 + i, y0 + j, def.material);
+            }
+        }
+    }
+
+    const std::uint32_t id = next_id++;
+    const std::uint32_t slot = create_body(
+            id, def.width, def.height, std::move(local),
+            b2WorldTransform{ vec(static_cast<float>(x0), static_cast<float>(y0)), b2Rot_identity },
+            vec(0, 0), 0.0f);
+    Body &body = bodies[slot];
+
+    // The capsule in place of the cells' outline, without friction: the joints move it.
+    // Its mass stays its cells' (design 0005, D4): locking its rotation recomputes the
+    // mass from the shapes, so it is set again after.
+    const b2MassData mass = b2Body_GetMassData(body.b2);
+    std::vector<b2ShapeId> shapes(static_cast<std::size_t>(b2Body_GetShapeCount(body.b2)));
+    const int n = b2Body_GetShapes(body.b2, shapes.data(), static_cast<int>(shapes.size()));
+    float density = 1.0f;
+    for (int k = 0; k < n; ++k) {
+        density = b2Shape_GetDensity(shapes[static_cast<std::size_t>(k)]);
+        b2DestroyShape(shapes[static_cast<std::size_t>(k)], false);
+    }
+    b2ShapeDef shape = b2DefaultShapeDef();
+    shape.density = density;
+    shape.updateBodyMass = false;
+    shape.material.friction = 0.0f;
+    const b2Capsule c{ capsule.top, capsule.bottom, capsule.radius };
+    b2CreateCapsuleShape(body.b2, &shape, &c);
+    body.shapes = 1;
+    b2MotionLocks locks{ };
+    locks.angularZ = true;
+    b2Body_SetMotionLocks(body.b2, locks);
+    b2Body_EnableSleeping(body.b2, false);
+    b2Body_SetMassData(body.b2, mass);
+
+    if (B2_IS_NULL(anchor)) {
+        const b2BodyDef still = b2DefaultBodyDef();
+        anchor = b2CreateBody(physics, &still);
+    }
+    body.character = std::make_unique<Character>();
+    Character &character = *body.character;
+    character.def = def;
+    b2MoverJointDef mover = b2DefaultMoverJointDef();
+    mover.maxVelocityForce = vec(0, 0);
+    mover.base.bodyIdA = anchor;
+    mover.base.bodyIdB = body.b2;
+    mover.base.collideConnected = true;
+    character.mover = b2CreateMoverJoint(physics, &mover);
+
+    stamp(slot);
+    return BodyId{ id };
+}
+
+void World::Impl::steer_characters()
+{
+    for (Body &body : bodies) {
+        if (body.id != 0 && body.character != nullptr)
+            steer(body, *body.character);
+    }
+}
+
+/// A jump from the ground, as the sample's Jump(), or a stroke in liquid (D4).
+void World::Impl::jump(Body &body, Character &c)
+{
+    const float mass = b2Body_GetMass(body.b2);
+    const float vy = b2Body_GetLinearVelocity(body.b2).y;
+    float dv = 0;
+    if (body.submerged >= swimming) {
+        if (c.stroke_cooldown > 0)
+            return;
+        const float speed = stroke * c.def.jump_speed / std::fmax(1.0f, body.liquid_density);
+        // Up is -y: the kick brings its speed up to `speed`, no more.
+        dv = std::fmax(0.0f, speed + vy);
+        c.stroke_cooldown = stroke_ticks;
+    } else {
+        if (!c.on_ground || !c.walkable)
+            return;
+        // Remove the pogo's speed, but keep the ground's (a body it stands on).
+        float ground_vy = 0;
+        if (B2_IS_NON_NULL(c.pogo) && b2Joint_IsValid(c.pogo)) {
+            const b2BodyId ground = b2Joint_GetBodyA(c.pogo);
+            ground_vy = b2Body_GetLinearVelocity(ground).y;
+        }
+        dv = std::fmax(0.0f, c.def.jump_speed + vy) - ground_vy;
+    }
+    b2Body_ApplyLinearImpulseToCenter(body.b2, vec(0, -mass * dv), true);
+    // Either way, the pogo lets go of the ground until it comes down again.
+    c.on_ground = false;
+    c.walkable = false;
+    c.jumping = true;
+    c.jump_ticks = 0;
+}
+
+// One piece, so it reads in the order of Box2D's sample, DynamicMover::Update.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void World::Impl::steer(Body &body, Character &c)
+{
+    if (c.stroke_cooldown > 0)
+        --c.stroke_cooldown;
+    if (c.jump_wanted) {
+        jump(body, c);
+        c.jump_wanted = false;
+    }
+
+    // Reach further while on the ground, so the spring finds the ground down a step.
+    const Capsule capsule = capsule_of(c.def);
+    const float rest = capsule.radius + static_cast<float>(c.def.step);
+    const float reach = c.on_ground ? rest + static_cast<float>(c.def.step) : rest;
+    const b2Vec2 origin = b2Body_GetWorldPoint(body.b2, capsule.bottom);
+    Cast cast{ body.b2, { } };
+    b2World_CastRay(physics, origin, vec(0, reach), b2DefaultQueryFilter(), cast_callback, &cast);
+    const Hit &hit = cast.hit;
+
+    if (c.jumping) {
+        // Time to leave the ground; then the jump ends as it comes down to it.
+        ++c.jump_ticks;
+        const b2Vec2 v = b2Body_GetLinearVelocity(body.b2);
+        if (c.jump_ticks > 2 && hit.hit && b2Dot(v, hit.normal) <= 0.0f)
+            c.jumping = false;
+    }
+    if (hit.hit) {
+        c.on_ground = !c.jumping;
+        c.walkable = -hit.normal.y >= min_ground_normal; // up is -y
+    } else {
+        c.on_ground = false;
+        c.walkable = false;
+    }
+
+    const float mass = b2Body_GetMass(body.b2);
+    const float weight = mass * detail::gravity;
+    b2Vec2 velocity = b2Body_GetLinearVelocity(body.b2);
+    const float dt = detail::tick_seconds;
+
+    // Friction, on the ground.
+    if (c.on_ground) {
+        const float speed = b2Length(velocity);
+        if (speed < min_speed) {
+            velocity.x = 0;
+        } else {
+            const float control = std::fmax(speed, stop_speed);
+            const float slower = std::fmax(0.0f, speed - control * friction * dt);
+            velocity.x *= slower / speed;
+        }
+    }
+
+    // The mover's force: none on ground too steep to walk, a fraction in the air.
+    float force = c.def.air_steer * ground_force * weight;
+    if (c.on_ground)
+        force = c.walkable ? ground_force * weight : 0.0f;
+    b2MoverJoint_SetMaxVelocityForce(c.mover, vec(force, 0));
+
+    // Accelerate toward the throttle's speed.
+    const float wanted = c.def.max_speed * c.throttle;
+    const float direction = wanted < 0 ? -1.0f : 1.0f;
+    const float add = std::fabs(wanted) - velocity.x * direction;
+    if (add > 0 && wanted != 0) {
+        const float steer = c.walkable ? 1.0f : c.def.air_steer;
+        const float gain = std::fmin(add, steer * accelerate * c.def.max_speed * dt);
+        velocity.x += gain * direction;
+    }
+
+    // The pogo, made afresh: it may stand on another body this tick.
+    if (B2_IS_NON_NULL(c.pogo)) {
+        if (b2Joint_IsValid(c.pogo)) {
+            c.pogo_impulse = b2PogoJoint_GetImpulse(c.pogo);
+            c.pogo_velocity = b2PogoJoint_GetCurrentSpeed(c.pogo);
+            b2DestroyJoint(c.pogo);
+        }
+        c.pogo = b2_nullJointId;
+    }
+    if (hit.hit) {
+        b2PogoJointDef pogo = b2DefaultPogoJointDef();
+        pogo.base.localFrameA.p = b2Body_GetLocalPoint(hit.body, hit.point);
+        pogo.base.localFrameB.p = capsule.bottom;
+        // The pogo measures its length along its frame's y, as if y grew upwards: turned
+        // half round, that is up in Mote's world.
+        pogo.base.localFrameB.q = b2Rot{ -1.0f, 0.0f };
+        pogo.base.bodyIdA = hit.body;
+        pogo.base.bodyIdB = body.b2;
+        pogo.base.collideConnected = true;
+        pogo.normal = hit.normal;
+        pogo.restLength = rest;
+        pogo.hertz = pogo_hertz;
+        pogo.dampingRatio = pogo_damping;
+        pogo.maxCompressionForce = pogo_force * weight;
+        // Jumping, it mustn't pull the character back down.
+        pogo.maxTensionForce = c.jumping ? 0.0f : pogo_force * weight;
+        pogo.impulse = c.pogo_impulse;
+        pogo.velocity = c.pogo_velocity;
+        c.pogo = b2CreatePogoJoint(physics, &pogo);
+    } else {
+        c.pogo_impulse = 0;
+        c.pogo_velocity = 0;
+    }
+
+    b2MoverJoint_SetLinearVelocity(c.mover, velocity);
+}
+
+Body *World::Impl::character_body(BodyId id)
+{
+    const auto it = slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == slot_of_id.end())
+        return nullptr;
+    Body &body = bodies[it->second];
+    return body.character != nullptr ? &body : nullptr;
+}
+
+namespace {
+
+CharacterState state_of(const Body &body)
+{
+    const b2Vec2 centre = b2Body_GetWorldCenter(body.b2);
+    const b2Vec2 v = b2Body_GetLinearVelocity(body.b2);
+    CharacterState state;
+    state.x = centre.x;
+    state.y = centre.y;
+    state.vx = v.x;
+    state.vy = v.y;
+    state.throttle = body.character->throttle;
+    state.on_ground = body.character->on_ground && body.character->walkable;
+    state.submerged = body.submerged;
+    return state;
+}
+
+} // namespace
+
+BodyId World::spawn_character(int x, int y, const CharacterDef &def)
+{
+    return d->spawn_character(x, y, def);
+}
+
+bool World::steer(BodyId id, float throttle, bool jump)
+{
+    Body *body = d->character_body(id);
+    if (body == nullptr)
+        return false;
+    body->character->throttle = std::isfinite(throttle) ? std::clamp(throttle, -1.0f, 1.0f) : 0;
+    body->character->jump_wanted = body->character->jump_wanted || jump;
+    return true;
+}
+
+std::optional<CharacterState> World::character(BodyId id) const
+{
+    const Body *body = d->character_body(id);
+    if (body == nullptr)
+        return std::nullopt;
+    return state_of(*body);
+}
+
+void World::for_each_character(const std::function<void(BodyId, const CharacterState &)> &f) const
+{
+    for (const Body &body : d->bodies) {
+        if (body.id != 0 && body.character != nullptr)
+            f(BodyId{ body.id }, state_of(body));
+    }
+}
+
+} // namespace mote

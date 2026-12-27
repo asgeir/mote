@@ -26,6 +26,35 @@ struct BodyState
     std::size_t cells = 0;
     float mass = 0; ///< Its cells' densities added up: a cell of water weighs 1.
     bool awake = false; ///< Box2D hasn't put it to sleep.
+    bool character = false; ///< A character's body (design 0008).
+};
+
+/// A character (design 0008): a body that doesn't turn, walks and jumps under control.
+/// Its cells are a capsule, `width` across, over legs `step` cells long; its collision
+/// shape is the capsule alone, held over the ground by a spring as long as its legs, so
+/// it walks up steps lower than `step`. Speeds are in cells a second.
+struct CharacterDef
+{
+    MaterialId material = 0; ///< A solid. Its density decides floating (D4).
+    int width = 6;
+    int height = 16;
+    int step = 4;
+    float max_speed = 60;
+    float jump_speed = 55;
+    /// The fraction of its ground force it has in the air.
+    float air_steer = 0.3f;
+};
+
+/// How a character stands and moves, in cells and cells a second.
+struct CharacterState
+{
+    float x = 0; ///< Its centre of mass.
+    float y = 0;
+    float vx = 0;
+    float vy = 0;
+    float throttle = 0; ///< Its input, from -1 to 1.
+    bool on_ground = false; ///< It stands on ground it can walk on.
+    float submerged = 0; ///< The fraction of its cells beside liquid.
 };
 
 /// The simulated world (design 0003): a grid of cells in 64×64 chunks, with rigid bodies
@@ -77,6 +106,20 @@ public:
     BodyId spawn_box(int x, int y, int width, int height, MaterialId material);
     /// A disc of `material`, its centre at (x, y): the cells within `radius` of it.
     BodyId spawn_ball(int x, int y, int radius, MaterialId material);
+
+    /// A character (design 0008), the middle of its feet at (x, y): it stands on the
+    /// ground whose top row is y. Its id is a body's: body() and push_body() take it.
+    /// Throws std::invalid_argument for a material that isn't solid, or a shape whose
+    /// capsule doesn't fit over its legs, and std::out_of_range for an unknown material.
+    BodyId spawn_character(int x, int y, const CharacterDef &def);
+    /// The character's input from the next tick on, until steered again: `throttle` from
+    /// -1 (left) to 1 (right), and whether to jump, on the ground, or to swim up, in
+    /// liquid. A jump is taken once. False if the id isn't a character's.
+    bool steer(BodyId id, float throttle, bool jump);
+    /// None if the id isn't a character's.
+    std::optional<CharacterState> character(BodyId id) const;
+    /// Each character, in an order that depends only on the world.
+    void for_each_character(const std::function<void(BodyId, const CharacterState &)> &f) const;
 
     /// The body whose cell is at (x, y), or none.
     BodyId body_at(int x, int y) const noexcept;

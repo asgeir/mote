@@ -1,0 +1,65 @@
+#pragma once
+
+#include <mote/game.h>
+#include <mote/materials.h>
+#include <mote/world.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace mote {
+
+/// How a game's Lua scripts are doing (design 0006, D10).
+struct ScriptStatus
+{
+    bool loaded = false; ///< A state is running.
+    std::uint64_t reloads = 0;
+    std::uint64_t errors = 0;
+    std::string last_error = { };
+};
+
+/// A world and its game's Lua scripts, stepped a tick at a time, without a window
+/// (design 0008, D6): what run() runs, for a game's own tests and tools. Everything runs on
+/// the caller's thread.
+class Simulation
+{
+public:
+    /// A world of chunks_x × chunks_y chunks, all air, and the scripts in the folder
+    /// `scripts`, whose main.lua is run first; none if it is empty. The scripts start with
+    /// start(). Throws as World's constructor does.
+    Simulation(const Materials &materials, int chunks_x, int chunks_y, std::uint64_t seed,
+               std::filesystem::path scripts = { });
+    ~Simulation();
+    Simulation(const Simulation &) = delete;
+    Simulation &operator=(const Simulation &) = delete;
+
+    World &world() noexcept;
+    const World &world() const noexcept;
+
+    /// Loads main.lua and calls its on_start(). False if there are no scripts, or they
+    /// fail; script_status() has the error.
+    bool start();
+    /// Loads the scripts again (design 0006, D6), keeping the old ones if the new fail.
+    /// False with the error in `error`, if given.
+    bool reload(std::string *error = nullptr);
+    /// One tick of the world, then the scripts' on_tick().
+    void step();
+    /// The scripts' on_event().
+    void event(const Event &event);
+    /// Runs Lua in the scripts, as Sonde's lua.run does (design 0006, D11): an expression's
+    /// results joined by ", ", or statements'. Throws std::runtime_error with the error,
+    /// or if no scripts are running.
+    std::string lua(std::string_view code);
+    const ScriptStatus &script_status() const noexcept;
+
+private:
+    friend struct SimulationAccess;
+    struct Impl;
+    std::unique_ptr<Impl> d;
+};
+
+} // namespace mote

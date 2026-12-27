@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0008: the player" (2026-12-27) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies, buoyancy, units), [0006](0006-scripting.md) (Lua, and its open question on a game's own bindings), [0007](0007-input-from-sonde.md) (checking input through Sonde) |
 
 ## Summary
@@ -305,6 +306,55 @@ Its tests, through `Simulation`:
   levitation (milestone 5's statuses).
 - **Pogo jitter on a surface that changes every tick,** such as sand that is still
   falling. To be watched in the level.
+
+## Implementation notes
+
+In "Implement design 0008: the player" (2026-12-27):
+
+- **Box2D's pogo joint assumes y grows upwards.** It measures its length along body B's
+  frame's +y (`b2_pogoAxis` in `pogo_joint.c`). In Mote's world, where y grows
+  downwards, the length came out negative, and the pogo's position correction threw
+  the character upwards without giving it any velocity. The joint's frame on the
+  character is turned half round (`localFrameB.q`), which makes its +y point up.
+- **Locking the rotation recomputes the mass.** `b2Body_SetMotionLocks` calls
+  `b2UpdateBodyMassData`, which takes the mass from the shapes: the capsule's area,
+  about 64 cells, not the 82 cells of the character. Characters floated in oil, which
+  is lighter than flesh. The mass from the cells (design 0005, D4) is set again after.
+- **The cells reach the ground: a capsule over legs.** As designed, the pogo holds the
+  capsule `step` cells over the ground, so a character of capsule cells alone would
+  float there. Its cells are the capsule's, over two legs `step` cells long, which
+  have no shape. `spawn_character` takes the middle of the feet, which suits standing
+  a character on a floor, not the top left cell.
+- **The legs go through powder without moving it.** At first they displaced sand as
+  any body's cells do. Each displaced cell went to the first free cell above, over the
+  character's head, fell in front of it, and piled into a wall it couldn't pass: the
+  character stopped at the foot of a gentle sand pile. Liquids are still displaced, as
+  splashes. The roguelike's test "the player walks up the slopes, the steps and the
+  sand pile" checks it.
+- **A swim stroke lets go of the ground, as a jump does.** A character standing on the
+  bottom of a pool was held down by the pogo, which may pull it to the ground at 100
+  times its weight, and the stroke did nothing.
+- **The defaults.** `jump_speed` is 55 cells a second, not 70: about 15 cells high, which
+  clears the level's 6-cell wall without clearing the whole room. The rest are the
+  sample's, in cells.
+- **`Simulation` has more than the sketch:** `start()` and `reload()`, so that a test
+  sees whether the scripts loaded, and `script_status()`, for their errors. Its
+  constructor doesn't start the scripts, as `run()` reports a failure to start and
+  carries on. The script tests (design 0006) moved into `mote-tests`, through it, and
+  `mote-internal-tests` is gone.
+- **The level** has slopes of 30° and 45°, steps of 1 and 3 cells, a sand pile, a pool
+  of water, a 6-cell wall, a crate and a pool of oil, in that order. It has no slope
+  too steep to walk: the engine's test "a character walks up a low step but not a
+  wall" covers that, and a 6-cell wall stops the player in the game. Testing it showed
+  how the pieces interact: a stroke out of the water carries into a jump, so the wall
+  stands 80 cells beyond the pool, and the crate sits clear of where a jump over the
+  wall lands.
+- **Found by using it: the game got no keys until the world was clicked.** Dear ImGui
+  focuses the first panel it makes, and with keyboard navigation on, a focused panel
+  takes every key. Driving the roguelike through Sonde, `input_keys` D did nothing
+  until an `input_click` on the world. `run()` now clears ImGui's focus after the
+  first frame. The sandbox's keys had the same problem, hidden because its tools are
+  used with the mouse first.
 
 ## References
 

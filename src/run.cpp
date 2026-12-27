@@ -8,6 +8,7 @@
 #include "point_to_cell.h"
 #include "renderer.h"
 #include "scripts.h"
+#include "simulation_impl.h"
 #include "window.h"
 #include "world_access.h"
 
@@ -164,27 +165,25 @@ bool to_event(const SDL_Event &in, const PointToCell &mapping, Event &out)
 
 /// Hands an input event on: F5 reloads the scripts, before the scripts or the game see it
 /// (design 0006, D10); the rest goes to the scripts, then the game (D3).
-void dispatch(const Event &event, Scripts &scripts, Game &game)
+void dispatch(const Event &event, Simulation &simulation, Game &game)
 {
-    if (scripts.enabled() && event.key == "F5") {
+    if (SimulationAccess::scripts(simulation).enabled() && event.key == "F5") {
         if (event.type == Event::Type::key_down)
-            scripts.reload();
+            simulation.reload();
         return;
     }
-    scripts.on_event(event);
+    simulation.event(event);
     game.on_event(event);
 }
 
 int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 {
-    World world(materials, config.chunks_x, config.chunks_y, config.seed);
-    Scripts scripts(world, config.scripts);
+    Simulation simulation(materials, config.chunks_x, config.chunks_y, config.seed, config.scripts);
+    World &world = simulation.world();
+    Scripts &scripts = SimulationAccess::scripts(simulation);
     LoopState state;
     state.step = [&] {
-        MOTE_MARK("tick.start", world.tick() + 1);
-        world.step(); // marks tick.grid_done, lift_done, box2d_done and stamp_done
-        scripts.on_tick();
-        MOTE_MARK("tick.scripts_done", world.tick());
+        simulation.step();
         game.on_tick(world);
     };
 
@@ -219,7 +218,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         SurfacesShown &operator=(const SurfacesShown &) = delete;
     } surfaces_shown{ introspection };
 
-    scripts.start();
+    simulation.start();
     game.on_start(world);
 
     std::uint64_t accumulated = 0;
@@ -233,7 +232,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         const bool open = window.poll_events([&](const SDL_Event &in) {
             Event event;
             if (to_event(in, mapping, event))
-                dispatch(event, scripts, game);
+                dispatch(event, simulation, game);
         });
         if (!open)
             break;
@@ -263,6 +262,11 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
             chunk_overlay(world, mapping);
         if (state.show_shapes)
             shape_overlay(world, mapping);
+        // ImGui focuses the first panel it makes, and with keyboard navigation on, a
+        // focused panel takes the keys: the game would get none until the world was
+        // clicked. The world has the keys at the start.
+        if (frame == 0)
+            ImGui::SetWindowFocus(nullptr);
         window.end_frame([&] { renderer.draw(rgba, pixels.width, pixels.height); });
         MOTE_MARK("render.done", frame);
     }

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -143,6 +144,7 @@ void World::Impl::step()
     lift_bodies();
     MOTE_MARK("tick.lift_done", tick);
     update_terrain();
+    steer_characters();
     b2World_Step(physics, detail::tick_seconds, detail::substeps);
     MOTE_MARK("tick.box2d_done", tick);
     step_particles();
@@ -174,12 +176,14 @@ void World::Impl::lift_bodies()
 
 /// Clears a body's cells from the world. With `read_back`, each of them that is still
 /// the body's gives the body its material, colour and life; each that isn't is a cell the
-/// body lost (D8).
+/// body lost (D8). A character's cells never change (design 0008, D2).
 void World::Impl::lift(std::uint32_t slot, bool read_back)
 {
     Body &body = bodies[slot];
     if (!body.in_world)
         return;
+    if (body.character != nullptr)
+        read_back = false;
     for (const Stamp &stamp : body.stamped) {
         const Cell &cell = cells[static_cast<std::size_t>(stamp.world)];
         Cell &mine = body.cells[static_cast<std::size_t>(stamp.local)];
@@ -562,6 +566,12 @@ void World::Impl::stamp(std::uint32_t slot)
                 const State state = compiled.def(cell.material).state;
                 if (state == State::solid)
                     continue;
+                // A character's legs, which have no shape, go through powder without
+                // moving it: what they displaced would land in front of the character,
+                // and pile up into a wall (design 0008, implementation notes).
+                if (state == State::powder && body.character != nullptr
+                    && j >= body.height - body.character->def.step)
+                    continue;
                 // Thrown up and out, faster the faster the body hits.
                 const b2Vec2 v = b2Body_GetWorldPointVelocity(body.b2, p);
                 const float speed = std::sqrt(v.x * v.x + v.y * v.y);
@@ -590,9 +600,28 @@ void World::Impl::stamp(std::uint32_t slot)
     for (const Displaced &cell : displaced)
         displace(cell.x, cell.y, cell.cell, cell.vx, cell.vy);
 
-    // Buoyancy (D6): each row of the body's cells with liquid beside it is pushed up by the
-    // weight of the liquid it takes the place of.
+    buoy(slot, x0, y0, x1, y1);
+    // Drag (D6), by multiplying rather than std::pow, which may differ between platforms.
+    if (liquid + powder > 0) {
+        float factor = 1.0f;
+        for (int k = 0; k < liquid; ++k)
+            factor *= liquid_drag;
+        for (int k = 0; k < powder; ++k)
+            factor *= powder_drag;
+        const b2Vec2 v = b2Body_GetLinearVelocity(body.b2);
+        b2Body_SetLinearVelocity(body.b2, vec(v.x * factor, v.y * factor));
+        b2Body_SetAngularVelocity(body.b2, b2Body_GetAngularVelocity(body.b2) * factor);
+    }
+}
+
+/// Buoyancy (D6): each row of a stamped body's cells, within (x0, y0) to (x1, y1), with
+/// liquid beside it is pushed up by the weight of the liquid it takes the place of. The
+/// body is damped by the fraction of its cells that are.
+void World::Impl::buoy(std::uint32_t slot, int x0, int y0, int x1, int y1)
+{
+    Body &body = bodies[slot];
     std::size_t submerged = 0;
+    float densest = 0;
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1;) {
             if (detail::slot_of(at(x, y)) != slot) {
@@ -613,6 +642,7 @@ void World::Impl::stamp(std::uint32_t slot)
             }
             if (density <= 0)
                 continue;
+            densest = std::fmax(densest, density);
             const int run = end - start + 1;
             submerged += static_cast<std::size_t>(run);
             const float force = density * detail::gravity * static_cast<float>(run);
@@ -624,19 +654,10 @@ void World::Impl::stamp(std::uint32_t slot)
     }
     const float under =
             body.count > 0 ? static_cast<float>(submerged) / static_cast<float>(body.count) : 0.0f;
+    body.submerged = std::fmin(1.0f, under);
+    body.liquid_density = densest;
     b2Body_SetLinearDamping(body.b2, submerged_damping * std::fmin(1.0f, under));
     b2Body_SetAngularDamping(body.b2, submerged_damping * std::fmin(1.0f, under));
-    // Drag (D6), by multiplying rather than std::pow, which may differ between platforms.
-    if (liquid + powder > 0) {
-        float factor = 1.0f;
-        for (int k = 0; k < liquid; ++k)
-            factor *= liquid_drag;
-        for (int k = 0; k < powder; ++k)
-            factor *= powder_drag;
-        const b2Vec2 v = b2Body_GetLinearVelocity(body.b2);
-        b2Body_SetLinearVelocity(body.b2, vec(v.x * factor, v.y * factor));
-        b2Body_SetAngularVelocity(body.b2, b2Body_GetAngularVelocity(body.b2) * factor);
-    }
 }
 
 b2AABB World::Impl::bounds(const Body &body) const
@@ -905,6 +926,7 @@ BodyState state_of(const Body &body)
     state.cells = body.count;
     state.mass = b2Body_GetMass(body.b2);
     state.awake = b2Body_IsAwake(body.b2);
+    state.character = body.character != nullptr;
     return state;
 }
 
@@ -963,6 +985,30 @@ std::size_t World::particle_count() const noexcept
     return d->particles.size();
 }
 
+namespace {
+
+/// A character's capsule (design 0008), as an outline: a half circle at each end, the top
+/// one (center1) first.
+void capsule_outline(const b2Capsule &capsule, const b2WorldTransform &where,
+                     std::vector<float> &xy)
+{
+    constexpr int arc = 8;
+    constexpr float pi = std::numbers::pi_v<float>;
+    for (const b2Vec2 c : { capsule.center1, capsule.center2 }) {
+        const float turn = c.y == capsule.center1.y ? pi : 0.0f;
+        for (int v = 0; v <= arc; ++v) {
+            const float a = pi * static_cast<float>(v) / static_cast<float>(arc) + turn;
+            const b2Vec2 p = b2TransformPoint(
+                    where,
+                    vec(c.x + capsule.radius * std::cos(a), c.y + capsule.radius * std::sin(a)));
+            xy.push_back(p.x);
+            xy.push_back(p.y);
+        }
+    }
+}
+
+} // namespace
+
 void WorldAccess::for_each_body_shape(const World &world,
                                       const std::function<void(std::span<const float>)> &f)
 {
@@ -975,12 +1021,17 @@ void WorldAccess::for_each_body_shape(const World &world,
         const int n = b2Body_GetShapes(body.b2, shapes.data(), static_cast<int>(shapes.size()));
         const b2WorldTransform where = b2Body_GetTransform(body.b2);
         for (int k = 0; k < n; ++k) {
-            const b2Polygon polygon = b2Shape_GetPolygon(shapes[static_cast<std::size_t>(k)]);
+            const b2ShapeId shape = shapes[static_cast<std::size_t>(k)];
             xy.clear();
-            for (int v = 0; v < polygon.count; ++v) {
-                const b2Vec2 p = b2TransformPoint(where, polygon.vertices[v]);
-                xy.push_back(p.x);
-                xy.push_back(p.y);
+            if (b2Shape_GetType(shape) == b2_capsuleShape) {
+                capsule_outline(b2Shape_GetCapsule(shape), where, xy);
+            } else {
+                const b2Polygon polygon = b2Shape_GetPolygon(shape);
+                for (int v = 0; v < polygon.count; ++v) {
+                    const b2Vec2 p = b2TransformPoint(where, polygon.vertices[v]);
+                    xy.push_back(p.x);
+                    xy.push_back(p.y);
+                }
             }
             f(xy);
         }
