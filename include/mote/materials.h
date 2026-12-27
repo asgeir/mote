@@ -21,9 +21,11 @@ constexpr std::uint32_t rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b) noex
 enum class State : std::uint8_t { solid, powder, liquid, gas };
 
 /// One row of the material table.
+// Every member has a default, so designated initializers may leave any out (GCC's
+// -Wmissing-field-initializers).
 struct MaterialDef
 {
-    std::string name;
+    std::string name = { };
     State state = State::solid;
     /// Relative: air is 0.001, water 1. Heavier displaces lighter; gases rise through
     /// heavier ones.
@@ -44,10 +46,10 @@ struct MaterialDef
 /// `neighbour_becomes`. An empty name leaves that cell as it is.
 struct Reaction
 {
-    std::string material;
-    std::string neighbour;
-    std::string material_becomes;
-    std::string neighbour_becomes;
+    std::string material = { };
+    std::string neighbour = { };
+    std::string material_becomes = { };
+    std::string neighbour_becomes = { };
     float probability = 1.0f;
 };
 
