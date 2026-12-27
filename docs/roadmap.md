@@ -8,7 +8,11 @@ changelog and the design documents keep it.
 
 ## Now
 
-- Nothing: the polish is done. Diving, drains and a budget for fountains, a cast that
+- **Water flows round bodies:** what a body moving through liquid displaces goes into
+  the cells it left, and only the surface flies, as a bow wave ([design
+  0015](design/0015-water-flows-round-bodies.md), accepted). Found by playing: a swimmer
+  threw up a spout.
+- The polish is done. Diving, drains and a budget for fountains, a cast that
   sees through the caster, and monsters that stop at drops are in ([design
   0014](design/0014-polish-diving-drains-and-sight.md)).
 - Milestone 5, the dungeon, is done. Its floors ([design
