@@ -8,9 +8,9 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Minds:** goals, a planner and hierarchical states for monsters, shared with people
-  later; goblins that gather and throw ([design 0017](design/0017-minds-goals-and-plans.md),
-  accepted).
+- Minds are done: goals, a planner and hierarchical states for monsters, shared with
+  people later; goblins that gather and throw ([design
+  0017](design/0017-minds-goals-and-plans.md)).
 - The game loop is done: an amulet on floor 5 to carry back up, floors that are kept,
   and stairs up ([design 0016](design/0016-the-game-loop.md)).
 - Water flows round bodies: what a body moving through liquid displaces goes into the

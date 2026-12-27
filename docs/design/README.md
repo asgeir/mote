@@ -27,4 +27,4 @@ new one that updates or supersedes it.
 | [0014](0014-polish-diving-drains-and-sight.md) | Polish: diving, drains and sight | Implemented | 2026-12-27 |
 | [0015](0015-water-flows-round-bodies.md) | Water flows round bodies | Implemented | 2026-12-27 |
 | [0016](0016-the-game-loop.md) | The game loop | Implemented | 2026-12-27 |
-| [0017](0017-minds-goals-and-plans.md) | Minds: goals and plans | Accepted | |
+| [0017](0017-minds-goals-and-plans.md) | Minds: goals and plans | Implemented | 2026-12-27 |

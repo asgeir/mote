@@ -13,6 +13,7 @@
 --   Down or S, at the stairs: go down; elsewhere, in liquid, dive (design 0014)
 --   Up or W, at the archway where a floor starts: go up
 --   R, once dead or once the run is won: start the next run, a new dungeon
+--   M: show or hide the monsters' minds: each one's goal and plan (design 0017)
 --
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
 
@@ -252,7 +253,9 @@ function on_event(e)
         if not alive() then
             return
         end
-        if e.key == "F" then
+        if e.key == "M" then
+            game.show_minds = not game.show_minds
+        elseif e.key == "F" then
             game.swing = sword.start(game.swing, aim())
         elseif picks[e.key] then
             game.chosen = picks[e.key]
@@ -341,8 +344,36 @@ function on_tick()
     end
 end
 
+-- The monsters' minds (design 0017, D8): each one's kind, goal, plan and running state.
+local function show_minds()
+    ui.window("Minds", 10, 300)
+    local ids = {}
+    for id in pairs(game.monsters) do
+        ids[#ids + 1] = id
+    end
+    table.sort(ids)
+    if #ids == 0 then
+        ui.text("No monsters on this floor.")
+    end
+    for _, id in ipairs(ids) do
+        local m = game.monsters[id]
+        local line = id .. " " .. m.kind .. ": " .. m.state
+        if m.state == "awake" then
+            line = line .. ", " .. (m.goal or "no goal") .. " by " .. table.concat(m.plan or {}, ", ")
+                .. " (" .. table.concat(m.path or {}, "/") .. ")"
+        end
+        if m.pack and #m.pack > 0 then
+            line = line .. ", carrying " .. #m.pack
+        end
+        ui.text(line)
+    end
+end
+
 -- The HUD (design 0009, D6).
 function on_ui()
+    if game.show_minds then
+        show_minds()
+    end
     ui.window("You", 10, 10)
     ui.text((game.depth == 0 and "The first level" or ("Floor " .. game.depth))
         .. ", run " .. game.run)
