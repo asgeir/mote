@@ -1,7 +1,16 @@
 {
-  "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-sandbox"],
-  "run": ["build/dev/examples/sandbox/mote-sandbox"],
-  "local": "mote-sandbox-{instance}",
+  "readyTimeout": 30,
   "http": "{instance}",
-  "readyTimeout": 30
+  "apps": {
+    "sandbox": {
+      "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-sandbox"],
+      "run": ["build/dev/examples/sandbox/mote-sandbox"],
+      "local": "mote-sandbox-{instance}"
+    },
+    "roguelike": {
+      "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-roguelike"],
+      "run": ["build/dev/examples/roguelike/mote-roguelike"],
+      "local": "mote-roguelike-{instance}"
+    }
+  }
 }

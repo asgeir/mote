@@ -6,7 +6,10 @@
 --   steps of 1 and 3 cells, which the player walks up, and a sand pile;
 --   a pool of water, which flesh floats in, and must swim out of;
 --   a wall of 6 cells, which the player must jump;
---   a crate, to push into a pool of oil, which wood floats in and flesh sinks in.
+--   a crate, to push into a pool of oil, which wood floats in and flesh sinks in;
+--   beyond the oil, the stairs down to the first floor of the dungeon (design 0011).
+--
+-- It is floor 0: the game starts here.
 
 local level = {}
 
@@ -23,6 +26,7 @@ level.water = { x0 = 260, x1 = 339, depth = 30 }
 level.wall = { x = 420, height = 6 }
 level.crate = { x = 500, size = 12 }
 level.oil = { x0 = 540, x1 = 619, depth = 30 }
+level.stairs = { x = 626, y = level.floor }
 
 function level.build()
     local w, h = world.width(), world.height()
@@ -73,6 +77,10 @@ function level.build()
     -- The oil, dug as the water is.
     local oil = level.oil
     world.fill_rect(oil.x0, dry, oil.x1, floor + oil.depth, "oil")
+
+    -- The stairs: an archway of stone over the floor, between the oil and the wall.
+    local stairs = level.stairs
+    world.fill_rect(stairs.x - 8, stairs.y - 27, w - 9, stairs.y - 26, "stone")
 end
 
 -- Each tick: the brazier's fire, in the air above it.

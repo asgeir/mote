@@ -213,6 +213,14 @@ TEST_CASE("the world table changes the world, with materials by name")
     CHECK(run(simulation, "world.body(" + on_floor + ")") == "nil");
     CHECK(run(simulation, "world.remove_body(" + cart + ")") == "true");
     CHECK(run(simulation, "world.remove_body(" + cart + ")") == "false");
+
+    // clear: air everywhere, and no bodies or particles.
+    run(simulation, "world.spawn_box(100, 100, 10, 10, 'wood') world.clear()");
+    CHECK(world.count(world.materials().id("stone")) == 0);
+    std::size_t bodies = 0;
+    world.for_each_body([&](mote::BodyId, const mote::BodyState &) { ++bodies; });
+    CHECK(bodies == 0);
+    CHECK(world.particle_count() == 0);
 }
 
 TEST_CASE("on_hit runs for each hit of a watched body, before on_tick")

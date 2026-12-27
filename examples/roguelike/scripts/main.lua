@@ -15,10 +15,11 @@ local level = require("level")
 local stains = require("stains")
 local sword = require("sword")
 local potions = require("potions")
+local floor = require("floor")
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
 -- keep, so a reload keeps it (design 0010): the player, their health and stains, and
--- the bottles in flight.
+-- the bottles in flight, and which floor they are on.
 keep.game = keep.game or {}
 game = keep.game
 
@@ -33,6 +34,7 @@ local left = { A = true, Left = true }
 local right = { D = true, Right = true }
 local up = { Space = true, W = true, Up = true }
 local picks = { ["1"] = 1, ["2"] = 2, ["3"] = 3, ["4"] = 4 }
+local down = { Down = true, S = true }
 
 -- What isn't in the world: health, stains, input.
 local function fresh()
@@ -52,8 +54,11 @@ function on_start()
     level.build()
     game.player = world.spawn_character(level.start.x, level.start.y, player)
     game.door = level.door.id
+    game.depth = 0 -- floor 0 is the first level; the dungeon is below it (design 0011)
+    game.floor = nil
+    game.stairs = level.stairs
     fresh()
-    print("roguelike started: A and D to walk, Space to jump, F to swing, Q to throw, E to drink")
+    print("roguelike started: A and D to walk, Space to jump, F to swing, Q to throw, E to drink, Down at the stairs")
 end
 
 function on_reload()
@@ -71,6 +76,26 @@ end
 
 local function alive()
     return game.health > 0
+end
+
+-- Down the stairs, to a new floor: the world is made again, and the player keeps their
+-- health and stains (design 0011, D4).
+local function descend()
+    game.depth = game.depth + 1
+    world.clear()
+    game.floor = floor.make(game.depth, world.seed())
+    game.stairs = game.floor.stairs
+    game.player = world.spawn_character(game.floor.start.x, game.floor.start.y, player)
+    game.door = nil
+    game.bottles = {}
+    game.swing = nil
+    game.broken = nil
+    game.message = "You go down to floor " .. game.depth .. "."
+end
+
+local function at_stairs()
+    local me = world.character(game.player)
+    return me ~= nil and floor.at_stairs(game.stairs, me, player.height)
 end
 
 function on_event(e)
@@ -93,6 +118,8 @@ function on_event(e)
             potions.throw(game.bottles, potions.kinds[game.potion], game.player, aim())
         elseif e.key == "E" then
             game.health = game.health - potions.drink(potions.kinds[game.potion], game.stains)
+        elseif down[e.key] and at_stairs() then
+            descend()
         end
     elseif e.type == "key_up" then
         game.held[e.key] = nil
@@ -117,7 +144,11 @@ local function any(keys)
 end
 
 function on_tick()
-    level.tick()
+    if game.depth == 0 then
+        level.tick()
+    else
+        floor.tick(game.floor)
+    end
     local me = world.character(game.player)
     if not me then
         return
@@ -147,12 +178,16 @@ end
 -- The HUD (design 0009, D6).
 function on_ui()
     ui.window("You", 10, 10)
+    ui.text(game.depth == 0 and "The first level" or ("Floor " .. game.depth))
     ui.bar("Health", game.health / 100)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
     ui.text("Potion: " .. potions.kinds[game.potion].name .. " (1-4, Q throws, E drinks)")
     if game.message then
         ui.text(game.message)
+    end
+    if at_stairs() then
+        ui.text("Stairs down: press Down or S.")
     end
     if not alive() then
         ui.text("You died. Press R to start again.")

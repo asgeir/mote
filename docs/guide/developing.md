@@ -69,22 +69,27 @@ change takes effect, and the world stays. `--scripts DIR` runs another folder of
 [scripting.md](scripting.md) describes the Lua API.
 
 The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example game
-(designs 0008 and 0009). Its first level tries the player's moves and tools:
+(designs 0008 to 0011). Its first level tries the player's moves and tools:
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid;
 - F swings a sword toward the pointer: left of the start, a door to cut through, and a
   brazier beyond it;
 - 1 to 4 pick a potion (water, oil, acid, poison), Q throws it toward the pointer, and
   E drinks it;
 - what the player touches stains them (wet, oiled, burning, acid, poisoned), and the
-  HUD at the top left shows their health and stains; R starts again once dead.
+  HUD at the top left shows their health and stains; R starts again once dead;
+- beyond the pool of oil, the stairs: Down or S, standing under the archway, goes down
+  to the dungeon. Each floor is made from the world's seed and its depth (`--seed`
+  changes them), with doors, fountains and stairs down to the next.
 
 The game is its Lua scripts, in `examples/roguelike/scripts/`; it takes the sandbox's
 options.
 
 **Driving it through Sonde.** In the `dev` build, `sonde start` runs the sandbox, and
-the port `game-loop` has five objects: `sim_stats`, `world_debug`, `pixel_bodies`,
-`characters` and `lua`. To drive the roguelike, point `.sonde/config.json`'s "build"
-and "run" at `mote-roguelike` for the while (a [rough edge](../rough-edges.md)).
+`sonde start --app roguelike` the roguelike: `.sonde/config.json` names both, and they
+can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
+call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
+five objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters` and `lua`. Sonde
+1.28 or later is needed.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -142,14 +147,10 @@ press and release come a frame apart; `frames` holds a key or button longer. Tex
 isn't taken. Check what an input did through the objects: `lua`'s `reloads`, or
 `world.count` through `lua.run`.
 
-`sonde status` may say the sandbox isn't answering when it is; give `sonde call` the
-socket with `--local mote-sandbox-<instance>` (`sonde endpoint` names it) until Sonde's
-fix is in.
-
 **The tests** use the public API only, as a game would. `mote-tests` tests the engine;
 it runs scripts through `mote::Simulation`, a world and its scripts without a window.
-`roguelike-tests` tests the roguelike's player and tools through its own scripts, keys
-and pointer, in a `Simulation` too. `ctest` runs both.
+`roguelike-tests` tests the roguelike's player, tools and floors through its own
+scripts, keys and pointer, in a `Simulation` too. `ctest` runs both.
 
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:
