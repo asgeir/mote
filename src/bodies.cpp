@@ -1035,6 +1035,34 @@ BodyId World::body_at(int x, int y) const noexcept
     return slot == 0 ? BodyId::none : BodyId{ d->bodies[slot].id };
 }
 
+std::optional<CastHit> World::cast(int x0, int y0, int x1, int y1) const
+{
+    const Materials &table = materials();
+    const auto blocks = [&](int x, int y) {
+        return !d->inside(x, y) || table[d->at(x, y).material].state == State::solid;
+    };
+    const auto hit = [&](int x, int y) {
+        return CastHit{ x, y, material_at(x, y), body_at(x, y) };
+    };
+    const int dx = x1 - x0;
+    const int dy = y1 - y0;
+    const int n = std::max(std::abs(dx), std::abs(dy));
+    int px = x0;
+    int py = y0;
+    for (int i = 1; i <= n; ++i) {
+        const double t = static_cast<double>(i) / static_cast<double>(n);
+        const int x = x0 + static_cast<int>(std::lround(t * dx));
+        const int y = y0 + static_cast<int>(std::lround(t * dy));
+        if (x != px && y != py && blocks(x, py) && blocks(px, y))
+            return hit(x, py);
+        if (blocks(x, y))
+            return hit(x, y);
+        px = x;
+        py = y;
+    }
+    return std::nullopt;
+}
+
 std::optional<BodyState> World::body(BodyId id) const
 {
     const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));

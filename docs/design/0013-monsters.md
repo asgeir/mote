@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0013: monsters" (2026-12-27) |
 | **Related** | [0008](0008-the-player.md) (characters), [0009](0009-stains-weapons-and-potions.md) (stains and the sword), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0011](0011-the-dungeon-floor.md) (the floors, and their marks for monsters), [0012](0012-items-and-identification.md) (items) |
 
 ## Summary
@@ -243,6 +244,50 @@ stone and by a body, through water, the diagonal rule, the world's edge) in
 player, doesn't see them through a wall, comes after them, bites, is killed by the
 sword and leaves its cells, burns in fire, a slime that spills acid, the same monsters
 for the same seed, and a reload that keeps a monster's state.
+
+## Implementation notes
+
+"Implement design 0013: monsters" (2026-12-27):
+- **Short characters walked through walls: an engine bug, fixed.** The rat is 4 by 6
+  cells with legs of 2, so its capsule is as long as it is wide: a circle. Box2D 3.2's
+  `b2CreateCapsuleShape` returns a null shape for a capsule shorter than its linear
+  slop, and the engine didn't check, so the rat had no shape. Held up by its ground ray
+  alone, it walked through the floor's walls and out of the world. A run of 2,400
+  ticks of fighting on floor 2 found it, as a rat that went with no message. Such a
+  character now gets a circle (`src/characters.cpp`), with a test; the problem is in
+  the review guide's table.
+- **The slime is 6 by 8, not 8 by 8 (D6).** A character's capsule must fit above its
+  legs: height − step ≥ width. 8 by 8 with legs of 2 doesn't.
+- **`world.cast` stops at the caster's own cells.** A monster looks from its eye,
+  inside its own body. `monsters.lua` casts again from each of its own cells until the
+  line is out; a cast that can skip a body would be simpler (a new
+  [rough edge](../rough-edges.md)).
+- **A character in the way is no wall to jump (D4).** The first goblin jumped at the
+  player again and again: its check for a wall ahead met the player's body. It now
+  jumps only for the terrain or a body that isn't a character, a door or a crate.
+- **No monster near the floor's start (D7).** Through Sonde, floor 1 of seed 1 had a
+  goblin beside where the player arrives; it bit them from 100 to 60 health before
+  they could move. Marks within 96 cells of the start stay empty, and a test checks it.
+- **The states are functions, named by data (D2).** Each state is a function in
+  `monsters.states`, and a record's `state` is its name; each kind's numbers (sight,
+  reach, harm, flee health) are in its table. `monsters.think` is the one way in, for
+  the richer minds to come.
+- **A swing hurts a monster once.** The sword's arc can meet the same character on
+  several of its 8 ticks; the swing keeps the ids it has hurt.
+- **Death messages:** "You kill the goblin." by the sword, "The rat dies." by anything
+  else, rather than one for each cause.
+- **A monster's cells fly as it dies.** `world.shatter_body` throws them up and out,
+  and they land within a few seconds; the test counts the loose flesh once nothing is
+  in flight, not the flesh near where it died.
+- **Checked through Sonde 1.28.0,** with `sonde start --app roguelike`. `lua.run` put
+  the player by floor 0's stairs and, on floor 2, by its rat (see design 0012's notes
+  on `input_keys`); the rest was the game's own keys and minds:
+  - floor 2 held two rats, asleep; set 50 cells from one, the player was seen, chased
+    and bitten ("The rat bites you.", health 100 to 97);
+  - a goblin spawned beside them hunted and bit twice (100 to 84); F hit it, 30 to 10
+    health, and knocked it into the fountain's shaft, where it lost sight of the player
+    and searched;
+  - `errors` stayed 0.
 
 ## Open questions
 

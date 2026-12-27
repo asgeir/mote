@@ -8,16 +8,17 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
-  unidentified items, and monster AI in Lua. The floor ([design
-  0011](design/0011-the-dungeon-floor.md)) and items and identification ([design
-  0012](design/0012-items-and-identification.md)) are done; next, monsters ([design
-  0013](design/0013-monsters.md), accepted). Milestone 4, the player and their tools, is done ([design 0008](design/0008-the-player.md), [design
+- Nothing: milestone 5, the dungeon, is done. Its floors ([design
+  0011](design/0011-the-dungeon-floor.md)), items and identification ([design
+  0012](design/0012-items-and-identification.md)) and monsters ([design
+  0013](design/0013-monsters.md)) are in. Milestone 4, the player and their tools, is
+  done too ([design 0008](design/0008-the-player.md), [design
   0009](design/0009-stains-weapons-and-potions.md)).
 
 ## Next
 
-Nothing yet: milestone 5 comes first.
+Not chosen yet: the first plan's five milestones are done. The maintainer picks what
+comes next, from "Later" or anew.
 
 ## Later
 

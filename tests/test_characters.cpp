@@ -230,3 +230,19 @@ TEST_CASE("characters are checked", "[characters]")
     world.for_each_character([&](BodyId, const CharacterState &) { ++characters; });
     CHECK(characters == 1);
 }
+
+TEST_CASE("a character as short as it is wide is stopped by a wall", "[characters]")
+{
+    // height - step == width: its capsule is a circle, which Box2D 3.2 refuses as a
+    // capsule. It had no shape, and walked through walls (design 0013, implementation
+    // notes).
+    World world = world_with_floor();
+    world.fill_rect(150, 100, 157, floor_y - 1, id("stone"));
+    const BodyId rat = world.spawn_character(
+            120, floor_y,
+            { .material = id("flesh"), .width = 4, .height = 6, .step = 2, .max_speed = 70 });
+    run(world, 10);
+    world.steer(rat, 1, false);
+    run(world, 90);
+    CHECK(std::abs(state(world, rat).x - 148.0f) < 0.5f);
+}

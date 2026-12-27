@@ -214,6 +214,30 @@ TEST_CASE("the world table changes the world, with materials by name")
     CHECK(run(simulation, "world.remove_body(" + cart + ")") == "true");
     CHECK(run(simulation, "world.remove_body(" + cart + ")") == "false");
 
+    // Casting a line (design 0013, D3): nil when clear; the first solid cell, with its body.
+    run(simulation, "world.fill_rect(120, 0, 121, 60, 'stone')");
+    CHECK(run(simulation, "world.cast(110, 30, 119, 30)") == "nil");
+    CHECK(run(simulation, "table.concat({ world.cast(110, 30, 130, 30) }, ',')")
+          == "120,30,stone,0");
+    CHECK(run(simulation, "table.concat({ world.cast(130, 30, 110, 30) }, ',')")
+          == "121,30,stone,0");
+    // Water, sand and smoke don't block; a body's cell does, and names it.
+    run(simulation,
+        "world.spawn_circle(100, 30, 2, 'water') world.spawn_circle(105, 30, 1, 'sand')");
+    CHECK(run(simulation, "world.cast(90, 30, 119, 30)") == "nil");
+    const std::string wall = run(simulation, "world.spawn_box(140, 20, 4, 20, 'wood')");
+    CHECK(run(simulation, "select(4, world.cast(122, 30, 160, 30))") == wall);
+    CHECK(run(simulation, "(select(3, world.cast(122, 30, 160, 30)))") == "wood");
+    // A diagonal step between two blocked cells is blocked; past one, it isn't.
+    run(simulation,
+        "world.fill_rect(60, 10, 60, 10, 'stone') world.fill_rect(61, 11, 61, 11, 'stone')");
+    CHECK(run(simulation, "world.cast(60, 11, 61, 10) ~= nil") == "true");
+    run(simulation, "world.carve_circle(61, 11, 0)");
+    CHECK(run(simulation, "world.cast(60, 11, 61, 10)") == "nil");
+    // The world's edge blocks; a line to where it starts is clear.
+    CHECK(run(simulation, "table.concat({ world.cast(3, 30, -5, 30) }, ',')") == "-1,30,air,0");
+    CHECK(run(simulation, "world.cast(3, 30, 3, 30)") == "nil");
+
     // clear: air everywhere, and no bodies or particles.
     run(simulation, "world.spawn_box(100, 100, 10, 10, 'wood') world.clear()");
     CHECK(world.count(world.materials().id("stone")) == 0);

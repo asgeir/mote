@@ -44,6 +44,12 @@ mote::Materials materials()
             .material_becomes = "air",
             .neighbour_becomes = "air",
             .probability = 0.2f });
+    // Acid slimes (design 0013, D6): a little heavier than water, and nothing acid eats.
+    m.add({ .name = "slime",
+            .state = mote::State::solid,
+            .density = 1.1f,
+            .colours = { mote::rgb(150, 214, 96), mote::rgb(136, 200, 84),
+                         mote::rgb(164, 226, 110) } });
     return m;
 }
 

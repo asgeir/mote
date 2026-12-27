@@ -62,6 +62,7 @@ cells, from the top left; y grows downwards.
 | `world.spawn_ball(x, y, radius, material)` | A round body; returns its id, or 0 |
 | `world.spawn_body(x, y, rows, legend)` | A body drawn in rows, its top left at (x, y); returns its id, or 0 |
 | `world.body_at(x, y)` | The id of the body there, or 0 |
+| `world.cast(x0, y0, x1, y1)` | The first cell on the line that blocks sight, a solid cell of the terrain or of a body, as `x, y, material, body` (`body` is 0 for the terrain); nil if the line is clear. The first cell is left out; liquids, powders and gases don't block it |
 | `world.body(id)` | A table: `x`, `y`, `angle`, `vx`, `vy`, `spin`, `cells`, `mass`, `awake`, `character`; or nil once the body is gone |
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |

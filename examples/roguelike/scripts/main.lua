@@ -1,7 +1,7 @@
 -- The roguelike: its first level, and a player who walks, jumps and swims (design 0008),
 -- is stained by what they touch, swings a sword, and drinks and throws potions (design
--- 0009), goes down the dungeon's floors (design 0011), and finds items there (design
--- 0012).
+-- 0009), goes down the dungeon's floors (design 0011), and finds items (design 0012)
+-- and monsters (design 0013) there.
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up
@@ -20,6 +20,7 @@ local potions = require("potions")
 local floor = require("floor")
 local items = require("items")
 local scrolls = require("scrolls")
+local monsters = require("monsters")
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
 -- keep, so a reload keeps it (design 0010): the player, their health and stains, and
@@ -58,6 +59,7 @@ local function fresh()
     game.appearances = items.appearances(world.seed())
     game.bottles = {} -- the bottles in the world, lying or flying, by id
     game.scrolls = {} -- the scrolls in the world, by id
+    game.monsters = {} -- the monsters, by their characters' ids
     game.facing = 1
     game.pointer = nil
     game.swing = nil
@@ -106,6 +108,8 @@ local function descend()
     game.bottles = {}
     game.scrolls = {}
     items.place(game, game.floor.items, world.seed(), game.depth)
+    game.monsters = {}
+    monsters.place(game, game.floor.monsters, world.seed(), game.depth, game.floor.start)
     game.swing = nil
     game.broken = nil
     game.message = "You go down to floor " .. game.depth .. "."
@@ -227,6 +231,7 @@ function on_tick()
             broke(b.item, b.x, b.y)
         end
     end
+    monsters.tick(game, player)
     local me = world.character(game.player)
     if not me then
         return
@@ -250,7 +255,14 @@ function on_tick()
         game.facing = throttle
     end
     world.steer(game.player, throttle, any(up))
-    sword.update(game.swing, game.player)
+    -- The sword hurts a monster once a swing (design 0013, D5).
+    for _, id in ipairs(sword.update(game.swing, game.player)) do
+        game.swing.hurt = game.swing.hurt or {}
+        if not game.swing.hurt[id] then
+            game.swing.hurt[id] = true
+            monsters.hurt(game, id, monsters.sword)
+        end
+    end
 end
 
 -- The HUD (design 0009, D6).

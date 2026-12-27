@@ -89,6 +89,13 @@ What changed in each release of Mote. The design documents in
   a kind's effect is seen; scrolls of fire, teleportation and identify; and the material
   paper. The endless potions are gone: the player starts with one labelled potion of each
   kind.
+- The roguelike's monsters ([design 0013](docs/design/0013-monsters.md)): rats, goblins
+  and acid slimes at the floors' marks, each a character with a small mind of plain
+  data, kept across a reload. They see the player, come after them and bite; the sword,
+  fire, acid and poison hurt them, through the same stains as the player; they break
+  into their cells when they die, and a slime spills its acid. The material slime.
+- `World::cast` and Lua's `world.cast(x0, y0, x1, y1)`: the first solid cell on a line,
+  the terrain's or a body's, for sight (design 0013, D3).
 - `.sonde/config.json` names both programs: `sonde start --app roguelike` runs the
   roguelike beside the sandbox. The `dev` build needs Sonde 1.28.
 
@@ -107,6 +114,9 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A character as short as it was wide (`height - step == width`) walked through walls:
+  Box2D 3.2 refuses a capsule of no length, and returned no shape. Such a character now
+  gets a circle.
 - R, to start again after dying in the roguelike, failed: Lua had no `world.clear()`.
 - The sandbox's Brush panel covered the engine panel's "Reload scripts" button; it is now
   at the top right.

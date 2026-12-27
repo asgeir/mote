@@ -12,6 +12,12 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-27: `world.cast` stops at the caster's own cells.** A monster looks from
+  its eye, which is inside its own body, so the first cell a cast meets is its own
+  (`examples/roguelike/scripts/monsters.lua`, `first`). The script casts again from
+  there until it is out, up to 16 times. Fix: an optional fifth argument, a body for
+  the cast to see through: `world.cast(x0, y0, x1, y1, self)`.
+
 - **2026-12-27: Sonde: `input_keys` can't hold one key while it presses another.** To
   check designs 0011 and 0012 through Sonde, the player had to cross floor 0's pools and
   jump its wall: hold D, and press Space on the way. `input_keys` takes a key sequence

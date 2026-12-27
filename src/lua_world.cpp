@@ -261,6 +261,7 @@ double id_number(BodyId id)
 }
 
 void bind_tools(sol::table &t, World *w);
+void bind_sight(sol::table &t, const World *w);
 
 } // namespace
 
@@ -373,6 +374,7 @@ void bind_world(sol::state_view lua, World &world)
                        return character_table(state, *w, *c);
                    }));
     bind_tools(t, w);
+    bind_sight(t, w);
 }
 
 namespace {
@@ -404,6 +406,28 @@ void bind_tools(sol::table &t, World *w)
                    }));
     t.set_function("cut_circle", bound("world.cut_circle", 3, [w](A a, S) {
                        w->cut_circle(a.integer(0, "x"), a.integer(1, "y"), a.integer(2, "radius"));
+                   }));
+}
+
+/// Lines of sight (design 0013, D3).
+void bind_sight(sol::table &t, const World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("cast", bound("world.cast", 4, [w](A a, S state) {
+                       const std::optional<CastHit> h =
+                               w->cast(a.integer(0, "x0"), a.integer(1, "y0"), a.integer(2, "x1"),
+                                       a.integer(3, "y1"));
+                       sol::variadic_results out;
+                       if (h) {
+                           out.push_back(sol::make_object(state, h->x));
+                           out.push_back(sol::make_object(state, h->y));
+                           out.push_back(sol::make_object(state, w->materials()[h->material].name));
+                           out.push_back(sol::make_object(state, id_number(h->body)));
+                       } else {
+                           out.push_back(sol::make_object(state, sol::lua_nil));
+                       }
+                       return out;
                    }));
 }
 
