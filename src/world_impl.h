@@ -154,9 +154,46 @@ constexpr int substeps = 4;
 /// The most particles in flight; beyond them, displaced cells land at once.
 constexpr std::size_t max_particles = 20000;
 
+/// A body as World::save() keeps it (design 0016, D2): what Mote holds of it, and what
+/// Box2D does that a new Box2D body needs to be the same.
+struct SavedBody
+{
+    std::uint32_t slot = 0;
+    std::uint32_t id = 0;
+    int width = 0;
+    int height = 0;
+    std::vector<Cell> cells;
+    std::vector<Stamp> stamped;
+    std::vector<int> was;
+    bool in_world = false;
+    bool damaged = false;
+    float submerged = 0;
+    float liquid_density = 0;
+    float watch = 0;
+    std::uint32_t category = 0;
+    b2WorldTransform where{ };
+    b2Vec2 velocity{ };
+    float spin = 0;
+    bool awake = true;
+    /// Its character's state, joints aside; none for a body that isn't one.
+    std::optional<Character> character;
+};
+
 } // namespace mote::detail
 
 namespace mote {
+
+struct World::Saved::Data
+{
+    int width = 0;
+    int height = 0;
+    std::size_t materials = 0;
+    std::vector<detail::Cell> cells;
+    /// Each chunk's rectangles, to wake what was awake.
+    std::vector<std::pair<detail::Rect, detail::Rect>> chunks;
+    std::vector<detail::SavedBody> bodies;
+    std::vector<detail::Particle> particles;
+};
 
 struct World::Impl
 {
@@ -259,7 +296,11 @@ struct World::Impl
     /// and its velocity. Returns its slot.
     std::uint32_t create_body(std::uint32_t id, int piece_width, int piece_height,
                               std::vector<detail::Cell> local, b2WorldTransform where,
-                              b2Vec2 velocity, float spin);
+                              b2Vec2 velocity, float spin, std::uint32_t wanted = 0);
+    /// A free slot for a body: `wanted`, if it isn't 0, or the lowest free one.
+    std::uint32_t take_slot(std::uint32_t wanted);
+    /// Makes the body in `slot` a character: its capsule and its mover joint (design 0008).
+    void make_character(std::uint32_t slot, const CharacterDef &def);
     // Characters (characters.cpp, design 0008).
     BodyId spawn_character(int x, int y, const CharacterDef &def);
     void steer_characters();

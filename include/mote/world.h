@@ -137,6 +137,39 @@ public:
     /// Air everywhere, with no bodies or particles.
     void clear();
 
+    /// The whole world as it was when save() made it (design 0016, D2): its grid, its
+    /// bodies with their ids, and its particles in flight. A value: copies are cheap, and
+    /// share what they hold, which never changes. Empty when default-made.
+    class Saved
+    {
+    public:
+        Saved();
+        ~Saved();
+        Saved(const Saved &);
+        Saved &operator=(const Saved &);
+        Saved(Saved &&) noexcept;
+        Saved &operator=(Saved &&) noexcept;
+
+        bool empty() const noexcept;
+        /// About how much memory it holds.
+        std::size_t bytes() const noexcept;
+        /// The bodies it holds.
+        std::size_t bodies() const noexcept;
+
+    private:
+        friend class World;
+        struct Data;
+        std::shared_ptr<const Data> d;
+    };
+    /// The world as it is.
+    Saved save() const;
+    /// Clears the world and puts back what `saved` holds: the cells, the bodies with their
+    /// ids, and the particles. The tick count goes on, and an id is never given twice: a
+    /// body made after a load has an id no saved body had. Box2D's bodies are made again,
+    /// so their contacts start afresh. Throws std::invalid_argument for an empty Saved, or
+    /// one of a world of another size or other materials.
+    void load(const Saved &saved);
+
     /// A body made of `cells` (width × height of them, row by row; 0 where it has none), its
     /// top left cell at (x, y). The materials must be solid. Cells that aren't joined
     /// side to side make separate bodies; this returns the biggest, or none without cells.

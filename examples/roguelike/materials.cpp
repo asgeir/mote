@@ -56,6 +56,12 @@ mote::Materials materials()
             .state = mote::State::solid,
             .density = 7.8f,
             .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) } });
+    // The amulet (design 0016, D5): heavy, and nothing eats or burns it.
+    m.add({ .name = "gold",
+            .state = mote::State::solid,
+            .density = 19.3f,
+            .colours = { mote::rgb(230, 190, 60), mote::rgb(244, 210, 90),
+                         mote::rgb(210, 168, 44) } });
     for (const char *liquid : { "water", "oil", "acid" }) {
         m.add({ .material = "drain",
                 .neighbour = liquid,

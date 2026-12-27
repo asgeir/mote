@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0016: the game loop" (2026-12-27) |
 | **Updates** | [0011](0011-the-dungeon-floor.md) (D4: going down clears the world; floors are now kept) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies and their ids), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0012](0012-items-and-identification.md) (items), [0013](0013-monsters.md) (monsters) |
 
@@ -221,6 +222,37 @@ it keeps `keep`.
 
 **Sonde.** `world_debug` gains the names of the saved worlds, and their sizes.
 
+## Implementation notes
+
+In "Implement design 0016: the game loop" (2026-12-27):
+
+- **The saved world.** `World::Saved` holds a shared pointer to data that never
+  changes, so a copy is cheap. It holds the grid as it is, bodies' cells in it
+  included, and each chunk's awake rectangles. A body is made again in its own slot,
+  which its cells in the grid name: `create_body` takes the slot it wants, and
+  `spawn_character`'s capsule and mover joint became `make_character`, which the load
+  calls too. A character's pogo joint isn't saved: the character makes it afresh each
+  tick anyway.
+- **Box2D's contacts start afresh.** Back on the first level, its crate, at rest when
+  it was saved, had moved 0.0002 cells. The test checks it is within half a cell.
+- **How big, and how fast.** Through Sonde, `world_debug`'s `saved` showed "floor 0
+  (1974248 bytes, 2 bodies), floor 1 (1978868 bytes, 7 bodies)". A save of a world of
+  that size took 0.78 ms, and a load 0.42 ms, in the `ci` preset's Debug build.
+- **Only the scripts' saves are listed.** `world_debug` reads the saves the scripts'
+  host keeps; a `World::Saved` that C++ code keeps isn't one of them.
+- **What of a floor lives in Lua.** Its `floor` table, stairs, way up, door, and its
+  bottles, scrolls, amulet and monsters by id, kept in `game.floors` by depth, in
+  `keep`. The player's body is removed before the floor is saved, and made again where
+  they come out.
+- **The run's seed** is the world's seed plus (run − 1) × 1000003, so run 1 is the
+  dungeon each seed always made, and the tests of designs 0011 to 0015 play it as
+  before. The items' appearances and a scroll of teleportation's places use it too.
+- **The amulet** is "the amulet", of gold (density 19.3), which nothing eats or
+  burns: acid eats stone and wood only. It sinks, and lies at a pool's bottom, where a
+  diving player can reach it (design 0014).
+- **The tests put the player at the stairs** with Lua, as design 0011's tests moved the
+  stairs to the player: walking a floor is the monsters' and the floor checks' work.
+
 ## Open questions
 
 - Should monsters near the stairs follow the player, as in NetHack? A later design,
@@ -229,6 +261,9 @@ it keeps `keep`.
   have? Worth trying once the loop is played.
 - Saving to disk, and a game that can be closed and opened again: the `Saved` value is
   the start of it, but files, versions and a format are a design of their own.
+- A body that leaves the world is destroyed (design 0005). The floors are walled, so
+  the amulet can't leave one; a floor that wasn't would need the amulet kept another
+  way.
 
 ## References
 

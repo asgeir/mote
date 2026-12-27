@@ -1,5 +1,7 @@
 #pragma once
 
+#include "lua_world.h"
+
 #include <mote/simulation.h>
 
 #include <cstdint>
@@ -58,6 +60,9 @@ public:
     /// statements. Its errors are returned, not reported.
     Result run(std::string_view code);
 
+    /// The worlds the scripts saved, by name (design 0016, D2); a reload keeps them.
+    const SavedWorlds &saves() const noexcept { return m_saves; }
+
 private:
     struct State;
     /// A new state, with `old`'s keep table (design 0010), or an empty one without it.
@@ -65,6 +70,7 @@ private:
     void report(const std::string &where, const std::string &error);
 
     World &m_world;
+    SavedWorlds m_saves;
     std::filesystem::path m_folder;
     std::unique_ptr<State> m_state;
     Status m_status;

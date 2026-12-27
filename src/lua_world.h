@@ -1,15 +1,23 @@
 #pragma once
 
+#include <mote/world.h>
+
 #include <sol/forward.hpp>
+
+#include <map>
+#include <string>
 
 namespace mote {
 
-class World;
+/// The worlds the scripts saved, by name (design 0016, D2). The scripts' host owns them,
+/// so a reload keeps them.
+using SavedWorlds = std::map<std::string, World::Saved, std::less<>>;
 
 /// Makes the global table `world` in `lua` (design 0006, D8): `world`'s functions, with
 /// materials by name. Each checks its arguments and raises a Lua error naming the
 /// function and the argument; a C++ exception becomes a Lua error with its message.
-void bind_world(sol::state_view lua, World &world);
+/// world.save, world.load and world.forget keep their worlds in `saves`.
+void bind_world(sol::state_view lua, World &world, SavedWorlds &saves);
 
 /// Where the scripts' on_ui() is: the `ui` table's functions work only inside it.
 struct UiFrame

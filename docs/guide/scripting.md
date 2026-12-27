@@ -58,6 +58,9 @@ cells, from the top left; y grows downwards.
 | `world.carve_circle(x, y, radius)` | Fills a circle with air, cutting bodies too |
 | `world.fill_rect(x0, y0, x1, y1, material)` | Fills a rectangle, corners included |
 | `world.clear()` | Air everywhere, with no bodies, characters or particles: for a new level |
+| `world.save(name)` | Keeps the whole world as it is, by name: its cells, its bodies with their ids, and its particles in flight. A reload keeps it |
+| `world.load(name)` | Puts back the world saved by that name, in place of the one there is; false if there is none. Bodies keep their ids, and a new body never has a saved one's |
+| `world.forget(name)` | Drops the world saved by that name; false if there was none |
 | `world.spawn_box(x, y, width, height, material)` | A rigid body; returns its id, or 0 |
 | `world.spawn_ball(x, y, radius, material)` | A round body; returns its id, or 0 |
 | `world.spawn_body(x, y, rows, legend)` | A body drawn in rows, its top left at (x, y); returns its id, or 0 |
@@ -242,6 +245,18 @@ reloading the scripts: copying keep: keep.game.oops is a function: keep holds on
 
 Keep ids, numbers and names, not functions: a body's id is a number, and a hook can be
 found again by name.
+
+### Saved worlds
+
+`world.save(name)` keeps the whole world outside the Lua state, so a reload keeps it
+too (design 0016). The roguelike keeps each floor the player leaves this way: it saves
+the floor as "floor 1", and loads it when the player comes back. What the scripts hold
+about a floor, the ids of its monsters and items, goes in `keep` beside it. A body's id
+is the same after a load, so those tables still match.
+
+A saved world is about 8 bytes a cell: 2 MB for the roguelike's 640 × 384 cells. It
+stands still while it is saved. Box2D's bodies are made again at a load, so a body at
+rest may settle by a fraction of a cell.
 
 ## Errors
 

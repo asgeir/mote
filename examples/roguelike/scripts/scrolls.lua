@@ -58,7 +58,7 @@ function read.teleportation(game, spawn_player)
     if game.depth == 0 then
         return "You feel a wrench, and stay where you are."
     end
-    local places = floor.safe_places(world.seed(), game.depth)
+    local places = floor.safe_places(game.seed, game.depth)
     local to = places[math.random(#places)]
     world.remove_body(game.player)
     spawn_player(to.x, to.y)

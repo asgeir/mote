@@ -8,8 +8,8 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **The game loop:** an amulet on floor 5 to carry back up, floors that are kept, and
-  stairs up ([design 0016](design/0016-the-game-loop.md), accepted).
+- The game loop is done: an amulet on floor 5 to carry back up, floors that are kept,
+  and stairs up ([design 0016](design/0016-the-game-loop.md)).
 - Water flows round bodies: what a body moving through liquid displaces goes into the
   cells it left, and only the surface flies, as a bow wave ([design
   0015](design/0015-water-flows-round-bodies.md)).

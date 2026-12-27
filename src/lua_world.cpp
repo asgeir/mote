@@ -288,11 +288,12 @@ double id_number(BodyId id)
 }
 
 void bind_tools(sol::table &t, World *w);
+void bind_saves(sol::table &t, World *w, SavedWorlds &saves);
 void bind_sight(sol::table &t, World *w);
 
 } // namespace
 
-void bind_world(sol::state_view lua, World &world)
+void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
 {
     World *const w = &world;
     sol::table t = lua.create_named_table("world");
@@ -338,6 +339,7 @@ void bind_world(sol::state_view lua, World &world)
                    }));
     // A new floor starts from an empty world (design 0011, implementation notes).
     t.set_function("clear", bound("world.clear", 0, [w](A, S) { w->clear(); }));
+    bind_saves(t, w, saves);
 
     t.set_function("spawn_box", bound("world.spawn_box", 5, [w](A a, S) {
                        const int x = a.integer(0, "x");
@@ -525,5 +527,30 @@ void bind_ui(sol::state_view lua, UiFrame &frame)
                        return ImGui::Button(label.c_str());
                    }));
 }
+
+namespace {
+
+/// Kept floors (design 0016, D2): the whole world, by name.
+void bind_saves(sol::table &t, World *w, SavedWorlds &saves)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    SavedWorlds *const kept = &saves;
+    t.set_function("save", bound("world.save", 1, [w, kept](A a, S) {
+                       (*kept)[a.string(0, "name")] = w->save();
+                   }));
+    t.set_function("load", bound("world.load", 1, [w, kept](A a, S) {
+                       const auto it = kept->find(a.string(0, "name"));
+                       if (it == kept->end())
+                           return false;
+                       a.guard([&] { w->load(it->second); });
+                       return true;
+                   }));
+    t.set_function("forget", bound("world.forget", 1, [kept](A a, S) {
+                       return kept->erase(a.string(0, "name")) > 0;
+                   }));
+}
+
+} // namespace
 
 } // namespace mote
