@@ -72,6 +72,15 @@ struct Hit
     float speed = 0; ///< How fast they met, in cells a second.
 };
 
+/// The first cell on a line that blocks sight: World::cast() (design 0013, D3).
+struct CastHit
+{
+    int x = 0;
+    int y = 0;
+    MaterialId material = 0; ///< Air for a cell outside the world.
+    BodyId body = BodyId::none; ///< The body whose cell it is, or none for the terrain.
+};
+
 /// The simulated world (design 0003): a grid of cells in 64×64 chunks, with rigid bodies
 /// made of cells (design 0005), stepped a tick at a time. y grows downwards; (0, 0) is the top left cell. A tick is deterministic: the same
 /// world, seed and calls give the same next world.
@@ -159,6 +168,13 @@ public:
 
     /// The body whose cell is at (x, y), or none.
     BodyId body_at(int x, int y) const noexcept;
+    /// The first cell from (x0, y0) to (x1, y1) that blocks sight: a solid cell, the
+    /// terrain's or a body's; none if the line is clear (design 0013, D3). (x0, y0) itself
+    /// is left out, and (x1, y1) is in. The line rounds max(|dx|, |dy|) evenly spaced
+    /// points to their cells, as Red Blob Games' "Line drawing on a grid" does. A diagonal
+    /// step is blocked where the cells on both of its sides are, and a cell outside the
+    /// world blocks, as the world's edge.
+    std::optional<CastHit> cast(int x0, int y0, int x1, int y1) const;
     /// None once the body is gone: burnt, dissolved, or broken into pieces too small.
     std::optional<BodyState> body(BodyId id) const;
     /// An impulse at the body's centre of mass, in density × cells × cells a second (a

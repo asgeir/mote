@@ -95,6 +95,7 @@ bug report finds one that a reviewer could have caught, add a row.
 | Problem | Why it slipped through | What to check |
 |---------|------------------------|---------------|
 | A body resting on a floor that was carved away hung in the air (design 0005) | Box2D v3.2's `b2DestroyBody` destroys the contacts without waking the bodies on them; its documentation doesn't say so | Code that destroys or replaces static Box2D bodies or shapes wakes the bodies near them |
+| A character as short as it was wide walked through walls (design 0013) | Box2D 3.2's `b2CreateCapsuleShape` returns a null shape for a capsule shorter than its linear slop, through `B2_CHECK_INPUT_RETURN`, with no assertion in a release build; the engine didn't look at what it returned | A Box2D `b2Create...` call's id is checked with `B2_IS_NULL`, and a shape's size is checked against Box2D's limits |
 | A Lua error raised in a call from C++ vanished, and the C++ code went on (design 0006, the spike) | sol2's `lua["f"]()` returns a result that holds the error; nothing reads it, and nothing fails | Every call into Lua goes through `protected_call` in `src/scripts.cpp`, and its result is checked |
 | A box fell out of the world and on for ever (design 0005) | The grid can't move a cell out of the world, and every body test had a floor | Whatever moves outside the grid (bodies, particles) is held in at the world's edges, or removed there |
 

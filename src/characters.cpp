@@ -156,8 +156,19 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
     shape.density = density;
     shape.updateBodyMass = false;
     shape.material.friction = 0.0f;
-    const b2Capsule c{ capsule.top, capsule.bottom, capsule.radius };
-    b2CreateCapsuleShape(body.b2, &shape, &c);
+    // A capsule as long as it is wide is a circle. Box2D 3.2 refuses a capsule shorter
+    // than its linear slop, returning a null shape (b2CreateCapsuleShape), which would
+    // leave the character with nothing to collide with: it walked through walls.
+    b2ShapeId made = b2_nullShapeId;
+    if (b2DistanceSquared(capsule.top, capsule.bottom) > 0.0f) {
+        const b2Capsule c{ capsule.top, capsule.bottom, capsule.radius };
+        made = b2CreateCapsuleShape(body.b2, &shape, &c);
+    } else {
+        const b2Circle c{ capsule.top, capsule.radius };
+        made = b2CreateCircleShape(body.b2, &shape, &c);
+    }
+    if (B2_IS_NULL(made))
+        throw std::logic_error("mote::World: Box2D refused a character's shape");
     body.shapes = 1;
     b2MotionLocks locks{ };
     locks.angularZ = true;

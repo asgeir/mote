@@ -69,7 +69,7 @@ change takes effect, and the world stays. `--scripts DIR` runs another folder of
 [scripting.md](scripting.md) describes the Lua API.
 
 The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example game
-(designs 0008 to 0012). Its first level tries the player's moves and tools:
+(designs 0008 to 0013). Its first level tries the player's moves and tools:
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid;
 - F swings a sword toward the pointer: left of the start, a door to cut through, and a
   brazier beyond it;
@@ -81,7 +81,10 @@ The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example gam
 - beyond the pool of oil, the stairs: Down or S, standing under the archway, goes down
   to the dungeon. Each floor is made from the world's seed and its depth (`--seed`
   changes them), with doors, fountains, items to pick up, and stairs down to the next.
-  An item found there is unknown, "a murky potion", until what it does is seen.
+  An item found there is unknown, "a murky potion", until what it does is seen. From
+  floor 1 down, monsters sleep at the floors' marks: rats, goblins and, from floor 2,
+  acid slimes. Seeing the player, they come after them and bite; the sword, fire, acid
+  and poison kill them.
 
 The game is its Lua scripts, in `examples/roguelike/scripts/`; it takes the sandbox's
 options.
