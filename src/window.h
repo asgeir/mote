@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -44,6 +45,7 @@ public:
 
     Size pixel_size() const; ///< The drawable, in pixels.
     Size point_size() const; ///< The window, in the points events and ImGui use.
+    std::uint32_t id() const; ///< SDL's id of the window, which its events carry.
 
 private:
     struct Private;

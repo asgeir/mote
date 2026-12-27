@@ -12,6 +12,22 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
+  "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
+  for a window you draw") and its message to this project say the key names suit
+  `SDL_GetKeyFromName`. For the four modifiers they don't: SDL 3.5.2 calls them "Left
+  Ctrl", "Left Shift", "Left Alt" and "Left GUI" (`src/events/SDL_keymap.c`), so the
+  guide's example pushes `SDLK_UNKNOWN` for the Ctrl of `Ctrl+S`. Mote maps the four
+  itself (design 0007). Fix: name them as SDL does, or say in the guide to map them.
+- **2026-12-27: Sonde: the guide's SDL example sets a key event's `key` but not its
+  `scancode` or `mod`.** Dear ImGui's SDL3 backend reads the modifiers from `mod`, and
+  the key from `key` and `scancode`, so with the example, `Ctrl+S` reaches ImGui as a bare
+  S. Mote sets both (design 0007, D3). Fix: set them in the example, from
+  `SDL_GetScancodeFromKey` and the event's `shift`, `control`, `alt` and `meta`.
+- **2026-12-27: Sonde: `window_list` gives a surface's name, but not its size.** `sonde
+  call window_list '{}'` printed "'window' (thread game-loop)" and "'world' (thread
+  game-loop)". To aim a click, an agent wants the surface's size too, which Sonde has
+  from `Surface::size`. Fix: show the width, height and pixel ratio.
 - **2026-12-27: Sonde: a port method returns one plain value, so it can't say "false,
   because…".** Design 0006 (D10) has `lua.reload` return false and the error. A
   `Sonde::Value` is a bool, number or string, so a failed reload throws, and the agent
@@ -38,13 +54,14 @@ the entry links to it.
   JSON out of the output. Fix: a `--json`-clean output, or a compact form (headers once,
   then a list of values a row), for agents and scripts.
 
-- **2026-12-27: Sonde: a game can't be given mouse input or screenshotted.** Checking the
-  sandbox's brush (design 0003) needed a click and a drag in the SDL window; Sonde's
-  input and window tools work on Qt windows only, so the brush was checked only through
-  `world_debug.spawn_circle`, which it calls. Fix: synthetic input and screenshot hooks
-  an embedding application implements (the maintainer has asked the Sonde session for
-  them). The bodies' wireframe overlay (design 0005) couldn't be checked by eye either:
-  the sandbox is a bare executable, which the desktop's screen tools can't capture.
+- **2026-12-27: Sonde: a game can't be screenshotted.** The bodies' wireframe overlay
+  (design 0005) couldn't be checked by eye: Sonde's `window_screenshot` works on Qt
+  windows only, and the sandbox is a bare executable, which the desktop's screen tools
+  can't capture. Without a picture, an agent also can't find a panel's controls to click
+  (design 0007 found the panel's button from ImGui's layout by hand). Fix: a screenshot
+  hook on `Sonde::Surface`, which the renderer would fill from the frame it has drawn.
+  The input half of this entry was fixed in Sonde 1.27.0 and design 0007: before, the
+  brush (design 0003) could be checked only through `world_debug.spawn_circle`.
 - **2026-12-27: Sonde: `sonde start` and `sonde status` say the sandbox isn't answering
   when it is.** `sonde start` waited 30 s and printed "not listening on local socket
   mote-sandbox-<instance> … (does it call listenFromEnvironment()?)"; `sonde status`
