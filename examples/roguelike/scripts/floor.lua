@@ -287,16 +287,13 @@ function floor.layout(seed, depth)
     error("no floor for seed " .. seed .. " at depth " .. depth)
 end
 
--- Whether the stairs can be reached from the start, and from every tile the player can
--- get to from it: a floor with no dead end to fall into. false and why, if not.
-function floor.check(layout)
+-- The tiles the player can get to from the start, and those the stairs can be reached
+-- from, each a set by key(c, r); and the stairs' key.
+local function reach(layout)
     local get, height = layout.get, floor.rows * floor.down
     local edges = {}
     local seen = search(get, height, { layout.start }, edges)
     local stairs = key(layout.stairs.c, layout.stairs.r)
-    if not seen[stairs] then
-        return false, "the stairs can't be reached"
-    end
     -- Backwards from the stairs, over the moves found.
     local back = {}
     for from, tos in pairs(edges) do
@@ -316,6 +313,16 @@ function floor.check(layout)
                 queue[#queue + 1] = from
             end
         end
+    end
+    return seen, leads, stairs
+end
+
+-- Whether the stairs can be reached from the start, and from every tile the player can
+-- get to from it: a floor with no dead end to fall into. false and why, if not.
+function floor.check(layout)
+    local seen, leads, stairs = reach(layout)
+    if not seen[stairs] then
+        return false, "the stairs can't be reached"
     end
     for k in pairs(seen) do
         if not leads[k] then
@@ -362,6 +369,15 @@ function floor.lint(template)
         end
         if open and not solid[at(c, 10)] then
             return false, "column " .. c .. "'s exit has no floor"
+        end
+    end
+    -- An item or a monster stands on something, or it would fall: a bottle, and break.
+    for r = 1, floor.rows do
+        for c = 1, floor.cols do
+            local t = at(c, r)
+            if (t == "i" or t == "m") and (r == floor.rows or not solid[at(c, r + 1)]) then
+                return false, "the " .. t .. " at " .. c .. ", " .. r .. " has nothing under it"
+            end
         end
     end
     return true
@@ -451,6 +467,27 @@ function floor.make(depth, seed)
         end
     end
     return info
+end
+
+-- The places the player can stand on the floor of that seed and depth, which they can
+-- get to from its start and reach the stairs from: each { x, y }, the middle of a tile's
+-- foot, in order. For a scroll of teleportation (design 0012, D5).
+function floor.safe_places(seed, depth)
+    local layout = floor.layout(seed, depth)
+    local seen, leads = reach(layout)
+    local keys = {}
+    for k in pairs(seen) do
+        if leads[k] then
+            keys[#keys + 1] = k
+        end
+    end
+    table.sort(keys)
+    local places = {}
+    for _, k in ipairs(keys) do
+        local x, y = feet(math.floor(k / 1000), k % 1000)
+        places[#places + 1] = { x = x, y = y }
+    end
+    return places
 end
 
 -- Each tick: the fountains keep their basins full of the floor's liquid.

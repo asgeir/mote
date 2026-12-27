@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0012: items and identification" (2026-12-27) |
 | **Related** | [0009](0009-stains-weapons-and-potions.md) (potions, thrown and drunk), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0011](0011-the-dungeon-floor.md) (the floors, and their marks for items) |
 
 ## Summary
@@ -209,6 +210,40 @@ Nothing. Items are bodies, watched for hits; picking up is `world.bodies_in` and
 - A floor's items are where its marks are, the same for the same seed and depth.
 - A scroll in fire burns, and is gone from `lying`.
 - The tests of designs 0008 to 0011 pass as they are.
+
+## Implementation notes
+
+"Implement design 0012: items and identification" (2026-12-27):
+- **The first level's potions are labelled, not known.** D7 gave the player "one known
+  potion of each" of the four kinds. There are only four kinds, so knowing them would
+  leave no potion to identify. Each of the four is an item marked `labelled`: it shows
+  its kind, but its kind stays unknown, and an unknown bottle of it found below is still
+  "a murky potion". Using a labelled item identifies nothing.
+- **Bottles and scrolls in the world are in `game.bottles` and `game.scrolls`,** by
+  body id, whether lying or flying. A bottle cut by the sword loses cells, and breaks as
+  if hit; a body that burns away or dissolves leaves its list. Both are tidied every
+  10 ticks.
+- **`game.potion` is now `game.chosen`,** the slot from 1 to 9. The test of design
+  0010's reload checked `game.potion`; it checks `game.chosen` now. Every other test of
+  designs 0008 to 0011 passes as it was.
+- **Marks must stand on something.** The first floor test found a potion that broke
+  as it appeared: its template's `i` was over air, so the bottle fell. `floor.lint()`
+  now refuses an `i` or `m` with nothing solid under it, which found three monster
+  marks over air too; all four moved.
+- **The scroll of fire's ring is 12 cells out,** so a reader in an open room isn't
+  touched by it; in a narrow corridor it is mostly stone, and burns out in under a
+  second. Its danger is in what it sets alight.
+- **Checked through Sonde 1.28.0,** with `sonde start --app roguelike`. `lua.run` put the
+  player by floor 0's stairs and by an item, since `input_keys` can't hold one key while
+  pressing another (a new [rough edge](../rough-edges.md)). Then, with keys:
+  - Down went to floor 1, whose four marks held two potions (water, acid) and two
+    scrolls (fire, identify);
+  - A walked to the scroll at (292, 72), and G gave "You pick up a scroll labelled ANDU
+    NU (5).";
+  - 5 and E gave "You read a scroll labelled ANDU NU. Flames burst out around you!",
+    with health 100, and `errors` stayed 0.
+  The HUD wasn't seen: Mote doesn't yet give its frames to Sonde's screenshots (a rough
+  edge).
 
 ## Open questions
 

@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-27: Sonde: `input_keys` can't hold one key while it presses another.** To
+  check designs 0011 and 0012 through Sonde, the player had to cross floor 0's pools and
+  jump its wall: hold D, and press Space on the way. `input_keys` takes a key sequence
+  (`"Down Down Return"`) and holds each key for `frames`, one at a time, so D is up by the
+  time Space goes down. `lua.run` put the player by the stairs and the items instead,
+  which checks less than walking there. Fix: a way to hold keys down across calls
+  (`input_key_down`, `input_key_up`), or chords held together (`"D+Space"` held for
+  `frames`).
+
 - **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
   "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
   for a window you draw") and its message to this project say the key names suit

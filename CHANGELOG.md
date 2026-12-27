@@ -83,6 +83,12 @@ What changed in each release of Mote. The design documents in
   the world's seed and the depth, with doors, fountains of a liquid chosen for the
   floor, and stairs down. Every floor's stairs can be reached, from everywhere the
   player can get to.
+- The roguelike's items ([design 0012](docs/design/0012-items-and-identification.md)):
+  potions and scrolls lie on the floors as bodies, which break, burn and are cut; a pack
+  of nine, with G to pick up, E to use and Q to throw; random appearances each run, until
+  a kind's effect is seen; scrolls of fire, teleportation and identify; and the material
+  paper. The endless potions are gone: the player starts with one labelled potion of each
+  kind.
 - `.sonde/config.json` names both programs: `sonde start --app roguelike` runs the
   roguelike beside the sandbox. The `dev` build needs Sonde 1.28.
 
