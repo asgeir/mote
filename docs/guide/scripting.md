@@ -207,9 +207,36 @@ the scripts:
 - A reload builds a new Lua state and runs `main.lua` in it, then calls `on_reload()`,
   or `on_start()` if there is none.
 - The world is untouched. Whatever the scripts kept in their own variables starts
-  afresh.
+  afresh, except the table `keep` (below).
 - If the new scripts fail to load, the old ones keep running, and the error is
   reported.
+
+### The keep table
+
+What a game puts in the global table `keep` is copied into the new state at a reload,
+before `main.lua` runs (design 0010). So one line at the top of `main.lua` works on a
+first start and after a reload alike:
+
+```lua
+keep.game = keep.game or { health = 100 }
+game = keep.game
+```
+
+`keep` starts empty. It holds plain data:
+- nil, booleans, numbers and strings, and tables whose keys are numbers, strings or
+  booleans;
+- a table reached from two places is one table after the copy too, and a cycle stays a
+  cycle;
+- metatables are dropped.
+
+Anything else fails the reload, with the path to it, and the old scripts keep running:
+
+```
+reloading the scripts: copying keep: keep.game.oops is a function: keep holds only nil, booleans, numbers, strings and tables
+```
+
+Keep ids, numbers and names, not functions: a body's id is a number, and a hook can be
+found again by name.
 
 ## Errors
 

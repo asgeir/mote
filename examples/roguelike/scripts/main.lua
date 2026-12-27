@@ -16,10 +16,11 @@ local stains = require("stains")
 local sword = require("sword")
 local potions = require("potions")
 
--- The game's state, for the scripts, and for agents through Sonde's lua.run. A reload
--- starts it afresh, as it does all of Lua (design 0006, D6): on_reload finds the player
--- again in the world.
-game = {}
+-- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
+-- keep, so a reload keeps it (design 0010): the player, their health and stains, and
+-- the bottles in flight.
+keep.game = keep.game or {}
+game = keep.game
 
 local player = {
     material = "flesh",
@@ -55,17 +56,8 @@ function on_start()
     print("roguelike started: A and D to walk, Space to jump, F to swing, Q to throw, E to drink")
 end
 
--- After a reload, the player is the world's one character. Bottles in flight stay as
--- glass, and break no more.
 function on_reload()
-    local w, h = world.width(), world.height()
-    for _, id in ipairs(world.bodies_in(math.floor(w / 2), math.floor(h / 2), w + h)) do
-        if world.body(id).character then
-            game.player = id
-        end
-    end
-    fresh()
-    print("roguelike reloaded at tick " .. world.tick() .. ": health and stains start afresh")
+    print("roguelike reloaded at tick " .. world.tick() .. ", health " .. game.health)
 end
 
 -- Toward the pointer, or ahead, as an angle (y downwards).

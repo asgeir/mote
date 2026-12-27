@@ -74,6 +74,9 @@ What changed in each release of Mote. The design documents in
 - The roguelike: stains (wet, oiled, burning, acid, poisoned) and health, a sword that
   cuts and pushes, potions of water, oil, acid and poison to drink or throw, a HUD, a
   door to cut through and a brazier, and the materials glass and poison gas.
+- State that survives a reload ([design 0010](docs/design/0010-state-that-survives-a-reload.md)):
+  the global table `keep`, copied into the new Lua state before `main.lua` runs. It
+  holds plain data; a function or a coroutine in it fails the reload, with its path.
 
 ### Changed
 
@@ -85,6 +88,8 @@ What changed in each release of Mote. The design documents in
   it leaves out, and takes them with `--untracked` (project-workflow 0.4.0).
 - The script tests run through `mote::Simulation`, in `mote-tests`;
   `mote-internal-tests` is gone.
+- A failed reload's error starts "reloading the scripts", not "reloading main.lua": it
+  may fail in copying `keep`.
 
 ### Fixed
 
@@ -94,5 +99,6 @@ What changed in each release of Mote. The design documents in
   keyboard focus.
 - A small piece of a broken body could hang in the air for good: a slow solid cell was
   put back where it was, rather than falling. Solid cells now always fly and land.
-- The roguelike failed on every tick after a reload, which had lost the player's id. Its
-  `on_reload` now finds the player in the world.
+- The roguelike failed on every tick after a reload, which had lost the player's id. It
+  now keeps its state in `keep`: the player, their health and stains, and the bottles in
+  flight.

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0010: state that survives a reload" (2026-12-27) |
 | **Updates** | [0006](0006-scripting.md) (D6, what a reload keeps) |
 | **Related** | [0009](0009-stains-weapons-and-potions.md) (the roguelike's state, and its implementation notes) |
 
@@ -164,6 +165,25 @@ end
 - `start()` starts with an empty `keep`.
 - `main.lua` sees `keep` as it loads.
 - The roguelike: a reload keeps the player's health and stains, and the game goes on.
+
+## Implementation notes
+
+"Implement design 0010: state that survives a reload" (2026-12-27):
+- The copy is `copy_keep`, in `src/keep.cpp`, with the Lua C API. `make_state` takes the
+  old state and calls it after binding `world` and `ui`, before the prelude and
+  `main.lua`, as D3 decided.
+- A failed reload's error started "reloading main.lua". It now starts "reloading the
+  scripts", since a reload can fail in copying `keep` too:
+  `reloading the scripts: copying keep: keep.game.oops is a function: keep holds only
+  nil, booleans, numbers, strings and tables`.
+- The roguelike's `main.lua` keeps `game` in `keep.game`. Its `on_reload` only prints.
+  A test reloads it with the player stained by acid and a bottle of oil in flight: the
+  player, health, stains and chosen potion are the same after it, and the bottle still
+  breaks and spills.
+- Checked through Sonde, on `mote-roguelike`: drinking acid, then `lua.reload`, gave
+  `3, 80.8, 0.79, 3` (player, health, acid, potion) before and `3, 80.6, 0.78, 3` after,
+  and health went on falling. `keep.game.oops = function() end`, then `lua.reload`,
+  failed with the error above, and the game ran on; with it removed, the reload worked.
 
 ## Open questions
 

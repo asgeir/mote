@@ -505,3 +505,73 @@ TEST_CASE("on_ui draws with the ui table, in a Dear ImGui frame")
     CHECK_THAT(simulation.script_status().last_error,
                ContainsSubstring("ui.text: text must be a string, not nil"));
 }
+
+TEST_CASE("a reload keeps what is in keep, as plain data")
+{
+    const Folder folder({ { "main.lua", R"(
+        loads = (keep.loads or 0) + 1 -- keep is there as main.lua loads (design 0010, D3)
+        keep.loads = loads
+        if loads == 1 then
+            keep.n, keep.s, keep.b = 42.5, "a\0b", false
+            keep.nested = { list = { 1, 2, 3 }, deep = { deeper = { x = "y" } } }
+            keep.shared = { v = 1 }
+            keep.other = keep.shared
+            keep.cycle = {}
+            keep.cycle.self = keep.cycle
+            keep[7], keep[true] = "seven", "yes"
+            keep.meta = setmetatable({ v = 2 }, { __index = function() return "meta" end })
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "keep.meta.missing") == "meta");
+    REQUIRE(simulation.reload());
+    REQUIRE(simulation.reload());
+
+    CHECK(run(simulation, "loads") == "3");
+    CHECK(run(simulation, "keep.n, keep.b, keep[7], keep[true]") == "42.5, false, seven, yes");
+    CHECK(run(simulation, "#keep.s, keep.s:byte(2)") == "3, 0");
+    CHECK(run(simulation, "#keep.nested.list, keep.nested.list[3], keep.nested.deep.deeper.x")
+          == "3, 3, y");
+    // A table reached twice is one table; a cycle stays one.
+    CHECK(run(simulation, "rawequal(keep.shared, keep.other)") == "true");
+    CHECK(run(simulation, "rawequal(keep.cycle.self, keep.cycle)") == "true");
+    // Metatables are dropped.
+    CHECK(run(simulation, "keep.meta.v, getmetatable(keep.meta), keep.meta.missing")
+          == "2, nil, nil");
+}
+
+TEST_CASE("the first start's keep is empty")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "type(keep), next(keep)") == "table, nil");
+}
+
+TEST_CASE("what keep can't hold fails the reload, with its path, and the old scripts run on")
+{
+    const Folder folder({ { "main.lua", "version = 1" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    folder.write("main.lua", "version = 2");
+    const auto fails = [&](const std::string &code) {
+        run(simulation, "keep = {} " + code);
+        std::string error;
+        CHECK_FALSE(simulation.reload(&error));
+        CHECK(run(simulation, "version") == "1"); // the old scripts, and their keep
+        CHECK_THAT(simulation.script_status().last_error, ContainsSubstring(error));
+        return error;
+    };
+    CHECK_THAT(fails("keep.game = { bottles = { [4] = { on_hit = function() end } } }"),
+               ContainsSubstring("reloading the scripts: copying keep: "
+                                 "keep.game.bottles[4].on_hit is a function"));
+    CHECK_THAT(fails("keep['a b'] = { coroutine.create(function() end) }"),
+               ContainsSubstring("keep[\"a b\"][1] is a thread"));
+    CHECK_THAT(fails("keep.t = { [{}] = 1 }"), ContainsSubstring("keep.t has a table as a key"));
+    CHECK_THAT(fails("keep = 5"), ContainsSubstring("keep is a number, not a table"));
+    // Plain again, it reloads.
+    run(simulation, "keep = { ok = true }");
+    REQUIRE(simulation.reload());
+    CHECK(run(simulation, "version, keep.ok") == "2, true");
+}

@@ -15,6 +15,7 @@ add_library(mote_engine STATIC
     bodies.cpp
     characters.cpp
     introspection.cpp
+    keep.cpp
     lua_world.cpp
     materials.cpp
     outline.cpp
