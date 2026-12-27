@@ -120,8 +120,18 @@ What changed in each release of Mote. The design documents in
   stand still until they come back. Each floor's start has an archway up, which Up or W
   climbs. Each run, after a death or a win, is a new dungeon; the first run of a seed is
   the dungeon it always was. The material gold.
+- Minds for the roguelike's creatures ([design
+  0017](docs/design/0017-minds-goals-and-plans.md)): `mind.lua`, goals chosen by
+  relevance, an A* planner over named facts, and actions that run as small hierarchical
+  state machines, all plain data in `keep`. Goblins pick up what lies about, the amulet
+  included, throw potions at the player, and drop what they carry when they die. M
+  shows each monster's goal, plan and state.
 
 ### Changed
+
+- The roguelike's monsters think with the minds of design 0017. A monster's `state` is
+  "asleep" or "awake"; awake, its `goal`, `plan` and `path` say what it is doing, in
+  place of design 0013's hunting, fighting, searching and fleeing.
 
 - The roguelike's stairs down keep the floor the player leaves, rather than clearing it
   ([design 0016](docs/design/0016-the-game-loop.md)), and R starts the next run after a

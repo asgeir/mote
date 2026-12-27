@@ -1,5 +1,6 @@
 // Monsters (design 0013), through the game's own scripts and keys: they see, wake, come
-// after the player and bite, are hurt by the sword and by their stains, and die.
+// after the player and bite, are hurt by the sword and by their stains, and die. Awake,
+// they think with the mind of design 0017: the old states are its goals and actions.
 
 #include "game.h"
 
@@ -22,6 +23,18 @@ std::string spawn(Game &game, const std::string &kind, int x)
 std::string state(Game &game, const std::string &id)
 {
     return game.lua("game.monsters[" + id + "] and game.monsters[" + id + "].state");
+}
+
+/// The goal the monster pursues (design 0017): "kill" was design 0013's hunting.
+std::string goal(Game &game, const std::string &id)
+{
+    return game.lua("game.monsters[" + id + "] and game.monsters[" + id + "].goal");
+}
+
+/// The action it runs: "bite" was design 0013's fighting.
+std::string action(Game &game, const std::string &id)
+{
+    return game.lua("game.monsters[" + id + "] and game.monsters[" + id + "].path[2]");
 }
 
 double health(Game &game)
@@ -83,7 +96,8 @@ TEST_CASE("a goblin comes after the player, and bites", "[roguelike][monsters]")
     const double x = game.number("world.character(" + goblin + ").x");
     REQUIRE(game.run_until([&](const auto &) { return health(game) < 100; }, 600));
     CHECK(game.number("world.character(" + goblin + ").x") < x - 10);
-    CHECK(state(game, goblin) == "fighting");
+    // Bitten, it plans again at its next think: to bite again, staying where it is.
+    CHECK(game.run_until([&](const auto &) { return action(game, goblin) == "bite"; }, 8));
     CHECK(game.lua("game.message") == "The goblin bites you.");
     CHECK(health(game) == 92);
 }
@@ -149,7 +163,7 @@ TEST_CASE("a hurt rat flees", "[roguelike][monsters]")
     game.run(10);
     const std::string rat = spawn(game, "rat", 56);
     game.lua("game.monsters[" + rat + "].health = 4");
-    REQUIRE(game.run_until([&](const auto &) { return state(game, rat) == "fleeing"; }, 120));
+    REQUIRE(game.run_until([&](const auto &) { return goal(game, rat) == "survive"; }, 120));
     const double x = game.number("world.character(" + rat + ").x");
     game.run(60);
     CHECK(game.number("world.character(" + rat + ").x") > x + 5);
@@ -206,9 +220,11 @@ TEST_CASE("a reload keeps a monster's mind", "[roguelike][monsters]")
     Game game;
     game.run(10);
     const std::string goblin = spawn(game, "goblin", 56);
-    REQUIRE(game.run_until([&](const auto &) { return state(game, goblin) == "hunting"; }, 60));
+    REQUIRE(game.run_until([&](const auto &) { return goal(game, goblin) == "kill"; }, 60));
+    const std::string plan = game.lua("table.concat(game.monsters[" + goblin + "].plan, ',')");
     REQUIRE(game.simulation().reload());
-    CHECK(state(game, goblin) == "hunting");
+    CHECK(goal(game, goblin) == "kill");
+    CHECK(game.lua("table.concat(game.monsters[" + goblin + "].plan, ',')") == plan);
     CHECK(game.lua("game.monsters[" + goblin + "].kind") == "goblin");
     REQUIRE(game.run_until([&](const auto &) { return health(game) < 100; }, 600));
 }
@@ -223,7 +239,7 @@ TEST_CASE("a monster stops at a drop it couldn't climb, and goes down it to the 
     const std::string rat = spawn(game, "rat", 56);
     game.run(300);
     INFO("the rat at " << where(game, rat));
-    CHECK(state(game, rat) == "hunting");
+    CHECK(goal(game, rat) == "kill");
     CHECK(game.number("world.character(" + rat + ").x") > 47);
     CHECK(game.number("world.character(" + rat + ").y") < 344);
     // The pit widened under the player: they fall in, and the rat comes down after them.

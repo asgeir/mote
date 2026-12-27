@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0017: minds" (2026-12-27) |
 | **Updates** | [0013](0013-monsters.md) (D2: how a monster decides) |
 | **Related** | [0010](0010-state-that-survives-a-reload.md) (`keep`), [0014](0014-polish-diving-drains-and-sight.md) (drops, and `world.cast`), [0016](0016-the-game-loop.md) (the amulet, and kept floors) |
 
@@ -257,6 +258,40 @@ A monster's record in `keep.game.monsters`:
 ```
 
 `asleep` stays outside the mind: a sleeping monster doesn't think, as now.
+
+## Implementation notes
+
+In "Implement design 0017: minds" (2026-12-27):
+
+- **The facts** are `sees_player`, `knows_player` (seen within the last 300 ticks),
+  `near_player`, `holds_throwable`, `hurt_badly` (at the kind's `flee` or less),
+  `item_seen` and `near_item`, sensed; and `player_hurt`, `safe`, `item_taken` and
+  `rested`, which only actions make true, the goals' ends. D3's `hurt` and `holds_item`
+  weren't needed.
+- **The actions** are `chase`, `bite`, `throw`, `goto_item`, `pick_up`, `flee` and
+  `wander`. A throw costs 1.5, so a goblin with a potion throws from afar (1.5 against
+  chasing and biting, 2) and bites when near (1).
+- **A finished action's successor starts at the next think,** from fresh facts. Started
+  at once, it was checked against the facts sensed before the last action ran, which it
+  had changed: a `pick_up` after `goto_item` found `near_item` still false.
+- **The hierarchy in use:** `bite` handles `hurt` itself and bites on; every other action
+  leaves it to `awake`, which plans again. A rat hurt badly still flees, by its goal
+  changing, not by the event.
+- **Design 0013's states** became goals and actions: hunting is the goal `kill`,
+  fighting the action `bite`, fleeing the goal `survive`, searching a `chase` to where
+  the player was seen, then `wander`. Four checks in `test_monsters.cpp` changed from
+  the state's name to the goal's or action's; "a goblin comes after the player, and
+  bites" waits one think for the next bite, as between two actions the path is only
+  `awake`.
+- **What it costs.** In the `ci` preset's Debug build, 600 ticks of the first level took
+  0.52 ms a tick with no monsters, 2.24 ms with twenty goblins asleep, and 3.23 ms with
+  them awake and thinking: about 1 ms for twenty minds, their walking included. That is
+  at the edge of the goal's millisecond, in a build without optimisation; the search
+  stays in Lua.
+- **Through Sonde,** a goblin woken near the player with a potion of oil planned `kill`
+  by `throw`, threw it, and the player learned what it was from seeing it break ("A
+  dark potion was oil."). With nothing left to throw, it planned `chase, bite`, came and
+  bit.
 
 ## Open questions
 
