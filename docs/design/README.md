@@ -20,3 +20,4 @@ new one that updates or supersedes it.
 | [0007](0007-input-from-sonde.md) | Input from Sonde | Implemented | 2026-12-27 |
 | [0008](0008-the-player.md) | The player | Implemented | 2026-12-27 |
 | [0009](0009-stains-weapons-and-potions.md) | Stains, weapons and potions | Implemented | 2026-12-27 |
+| [0010](0010-state-that-survives-a-reload.md) | State that survives a reload | Accepted | |
