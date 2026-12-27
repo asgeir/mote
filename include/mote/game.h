@@ -20,7 +20,7 @@ struct Event
     /// 1 left, 2 middle, 3 right, for mouse_down and mouse_up.
     int button = 0;
     /// The key's name, as SDL names it ("Space", "A"), for key_down and key_up.
-    std::string key;
+    std::string key = { };
 };
 
 /// A game, as the engine's loop calls it (design 0003, D7). Everything runs on the loop's
