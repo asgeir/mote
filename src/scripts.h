@@ -60,7 +60,8 @@ public:
 
 private:
     struct State;
-    std::unique_ptr<State> make_state(std::string &error);
+    /// A new state, with `old`'s keep table (design 0010), or an empty one without it.
+    std::unique_ptr<State> make_state(const State *old, std::string &error);
     void report(const std::string &where, const std::string &error);
 
     World &m_world;

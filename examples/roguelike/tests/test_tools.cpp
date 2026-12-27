@@ -174,3 +174,33 @@ TEST_CASE("drinking acid hurts, and goes on hurting", "[roguelike][tools]")
     game.run(120); // 4 a second
     CHECK(health(game) < after - 6);
 }
+
+TEST_CASE("a reload keeps the player, their health and stains, and bottles in flight",
+          "[roguelike][tools]")
+{
+    Game game;
+    game.run(10);
+    game.press("3");
+    game.press("E"); // acid: hurt, and stained
+    game.release("E");
+    game.press("2");
+    game.point(80, 300);
+    game.press("Q"); // a bottle of oil, in flight
+    game.release("Q");
+    game.run(1);
+    const std::string player = game.lua("game.player");
+    const double health_before = health(game);
+    const double acid = stain(game, "acid");
+    REQUIRE(game.lua("next(game.bottles) ~= nil") == "true");
+
+    REQUIRE(game.simulation().reload());
+    CHECK(game.lua("game.player") == player);
+    CHECK(health(game) == health_before);
+    CHECK(stain(game, "acid") == acid);
+    CHECK(game.lua("game.potion") == "2");
+    // The bottle still breaks, and the game goes on.
+    REQUIRE(game.run_until([&](const Player &) { return game.lua("next(game.bottles)") == "nil"; },
+                           240));
+    CHECK(game.lua("game.broken.potion") == "oil");
+    CHECK(health(game) < health_before);
+}

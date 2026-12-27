@@ -15,9 +15,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- **State that survives a reload:** a `keep` table for the scripts, as the roguelike
-  loses its player's health and stains at each F5: [design
-  0010](design/0010-state-that-survives-a-reload.md), accepted.
+Nothing yet: milestone 5 comes first.
 
 ## Later
 

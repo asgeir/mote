@@ -1,5 +1,6 @@
 #include "scripts.h"
 
+#include "keep.h"
 #include "lua_world.h"
 
 #include <mote/game.h>
@@ -265,7 +266,7 @@ const Scripts::Status &Scripts::status() const noexcept
     return m_status;
 }
 
-std::unique_ptr<Scripts::State> Scripts::make_state(std::string &error)
+std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::string &error)
 {
     auto state = std::make_unique<State>();
     sol::state &lua = state->lua;
@@ -275,6 +276,11 @@ std::unique_ptr<Scripts::State> Scripts::make_state(std::string &error)
     lua_State *L = lua.lua_state();
     bind_world(sol::state_view(L), m_world);
     bind_ui(sol::state_view(L), *m_ui);
+    // What the old state kept, before main.lua runs (design 0010, D3).
+    if (!copy_keep(old != nullptr ? old->lua.lua_state() : nullptr, L, error)) {
+        error = "copying keep: " + error;
+        return nullptr;
+    }
 
     lua_pushstring(L, m_folder.c_str());
     lua_newtable(L);
@@ -317,7 +323,7 @@ bool Scripts::start()
     if (!enabled())
         return false;
     std::string error;
-    m_state = make_state(error);
+    m_state = make_state(nullptr, error);
     if (!m_state) {
         report("loading main.lua", error);
         m_status.loaded = false;
@@ -334,8 +340,8 @@ bool Scripts::start()
 bool Scripts::reload(std::string *error_out)
 {
     std::string error;
-    std::string where = "reloading main.lua";
-    std::unique_ptr<State> state = enabled() ? make_state(error) : nullptr;
+    std::string where = "reloading the scripts";
+    std::unique_ptr<State> state = enabled() ? make_state(m_state.get(), error) : nullptr;
     if (!enabled())
         error = "the game has no scripts' folder";
     if (state) {
