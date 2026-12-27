@@ -92,12 +92,15 @@ void hold(World &world, BodyId body, int ticks)
 }
 
 /// Pushes the body along at 40 cells a second for `ticks`, holding it at its depth, and
-/// watches the water's surface.
+/// watches the water's surface: in open water, so it stops short of the far wall, where
+/// water heaps up against it.
 Wake push_along(World &world, BodyId body, int ticks)
 {
     Wake wake;
     for (int i = 0; i < ticks; ++i) {
         const BodyState b = *world.body(body);
+        if (b.x > 200)
+            break;
         world.push_body(body, b.mass * (40.0f - b.vx), -b.mass * b.vy);
         world.step();
         wake.rise = std::max(wake.rise, rise(world, "water"));
