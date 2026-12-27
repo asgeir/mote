@@ -13,6 +13,8 @@ struct LoopState
     std::function<void()> step;
     int ticks_last_frame = 0;
     bool show_chunks = false;
+    /// The wireframe of the bodies' shapes and the terrain's chains (design 0005, D10).
+    bool show_shapes = false;
 };
 
 } // namespace mote

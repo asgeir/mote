@@ -23,6 +23,16 @@ What changed in each release of Mote. The design documents in
 - The material sandbox: paint and carve the materials with the mouse.
 - Sonde objects `sim_stats` and `world_debug`, and marks on each tick.
 - CI on Linux and macOS.
+- Rigid bodies made of cells ([design 0005](docs/design/0005-rigid-bodies.md)), with Box2D
+  3.2: `World::spawn_body`, `spawn_box` and `spawn_ball`, `body`, `body_at`,
+  `push_body` and `for_each_body`. Bodies fall, tumble, float or sink, push sand and
+  water aside with a splash, burn and dissolve, and break in two when cut. Cells they
+  push aside fly as particles and land back in the grid.
+- The sandbox's Box, Ball and Push tools, and a wireframe of the bodies' shapes and the
+  terrain's chains in the engine's panel.
+- Sonde: `pixel_bodies`, a table of the bodies; `world_debug`'s `spawn_box`,
+  `spawn_ball` and `push_body`; body, shape and particle counts in `sim_stats`, and its
+  overlays writable; marks `tick.lift_done`, `tick.box2d_done` and `tick.stamp_done`.
 
 ### Changed
 

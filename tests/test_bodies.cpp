@@ -1,0 +1,309 @@
+// Rigid bodies made of cells (design 0005), through the public API.
+
+#include <mote/world.h>
+
+#include <catch2/benchmark/catch_benchmark.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+using mote::BodyId;
+using mote::BodyState;
+using mote::Materials;
+using mote::World;
+
+namespace {
+
+const Materials &materials()
+{
+    static const Materials m = mote::standard_materials();
+    return m;
+}
+
+mote::MaterialId id(const char *name)
+{
+    return materials().id(name);
+}
+
+/// A 4 × 4 chunk world with a stone floor from y = floor_y down.
+World world_with_floor(int floor_y = 200)
+{
+    World world(materials(), 4, 4, 1);
+    world.fill_rect(0, floor_y, world.width() - 1, world.height() - 1, id("stone"));
+    return world;
+}
+
+void run(World &world, int ticks)
+{
+    for (int i = 0; i < ticks; ++i)
+        world.step();
+}
+
+/// Steps until no particle is in flight, at most `ticks`.
+void settle_particles(World &world, int ticks)
+{
+    for (int i = 0; i < ticks && world.particle_count() > 0; ++i)
+        world.step();
+}
+
+} // namespace
+
+TEST_CASE("a box dropped on a stone floor comes to rest on it, and sleeps", "[bodies]")
+{
+    World world = world_with_floor();
+    const BodyId box = world.spawn_box(100, 50, 16, 16, id("wood"));
+    REQUIRE(box != BodyId::none);
+    CHECK(world.count(id("wood")) == 256);
+
+    run(world, 300);
+    const auto state = world.body(box);
+    REQUIRE(state);
+    CHECK_FALSE(state->awake);
+    CHECK(std::fabs(state->y - 192.0f) < 0.2f); // its bottom on the floor at y = 200
+    CHECK(std::fabs(state->angle) < 0.01f);
+    // Its cells are where the body is.
+    CHECK(world.count(id("wood")) == 256);
+    CHECK(world.material_at(108, 199) == id("wood"));
+    CHECK(world.material_at(108, 183) == 0);
+}
+
+TEST_CASE("a ball rolls down a slope", "[bodies]")
+{
+    World world = world_with_floor(240);
+    for (int x = 0; x < 160; ++x) // a slope, down to the right, one in two
+        world.fill_rect(x, 160 + x / 2, x, 239, id("stone"));
+    const BodyId ball = world.spawn_ball(20, 150, 6, id("stone"));
+    run(world, 30);
+    const float start = world.body(ball)->x;
+    run(world, 120);
+    const auto state = world.body(ball);
+    REQUIRE(state);
+    CHECK(state->x > start + 20.0f);
+    CHECK(std::fabs(state->spin) > 0.5f); // rolling, not sliding
+}
+
+TEST_CASE("a wooden box floats on water, a stone one sinks, and no water is lost", "[bodies]")
+{
+    for (const char *material : { "wood", "stone" }) {
+        World world = world_with_floor(220);
+        world.fill_rect(0, 0, 3, 255, id("stone"));
+        world.fill_rect(252, 0, 255, 255, id("stone"));
+        world.fill_rect(4, 160, 251, 219, id("water"));
+        run(world, 200);
+        const std::size_t water = world.count(id("water"));
+
+        const BodyId box = world.spawn_box(100, 100, 20, 12, id(material));
+        run(world, 900);
+        settle_particles(world, 600);
+        const auto state = world.body(box);
+        REQUIRE(state);
+        if (material == std::string_view("wood")) {
+            // Afloat: its bottom (state->y + 6) below the surface, its top above.
+            CHECK(state->y + 6.0f > 160.0f);
+            CHECK(state->y - 6.0f < 159.0f);
+        } else {
+            CHECK(std::fabs(state->y - 214.0f) < 0.5f); // on the floor
+        }
+        CHECK(world.particle_count() == 0);
+        CHECK(world.count(id("water")) == water);
+    }
+}
+
+TEST_CASE("a box dropped on a sand pile rests on it", "[bodies]")
+{
+    World world = world_with_floor(220);
+    world.fill_rect(60, 160, 200, 219, id("sand"));
+    run(world, 300);
+    const BodyId box = world.spawn_box(110, 60, 16, 16, id("stone"));
+    run(world, 300);
+    const auto state = world.body(box);
+    REQUIRE(state);
+    CHECK(state->y + 8.0f < 161.0f); // its bottom on the sand's top, at y = 160
+    CHECK_FALSE(state->awake);
+}
+
+TEST_CASE("a plank carved through the middle becomes two bodies", "[bodies]")
+{
+    World world = world_with_floor();
+    const BodyId plank = world.spawn_box(60, 180, 120, 6, id("wood"));
+    run(world, 120);
+    const std::size_t before = world.count(id("wood"));
+    REQUIRE(before == 720);
+
+    world.carve_circle(120, 197, 4);
+    const std::size_t carved = before - world.count(id("wood"));
+    world.step();
+    CHECK(world.body_count() == 2);
+    std::size_t cells = 0;
+    world.for_each_body([&](BodyId, const BodyState &state) {
+        cells += state.cells;
+        CHECK(state.cells > 300);
+    });
+    CHECK(cells == before - carved);
+    CHECK(world.body(plank)); // the bigger half keeps the id
+    CHECK(world.count(id("wood")) == cells);
+}
+
+TEST_CASE("a burning wooden box loses cells, and is gone when they are", "[bodies]")
+{
+    World world = world_with_floor();
+    const BodyId box = world.spawn_box(100, 180, 20, 20, id("wood"));
+    run(world, 60);
+    world.spawn_circle(99, 190, 2, id("fire")); // against its left side
+    std::size_t last = world.body(box)->cells;
+    bool lost_cells = false;
+    for (int t = 0; t < 4000 && world.body(box); ++t) {
+        world.step();
+        if (const auto state = world.body(box)) {
+            lost_cells = lost_cells || state->cells < last;
+            last = state->cells;
+        }
+    }
+    CHECK(lost_cells);
+    CHECK_FALSE(world.body(box));
+    CHECK(world.count(id("wood")) == 0);
+}
+
+TEST_CASE("a body resting on a floor that is carved away falls", "[bodies]")
+{
+    World world = world_with_floor(240);
+    world.fill_rect(90, 150, 130, 159, id("stone")); // a ledge
+    const BodyId box = world.spawn_box(100, 120, 16, 16, id("wood"));
+    run(world, 240);
+    REQUIRE_FALSE(world.body(box)->awake);
+    const float resting = world.body(box)->y;
+
+    world.fill_rect(90, 150, 130, 159, 0);
+    run(world, 60);
+    CHECK(world.body(box)->y > resting + 20.0f);
+}
+
+TEST_CASE("a turning body leaves no holes", "[bodies]")
+{
+    // A box dropped on the corner of a pillar tips off it, turning as it falls.
+    World world = world_with_floor(240);
+    world.fill_rect(100, 150, 110, 239, id("stone"));
+    const BodyId box = world.spawn_box(104, 100, 30, 10, id("wood"));
+    float most_turned = 0;
+    for (int t = 0; t < 200; ++t) {
+        world.step();
+        const auto state = world.body(box);
+        REQUIRE(state);
+        most_turned = std::fmax(most_turned, std::fabs(state->angle));
+        // Every cell whose centre is well inside the box (a cell from its edge) is the
+        // box's: the stamp maps world cells back into the body.
+        const float c = std::cos(state->angle);
+        const float s = std::sin(state->angle);
+        for (int y = static_cast<int>(state->y) - 20; y <= static_cast<int>(state->y) + 20; ++y) {
+            for (int x = static_cast<int>(state->x) - 20; x <= static_cast<int>(state->x) + 20;
+                 ++x) {
+                const float dx = static_cast<float>(x) + 0.5f - state->x;
+                const float dy = static_cast<float>(y) + 0.5f - state->y;
+                const float u = c * dx + s * dy;
+                const float v = -s * dx + c * dy;
+                if (std::fabs(u) < 14.0f && std::fabs(v) < 4.0f
+                    && world.material_at(x, y) != id("stone"))
+                    REQUIRE(world.material_at(x, y) == id("wood"));
+            }
+        }
+    }
+    CHECK(most_turned > 0.5f);
+}
+
+TEST_CASE("the world's edges hold bodies in", "[bodies]")
+{
+    World world(materials(), 2, 2, 1); // 128 × 128, all air
+    const BodyId box = world.spawn_box(50, 60, 8, 8, id("stone"));
+    run(world, 180);
+    const auto state = world.body(box);
+    REQUIRE(state);
+    CHECK(std::fabs(state->y - 124.0f) < 0.2f); // on the bottom edge
+    CHECK(world.count(id("stone")) == 64);
+
+    // One wholly outside, as spawned, is gone at the next tick.
+    const BodyId outside = world.spawn_box(-100, -100, 8, 8, id("stone"));
+    REQUIRE(outside != BodyId::none);
+    world.step();
+    CHECK_FALSE(world.body(outside));
+    CHECK(world.body_count() == 1);
+}
+
+TEST_CASE("bodies are deterministic", "[bodies]")
+{
+    const auto make = [] {
+        World world(materials(), 4, 4, 7);
+        world.fill_rect(0, 220, 255, 255, id("stone"));
+        world.fill_rect(130, 170, 251, 219, id("water"));
+        world.fill_rect(20, 190, 90, 219, id("sand"));
+        for (int i = 0; i < 6; ++i) {
+            world.spawn_box(30 + 30 * i, 40 + 7 * i, 10 + i, 8, id(i % 2 ? "wood" : "stone"));
+            world.spawn_ball(40 + 30 * i, 10 + 5 * i, 4 + i, id("stone"));
+        }
+        return world;
+    };
+    World a = make();
+    World b = make();
+    run(a, 1000);
+    run(b, 1000);
+    std::vector<std::uint32_t> ca(static_cast<std::size_t>(a.width() * a.height()));
+    std::vector<std::uint32_t> cb(ca.size());
+    a.colour(ca);
+    b.colour(cb);
+    CHECK(ca == cb);
+    std::vector<BodyState> sa;
+    std::vector<BodyState> sb;
+    a.for_each_body([&](BodyId, const BodyState &s) { sa.push_back(s); });
+    b.for_each_body([&](BodyId, const BodyState &s) { sb.push_back(s); });
+    REQUIRE(sa.size() == sb.size());
+    for (std::size_t i = 0; i < sa.size(); ++i) {
+        CHECK(sa[i].x == sb[i].x);
+        CHECK(sa[i].y == sb[i].y);
+        CHECK(sa[i].angle == sb[i].angle);
+        CHECK(sa[i].cells == sb[i].cells);
+    }
+}
+
+TEST_CASE("bodies are made only of solids, and of as many cells as they say", "[bodies]")
+{
+    World world(materials(), 2, 2, 1);
+    CHECK_THROWS_AS(world.spawn_box(10, 10, 4, 4, id("sand")), std::invalid_argument);
+    CHECK_THROWS_AS(world.spawn_box(10, 10, 0, 4, id("wood")), std::invalid_argument);
+    CHECK_THROWS_AS(world.spawn_box(10, 10, 4, 4, 999), std::out_of_range);
+    const std::vector<mote::MaterialId> three(3, id("wood"));
+    CHECK_THROWS_AS(world.spawn_body(10, 10, 2, 2, three), std::invalid_argument);
+    CHECK(world.spawn_body(10, 10, 2, 2, std::vector<mote::MaterialId>(4, 0)) == BodyId::none);
+    CHECK(world.body_count() == 0);
+    // Cells not joined side to side are separate bodies.
+    const std::vector<mote::MaterialId> diagonal{ id("wood"), 0, 0, id("wood") };
+    world.spawn_body(10, 10, 2, 2, diagonal);
+    CHECK(world.body_count() == 2);
+    CHECK_FALSE(world.push_body(BodyId{ 12345 }, 1, 1));
+    world.clear();
+    CHECK(world.body_count() == 0);
+    CHECK(world.count(id("wood")) == 0);
+}
+
+TEST_CASE("a tick with 100 bodies falling into a pool", "[.][benchmark]")
+{
+    World world(materials(), 10, 6, 1);
+    world.fill_rect(0, 360, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(0, 260, world.width() - 1, 359, id("water"));
+    for (int i = 0; i < 100; ++i)
+        world.spawn_box(10 + (i % 25) * 25, 20 + (i / 25) * 40, 12, 10,
+                        id(i % 2 ? "wood" : "stone"));
+    // A tick's cost, averaged over the first 600 ticks: the fall, the splash and the rest.
+    const auto start = std::chrono::steady_clock::now();
+    run(world, 600);
+    const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - start;
+    std::printf("%.2f ms a tick over 600 ticks, %zu bodies, %zu awake, %zu shapes\n",
+                took.count() / 600, world.body_count(), world.awake_bodies(), world.shape_count());
+    BENCHMARK("a tick after they settle")
+    {
+        world.step();
+    };
+}

@@ -12,18 +12,33 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-27: Sonde: a table row with more cells than headers is padded with an empty
+  header, without a word.** `pixel_bodies` (design 0005) gave 10 cells a row and 9
+  headers, by mistake; `sonde call model_read '{"object":"pixel_bodies"}'` returned the
+  headers with a tenth, `""`, and no warning, so the mistake showed only by reading the
+  headers against the cells. Fix: `model_read` (or `Sonde::PortRows` when the port
+  builds it) reports rows whose width doesn't match the headers.
+- **2026-12-27: Sonde: `model_read` has no compact form for reading a table.** Each cell
+  comes back as `{"display": "…"}` inside each row's `"cells"`, after a line of prose, so
+  reading `pixel_bodies` from the command line took a Python one-liner that cut the
+  JSON out of the output. Fix: a `--json`-clean output, or a compact form (headers once,
+  then a list of values a row), for agents and scripts.
+
 - **2026-12-27: Sonde: a game can't be given mouse input or screenshotted.** Checking the
   sandbox's brush (design 0003) needed a click and a drag in the SDL window; Sonde's
   input and window tools work on Qt windows only, so the brush was checked only through
   `world_debug.spawn_circle`, which it calls. Fix: synthetic input and screenshot hooks
   an embedding application implements (the maintainer has asked the Sonde session for
-  them).
+  them). The bodies' wireframe overlay (design 0005) couldn't be checked by eye either:
+  the sandbox is a bare executable, which the desktop's screen tools can't capture.
 - **2026-12-27: Sonde: `sonde start` and `sonde status` say the sandbox isn't answering
   when it is.** `sonde start` waited 30 s and printed "not listening on local socket
   mote-sandbox-<instance> … (does it call listenFromEnvironment()?)"; `sonde status`
   said the socket was "held by pid … which doesn't answer". Meanwhile `sonde call
   object_tree '{}' --local mote-sandbox-<instance>` answered every time. Reported to
-  the Sonde session; `developing.md` says to pass `--local` until it is fixed.
+  the Sonde session; `developing.md` says to pass `--local` until it is fixed. Seen
+  again implementing design 0005: `sonde start` gave up after 30 s three times out of
+  three, and each time a plain `sonde call`, without `--local`, answered at once.
 - **2026-12-27: Sonde: `sonde marks` names the application differently from the other
   commands.** `sonde marks --legs tick.start,tick.grid_done --local
   mote-sandbox-<instance>` failed with "unrecognized arguments: --local"; it takes

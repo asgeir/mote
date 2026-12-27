@@ -4,13 +4,32 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 
 namespace mote {
 
-/// The simulated world (design 0003): a grid of cells in 64×64 chunks, stepped a tick at a
-/// time. y grows downwards; (0, 0) is the top left cell. A tick is deterministic: the same
+/// A rigid body's id (design 0005): stable while the body lives, never reused. 0 is none.
+enum class BodyId : std::uint32_t { none = 0 };
+
+/// Where a body is and how it moves, in cells and seconds.
+struct BodyState
+{
+    float x = 0; ///< Its centre of mass.
+    float y = 0;
+    float angle = 0; ///< Radians; positive turns clockwise on screen, as y grows downwards.
+    float vx = 0; ///< Cells a second.
+    float vy = 0;
+    float spin = 0; ///< Radians a second.
+    std::size_t cells = 0;
+    float mass = 0; ///< Its cells' densities added up: a cell of water weighs 1.
+    bool awake = false; ///< Box2D hasn't put it to sleep.
+};
+
+/// The simulated world (design 0003): a grid of cells in 64×64 chunks, with rigid bodies
+/// made of cells (design 0005), stepped a tick at a time. y grows downwards; (0, 0) is the top left cell. A tick is deterministic: the same
 /// world, seed and calls give the same next world.
 class World
 {
@@ -25,7 +44,7 @@ public:
     World(World &&) noexcept;
     World &operator=(World &&) noexcept;
 
-    /// Runs one tick.
+    /// Runs one tick: the grid, then the bodies and the particles in flight.
     void step();
 
     /// Ticks run so far.
@@ -45,8 +64,36 @@ public:
     void carve_circle(int x, int y, int radius);
     /// Fills a rectangle, corners included.
     void fill_rect(int x0, int y0, int x1, int y1, MaterialId material);
-    /// Air everywhere.
+    /// Air everywhere, with no bodies or particles.
     void clear();
+
+    /// A body made of `cells` (width × height of them, row by row; 0 where it has none), its
+    /// top left cell at (x, y). The materials must be solid. Cells that aren't joined
+    /// side to side make separate bodies; this returns the biggest, or none without cells.
+    /// Throws std::invalid_argument for a wrong count of cells or a material that isn't
+    /// solid, and std::out_of_range for an id that isn't a material.
+    BodyId spawn_body(int x, int y, int width, int height, std::span<const MaterialId> cells);
+    /// A rectangle of `material`, its top left cell at (x, y).
+    BodyId spawn_box(int x, int y, int width, int height, MaterialId material);
+    /// A disc of `material`, its centre at (x, y): the cells within `radius` of it.
+    BodyId spawn_ball(int x, int y, int radius, MaterialId material);
+
+    /// The body whose cell is at (x, y), or none.
+    BodyId body_at(int x, int y) const noexcept;
+    /// None once the body is gone: burnt, dissolved, or broken into pieces too small.
+    std::optional<BodyState> body(BodyId id) const;
+    /// An impulse at the body's centre of mass, in density × cells × cells a second (a
+    /// cell of water weighs 1). False if the body is gone.
+    bool push_body(BodyId id, float ix, float iy);
+    /// Each body, in an order that depends only on the world.
+    void for_each_body(const std::function<void(BodyId, const BodyState &)> &f) const;
+    std::size_t body_count() const noexcept;
+    /// Bodies Box2D hasn't put to sleep.
+    std::size_t awake_bodies() const noexcept;
+    /// Box2D shapes of the bodies (polygons) and of the terrain near them (chain segments).
+    std::size_t shape_count() const noexcept;
+    /// Cells in flight, out of the grid.
+    std::size_t particle_count() const noexcept;
 
     /// Cells of `material` within `radius` of (x, y), or in the whole world.
     std::size_t count(int x, int y, int radius, MaterialId material) const noexcept;

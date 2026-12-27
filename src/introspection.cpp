@@ -7,6 +7,7 @@
 #  include <sonde/threadport.h>
 
 #  include <cmath>
+#  include <cstdio>
 #  include <stdexcept>
 #endif
 
@@ -56,6 +57,22 @@ int int_argument(const Sonde::Values &arguments, const std::string &name)
     return static_cast<int>(number);
 }
 
+float float_argument(const Sonde::Values &arguments, const std::string &name)
+{
+    const auto &value = argument(arguments, name).variant();
+    double number = 0;
+    if (const auto *i = std::get_if<std::int64_t>(&value))
+        number = static_cast<double>(*i);
+    else if (const auto *d = std::get_if<double>(&value))
+        number = *d;
+    else
+        throw std::invalid_argument("\"" + name + "\" must be a number");
+    constexpr double limit = 1e9;
+    if (!std::isfinite(number) || number < -limit || number > limit)
+        throw std::invalid_argument("\"" + name + "\" must be within ±1e9");
+    return static_cast<float>(number);
+}
+
 MaterialId material_argument(const World &world, const Sonde::Values &arguments)
 {
     const auto &value = argument(arguments, "material").variant();
@@ -73,16 +90,28 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                  return Sonde::Values{
                                      { "tick", world.tick() },
                                      { "paused", state.paused },
+                                     { "show_chunks", state.show_chunks },
+                                     { "show_shapes", state.show_shapes },
                                      { "ticks_per_frame", state.ticks_last_frame },
                                      { "awake_chunks", world.awake_chunks() },
                                      { "updated_cells", world.updated_cells() },
+                                     { "bodies", world.body_count() },
+                                     { "awake_bodies", world.awake_bodies() },
+                                     { "shapes", world.shape_count() },
+                                     { "particles", world.particle_count() },
                                  };
                              } };
     object.write = [&state](const std::string &name, const Sonde::Value &value) {
-        const auto *paused = std::get_if<bool>(&value.variant());
-        if (name != "paused" || !paused)
+        const auto *on = std::get_if<bool>(&value.variant());
+        if (!on)
             return false;
-        state.paused = *paused;
+        bool *target = name == "paused" ? &state.paused
+                : name == "show_chunks" ? &state.show_chunks
+                : name == "show_shapes" ? &state.show_shapes
+                                        : nullptr;
+        if (!target)
+            return false;
+        *target = *on;
         return true;
     };
     object.methods.push_back({ "step_once", { }, [&world, &state](const Sonde::Values &) {
@@ -147,12 +176,68 @@ Sonde::PortObject world_debug(World &world)
                                               int_argument(a, "radius"),
                                               material_argument(world, a)));
           } },
+        { "spawn_box",
+          { "x", "y", "width", "height", "material" },
+          [&world](Args a) {
+              return Sonde::Value(static_cast<std::uint64_t>(world.spawn_box(
+                      int_argument(a, "x"), int_argument(a, "y"), int_argument(a, "width"),
+                      int_argument(a, "height"), material_argument(world, a))));
+          } },
+        { "spawn_ball",
+          { "x", "y", "radius", "material" },
+          [&world](Args a) {
+              return Sonde::Value(static_cast<std::uint64_t>(
+                      world.spawn_ball(int_argument(a, "x"), int_argument(a, "y"),
+                                       int_argument(a, "radius"), material_argument(world, a))));
+          } },
+        { "push_body",
+          { "id", "ix", "iy" },
+          [&world](Args a) {
+              const int id = int_argument(a, "id");
+              if (id < 1)
+                  throw std::invalid_argument("\"id\" must be a body's id, from 1");
+              return Sonde::Value(world.push_body(BodyId{ static_cast<std::uint32_t>(id) },
+                                                  float_argument(a, "ix"),
+                                                  float_argument(a, "iy")));
+          } },
         { "clear",
           { },
           [&world](Args) {
               world.clear();
               return Sonde::Value(true);
           } },
+    };
+    return object;
+}
+
+/// The bodies (design 0005, D10): a row each, in the order World::for_each_body gives.
+Sonde::PortObject pixel_bodies(World &world)
+{
+    Sonde::PortObject object{ "mote::PixelBodies", "pixel_bodies", [&world] {
+                                 return Sonde::Values{
+                                     { "count", world.body_count() },
+                                     { "awake", world.awake_bodies() },
+                                 };
+                             } };
+    object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
+        Sonde::PortRows rows{ static_cast<int>(world.body_count()),
+                              { "id", "x", "y", "angle", "vx", "vy", "spin", "cells", "mass",
+                                "awake" } };
+        const auto number = [](float v) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.2f", static_cast<double>(v));
+            return std::string(text);
+        };
+        int i = 0;
+        world.for_each_body([&](BodyId id, const BodyState &b) {
+            if (i >= first && i < first + count)
+                rows.rows.push_back({ { std::to_string(static_cast<std::uint32_t>(id)), number(b.x),
+                                        number(b.y), number(b.angle), number(b.vx), number(b.vy),
+                                        number(b.spin), std::to_string(b.cells), number(b.mass),
+                                        b.awake ? "yes" : "no" } });
+            ++i;
+        });
+        return rows;
     };
     return object;
 }
@@ -177,10 +262,13 @@ Introspection::Introspection(std::string name, std::string version)
     d->server.setInstructions(
             "A game built on the Mote engine. The game loop is the port \"game-loop\", which "
             "runs agents' requests once a frame, before the frame's ticks. sim_stats has the "
-            "tick, whether the loop is paused (writable) and a method step_once, which pauses "
+            "tick, whether the loop is paused, and whether the chunks' rectangles and the "
+            "bodies' shapes are drawn (all three writable), and a method step_once, which pauses "
             "and runs one tick. world_debug's methods spawn and carve circles of a material "
-            "and read the world; its table lists the materials. Cells are counted from the "
-            "top left; y grows downwards.");
+            "and read the world, spawn_box and spawn_ball make rigid bodies of a solid "
+            "material and return their ids, and push_body gives one an impulse; its table "
+            "lists the materials. pixel_bodies' table lists the bodies: where they are and "
+            "how they move. Cells are counted from the top left; y grows downwards.");
     d->running = d->server.start();
 }
 
@@ -195,6 +283,7 @@ void Introspection::show(World &world, LoopState &state)
 {
     d->port.addObject(sim_stats(world, state));
     d->port.addObject(world_debug(world));
+    d->port.addObject(pixel_bodies(world));
 }
 
 void Introspection::pump()

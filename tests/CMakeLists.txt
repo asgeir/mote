@@ -4,6 +4,7 @@ find_package(Catch2 3 CONFIG REQUIRED)
 include(Catch)
 
 add_executable(mote-tests
+    test_bodies.cpp
     test_introspection.cpp
     test_materials.cpp
     test_version.cpp
