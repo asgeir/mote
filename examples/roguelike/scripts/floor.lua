@@ -1,0 +1,475 @@
+-- A floor of the dungeon (design 0011): 4 by 4 rooms joined by a path, as in Spelunky,
+-- each room drawn from a template of rooms.lua in tiles of 8 by 8 cells.
+--
+-- The path starts in a room of the top row and goes left, right or down, until it
+-- leaves the bottom row: the stairs are in that room. Each room on the path is a
+-- template that joins the way in to the way out, worked out from its tiles by search(),
+-- with the moves the player can always make: walk, step up one tile, and fall.
+-- The rooms off the path are any template, their holes in the floor filled in.
+-- floor.check() searches the whole floor: the stairs can be reached from where the
+-- player starts, and from everywhere the player can get to.
+
+local random = require("random")
+local rooms = require("rooms")
+
+local floor = {}
+
+floor.tile = 8
+floor.cols, floor.rows = 20, 12 -- tiles in a room
+floor.across, floor.down = 4, 4 -- rooms in a floor
+
+local solid = { ["#"] = true, ["="] = true }
+
+local function passable(t)
+    return t ~= nil and not solid[t]
+end
+
+-- Where the side exits are stood in: inside the room's own edge, which may be the
+-- floor's wall.
+local side = { L = { c = 2, r = 9 }, R = { c = 19, r = 9 } }
+local hole = { 10, 11 } -- the columns of the top and bottom exits
+
+-- The moves from the tile (c, r), where the player stands: their feet in the tile, and
+-- the two above clear. get(c, r) is the tile, or nil outside; a fall past `height` is out
+-- through the bottom.
+local function standing(get, c, r)
+    return passable(get(c, r)) and passable(get(c, r - 1)) and passable(get(c, r - 2))
+        and solid[get(c, r + 1)] == true
+end
+
+local function fall(get, height, c, r)
+    while true do
+        if r + 1 > height then
+            return nil, true
+        end
+        local below = get(c, r + 1)
+        if below == nil then
+            return nil, false
+        end
+        if solid[below] then
+            return r
+        end
+        r = r + 1
+    end
+end
+
+local function key(c, r)
+    return c * 1000 + r
+end
+
+-- Every tile the player can stand in from the starts, and the columns they can fall
+-- out of the bottom at. With `edges`, also each move, as edges[from][to] = true.
+local function search(get, height, starts, edges)
+    local seen, queue, out = {}, {}, {}
+    for _, s in ipairs(starts) do
+        if not seen[key(s.c, s.r)] then
+            seen[key(s.c, s.r)] = true
+            queue[#queue + 1] = s
+        end
+    end
+    local head = 1
+    while head <= #queue do
+        local n = queue[head]
+        head = head + 1
+        for dc = -1, 1, 2 do
+            local c, r = n.c + dc, n.r
+            local to
+            if standing(get, c, r) then
+                to = { c = c, r = r }
+            elseif standing(get, c, r - 1) and passable(get(n.c, r - 3)) then
+                to = { c = c, r = r - 1 }
+            elseif passable(get(c, r)) and passable(get(c, r - 1)) and passable(get(c, r - 2)) then
+                local land, fell = fall(get, height, c, r)
+                if land then
+                    to = { c = c, r = land }
+                elseif fell then
+                    out[c] = true
+                end
+            end
+            if to then
+                local k = key(to.c, to.r)
+                if edges then
+                    local from = key(n.c, n.r)
+                    edges[from] = edges[from] or {}
+                    edges[from][k] = true
+                end
+                if not seen[k] then
+                    seen[k] = true
+                    queue[#queue + 1] = to
+                end
+            end
+        end
+    end
+    return seen, out
+end
+
+-- Where a fall from the top exit lands, or nil.
+local function landing(get, height)
+    for _, c in ipairs(hole) do
+        if passable(get(c, 1)) then
+            local r = fall(get, height, c, 1)
+            if r and standing(get, c, r) then
+                return { c = c, r = r }
+            end
+        end
+    end
+    return nil
+end
+
+-- Where the player starts in the first room: where a fall from its top would land, or
+-- else in its left or right exit; nil if none is stood in.
+local function first_start(get)
+    local start = landing(get, floor.rows)
+    if start then
+        return start
+    end
+    for _, s in ipairs({ side.L, side.R }) do
+        if standing(get, s.c, s.r) then
+            return s
+        end
+    end
+    return nil
+end
+
+-- A room's tiles, with its sides closed where they are the floor's wall, and its hole
+-- in the floor filled in unless the path goes down through it.
+local function room_get(template, closed)
+    return function(c, r)
+        if c < 1 or c > floor.cols or r < 1 or r > floor.rows then
+            return nil
+        end
+        if (closed.left and c == 1) or (closed.right and c == floor.cols)
+            or (closed.bottom and r == floor.rows) then
+            return "#"
+        end
+        if closed.hole and r >= floor.rows - 2 and (c == hole[1] or c == hole[2])
+            and passable(template[floor.rows]:sub(c, c)) then
+            return "#"
+        end
+        return template[r]:sub(c, c)
+    end
+end
+
+-- Whether the room, so closed, joins the way in ("L", "R" or "T", or "S" for where the
+-- player starts) to the way out ("L", "R" or "B").
+local function joins(template, closed, from, to)
+    local get = room_get(template, closed)
+    local starts, through = {}, false
+    if from == "T" then
+        -- Down from the top: onto a floor, or straight through the room.
+        for _, c in ipairs(hole) do
+            if passable(get(c, 1)) then
+                local r, fell = fall(get, floor.rows, c, 1)
+                if r and standing(get, c, r) then
+                    starts[#starts + 1] = { c = c, r = r }
+                end
+                through = through or fell
+            end
+        end
+    elseif from == "S" then
+        starts[1] = first_start(get)
+    elseif standing(get, side[from].c, side[from].r) then
+        starts[1] = side[from]
+    end
+    if to == "B" and through then
+        return true
+    end
+    if #starts == 0 then
+        return false
+    end
+    local seen, out = search(get, floor.rows, starts)
+    if to == "B" then
+        return out[hole[1]] == true or out[hole[2]] == true
+    end
+    return seen[key(side[to].c, side[to].r)] == true
+end
+
+-- The path, and a template for each room: a table of rows of rooms, each with its
+-- template's index, and the way in and out of those on the path.
+local function lay_out(r)
+    local grid = {}
+    for ry = 1, floor.down do
+        grid[ry] = {}
+    end
+    local rx, ry, from = r:int(1, floor.across), 1, "S"
+    local path = {}
+    while true do
+        local d = r:int(1, 5)
+        local to = d <= 2 and "L" or d <= 4 and "R" or "B"
+        if to == "L" and (rx == 1 or grid[ry][rx - 1]) then
+            to = "B"
+        elseif to == "R" and (rx == floor.across or grid[ry][rx + 1]) then
+            to = "B"
+        end
+        local last = to == "B" and ry == floor.down
+        if last then -- the stairs: across the room from the way in
+            to = from == "L" and "R" or from == "R" and "L" or r:pick({ "L", "R" })
+        end
+        local room = { from = from, to = to, last = last }
+        grid[ry][rx] = room
+        path[#path + 1] = { rx = rx, ry = ry }
+        if last then
+            break
+        elseif to == "L" then
+            rx, from = rx - 1, "R"
+        elseif to == "R" then
+            rx, from = rx + 1, "L"
+        else
+            ry, from = ry + 1, "T"
+        end
+    end
+    for y = 1, floor.down do
+        for x = 1, floor.across do
+            local room = grid[y][x]
+            local closed = { left = x == 1, right = x == floor.across, bottom = y == floor.down,
+                hole = not room or room.to ~= "B" or room.last }
+            if room then
+                local fits = {}
+                for i, template in ipairs(rooms) do
+                    if joins(template, closed, room.from, room.to) then
+                        fits[#fits + 1] = i
+                    end
+                end
+                if #fits == 0 then
+                    error("no room joins " .. room.from .. " to " .. room.to)
+                end
+                room.template = r:pick(fits)
+            else
+                grid[y][x] = { template = r:int(1, #rooms) }
+            end
+            grid[y][x].closed = closed
+        end
+    end
+    return grid, path
+end
+
+-- The tile at (c, r) of the whole floor, 80 by 48 tiles.
+local function floor_get(grid)
+    local w, h = floor.cols * floor.across, floor.rows * floor.down
+    return function(c, r)
+        if c < 1 or c > w or r < 1 or r > h then
+            return nil
+        end
+        if c == 1 or c == w or r == 1 or r == h then
+            return "#"
+        end
+        local rx, ry = math.floor((c - 1) / floor.cols) + 1, math.floor((r - 1) / floor.rows) + 1
+        local room = grid[ry][rx]
+        return room_get(rooms[room.template], room.closed)(c - (rx - 1) * floor.cols,
+            r - (ry - 1) * floor.rows)
+    end
+end
+
+-- A floor's tiles: its rooms, and where the player starts and the stairs are, in tiles
+-- of the whole floor. The same for the same seed and depth.
+function floor.layout(seed, depth)
+    local r = random.new(seed, depth)
+    for attempt = 1, 50 do
+        local grid, path = lay_out(r)
+        local first, last = path[1], path[#path]
+        local start_room, end_room = grid[first.ry][first.rx], grid[last.ry][last.rx]
+        local start = first_start(room_get(rooms[start_room.template], start_room.closed))
+        local s = side[end_room.to]
+        local layout = {
+            seed = seed,
+            depth = depth,
+            grid = grid,
+            path = path,
+            attempts = attempt,
+            get = floor_get(grid),
+            start = { c = (first.rx - 1) * floor.cols + start.c, r = (first.ry - 1) * floor.rows + start.r },
+            stairs = { c = (last.rx - 1) * floor.cols + s.c, r = (last.ry - 1) * floor.rows + s.r },
+        }
+        if floor.check(layout) then
+            return layout
+        end
+    end
+    error("no floor for seed " .. seed .. " at depth " .. depth)
+end
+
+-- Whether the stairs can be reached from the start, and from every tile the player can
+-- get to from it: a floor with no dead end to fall into. false and why, if not.
+function floor.check(layout)
+    local get, height = layout.get, floor.rows * floor.down
+    local edges = {}
+    local seen = search(get, height, { layout.start }, edges)
+    local stairs = key(layout.stairs.c, layout.stairs.r)
+    if not seen[stairs] then
+        return false, "the stairs can't be reached"
+    end
+    -- Backwards from the stairs, over the moves found.
+    local back = {}
+    for from, tos in pairs(edges) do
+        for to in pairs(tos) do
+            back[to] = back[to] or {}
+            back[to][#back[to] + 1] = from
+        end
+    end
+    local leads = { [stairs] = true }
+    local queue, head = { stairs }, 1
+    while head <= #queue do
+        local n = queue[head]
+        head = head + 1
+        for _, from in ipairs(back[n] or {}) do
+            if not leads[from] then
+                leads[from] = true
+                queue[#queue + 1] = from
+            end
+        end
+    end
+    for k in pairs(seen) do
+        if not leads[k] then
+            return false, "a dead end at tile " .. math.floor(k / 1000) .. ", " .. k % 1000
+        end
+    end
+    return true
+end
+
+-- Whether a template keeps rooms.lua's rules for exits, so that rooms meet: false and
+-- why, if not.
+function floor.lint(template)
+    if #template ~= floor.rows then
+        return false, #template .. " rows"
+    end
+    for r, row in ipairs(template) do
+        if #row ~= floor.cols then
+            return false, "row " .. r .. " is " .. #row .. " tiles"
+        end
+    end
+    local function at(c, r)
+        return template[r]:sub(c, c)
+    end
+    for _, r in ipairs({ 1, floor.rows }) do
+        for c = 1, floor.cols do
+            local exit = c == hole[1] or c == hole[2]
+            if passable(at(c, r)) and not exit then
+                return false, "row " .. r .. " is open at " .. c
+            end
+        end
+        if passable(at(hole[1], r)) ~= passable(at(hole[2], r)) then
+            return false, "row " .. r .. "'s exit is half open"
+        end
+    end
+    for _, c in ipairs({ 1, floor.cols }) do
+        for r = 1, floor.rows do
+            if passable(at(c, r)) and (r < 7 or r > 9) then
+                return false, "column " .. c .. " is open at " .. r
+            end
+        end
+        local open = passable(at(c, 7))
+        if passable(at(c, 8)) ~= open or passable(at(c, 9)) ~= open then
+            return false, "column " .. c .. "'s exit is part open"
+        end
+        if open and not solid[at(c, 10)] then
+            return false, "column " .. c .. "'s exit has no floor"
+        end
+    end
+    return true
+end
+
+-- The cell in the middle of a tile's foot: x, and y of the row below it.
+local function feet(c, r)
+    return (c - 1) * floor.tile + floor.tile / 2, r * floor.tile
+end
+
+local materials = { ["#"] = "stone", ["="] = "wood", ["~"] = "water" }
+floor.liquids = { "water", "water", "water", "oil", "acid", "poison_gas" }
+
+-- Makes the floor in the world, which must be clear: its tiles, roughened, its doors,
+-- and where things are, in cells: start, stairs, fountains, their liquid, and the marks
+-- for items and monsters. Plain data, to keep (design 0010).
+function floor.make(depth, seed)
+    local layout = floor.layout(seed, depth)
+    local r = random.new(seed, depth + 0x10000) -- the look, apart from the layout
+    local get, t = layout.get, floor.tile
+    local w, h = floor.cols * floor.across, floor.rows * floor.down
+    local info = { depth = depth, fountains = {}, items = {}, monsters = {}, doors = {} }
+    info.liquid = r:pick(floor.liquids)
+
+    -- The tiles, a run of the same tile at a time.
+    for row = 1, h do
+        local c = 1
+        while c <= w do
+            local m = materials[get(c, row)]
+            local e = c
+            while e < w and get(e + 1, row) == get(c, row) do
+                e = e + 1
+            end
+            if m then
+                world.fill_rect((c - 1) * t, (row - 1) * t, e * t - 1, row * t - 1, m)
+            end
+            c = e + 1
+        end
+    end
+    -- Rough stone: small bites and bumps where it meets the air, too small to change
+    -- what the player can reach (a step of 8 cells grows to at most 11; a jump is 15).
+    for row = 2, h - 1 do
+        for c = 2, w - 1 do
+            if get(c, row) == "#" then
+                for _, d in ipairs({ { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }) do
+                    if passable(get(c + d[1], row + d[2])) and r:next() < 0.4 then
+                        local along = r:int(1, t - 2)
+                        local x = (c - 1) * t + (d[1] == 0 and along or (d[1] > 0 and t - 1 or 0))
+                        local y = (row - 1) * t + (d[2] == 0 and along or (d[2] > 0 and t - 1 or 0))
+                        if r:next() < 0.6 then
+                            world.carve_circle(x, y, r:int(1, 2))
+                        else
+                            world.spawn_circle(x + d[1], y + d[2], 1, "stone")
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- What the templates mark.
+    for row = 1, h do
+        for c = 1, w do
+            local tile = get(c, row)
+            local x, y = feet(c, row)
+            if tile == "D" then
+                local id = world.spawn_box(x - 3, y - 23, 6, 23, "wood")
+                info.doors[#info.doors + 1] = id
+            elseif tile == "F" then
+                info.fountains[#info.fountains + 1] = { x = x, y = y - t / 2 }
+            elseif tile == "i" then
+                info.items[#info.items + 1] = { x = x, y = y }
+            elseif tile == "m" then
+                info.monsters[#info.monsters + 1] = { x = x, y = y }
+            end
+        end
+    end
+    local sx, sy = feet(layout.start.c, layout.start.r)
+    info.start = { x = sx, y = sy }
+    -- The stairs: an archway of stone over the tile.
+    local ax, ay = feet(layout.stairs.c, layout.stairs.r)
+    info.stairs = { x = ax, y = ay }
+    for x = ax - t - 4, ax + t + 3 do
+        for y = ay - 26, ay - 25 do
+            if world.material_at(x, y) == "air" then
+                world.fill_rect(x, y, x, y, "stone")
+            end
+        end
+    end
+    return info
+end
+
+-- Each tick: the fountains keep their basins full of the floor's liquid.
+function floor.tick(info)
+    if world.tick() % 4 ~= 0 then
+        return
+    end
+    for _, f in ipairs(info.fountains) do
+        if world.material_at(f.x, f.y) == "air" and world.count(f.x, f.y + 12, 14, info.liquid) < 120 then
+            world.spawn_circle(f.x, f.y, 1, info.liquid)
+        end
+    end
+end
+
+-- Whether a character, `height` cells tall, stands at the stairs: its feet within a few
+-- cells of the stairs' foot. A character's y is its middle.
+function floor.at_stairs(stairs, me, height)
+    local feet = me.y + height / 2
+    return stairs ~= nil and math.abs(me.x - stairs.x) <= 6 and math.abs(feet - stairs.y) <= 6
+end
+
+return floor

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0011: the dungeon floor" (2026-12-27) |
 | **Related** | [0008](0008-the-player.md) (the player, and the first level), [0009](0009-stains-weapons-and-potions.md) (doors, the brazier, and the rules in Lua), [0010](0010-state-that-survives-a-reload.md) (`keep`) |
 
 ## Summary
@@ -229,6 +230,46 @@ record, and D3's option C is the fix.
   stairs, and the same seed and depth make the same floor (the same cells).
 - Going down clears the floor, makes the next one, and keeps health and stains.
 - The tests of designs 0008 and 0009 pass as they are, on floor 0.
+
+## Implementation notes
+
+"Implement design 0011: the dungeon floor" (2026-12-27):
+- **The engine did change: Lua gains `world.clear()`.** "In the engine" said nothing
+  would. Lua had no way to clear the world: the roguelike's R, which design 0009 wrote,
+  failed with "attempt to call field 'clear' (a nil value)", untested. It binds the
+  public `World::clear()`; the maintainer agreed to it without a design of its own
+  (2026-12-27). It is a rough edge, fixed.
+- **Rooms aren't typed; the generator works out what each joins.** D2 and D6 had each
+  template promise the exits of its type. Instead, `floor.lua` searches a template's
+  tiles with the moves the player can always make (walk, step up one tile, fall), with
+  its sides closed where they are the floor's wall, and uses it on the path only where
+  it joins the way in to the way out. A template can't promise what it doesn't do.
+  `floor.lint()` checks only that exits are where rooms meet. The first room is
+  entered from where the player starts: where a fall from its top would land, or else
+  in a side exit.
+- **No dead ends, not only a path.** `floor.check()` searches the whole floor of 80 × 48
+  tiles: the stairs can be reached from the start, and from every tile the player can
+  get to, so falling into a room off the path can't trap them. Rooms off the path have
+  their holes in the floor filled in, and rooms meet only through exits. A floor that
+  failed would be laid out again, up to 50 times; for seeds 1 to 200 and depths 1 to 5,
+  each was right the first time. The test takes about a second.
+- **A character's `y` is its middle,** 8 cells above the player's feet: the stairs
+  compare its feet with theirs. The first test of going down showed it.
+- **Fountains top up their basins** to 120 cells of their liquid, so they don't flood
+  the floor.
+- **Twelve templates:** four through, two down, two in from above, two shafts, and two
+  for off the path. Floors repeat their rooms; more templates are for when the floors
+  are played.
+- **Checked through Sonde 1.28.0,** with `sonde start --app roguelike`. `input_keys`
+  holds one key at a time, so the walk across floor 0's pools and wall can't be driven
+  by keys; `lua.run` put the player beside each stairs, and keys did the rest:
+  - on floor 0, D walked them under the archway (x 624.7, on the ground), and Down took
+    them to floor 1: "You go down to floor 1.", standing at its start (492, 72), with
+    health 100, 2 fountains (137 cells of water after a few seconds) and 3 doors;
+  - on floor 1, A walked them to its stairs at its left wall (x 11.0), and S took them
+    to floor 2: start (76, 72), 4 fountains, 2 doors;
+  - `lua.reload` on floor 2 kept the depth, the stairs and health, and the game ran
+    on, with `errors` 0.
 
 ## Open questions
 

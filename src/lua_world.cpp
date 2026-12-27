@@ -308,6 +308,8 @@ void bind_world(sol::state_view lua, World &world)
                        const MaterialId material = a.material(*w, 4);
                        a.guard([&] { w->fill_rect(x0, y0, x1, y1, material); });
                    }));
+    // A new floor starts from an empty world (design 0011, implementation notes).
+    t.set_function("clear", bound("world.clear", 0, [w](A, S) { w->clear(); }));
 
     t.set_function("spawn_box", bound("world.spawn_box", 5, [w](A a, S) {
                        const int x = a.integer(0, "x");

@@ -12,11 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-27: Sonde: `sonde start` runs one application per checkout.** Mote has two
-  programs to drive, the sandbox and the roguelike, and `.sonde/config.json` names one
-  command to build and run. To check the roguelike (design 0008), its "build" and "run"
-  had to be edited by hand, and put back after. Fix: let the configuration name several
-  applications, and `sonde start NAME` pick one, the first by default.
 - **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
   "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
   for a window you draw") and its message to this project say the key names suit
@@ -29,10 +24,6 @@ the entry links to it.
   the key from `key` and `scancode`, so with the example, `Ctrl+S` reaches ImGui as a bare
   S. Mote sets both (design 0007, D3). Fix: set them in the example, from
   `SDL_GetScancodeFromKey` and the event's `shift`, `control`, `alt` and `meta`.
-- **2026-12-27: Sonde: `window_list` gives a surface's name, but not its size.** `sonde
-  call window_list '{}'` printed "'window' (thread game-loop)" and "'world' (thread
-  game-loop)". To aim a click, an agent wants the surface's size too, which Sonde has
-  from `Surface::size`. Fix: show the width, height and pixel ratio.
 - **2026-12-27: Sonde: a port method returns one plain value, so it can't say "false,
   because…".** Design 0006 (D10) has `lua.reload` return false and the error. A
   `Sonde::Value` is a bool, number or string, so a failed reload throws, and the agent
@@ -40,18 +31,8 @@ the entry links to it.
   works, but a method that has a result and a reason (`{ok, error}`, `{id, warnings}`)
   can't return both. Fix: let a method return `Sonde::Values` (a map), as properties
   do.
-- **2026-12-27: Sonde: a table row with more cells than headers is padded with an empty
-  header, without a word.** `pixel_bodies` (design 0005) gave 10 cells a row and 9
-  headers, by mistake; `sonde call model_read '{"object":"pixel_bodies"}'` returned the
-  headers with a tenth, `""`, and no warning, so the mistake showed only by reading the
-  headers against the cells. Fix: `model_read` (or `Sonde::PortRows` when the port
-  builds it) reports rows whose width doesn't match the headers.
-- **2026-12-27: Sonde: `model_read` has no compact form for reading a table.** Each cell
-  comes back as `{"display": "…"}` inside each row's `"cells"`, after a line of prose, so
-  reading `pixel_bodies` from the command line took a Python one-liner that cut the
-  JSON out of the output. Fix: a `--json`-clean output, or a compact form (headers once,
-  then a list of values a row), for agents and scripts.
-
+  Sonde 1.28.0 adds `PortMethod::callForValues`, which returns `Values`; what
+  is left is for Mote's `lua.reload` to use it.
 - **2026-12-27: Sonde: a game can't be screenshotted.** The bodies' wireframe overlay
   (design 0005) couldn't be checked by eye: Sonde's `window_screenshot` works on Qt
   windows only, and the sandbox is a bare executable, which the desktop's screen tools
@@ -64,14 +45,8 @@ the entry links to it.
   that draws it into a headless ImGui context, and `screencapture -l` of its window
   failed with "could not create image from window", for want of the screen-recording
   permission.
-- **2026-12-27: Sonde: `sonde start` and `sonde status` say the sandbox isn't answering
-  when it is.** `sonde start` waited 30 s and printed "not listening on local socket
-  mote-sandbox-<instance> … (does it call listenFromEnvironment()?)"; `sonde status`
-  said the socket was "held by pid … which doesn't answer". Meanwhile `sonde call
-  object_tree '{}' --local mote-sandbox-<instance>` answered every time. Reported to
-  the Sonde session; `developing.md` says to pass `--local` until it is fixed. Seen
-  again implementing design 0005: `sonde start` gave up after 30 s three times out of
-  three, and each time a plain `sonde call`, without `--local`, answered at once.
+  Sonde 1.28.0 lets a `Sonde::Surface` give its frames to `window_screenshot`;
+  what is left is for Mote's renderer to give them.
 - **2026-12-27: Sonde: `sonde marks` names the application differently from the other
   commands.** `sonde marks --legs tick.start,tick.grid_done --local
   mote-sandbox-<instance>` failed with "unrecognized arguments: --local"; it takes
@@ -99,6 +74,53 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-27: Lua had no `world.clear()`, so the roguelike's R didn't start again.**
+  Design 0009's `main.lua` called `world.clear()` when R was pressed after dying, and
+  failed with "attempt to call field 'clear' (a nil value)"; no test pressed R. Found by
+  design 0011's tests, whose stairs need it. Fixed by binding `World::clear()`, in
+  "Implement design 0011: the dungeon floor" (2026-12-27), with a test that dies on a
+  floor and presses R.
+- **2026-12-27: Sonde: `sonde start` runs one application per checkout.** Mote has two
+  programs to drive, the sandbox and the roguelike, and `.sonde/config.json` names one
+  command to build and run. To check the roguelike (design 0008), its "build" and "run"
+  had to be edited by hand, and put back after. Fix: let the configuration name several
+  applications, and `sonde start NAME` pick one, the first by default.
+  Fixed in Sonde 1.28.0: `.sonde/config.json` names both programs under `"apps"`,
+  and `sonde start --app roguelike` ran the roguelike beside the sandbox, in
+  "Implement design 0011: the dungeon floor" (2026-12-27).
+- **2026-12-27: Sonde: `window_list` gives a surface's name, but not its size.** `sonde
+  call window_list '{}'` printed "'window' (thread game-loop)" and "'world' (thread
+  game-loop)". To aim a click, an agent wants the surface's size too, which Sonde has
+  from `Surface::size`. Fix: show the width, height and pixel ratio.
+  Fixed in Sonde 1.28.0: `sonde --app roguelike call window_list` printed
+  "'world' (thread game-loop): 640 × 384 logical pixels, device pixel ratio 4".
+- **2026-12-27: Sonde: a table row with more cells than headers is padded with an empty
+  header, without a word.** `pixel_bodies` (design 0005) gave 10 cells a row and 9
+  headers, by mistake; `sonde call model_read '{"object":"pixel_bodies"}'` returned the
+  headers with a tenth, `""`, and no warning, so the mistake showed only by reading the
+  headers against the cells. Fix: `model_read` (or `Sonde::PortRows` when the port
+  builds it) reports rows whose width doesn't match the headers.
+  Fixed in Sonde 1.28.0, by its release notes: `model_read` says how many rows
+  don't match their headers. Not seen here: Mote's tables match theirs now.
+- **2026-12-27: Sonde: `model_read` has no compact form for reading a table.** Each cell
+  comes back as `{"display": "…"}` inside each row's `"cells"`, after a line of prose, so
+  reading `pixel_bodies` from the command line took a Python one-liner that cut the
+  JSON out of the output. Fix: a `--json`-clean output, or a compact form (headers once,
+  then a list of values a row), for agents and scripts.
+  Fixed in Sonde 1.28.0: `model_read` with `"compact": true` gave each cell as
+  its text, as in `"cells": ["13", "76.00", "63.52", ...]` from `characters`. The line of
+  prose before the JSON is still there.
+- **2026-12-27: Sonde: `sonde start` and `sonde status` say the sandbox isn't answering
+  when it is.** `sonde start` waited 30 s and printed "not listening on local socket
+  mote-sandbox-<instance> … (does it call listenFromEnvironment()?)"; `sonde status`
+  said the socket was "held by pid … which doesn't answer". Meanwhile `sonde call
+  object_tree '{}' --local mote-sandbox-<instance>` answered every time. Reported to
+  the Sonde session; `developing.md` says to pass `--local` until it is fixed. Seen
+  again implementing design 0005: `sonde start` gave up after 30 s three times out of
+  three, and each time a plain `sonde call`, without `--local`, answered at once.
+  Fixed in Sonde 1.28.0: `sonde start --app roguelike` printed "ready: local
+  socket mote-roguelike-…", and `sonde status` listed both programs, the roguelike
+  "running"; `developing.md` no longer says to pass `--local`.
 - **2026-12-27: A reload loses all of a game's own state.** Reloading the roguelike
   through Sonde (`object_invoke` `lua.reload`) left `game.health` nil, and `on_ui` failed
   every frame; before design 0009, `on_tick` failed every tick on a nil `game.player`.

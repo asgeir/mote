@@ -57,6 +57,7 @@ cells, from the top left; y grows downwards.
 | `world.spawn_circle(x, y, radius, material)` | Fills a circle |
 | `world.carve_circle(x, y, radius)` | Fills a circle with air, cutting bodies too |
 | `world.fill_rect(x0, y0, x1, y1, material)` | Fills a rectangle, corners included |
+| `world.clear()` | Air everywhere, with no bodies, characters or particles: for a new level |
 | `world.spawn_box(x, y, width, height, material)` | A rigid body; returns its id, or 0 |
 | `world.spawn_ball(x, y, radius, material)` | A round body; returns its id, or 0 |
 | `world.spawn_body(x, y, rows, legend)` | A body drawn in rows, its top left at (x, y); returns its id, or 0 |

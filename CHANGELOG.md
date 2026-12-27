@@ -77,6 +77,14 @@ What changed in each release of Mote. The design documents in
 - State that survives a reload ([design 0010](docs/design/0010-state-that-survives-a-reload.md)):
   the global table `keep`, copied into the new Lua state before `main.lua` runs. It
   holds plain data; a function or a coroutine in it fails the reload, with its path.
+- `world.clear()` in Lua: air everywhere, with no bodies, characters or particles.
+- The roguelike's dungeon ([design 0011](docs/design/0011-the-dungeon-floor.md)): below
+  the first level, floors of 4 × 4 rooms joined by a path, as in Spelunky, made from
+  the world's seed and the depth, with doors, fountains of a liquid chosen for the
+  floor, and stairs down. Every floor's stairs can be reached, from everywhere the
+  player can get to.
+- `.sonde/config.json` names both programs: `sonde start --app roguelike` runs the
+  roguelike beside the sandbox. The `dev` build needs Sonde 1.28.
 
 ### Changed
 
@@ -93,6 +101,7 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- R, to start again after dying in the roguelike, failed: Lua had no `world.clear()`.
 - The sandbox's Brush panel covered the engine panel's "Reload scripts" button; it is now
   at the top right.
 - A game got no keys until its world was clicked: Dear ImGui's first panel had the
