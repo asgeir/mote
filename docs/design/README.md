@@ -23,3 +23,4 @@ new one that updates or supersedes it.
 | [0010](0010-state-that-survives-a-reload.md) | State that survives a reload | Implemented | 2026-12-27 |
 | [0011](0011-the-dungeon-floor.md) | The dungeon floor | Implemented | 2026-12-27 |
 | [0012](0012-items-and-identification.md) | Items and identification | Implemented | 2026-12-27 |
+| [0013](0013-monsters.md) | Monsters | Accepted | |

@@ -11,8 +11,8 @@ changelog and the design documents keep it.
 - **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
   unidentified items, and monster AI in Lua. The floor ([design
   0011](design/0011-the-dungeon-floor.md)) and items and identification ([design
-  0012](design/0012-items-and-identification.md)) are done; next, monsters (0013),
-  which needs its design document. Milestone 4, the player and their tools, is done ([design 0008](design/0008-the-player.md), [design
+  0012](design/0012-items-and-identification.md)) are done; next, monsters ([design
+  0013](design/0013-monsters.md), accepted). Milestone 4, the player and their tools, is done ([design 0008](design/0008-the-player.md), [design
   0009](design/0009-stains-weapons-and-potions.md)).
 
 ## Next
@@ -33,6 +33,10 @@ Each needs a design document of its own.
   that are only drawn, unlike the grid's particles of [design
   0005](design/0005-rigid-bodies.md), D7), and lighting and post-processing. Starts with
   a discussion of the requirements, before its design document.
+- **Richer minds for monsters and NPCs:** hierarchical state machines, and very likely
+  goal-oriented action planning, shared by monsters and NPCs, for emergent behaviour.
+  [Design 0013](design/0013-monsters.md) (D2) starts with a flat state machine of
+  plain data, made to be replaced.
 
 ## Waiting
 
