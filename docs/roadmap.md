@@ -28,8 +28,9 @@ changelog and the design documents keep it.
 
 ## Next
 
-A choice, still to be made: people in the dungeon, using the minds of design 0017, or the
-production renderer's discussion ("Later").
+**People in the dungeon:** a shopkeeper and a lost adventurer who follows, on the minds
+of design 0017, with sides, grudges, gold and shops ([design
+0018](design/0018-people-in-the-dungeon.md), accepted).
 
 ## Later
 
