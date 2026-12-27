@@ -255,9 +255,13 @@ All in "Implement design 0002: the engine library, the sandbox and the build"
 - **GLAD's profile (D5).** The `glad` port generates the compatibility profile unless a
   triplet sets `GLAD_PROFILE`. Overlay triplets in `cmake/triplets/` (vcpkg's own, plus
   that setting for the glad port) give the core profile.
-- **SDL3's features on Linux.** SDL3's default features on Linux build PipeWire,
-  PulseAudio, D-Bus, udev and liburing from source. Until a milestone needs audio
-  beyond ALSA, or gamepad hotplug, `vcpkg.json` asks for X11, Wayland and ALSA only.
+- **SDL3's features on Linux.** SDL3's default features on Linux bring PipeWire,
+  PulseAudio, JACK, D-Bus, libsystemd and liburing, about 75 ports in all. Turning them
+  off in `vcpkg.json` has no effect: Dear ImGui's `sdl3-binding` feature depends on plain
+  `sdl3`, and vcpkg installs a port's default features when any dependent asks for them.
+  The alternative, an overlay port of imgui, would have to be kept in step with
+  upstream, so Mote takes the defaults. They cost a longer first build, which the binary
+  cache then saves. Found in the first Linux CI run.
 - **Who owns the Sonde server (D4).** The design has the game's `main()` own
   `Sonde::EmbeddedServer` and the thread port. They are wrapped in
   `mote::Introspection`, which `main()` owns, so a game needs no `#if MOTE_WITH_SONDE`:
