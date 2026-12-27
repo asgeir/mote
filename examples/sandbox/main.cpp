@@ -133,7 +133,10 @@ public:
             click(world);
         m_click = false;
 
-        ImGui::SetNextWindowPos(ImVec2(10, 170), ImGuiCond_FirstUseEver);
+        // At the top right, clear of the engine's panel at the top left, which grows as
+        // the engine shows more.
+        ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, 10),
+                                ImGuiCond_FirstUseEver, ImVec2(1, 0));
         ImGui::Begin("Brush");
         const auto &materials = world.materials().all();
         for (std::size_t i = 1; i < materials.size(); ++i) {

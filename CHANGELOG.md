@@ -44,6 +44,11 @@ What changed in each release of Mote. The design documents in
   Sonde's log; the mark `tick.scripts_done`.
 - The sandbox's script: R rains sand, B drops a cart; `--scripts DIR`.
 
+- Sonde's input tools reach the game (`input_click`, `input_drag`, `input_keys` and
+  the others) through two surfaces: `world`, in cells, and `window`, in points ([design
+  0007](docs/design/0007-input-from-sonde.md)). Builds with Sonde need Sonde 1.27 or
+  later.
+
 ### Changed
 
 - `mote::World` refuses a world of more than 2^31 − 1 cells, whose cells an `int` can't
@@ -54,3 +59,6 @@ What changed in each release of Mote. The design documents in
   it leaves out, and takes them with `--untracked` (project-workflow 0.4.0).
 
 ### Fixed
+
+- The sandbox's Brush panel covered the engine panel's "Reload scripts" button; it is now
+  at the top right.

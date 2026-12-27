@@ -5,6 +5,7 @@
 
 #include "introspection.h"
 #include "loop_state.h"
+#include "point_to_cell.h"
 #include "renderer.h"
 #include "scripts.h"
 #include "window.h"
@@ -26,19 +27,6 @@ namespace {
 constexpr std::uint64_t tick_ns = 1'000'000'000 / 60;
 /// The most ticks a frame runs; time beyond them is dropped.
 constexpr int max_ticks_per_frame = 4;
-
-/// Turns window points into world cells, through the last frame's layout.
-struct PointToCell
-{
-    float density = 1; ///< Pixels a point.
-    WorldView view;
-
-    void map(float px, float py, float &x, float &y) const noexcept
-    {
-        x = (px * density - static_cast<float>(view.x)) / static_cast<float>(view.scale);
-        y = (py * density - static_cast<float>(view.y)) / static_cast<float>(view.scale);
-    }
-};
 
 /// The engine's own panel: the loop's state and controls.
 /// The scripts' part of the panel (design 0006, D10).
@@ -210,6 +198,26 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     std::vector<std::uint32_t> rgba(static_cast<std::size_t>(world.width())
                                     * static_cast<std::size_t>(world.height()));
     PointToCell mapping;
+    const auto lay_out = [&] {
+        const Size pixels = window.pixel_size();
+        const Size points = window.point_size();
+        mapping.density = points.width > 0
+                ? static_cast<float>(pixels.width) / static_cast<float>(points.width)
+                : 1.0f;
+        mapping.view = renderer.layout(pixels.width, pixels.height);
+        return pixels;
+    };
+    // Sonde's input tools, through the window (design 0007). Removed before the window
+    // goes, which is before Sonde's port.
+    introspection.show(window, world, mapping);
+    const struct SurfacesShown
+    {
+        Introspection &introspection;
+        explicit SurfacesShown(Introspection &shown) : introspection(shown) { }
+        ~SurfacesShown() { introspection.hide_surfaces(); }
+        SurfacesShown(const SurfacesShown &) = delete;
+        SurfacesShown &operator=(const SurfacesShown &) = delete;
+    } surfaces_shown{ introspection };
 
     scripts.start();
     game.on_start(world);
@@ -218,14 +226,10 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     std::uint64_t last = SDL_GetTicksNS();
     for (std::uint64_t frame = 0; config.frame_limit == 0 || frame < config.frame_limit; ++frame) {
         MOTE_MARK("frame.start", frame);
+        // Laid out before the pump, so that the world surface maps cells through this
+        // frame's layout (design 0007).
+        const Size pixels = lay_out();
         introspection.pump();
-
-        const Size pixels = window.pixel_size();
-        const Size points = window.point_size();
-        mapping.density = points.width > 0
-                ? static_cast<float>(pixels.width) / static_cast<float>(points.width)
-                : 1.0f;
-        mapping.view = renderer.layout(pixels.width, pixels.height);
         const bool open = window.poll_events([&](const SDL_Event &in) {
             Event event;
             if (to_event(in, mapping, event))

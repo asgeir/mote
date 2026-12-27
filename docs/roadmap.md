@@ -8,9 +8,8 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Milestone 3, scripting:** LuaJIT with sol2, the `world` API (`spawn_circle`,
-  `carve_circle`, `spawn_pixel_body`), and hot reloading from F5 and from Sonde: [design
-  0006](design/0006-scripting.md), implemented, in review.
+- **Input from Sonde:** Sonde's input tools in the game's window, through two surfaces,
+  `window` and `world`: [design 0007](design/0007-input-from-sonde.md), implemented, in review.
 
 ## Next
 

@@ -104,6 +104,30 @@ sonde call object_invoke '{"object":"lua","method":"reload"}'
 sonde call event_read '{"sources":["log"]}'
 ```
 
+Input, as a mouse and keyboard give it ([design 0007](../design/0007-input-from-sonde.md)).
+Sonde's input tools aim at one of two surfaces: `world`, whose x and y are cells, and
+`window`, in points, for the panels. The events go through SDL's queue, so the game,
+the scripts and the panels take them as real input:
+
+```bash
+sonde call input_click '{"window":"world","x":500,"y":200}'
+sonde call input_drag '{"window":"world","x":520,"y":250,"toX":600,"toY":250,"steps":20}'
+sonde call input_keys '{"window":"world","keys":"F5"}'
+sonde call input_keys '{"window":"world","keys":"R","frames":60}'
+sonde call input_click '{"window":"window","x":80,"y":227}'
+```
+
+```text
+Clicked at (500, 200) in surface 'world': 3 events over 3 pumps of its thread. The application took each. Sonde can't see where in the application an event went: check its effect in the surface's port objects.
+```
+
+The first paints the brush's sand at cell (500, 200), the second a line of it, the third
+reloads the scripts, and the fourth holds R for 60 frames, which rains sand from the
+sandbox's script. The last clicks the engine panel's "Reload scripts" button. A click's
+press and release come a frame apart; `frames` holds a key or button longer. Text input
+isn't taken. Check what an input did through the objects: `lua`'s `reloads`, or
+`world.count` through `lua.run`.
+
 `sonde status` may say the sandbox isn't answering when it is; give `sonde call` the
 socket with `--local mote-sandbox-<instance>` (`sonde endpoint` names it) until Sonde's
 fix is in.

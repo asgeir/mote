@@ -109,6 +109,11 @@ Size Window::pixel_size() const
     return size;
 }
 
+std::uint32_t Window::id() const
+{
+    return SDL_GetWindowID(d->window);
+}
+
 Size Window::point_size() const
 {
     Size size;

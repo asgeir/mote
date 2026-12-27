@@ -1,12 +1,16 @@
 #include "introspection.h"
 
+#include "point_to_cell.h"
 #include "scripts.h"
+#include "window.h"
 
 #include <mote/world.h>
 
 #if MOTE_WITH_SONDE
 #  include <sonde/embedded.h>
 #  include <sonde/threadport.h>
+
+#  include <SDL3/SDL.h>
 
 #  include <cmath>
 #  include <cstdio>
@@ -283,6 +287,89 @@ Sonde::PortObject lua(Scripts &scripts)
     return object;
 }
 
+/// The modifiers held, as SDL's key events carry them for Dear ImGui (design 0007, D3).
+SDL_Keymod modifiers(const Sonde::InputEvent &event)
+{
+    SDL_Keymod mod = SDL_KMOD_NONE;
+    if (event.shift)
+        mod |= SDL_KMOD_LSHIFT;
+    if (event.control)
+        mod |= SDL_KMOD_LCTRL;
+    if (event.alt)
+        mod |= SDL_KMOD_LALT;
+    if (event.meta)
+        mod |= SDL_KMOD_LGUI;
+    return mod;
+}
+
+/// SDL's key for one of Sonde's key names. Sonde names the modifiers as Qt does; SDL
+/// calls them "Left Ctrl" and so on.
+SDL_Keycode keycode(const std::string &name)
+{
+    if (name == "Ctrl")
+        return SDLK_LCTRL;
+    if (name == "Shift")
+        return SDLK_LSHIFT;
+    if (name == "Alt")
+        return SDLK_LALT;
+    if (name == "Meta")
+        return SDLK_LGUI;
+    return SDL_GetKeyFromName(name.c_str());
+}
+
+/// Pushes @p event onto SDL's queue, at point (x, y) of @p window, as real input would
+/// come. Returns false for what it doesn't take: text (design 0007, D4), and a key SDL
+/// doesn't know.
+bool push(std::uint32_t window, const Sonde::InputEvent &event, float x, float y)
+{
+    using Kind = Sonde::InputEvent::Kind;
+    SDL_Event in{ };
+    switch (event.kind) {
+    case Kind::Move:
+        in.type = SDL_EVENT_MOUSE_MOTION;
+        in.motion.windowID = window;
+        in.motion.x = x;
+        in.motion.y = y;
+        break;
+    case Kind::Press:
+    case Kind::Release:
+        in.type =
+                event.kind == Kind::Press ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        in.button.windowID = window;
+        in.button.button = static_cast<Uint8>(event.button);
+        in.button.down = event.kind == Kind::Press;
+        in.button.clicks = static_cast<Uint8>(event.clicks);
+        in.button.x = x;
+        in.button.y = y;
+        break;
+    case Kind::Wheel:
+        in.type = SDL_EVENT_MOUSE_WHEEL;
+        in.wheel.windowID = window;
+        in.wheel.x = static_cast<float>(event.deltaX);
+        in.wheel.y = static_cast<float>(event.deltaY);
+        in.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+        in.wheel.mouse_x = x;
+        in.wheel.mouse_y = y;
+        break;
+    case Kind::KeyDown:
+    case Kind::KeyUp: {
+        const SDL_Keycode key = keycode(event.key);
+        if (key == SDLK_UNKNOWN)
+            return false;
+        in.type = event.kind == Kind::KeyDown ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        in.key.windowID = window;
+        in.key.key = key;
+        in.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+        in.key.mod = modifiers(event);
+        in.key.down = event.kind == Kind::KeyDown;
+        break;
+    }
+    case Kind::Text:
+        return false;
+    }
+    return SDL_PushEvent(&in);
+}
+
 } // namespace
 
 struct Introspection::Private
@@ -314,7 +401,11 @@ Introspection::Introspection(std::string name, std::string version)
             "(failing with the error, the old scripts still running), and run(code) runs Lua "
             "in them and returns its results as text: the world table is there, as in the "
             "scripts. Script errors and print() also go to Sonde's log, category \"lua\". "
-            "Cells are counted from the top left; y grows downwards.");
+            "Cells are counted from the top left; y grows downwards. The input tools "
+            "(input_click, input_drag, input_keys...) reach the game as real input does, "
+            "through two surfaces: \"world\", whose x and y are cells, for the world and "
+            "the sandbox's tools, and \"window\", in points, for the panel. Text input "
+            "isn't taken.");
     d->running = d->server.start();
 }
 
@@ -331,6 +422,50 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(world_debug(world));
     d->port.addObject(pixel_bodies(world));
     d->port.addObject(lua(scripts));
+}
+
+void Introspection::show(const Window &window, const World &world, const PointToCell &mapping)
+{
+    const std::uint32_t id = window.id();
+    d->port.addSurface(Sonde::Surface{
+            .name = "window",
+            .size =
+                    [&window, &mapping] {
+                        const Size points = window.point_size();
+                        return Sonde::SurfaceSize{ .width = static_cast<double>(points.width),
+                                                   .height = static_cast<double>(points.height),
+                                                   .devicePixelRatio = mapping.density };
+                    },
+            .input =
+                    [id](const Sonde::InputEvent &event) {
+                        return push(id, event, static_cast<float>(event.x),
+                                    static_cast<float>(event.y));
+                    } });
+    // Cells: (x, y) is the point at the middle of the cell there, so a click at a cell's
+    // number lands in it (design 0007, D1).
+    d->port.addSurface(Sonde::Surface{
+            .name = "world",
+            .size =
+                    [&world, &mapping] {
+                        return Sonde::SurfaceSize{ .width = static_cast<double>(world.width()),
+                                                   .height = static_cast<double>(world.height()),
+                                                   .devicePixelRatio = static_cast<double>(
+                                                           mapping.view.scale) };
+                    },
+            .input =
+                    [id, &mapping](const Sonde::InputEvent &event) {
+                        float x = 0;
+                        float y = 0;
+                        mapping.unmap(static_cast<float>(event.x) + 0.5f,
+                                      static_cast<float>(event.y) + 0.5f, x, y);
+                        return push(id, event, x, y);
+                    } });
+}
+
+void Introspection::hide_surfaces()
+{
+    d->port.removeSurface("window");
+    d->port.removeSurface("world");
 }
 
 void Introspection::pump()
@@ -356,6 +491,13 @@ bool Introspection::running() const noexcept
 }
 
 void Introspection::show(World & /*world*/, LoopState & /*state*/, Scripts & /*scripts*/) { }
+
+void Introspection::show(const Window & /*window*/, const World & /*world*/,
+                         const PointToCell & /*mapping*/)
+{
+}
+
+void Introspection::hide_surfaces() { }
 
 void Introspection::pump() { }
 

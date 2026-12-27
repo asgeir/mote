@@ -17,3 +17,4 @@ new one that updates or supersedes it.
 | [0004](0004-macos-checks-from-the-developers-mac.md) | macOS checks from the developer's Mac | Implemented | 2026-12-27 |
 | [0005](0005-rigid-bodies.md) | Rigid bodies made of pixels | Implemented | 2026-12-27 |
 | [0006](0006-scripting.md) | Scripting in Lua | Implemented | 2026-12-27 |
+| [0007](0007-input-from-sonde.md) | Input from Sonde | Implemented | 2026-12-27 |
