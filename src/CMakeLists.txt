@@ -4,10 +4,14 @@
 find_package(SDL3 CONFIG REQUIRED)
 find_package(glad CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
+find_package(box2d CONFIG REQUIRED)
+find_package(earcut_hpp CONFIG REQUIRED)
 
 add_library(mote_engine STATIC
+    bodies.cpp
     introspection.cpp
     materials.cpp
+    outline.cpp
     renderer.cpp
     run.cpp
     version.cpp
@@ -26,7 +30,12 @@ target_compile_definitions(mote_engine
 # imgui is public: games draw their debug panels and HUD with it.
 target_link_libraries(mote_engine
     PUBLIC imgui::imgui
-    PRIVATE SDL3::SDL3 glad::glad
+    PRIVATE SDL3::SDL3 glad::glad box2d::box2d earcut_hpp::earcut_hpp
+)
+# Box2D builds itself this way for determinism across platforms; the engine's own float
+# code (stamping, particles, buoyancy) must too (design 0005, D9).
+target_compile_options(mote_engine PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>
 )
 mote_set_warnings(mote_engine)
 

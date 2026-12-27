@@ -1,12 +1,14 @@
-// The material sandbox (milestone 1): paint the standard materials into a stone basin and
-// watch them settle, burn and dissolve. The engine's panel pauses and steps the world.
+// The material sandbox (milestones 1 and 2): paint the standard materials into a stone
+// basin and watch them settle, burn and dissolve; drop boxes and balls of the solids and
+// watch them fall, float, burn and break. The engine's panel pauses and steps the world.
 //
 //     mote-sandbox [--frames N] [--seed S]
 //
 //     --frames N   quit after N frames, for a scripted run
 //     --seed S     the world's seed (1 by default)
 //
-// Left button paints the chosen material; right button carves.
+// Left button paints the chosen material, drops a box or a ball of it, or pushes the body
+// under the pointer up, by the chosen tool; right button carves.
 
 #include <mote/game.h>
 
@@ -57,6 +59,8 @@ mote::RunConfig parse(int argc, char **argv)
     return config;
 }
 
+enum class Tool { paint, box, ball, push };
+
 class Sandbox : public mote::Game
 {
 public:
@@ -76,8 +80,12 @@ public:
         using Type = mote::Event::Type;
         m_x = static_cast<int>(std::floor(event.x));
         m_y = static_cast<int>(std::floor(event.y));
-        if (event.type == Type::mouse_down && event.button == 1)
-            m_painting = true;
+        if (event.type == Type::mouse_down && event.button == 1) {
+            if (m_tool == Tool::paint)
+                m_painting = true;
+            else
+                m_click = true;
+        }
         if (event.type == Type::mouse_down && event.button == 3)
             m_carving = true;
         if (event.type == Type::mouse_up && event.button == 1)
@@ -93,6 +101,9 @@ public:
             world.spawn_circle(m_x, m_y, m_radius, m_material);
         if (m_carving)
             world.carve_circle(m_x, m_y, m_radius);
+        if (m_click)
+            click(world);
+        m_click = false;
 
         ImGui::SetNextWindowPos(ImVec2(10, 170), ImGuiCond_FirstUseEver);
         ImGui::Begin("Brush");
@@ -102,8 +113,25 @@ public:
                 m_material = static_cast<mote::MaterialId>(i);
         }
         ImGui::SliderInt("Radius", &m_radius, 1, 24);
-        ImGui::Text("Left paints, right carves");
+        ImGui::Separator();
+        int tool = static_cast<int>(m_tool);
+        ImGui::RadioButton("Paint", &tool, static_cast<int>(Tool::paint));
+        ImGui::SameLine();
+        ImGui::RadioButton("Box", &tool, static_cast<int>(Tool::box));
+        ImGui::SameLine();
+        ImGui::RadioButton("Ball", &tool, static_cast<int>(Tool::ball));
+        ImGui::SameLine();
+        ImGui::RadioButton("Push", &tool, static_cast<int>(Tool::push));
+        m_tool = static_cast<Tool>(tool);
+        ImGui::Text("Left %s, right carves",
+                    m_tool == Tool::paint          ? "paints"
+                            : m_tool == Tool::push ? "pushes a body up"
+                                                   : "drops a body of a solid");
+        if (!m_problem.empty())
+            ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "%s", m_problem.c_str());
         ImGui::Text("(%d, %d): %s", m_x, m_y, materials[world.material_at(m_x, m_y)].name.c_str());
+        if (const auto body = world.body(world.body_at(m_x, m_y)))
+            ImGui::Text("a body of %zu cells, %s", body->cells, body->awake ? "awake" : "asleep");
         if (ImGui::Button("Clear")) {
             world.clear();
             on_start(world);
@@ -112,7 +140,28 @@ public:
     }
 
 private:
+    void click(mote::World &world)
+    {
+        m_problem.clear();
+        if (m_tool == Tool::push) {
+            if (const auto body = world.body(world.body_at(m_x, m_y)))
+                world.push_body(world.body_at(m_x, m_y), 0, -60.0f * body->mass); // 60 cells/s up
+            return;
+        }
+        if (world.materials()[m_material].state != mote::State::solid) {
+            m_problem = "Bodies are made of solids: stone, wood or embers";
+            return;
+        }
+        if (m_tool == Tool::box)
+            world.spawn_box(m_x - m_radius, m_y - m_radius, 2 * m_radius, 2 * m_radius, m_material);
+        else
+            world.spawn_ball(m_x, m_y, m_radius, m_material);
+    }
+
     mote::MaterialId m_material = 1;
+    Tool m_tool = Tool::paint;
+    std::string m_problem;
+    bool m_click = false;
     int m_radius = 6;
     int m_x = 0;
     int m_y = 0;

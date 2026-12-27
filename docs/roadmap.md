@@ -8,24 +8,20 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Milestone 1, the pixel grid in the sandbox:** a grid in 64×64 chunks with sand,
-  water, oil, stone, wood, acid and fire on a fixed 60 Hz tick, a world texture on a
-  quad, the sandbox's panel (material brush, pause and step), and the Sonde objects
-  (`sim_stats`, `world_debug`) and frame marks: implement [design
-  0003](design/0003-the-pixel-grid.md) (accepted).
+- **Milestone 2, rigid bodies:** Box2D v3 bodies made of cells, with their outlines'
+  polygons, the terrain's chains near them, the lift, step and stamp, splashes and
+  buoyancy, damage and breaking apart, and a wireframe overlay: [design
+  0005](design/0005-rigid-bodies.md), implemented, in review.
 
 ## Next
 
-- **Milestone 2, rigid bodies:** Box2D v3 pixel bodies (marching squares, simplification,
-  triangulation), the lift, step, stamp-and-splash loop, island splitting, and a
-  wireframe overlay: implement [design 0005](design/0005-rigid-bodies.md) (accepted).
+- **Milestone 3, scripting:** LuaJIT with sol2, the `world` API (`spawn_circle`,
+  `carve_circle`, `spawn_pixel_body`), and hot reloading from F5 and from Sonde. Needs a design document.
 
 ## Later
 
 Each needs a design document of its own.
 
-- **Milestone 3, scripting:** LuaJIT with sol2, the `world` API (`spawn_circle`,
-  `carve_circle`, `spawn_pixel_body`), and hot reloading from F5 and from Sonde.
 - **Milestone 4, the player:** the example roguelike begins: a player controller with
   slope stepping and buoyancy, stains, weapon swings and throwable potions.
 - **Threads for the tick:** run the checkerboard's four passes ([design

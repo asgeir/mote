@@ -57,12 +57,14 @@ build/dev/examples/sandbox/mote-sandbox
 ```
 
 In the sandbox, the left mouse button paints the material chosen in the "Brush" panel
-and the right one carves. The "Mote" panel pauses and steps the world, and outlines the
-cells each tick visits. `mote-sandbox --frames N` quits after N frames; `--seed S` sets
-the world's seed.
+and the right one carves. The Box and Ball tools drop a body of the chosen solid (stone,
+wood) at the pointer, and Push throws the body under it upwards. The "Mote" panel
+pauses and steps the world, counts the bodies and the particles in flight, outlines the
+cells each tick visits, and draws the bodies' Box2D shapes and the terrain's chains.
+`mote-sandbox --frames N` quits after N frames; `--seed S` sets the world's seed.
 
 **Driving it through Sonde.** In the `dev` build, `sonde start` runs the sandbox, and
-the port `game-loop` has two objects:
+the port `game-loop` has three objects: `sim_stats`, `world_debug` and `pixel_bodies`.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -72,11 +74,28 @@ sonde call object_invoke '{"object":"world_debug","method":"count_material","arg
 sonde marks --legs tick.start,tick.grid_done --for 3
 ```
 
+Bodies:
+
+```bash
+sonde call object_invoke '{"object":"world_debug","method":"spawn_box","args":[200,60,24,14,"wood"]}'
+sonde call object_invoke '{"object":"world_debug","method":"spawn_ball","args":[420,40,9,"stone"]}'
+sonde call object_invoke '{"object":"world_debug","method":"push_body","args":[1,0,-5000]}'
+sonde call model_read '{"object":"pixel_bodies"}'
+sonde marks --legs tick.grid_done,tick.lift_done,tick.box2d_done,tick.stamp_done --for 3
+```
+
+`spawn_box` and `spawn_ball` return the body's id. `push_body`'s impulse is in density ×
+cells × cells a second: a body of mass 100 (`pixel_bodies` shows it; a cell of water
+weighs 1, wood 0.7, stone 2.5) moves 50 cells a second faster for 5000.
+`sim_stats` counts the bodies, the awake ones, the Box2D shapes and the particles, and
+its `show_shapes` and `show_chunks` turn the overlays on.
+
 `sonde status` may say the sandbox isn't answering when it is; give `sonde call` the
 socket with `--local mote-sandbox-<instance>` (`sonde endpoint` names it) until Sonde's
 fix is in.
 
-**The tick's benchmark** is left out of `ctest`. Run it on the `release` build:
+**The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
+pool. Run them on the `release` build:
 `build/release/tests/mote-tests "[benchmark]"`.
 
 The presets are `dev` (Debug, with Sonde), `ci` (Debug, without Sonde: what the git

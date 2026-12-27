@@ -13,9 +13,9 @@ struct Cell
     std::uint8_t variant = 0; ///< Picks the colour from the material's colours.
     std::uint8_t life = 0; ///< Ticks left, for a material with a lifetime.
     std::uint8_t flags = 0;
-    std::int8_t vx = 0; ///< Coarse velocity, cells a tick.
+    std::int8_t vx = 0; ///< Coarse velocity, cells a tick; a body cell's slot, with `body`.
     std::int8_t vy = 0;
-    std::uint8_t body = 0; ///< Rigid body slot, 0 for none (milestone 2).
+    std::uint8_t body = 0;
 };
 static_assert(sizeof(Cell) == 8);
 
@@ -23,8 +23,30 @@ static_assert(sizeof(Cell) == 8);
 /// it moves, and cleared at the end of the tick from the list of cells that set it
 /// (design 0003, implementation notes).
 constexpr std::uint8_t moved_flag = 1 << 0;
-/// The cell belongs to a rigid body (milestone 2).
+/// The cell was stamped from a rigid body (design 0005, D1). The grid doesn't move such a
+/// cell, so its velocity bytes hold the body's slot instead: see slot_of().
 constexpr std::uint8_t body_flag = 1 << 1;
+
+/// The most bodies a world has at once: slots are 24 bits, and 0 is none.
+constexpr std::uint32_t max_slots = (1U << 24) - 1;
+
+/// The slot of the body a cell was stamped from; 0 for a cell of no body.
+constexpr std::uint32_t slot_of(const Cell &cell) noexcept
+{
+    if ((cell.flags & body_flag) == 0)
+        return 0;
+    return std::uint32_t{ cell.body } | std::uint32_t{ static_cast<std::uint8_t>(cell.vx) } << 8
+            | std::uint32_t{ static_cast<std::uint8_t>(cell.vy) } << 16;
+}
+
+/// Marks a cell as stamped from the body in `slot`.
+constexpr void set_slot(Cell &cell, std::uint32_t slot) noexcept
+{
+    cell.flags = static_cast<std::uint8_t>(cell.flags | body_flag);
+    cell.body = static_cast<std::uint8_t>(slot & 0xff);
+    cell.vx = static_cast<std::int8_t>(static_cast<std::uint8_t>((slot >> 8) & 0xff));
+    cell.vy = static_cast<std::int8_t>(static_cast<std::uint8_t>((slot >> 16) & 0xff));
+}
 
 /// The most cells a cell moves in a tick (design 0003, D3), which bounds how far a
 /// chunk's update reaches (D5).

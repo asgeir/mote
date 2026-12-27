@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted (not yet implemented) |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0005: rigid bodies made of pixels" (2026-12-27) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the cell's body bytes, and the tick) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (dependencies) |
 
@@ -393,6 +394,67 @@ panel gets the wireframe toggle and the body and particle counts.
 - A turning body leaves no holes: the number of stamped cells equals its cell count, at
   every angle.
 - Benchmark: a tick with 100 bodies falling into a pool.
+
+## Implementation notes
+
+From "Implement design 0005: rigid bodies made of pixels" (2026-12-27).
+
+- **Where it lives.** The World's insides moved to `src/world_impl.h`, shared by
+  `world.cpp` (the grid) and `bodies.cpp` (bodies, terrain and particles). The outlines
+  (marching squares on the cells' edges, RDP, earcut) are in `src/outline.cpp`.
+- **Buoyancy is measured, not counted from what is displaced (D6).** A body resting in
+  water displaces nothing, so a force per displaced cell let floating wood sink. Instead,
+  each row of a stamped body with liquid just beside it is pushed up by that liquid's
+  weight, at the row's centre, so a tilted body rights itself. A body partly under
+  liquid also gets Box2D damping in proportion, or it bobs for a long time. The drag per
+  displaced cell is as decided: 0.998 for a liquid, 0.99 for a powder, multiplied rather
+  than `std::pow`, which may differ between platforms (D9).
+- **Displaced cells go up first (D6, D7).** A cell displaced deep in a pool has no free
+  cell beside it, so it rises through liquids, gases and bodies to the first free cell
+  above, and flies from there; a slow one, or a gas, is put there at once. Only with no
+  free cell within 128 cells up or 8 round about is a cell lost. Water is conserved
+  exactly in the tests and in the sandbox.
+- **Terrain is kept near every body, asleep or not (D5).** D5 said near awake bodies;
+  but dropping the chains under a sleeping body, then waking it, drops it through the
+  floor. Box2D v3.2.0 doesn't wake a body when the static body it rests on is destroyed
+  (`b2DestroyBody` destroys the contacts without waking), which answers the first open
+  question: the engine wakes the bodies over a chunk whose chains it rebuilt. A chunk is
+  rebuilt only when a cell became or stopped being terrain, and the new outline is
+  compared with the old, so sand settling far from a body doesn't rebuild or wake
+  anything. Box2D v3.2.0's chains make their contacts at once (its default shape
+  definition sets `invokeContactCreation`).
+- **The world's edges are a wall.** Cells can't leave the world, and in the sandbox a
+  box sank through a pool that had replaced the floor, and fell for ever. The world gets
+  a chain loop round its edges, facing in; a body wholly outside it (spawned there) is
+  destroyed.
+- **A body's cell that turns into another solid stays the body's (D1, D8).** Wood that
+  catches becomes embers and stays in the body, burning as it falls; when the embers
+  become smoke, the body loses the cell.
+- **The stamp's count of cells varies as a body turns.** Inverse mapping leaves no holes,
+  but at 45° a few more or fewer world cells' centres fall inside the body than it has
+  cells. The design's test, "the number of stamped cells equals its cell count, at every
+  angle", can't hold; the test checks instead that every cell well inside the turning
+  body is the body's. The body's own grid is what counts, so no cells are made or lost.
+- **Splitting keeps the slot as well as the id.** The old Box2D body is destroyed and
+  each piece made anew, the biggest first, so it reuses the freed lowest slot.
+- **Additions to the API.** `World::body_at(x, y)` and `BodyState::mass`, which the
+  sandbox's Push tool needs; `awake_bodies()` and `shape_count()`, for the panel and
+  Sonde; `push_body` returns false for a body that is gone. Ids are never reused.
+  `sim_stats` makes `show_chunks` and `show_shapes` writable, so an agent can turn the
+  overlays on.
+- **Measured.** In the `release` build on the maintainer's arm64 Mac, 100 bodies falling into a
+  pool cost 1.76 ms a tick over their first 600 ticks, and 0.12 ms once settled. The
+  grid's own benchmark from 0003 went from 4.2 ms to 4.6 ms: the grid now notes when a
+  cell becomes or stops being terrain. Through Sonde, in the `dev` (Debug) build, the
+  body stages took 0.57 ms a tick at p50 with three bodies in a pool.
+- **Not checked by eye.** The wireframe overlay was built and turned on through Sonde,
+  but neither Sonde nor the screen tools could capture the sandbox's window; Sonde's
+  frame capture, in its draft design 0158, will.
+- **Left as it is.** The chains of neighbouring chunks meet at the chunk's edge, so a
+  body sliding across that seam may catch on it (Box2D's ghost vertices work within one
+  chain); not seen yet. A ball's outline, simplified to 1 cell, is a coarse polygon, so
+  it rolls more slowly than a round one would. Two bodies that overlap by Box2D's slop:
+  the later, by slot, skips the cell, as the third open question said.
 
 ## Open questions
 

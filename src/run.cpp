@@ -54,6 +54,8 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
     ImGui::Text("Tick %llu, %d this frame", static_cast<unsigned long long>(world.tick()),
                 state.ticks_last_frame);
     ImGui::Text("%zu chunks awake, %zu cells changed", world.awake_chunks(), world.updated_cells());
+    ImGui::Text("%zu bodies, %zu awake, %zu shapes; %zu particles", world.body_count(),
+                world.awake_bodies(), world.shape_count(), world.particle_count());
     ImGui::Checkbox("Pause", &state.paused);
     ImGui::SameLine();
     if (ImGui::Button("Step")) {
@@ -61,6 +63,7 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
         state.step();
     }
     ImGui::Checkbox("Show the chunks' dirty rectangles", &state.show_chunks);
+    ImGui::Checkbox("Show the bodies' shapes and the terrain's chains", &state.show_shapes);
     ImGui::End();
 }
 
@@ -88,6 +91,27 @@ void chunk_overlay(const World &world, const PointToCell &mapping)
                        oy + static_cast<float>(y1 + 1) * scale),
                 IM_COL32(255, 60, 60, 200));
     });
+}
+
+/// The wireframe (design 0005, D10): bodies' polygons in yellow, terrain chains in cyan.
+void shape_overlay(const World &world, const PointToCell &mapping)
+{
+    ImDrawList *draw = ImGui::GetBackgroundDrawList();
+    const float scale = static_cast<float>(mapping.view.scale) / mapping.density;
+    const float ox = static_cast<float>(mapping.view.x) / mapping.density;
+    const float oy = static_cast<float>(mapping.view.y) / mapping.density;
+    std::vector<ImVec2> points;
+    const auto outline = [&](std::span<const float> xy, ImU32 colour) {
+        points.clear();
+        for (std::size_t i = 0; i + 1 < xy.size(); i += 2)
+            points.emplace_back(ox + xy[i] * scale, oy + xy[i + 1] * scale);
+        draw->AddPolyline(points.data(), static_cast<int>(points.size()), colour,
+                          ImDrawFlags_Closed, 1.0f);
+    };
+    WorldAccess::for_each_terrain_loop(
+            world, [&](std::span<const float> xy) { outline(xy, IM_COL32(60, 220, 255, 200)); });
+    WorldAccess::for_each_body_shape(
+            world, [&](std::span<const float> xy) { outline(xy, IM_COL32(255, 230, 60, 220)); });
 }
 
 bool to_event(const SDL_Event &in, const PointToCell &mapping, Event &out)
@@ -125,8 +149,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     LoopState state;
     state.step = [&] {
         MOTE_MARK("tick.start", world.tick() + 1);
-        world.step();
-        MOTE_MARK("tick.grid_done", world.tick());
+        world.step(); // marks tick.grid_done, lift_done, box2d_done and stamp_done
         game.on_tick(world);
     };
 
@@ -186,6 +209,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         game.on_ui(world);
         if (state.show_chunks)
             chunk_overlay(world, mapping);
+        if (state.show_shapes)
+            shape_overlay(world, mapping);
         window.end_frame([&] { renderer.draw(rgba, pixels.width, pixels.height); });
         MOTE_MARK("render.done", frame);
     }

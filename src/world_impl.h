@@ -1,0 +1,241 @@
+#pragma once
+
+// The World's insides, shared by world.cpp (the grid, design 0003) and bodies.cpp (rigid
+// bodies and particles, design 0005).
+
+#include <mote/world.h>
+
+#include "cell.h"
+#include "compiled_materials.h"
+#include "hash.h"
+#include "outline.h"
+
+#include <box2d/box2d.h>
+
+#include <algorithm>
+#include <array>
+#include <unordered_map>
+#include <vector>
+
+namespace mote::detail {
+
+/// Cells, corners included; empty when x0 > x1.
+struct Rect
+{
+    int x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+
+    bool empty() const noexcept { return x0 > x1; }
+    void add(int x, int y) noexcept
+    {
+        if (empty()) {
+            x0 = x1 = x;
+            y0 = y1 = y;
+            return;
+        }
+        x0 = std::min(x0, x);
+        x1 = std::max(x1, x);
+        y0 = std::min(y0, y);
+        y1 = std::max(y1, y);
+    }
+};
+
+/// A 64×64 part of the world (design 0003, D4). Its rectangles are double-buffered: a tick
+/// visits `current`, and changes grow `next`.
+struct Chunk
+{
+    Rect current;
+    Rect next;
+    /// Cells whose moved flag the tick set while visiting this chunk, to clear at its end.
+    std::vector<int> moved;
+    /// A cell became, or stopped being, terrain for bodies, since its chains were built.
+    bool terrain_changed = true;
+};
+
+constexpr std::array<std::array<int, 2>, 4> neighbours = {
+    { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
+};
+
+/// Where one of a body's cells was stamped: the world cell, and the body's own.
+struct Stamp
+{
+    int world = 0;
+    int local = 0;
+};
+
+/// A rigid body made of cells (design 0005, D1).
+struct Body
+{
+    std::uint32_t id = 0; ///< 0 for a free slot.
+    b2BodyId b2 = b2_nullBodyId;
+    int width = 0;
+    int height = 0;
+    /// Its own grid, row by row; air where it has no cell. (0, 0)'s top left corner is the
+    /// Box2D body's origin.
+    std::vector<Cell> cells;
+    std::size_t count = 0;
+    /// Its cells in the world, while it is stamped.
+    std::vector<Stamp> stamped;
+    bool in_world = false;
+    /// It lost cells, so its shapes are rebuilt.
+    bool damaged = false;
+    int shapes = 0;
+};
+
+/// A cell in flight (design 0005, D7): in cells, and cells a second.
+struct Particle
+{
+    Cell cell;
+    float x = 0;
+    float y = 0;
+    float vx = 0;
+    float vy = 0;
+};
+
+/// A chunk's terrain for bodies (design 0005, D5): chains round its solid and powder cells.
+struct Terrain
+{
+    b2BodyId b2 = b2_nullBodyId;
+    std::vector<Ring> loops; ///< In world cells.
+};
+
+/// Cells a metre, for Box2D (design 0005, D3).
+constexpr float cells_per_metre = 10.0f;
+/// 9.8 m/s², in cells a second squared.
+constexpr float gravity = 9.8f * cells_per_metre;
+constexpr float tick_seconds = 1.0f / 60.0f;
+/// Box2D's substeps a tick.
+constexpr int substeps = 4;
+/// The most particles in flight; beyond them, displaced cells land at once.
+constexpr std::size_t max_particles = 20000;
+
+} // namespace mote::detail
+
+namespace mote {
+
+struct World::Impl
+{
+    Impl(const Materials &m, int cx, int cy, std::uint64_t s);
+    ~Impl();
+    Impl(const Impl &) = delete;
+    Impl &operator=(const Impl &) = delete;
+
+    Materials materials;
+    detail::CompiledMaterials compiled;
+    /// Per material: solid or powder, so terrain for bodies when not a body's.
+    std::vector<std::uint8_t> terrain_material;
+    int chunks_x;
+    int chunks_y;
+    int width;
+    int height;
+    std::uint64_t seed;
+    std::uint64_t tick = 0;
+    std::vector<detail::Cell> cells;
+    std::vector<detail::Chunk> chunks;
+    std::size_t awake = 0;
+    std::size_t updated = 0;
+
+    // ---- Bodies and particles (design 0005) ----
+    b2WorldId physics = b2_nullWorldId;
+    std::vector<detail::Body> bodies; ///< By slot; slot 0 is never used.
+    std::vector<std::uint32_t> free_slots;
+    std::uint32_t next_id = 1;
+    std::unordered_map<std::uint32_t, std::uint32_t> slot_of_id;
+    std::size_t live_bodies = 0;
+    std::size_t awake_bodies = 0;
+    std::size_t shape_count = 0;
+    /// Bodies whose cells the grid changed this tick: they are lifted even if asleep.
+    std::vector<std::uint32_t> touched;
+    std::vector<detail::Particle> particles;
+    std::vector<detail::Terrain> terrain; ///< By chunk.
+
+    bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
+    int index(int x, int y) const noexcept { return y * width + x; }
+    detail::Cell &at(int x, int y) noexcept { return cells[static_cast<std::size_t>(index(x, y))]; }
+    const detail::Cell &at(int x, int y) const noexcept
+    {
+        return cells[static_cast<std::size_t>(index(x, y))];
+    }
+    detail::Chunk &chunk_of(int x, int y) noexcept
+    {
+        return chunks[static_cast<std::size_t>((y / chunk_size) * chunks_x + x / chunk_size)];
+    }
+    bool is_terrain(const detail::Cell &cell) const noexcept
+    {
+        return terrain_material[cell.material] != 0 && (cell.flags & detail::body_flag) == 0;
+    }
+
+    template <typename F>
+    void for_each_in_circle(int x, int y, int radius, F &&f) const;
+
+    std::uint64_t draw(int x, int y, detail::Purpose purpose) const noexcept
+    {
+        return detail::draw(seed, tick, x, y, purpose);
+    }
+
+    void wake(int x, int y) noexcept;
+    void changed(int x, int y) noexcept;
+    void mark_moved(int x, int y, detail::Chunk &visiting);
+    /// A cell of `material` as `make` would make it at (x, y): colour and lifetime drawn.
+    detail::Cell new_cell(int x, int y, MaterialId material) const noexcept;
+    void make(int x, int y, MaterialId material) noexcept;
+    void swap(int x, int y, int tx, int ty, detail::Chunk &visiting);
+
+    // The grid (world.cpp).
+    void step_grid();
+    void visit(detail::Chunk &chunk);
+    void update(int x, int y, detail::Chunk &chunk);
+    bool react(int x, int y, detail::Chunk &chunk);
+    bool fall(int x, int y, detail::Chunk &chunk);
+    bool slide(int x, int y, detail::Chunk &chunk);
+    bool rise(int x, int y, detail::Chunk &chunk);
+    bool spread(int x, int y, int distance, detail::Chunk &chunk);
+
+    // Bodies and particles (bodies.cpp).
+    void step();
+    void lift_bodies();
+    void lift(std::uint32_t slot, bool read_back);
+    void rebuild(std::uint32_t slot);
+    void update_terrain();
+    void step_particles();
+    void stamp_bodies();
+    void stamp(std::uint32_t slot);
+    /// A body from its own cells (each island of 4 or more of them), its origin's place
+    /// and its velocity. Returns its slot.
+    std::uint32_t create_body(std::uint32_t id, int width, int height,
+                              std::vector<detail::Cell> cells, b2WorldTransform where,
+                              b2Vec2 velocity, float spin);
+    void destroy_body(std::uint32_t slot);
+    void destroy_all_bodies();
+    /// Puts a cell displaced from (x, y) back into the world: as a particle with this
+    /// velocity, or, slow or with too many particles in flight, at the first free cell
+    /// above. Lost when there is none.
+    void displace(int x, int y, const detail::Cell &cell, float vx, float vy);
+    void place(int x, int y, const detail::Cell &cell);
+    BodyId spawn(int x, int y, int width, int height, std::span<const MaterialId> cells);
+    b2AABB bounds(const detail::Body &body) const;
+};
+
+template <typename F>
+void World::Impl::for_each_in_circle(int x, int y, int radius, F &&f) const
+{
+    if (radius < 0)
+        return;
+    const std::int64_t r = radius;
+    const auto clamp = [](std::int64_t v, int hi) {
+        return static_cast<int>(std::clamp<std::int64_t>(v, 0, hi));
+    };
+    const int y0 = clamp(std::int64_t{ y } - r, height - 1);
+    const int y1 = clamp(std::int64_t{ y } + r, height - 1);
+    const int x0 = clamp(std::int64_t{ x } - r, width - 1);
+    const int x1 = clamp(std::int64_t{ x } + r, width - 1);
+    for (int cy = y0; cy <= y1; ++cy) {
+        for (int cx = x0; cx <= x1; ++cx) {
+            const std::int64_t dx = cx - std::int64_t{ x };
+            const std::int64_t dy = cy - std::int64_t{ y };
+            if (dx * dx + dy * dy <= r * r)
+                f(cx, cy);
+        }
+    }
+}
+
+} // namespace mote

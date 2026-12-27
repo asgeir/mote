@@ -1,19 +1,19 @@
 #include <mote/world.h>
 
-#include "cell.h"
-#include "compiled_materials.h"
-#include "hash.h"
 #include "world_access.h"
+#include "world_impl.h"
+
+#include <mote/marks.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
 namespace mote {
 
 using detail::Cell;
-using detail::CompiledMaterials;
 using detail::Purpose;
 
 namespace {
@@ -22,365 +22,329 @@ namespace {
 constexpr int max_fall = 8;
 static_assert(max_fall <= detail::max_move);
 
-/// Cells, corners included; empty when x0 > x1.
-struct Rect
-{
-    int x0 = 1, y0 = 1, x1 = 0, y1 = 0;
-
-    bool empty() const noexcept { return x0 > x1; }
-    void add(int x, int y) noexcept
-    {
-        if (empty()) {
-            x0 = x1 = x;
-            y0 = y1 = y;
-            return;
-        }
-        x0 = std::min(x0, x);
-        x1 = std::max(x1, x);
-        y0 = std::min(y0, y);
-        y1 = std::max(y1, y);
-    }
-};
-
-/// A 64×64 part of the world (design 0003, D4). Its rectangles are double-buffered: a tick
-/// visits `current`, and changes grow `next`.
-struct Chunk
-{
-    Rect current;
-    Rect next;
-    /// Cells whose moved flag the tick set while visiting this chunk, to clear at its end.
-    std::vector<int> moved;
-};
-
-constexpr std::array<std::array<int, 2>, 4> neighbours = {
-    { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
-};
-
 } // namespace
 
-struct World::Impl
+World::Impl::Impl(const Materials &m, int cx, int cy, std::uint64_t s)
+    : materials(m),
+      compiled(m),
+      chunks_x(cx),
+      chunks_y(cy),
+      width(cx * chunk_size),
+      height(cy * chunk_size),
+      seed(s),
+      cells(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)),
+      chunks(static_cast<std::size_t>(cx) * static_cast<std::size_t>(cy)),
+      bodies(1),
+      terrain(chunks.size())
 {
-    Impl(const Materials &m, int cx, int cy, std::uint64_t s)
-        : materials(m),
-          compiled(m),
-          chunks_x(cx),
-          chunks_y(cy),
-          width(cx * chunk_size),
-          height(cy * chunk_size),
-          seed(s),
-          cells(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)),
-          chunks(static_cast<std::size_t>(cx) * static_cast<std::size_t>(cy))
-    {
+    for (std::size_t i = 0; i < compiled.count(); ++i) {
+        const State state = compiled.def(static_cast<MaterialId>(i)).state;
+        terrain_material.push_back(i != 0 && (state == State::solid || state == State::powder));
     }
+    // Box2D's tolerances, for its length unit: a global, set before any Box2D world.
+    static const bool units = [] {
+        b2SetLengthUnitsPerMeter(detail::cells_per_metre);
+        return true;
+    }();
+    (void)units;
+    b2WorldDef def = b2DefaultWorldDef();
+    def.gravity = { 0.0f, detail::gravity };
+    def.workerCount = 1; // one thread (design 0005, D9)
+    physics = b2CreateWorld(&def);
 
-    Materials materials;
-    CompiledMaterials compiled;
-    int chunks_x;
-    int chunks_y;
-    int width;
-    int height;
-    std::uint64_t seed;
-    std::uint64_t tick = 0;
-    std::vector<Cell> cells;
-    std::vector<Chunk> chunks;
-    std::size_t awake = 0;
-    std::size_t updated = 0;
+    // The world's edges hold bodies in, as they hold cells: a loop facing inwards.
+    b2BodyDef edge = b2DefaultBodyDef();
+    const b2BodyId walls = b2CreateBody(physics, &edge);
+    const auto w = static_cast<float>(width);
+    const auto h = static_cast<float>(height);
+    const b2Vec2 corners[4] = { { 0, 0 }, { 0, h }, { w, h }, { w, 0 } };
+    b2SurfaceMaterial material = b2DefaultSurfaceMaterial();
+    material.friction = 0.6f;
+    b2ChainDef chain = b2DefaultChainDef();
+    chain.points = corners;
+    chain.pointCount = 4;
+    chain.isLoop = true;
+    chain.materials = &material;
+    chain.materialCount = 1;
+    b2CreateChain(walls, &chain);
+}
 
-    bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
-    int index(int x, int y) const noexcept { return y * width + x; }
-    Cell &at(int x, int y) noexcept { return cells[static_cast<std::size_t>(index(x, y))]; }
-    const Cell &at(int x, int y) const noexcept
-    {
-        return cells[static_cast<std::size_t>(index(x, y))];
+World::Impl::~Impl()
+{
+    b2DestroyWorld(physics);
+}
+
+/// The cells around (x, y), in whichever chunks they are, are visited next tick.
+void World::Impl::wake(int x, int y) noexcept
+{
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+            if (inside(x + dx, y + dy))
+                chunk_of(x + dx, y + dy).next.add(x + dx, y + dy);
+}
+
+void World::Impl::changed(int x, int y) noexcept
+{
+    ++updated;
+    wake(x, y);
+}
+
+/// The flag travels with the cell when it is swapped, so the position is listed every
+/// time, even when the cell there was already flagged elsewhere; listing a position twice
+/// is harmless.
+void World::Impl::mark_moved(int x, int y, detail::Chunk &visiting)
+{
+    at(x, y).flags |= detail::moved_flag;
+    visiting.moved.push_back(index(x, y));
+}
+
+Cell World::Impl::new_cell(int x, int y, MaterialId material) const noexcept
+{
+    const MaterialDef &def = compiled.def(material);
+    Cell cell;
+    cell.material = material;
+    cell.variant = static_cast<std::uint8_t>(draw(x, y, Purpose::variant) % def.colours.size());
+    if (def.lifetime > 0) {
+        const auto extra = draw(x, y, Purpose::lifetime) % (def.lifetime_variation + 1U);
+        cell.life = static_cast<std::uint8_t>(
+                std::min<unsigned>(255U, def.lifetime + static_cast<unsigned>(extra)));
     }
-    Chunk &chunk_of(int x, int y) noexcept
-    {
-        return chunks[static_cast<std::size_t>((y / chunk_size) * chunks_x + x / chunk_size)];
-    }
+    return cell;
+}
 
-    /// Calls f(x, y) for each cell of the world within `radius` of (x, y). Only the cells
-    /// inside the world are visited, so a huge radius costs no more than the world.
-    template <typename F>
-    void for_each_in_circle(int x, int y, int radius, F &&f) const
-    {
-        if (radius < 0)
+/// Makes (x, y) a new cell of `material`: its colour variant and lifetime from the draw.
+/// A body's cell that becomes another solid stays the body's (burning wood becomes
+/// embers); one that becomes anything else is a cell the body lost (design 0005, D8).
+void World::Impl::make(int x, int y, MaterialId material) noexcept
+{
+    Cell &cell = at(x, y);
+    const bool was_terrain = is_terrain(cell);
+    const std::uint32_t slot = detail::slot_of(cell);
+    const std::uint8_t moved = cell.flags & detail::moved_flag;
+    cell = new_cell(x, y, material);
+    cell.flags = moved;
+    if (slot != 0) {
+        if (compiled.def(material).state == State::solid)
+            detail::set_slot(cell, slot);
+        touched.push_back(slot);
+    }
+    if (was_terrain != is_terrain(cell))
+        chunk_of(x, y).terrain_changed = true;
+}
+
+void World::Impl::swap(int x, int y, int tx, int ty, detail::Chunk &visiting)
+{
+    if (is_terrain(at(x, y)) != is_terrain(at(tx, ty))) {
+        chunk_of(x, y).terrain_changed = true;
+        chunk_of(tx, ty).terrain_changed = true;
+    }
+    std::swap(at(x, y), at(tx, ty));
+    mark_moved(x, y, visiting);
+    mark_moved(tx, ty, visiting);
+    changed(x, y);
+    changed(tx, ty);
+}
+
+void World::Impl::step_grid()
+{
+    ++tick;
+    updated = 0;
+    awake = 0;
+    for (detail::Chunk &chunk : chunks) {
+        chunk.current = chunk.next;
+        chunk.next = detail::Rect{ };
+    }
+    // The checkerboard's four passes (D5), on one thread for now.
+    for (int pass = 0; pass < 4; ++pass) {
+        for (int cy = pass / 2; cy < chunks_y; cy += 2) {
+            for (int cx = pass % 2; cx < chunks_x; cx += 2) {
+                detail::Chunk &chunk = chunks[static_cast<std::size_t>(cy * chunks_x + cx)];
+                if (chunk.current.empty())
+                    continue;
+                ++awake;
+                visit(chunk);
+            }
+        }
+    }
+    for (detail::Chunk &chunk : chunks) {
+        for (int i : chunk.moved)
+            cells[static_cast<std::size_t>(i)].flags &=
+                    static_cast<std::uint8_t>(~detail::moved_flag);
+        chunk.moved.clear();
+    }
+}
+
+void World::Impl::visit(detail::Chunk &chunk)
+{
+    const detail::Rect r = chunk.current;
+    // Bottom row first (D3); the direction along a row alternates by row and tick.
+    for (int y = r.y1; y >= r.y0; --y) {
+        if (((static_cast<std::uint64_t>(y) + tick) & 1U) == 0) {
+            for (int x = r.x0; x <= r.x1; ++x)
+                update(x, y, chunk);
+        } else {
+            for (int x = r.x1; x >= r.x0; --x)
+                update(x, y, chunk);
+        }
+    }
+}
+
+void World::Impl::update(int x, int y, detail::Chunk &chunk)
+{
+    detail::Cell &cell = at(x, y);
+    if (cell.material == 0 || (cell.flags & detail::moved_flag) != 0)
+        return;
+    const MaterialId material = cell.material;
+    const MaterialDef &def = compiled.def(material);
+
+    if (def.lifetime > 0) {
+        if (cell.life <= 1) {
+            make(x, y, compiled.becomes(material));
+            mark_moved(x, y, chunk);
+            changed(x, y);
             return;
-        const std::int64_t r = radius;
-        const auto clamp = [](std::int64_t v, int hi) {
-            return static_cast<int>(std::clamp<std::int64_t>(v, 0, hi));
-        };
-        const int y0 = clamp(std::int64_t{ y } - r, height - 1);
-        const int y1 = clamp(std::int64_t{ y } + r, height - 1);
-        const int x0 = clamp(std::int64_t{ x } - r, width - 1);
-        const int x1 = clamp(std::int64_t{ x } + r, width - 1);
-        for (int cy = y0; cy <= y1; ++cy) {
-            for (int cx = x0; cx <= x1; ++cx) {
-                const std::int64_t dx = cx - std::int64_t{ x };
-                const std::int64_t dy = cy - std::int64_t{ y };
-                if (dx * dx + dy * dy <= r * r)
-                    f(cx, cy);
+        }
+        --cell.life;
+        changed(x, y); // keeps the chunk awake while the cell lives
+    }
+    if (react(x, y, chunk))
+        return;
+    switch (def.state) {
+    case State::solid:
+        return;
+    case State::powder:
+        fall(x, y, chunk) || slide(x, y, chunk);
+        return;
+    case State::liquid:
+        fall(x, y, chunk) || slide(x, y, chunk) || spread(x, y, def.spread, chunk);
+        return;
+    case State::gas:
+        rise(x, y, chunk) || spread(x, y, def.spread, chunk);
+        return;
+    }
+}
+
+/// The first of the cell's reactions that fires with one of its four neighbours.
+bool World::Impl::react(int x, int y, detail::Chunk &chunk)
+{
+    const MaterialId material = at(x, y).material;
+    const auto &rules = compiled.rules(material);
+    if (rules.empty())
+        return false;
+    const std::uint64_t base = draw(x, y, Purpose::reaction);
+    bool possible = false;
+    for (std::size_t i = 0; i < detail::neighbours.size(); ++i) {
+        const int nx = x + detail::neighbours[i][0];
+        const int ny = y + detail::neighbours[i][1];
+        if (!inside(nx, ny))
+            continue;
+        const MaterialId neighbour = at(nx, ny).material;
+        for (const detail::CompiledMaterials::Rule &rule : rules) {
+            if (rule.neighbour != neighbour)
+                continue;
+            possible = true;
+            if (detail::unit(detail::mix(base + i)) >= rule.probability)
+                continue;
+            if (rule.neighbour_becomes != detail::CompiledMaterials::unchanged) {
+                make(nx, ny, rule.neighbour_becomes);
+                mark_moved(nx, ny, chunk);
+                changed(nx, ny);
             }
-        }
-    }
-
-    std::uint64_t draw(int x, int y, Purpose purpose) const noexcept
-    {
-        return detail::draw(seed, tick, x, y, purpose);
-    }
-
-    /// The cells around (x, y), in whichever chunks they are, are visited next tick.
-    void wake(int x, int y) noexcept
-    {
-        for (int dy = -1; dy <= 1; ++dy)
-            for (int dx = -1; dx <= 1; ++dx)
-                if (inside(x + dx, y + dy))
-                    chunk_of(x + dx, y + dy).next.add(x + dx, y + dy);
-    }
-
-    void changed(int x, int y) noexcept
-    {
-        ++updated;
-        wake(x, y);
-    }
-
-    /// The flag travels with the cell when it is swapped, so the position is listed every
-    /// time, even when the cell there was already flagged elsewhere; listing a position
-    /// twice is harmless.
-    void mark_moved(int x, int y, Chunk &visiting)
-    {
-        at(x, y).flags |= detail::moved_flag;
-        visiting.moved.push_back(index(x, y));
-    }
-
-    /// Makes (x, y) a new cell of `material`: its colour variant and lifetime from the draw.
-    void make(int x, int y, MaterialId material) noexcept
-    {
-        const MaterialDef &def = compiled.def(material);
-        Cell &cell = at(x, y);
-        const std::uint8_t moved = cell.flags & detail::moved_flag;
-        cell = Cell{ };
-        cell.material = material;
-        cell.flags = moved;
-        cell.variant = static_cast<std::uint8_t>(draw(x, y, Purpose::variant) % def.colours.size());
-        if (def.lifetime > 0) {
-            const auto extra = draw(x, y, Purpose::lifetime) % (def.lifetime_variation + 1U);
-            cell.life = static_cast<std::uint8_t>(
-                    std::min<unsigned>(255U, def.lifetime + static_cast<unsigned>(extra)));
-        }
-    }
-
-    void swap(int x, int y, int tx, int ty, Chunk &visiting)
-    {
-        std::swap(at(x, y), at(tx, ty));
-        mark_moved(x, y, visiting);
-        mark_moved(tx, ty, visiting);
-        changed(x, y);
-        changed(tx, ty);
-    }
-
-    // ---- The tick (design 0003, "The tick") ----
-
-    void step()
-    {
-        ++tick;
-        updated = 0;
-        awake = 0;
-        for (Chunk &chunk : chunks) {
-            chunk.current = chunk.next;
-            chunk.next = Rect{ };
-        }
-        // The checkerboard's four passes (D5), on one thread for now.
-        for (int pass = 0; pass < 4; ++pass) {
-            for (int cy = pass / 2; cy < chunks_y; cy += 2) {
-                for (int cx = pass % 2; cx < chunks_x; cx += 2) {
-                    Chunk &chunk = chunks[static_cast<std::size_t>(cy * chunks_x + cx)];
-                    if (chunk.current.empty())
-                        continue;
-                    ++awake;
-                    visit(chunk);
-                }
-            }
-        }
-        for (Chunk &chunk : chunks) {
-            for (int i : chunk.moved)
-                cells[static_cast<std::size_t>(i)].flags &=
-                        static_cast<std::uint8_t>(~detail::moved_flag);
-            chunk.moved.clear();
-        }
-    }
-
-    void visit(Chunk &chunk)
-    {
-        const Rect r = chunk.current;
-        // Bottom row first (D3); the direction along a row alternates by row and tick.
-        for (int y = r.y1; y >= r.y0; --y) {
-            if (((static_cast<std::uint64_t>(y) + tick) & 1U) == 0) {
-                for (int x = r.x0; x <= r.x1; ++x)
-                    update(x, y, chunk);
-            } else {
-                for (int x = r.x1; x >= r.x0; --x)
-                    update(x, y, chunk);
-            }
-        }
-    }
-
-    void update(int x, int y, Chunk &chunk)
-    {
-        Cell &cell = at(x, y);
-        if (cell.material == 0 || (cell.flags & detail::moved_flag) != 0)
-            return;
-        const MaterialId material = cell.material;
-        const MaterialDef &def = compiled.def(material);
-
-        if (def.lifetime > 0) {
-            if (cell.life <= 1) {
-                make(x, y, compiled.becomes(material));
+            if (rule.material_becomes != detail::CompiledMaterials::unchanged) {
+                make(x, y, rule.material_becomes);
                 mark_moved(x, y, chunk);
                 changed(x, y);
-                return;
+                return true;
             }
-            --cell.life;
-            changed(x, y); // keeps the chunk awake while the cell lives
-        }
-        if (react(x, y, chunk))
-            return;
-        switch (def.state) {
-        case State::solid:
-            return;
-        case State::powder:
-            fall(x, y, chunk) || slide(x, y, chunk);
-            return;
-        case State::liquid:
-            fall(x, y, chunk) || slide(x, y, chunk) || spread(x, y, def.spread, chunk);
-            return;
-        case State::gas:
-            rise(x, y, chunk) || spread(x, y, def.spread, chunk);
-            return;
+            return false;
         }
     }
+    // A reaction that could still happen keeps the cell awake, or acid resting on
+    // stone would sleep before eating it.
+    if (possible)
+        wake(x, y);
+    return false;
+}
 
-    /// The first of the cell's reactions that fires with one of its four neighbours.
-    bool react(int x, int y, Chunk &chunk)
-    {
-        const MaterialId material = at(x, y).material;
-        const auto &rules = compiled.rules(material);
-        if (rules.empty())
-            return false;
-        const std::uint64_t base = draw(x, y, Purpose::reaction);
-        bool possible = false;
-        for (std::size_t i = 0; i < neighbours.size(); ++i) {
-            const int nx = x + neighbours[i][0];
-            const int ny = y + neighbours[i][1];
-            if (!inside(nx, ny))
-                continue;
-            const MaterialId neighbour = at(nx, ny).material;
-            for (const CompiledMaterials::Rule &rule : rules) {
-                if (rule.neighbour != neighbour)
-                    continue;
-                possible = true;
-                if (detail::unit(detail::mix(base + i)) >= rule.probability)
-                    continue;
-                if (rule.neighbour_becomes != CompiledMaterials::unchanged) {
-                    make(nx, ny, rule.neighbour_becomes);
-                    mark_moved(nx, ny, chunk);
-                    changed(nx, ny);
-                }
-                if (rule.material_becomes != CompiledMaterials::unchanged) {
-                    make(x, y, rule.material_becomes);
-                    mark_moved(x, y, chunk);
-                    changed(x, y);
-                    return true;
-                }
-                return false;
-            }
-        }
-        // A reaction that could still happen keeps the cell awake, or acid resting on
-        // stone would sleep before eating it.
-        if (possible)
-            wake(x, y);
+/// Straight down, gathering speed, through what is lighter.
+bool World::Impl::fall(int x, int y, detail::Chunk &chunk)
+{
+    detail::Cell &cell = at(x, y);
+    const MaterialId material = cell.material;
+    const int reach = std::min(max_fall, 1 + std::max(0, static_cast<int>(cell.vy)));
+    int last = 0;
+    for (int k = 1; k <= reach; ++k) {
+        if (!inside(x, y + k) || !compiled.sinks_into(material, at(x, y + k).material))
+            break;
+        last = k;
+    }
+    if (last == 0) {
+        cell.vy = 0;
         return false;
     }
+    const auto speed = static_cast<std::int8_t>(std::min(max_fall, cell.vy + 1));
+    swap(x, y, x, y + last, chunk);
+    at(x, y + last).vy = speed;
+    return true;
+}
 
-    /// Straight down, gathering speed, through what is lighter.
-    bool fall(int x, int y, Chunk &chunk)
-    {
-        Cell &cell = at(x, y);
-        const MaterialId material = cell.material;
-        const int reach = std::min(max_fall, 1 + std::max(0, static_cast<int>(cell.vy)));
+/// Down and to one side, the side from the draw.
+bool World::Impl::slide(int x, int y, detail::Chunk &chunk)
+{
+    const MaterialId material = at(x, y).material;
+    const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
+    for (int side : { first, -first }) {
+        if (inside(x + side, y + 1)
+            && compiled.sinks_into(material, at(x + side, y + 1).material)) {
+            swap(x, y, x + side, y + 1, chunk);
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Up, then up and to one side, through what is heavier.
+bool World::Impl::rise(int x, int y, detail::Chunk &chunk)
+{
+    const MaterialId material = at(x, y).material;
+    if (inside(x, y - 1) && compiled.rises_into(material, at(x, y - 1).material)) {
+        swap(x, y, x, y - 1, chunk);
+        return true;
+    }
+    const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
+    for (int side : { first, -first }) {
+        if (inside(x + side, y - 1)
+            && compiled.rises_into(material, at(x + side, y - 1).material)) {
+            swap(x, y, x + side, y - 1, chunk);
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Sideways, up to `distance` cells, into gases it may displace.
+bool World::Impl::spread(int x, int y, int distance, detail::Chunk &chunk)
+{
+    distance = std::min(distance, detail::max_move);
+    if (distance <= 0)
+        return false;
+    const MaterialId material = at(x, y).material;
+    const int first = (draw(x, y, Purpose::spread_side) & 1U) != 0 ? 1 : -1;
+    for (int side : { first, -first }) {
         int last = 0;
-        for (int k = 1; k <= reach; ++k) {
-            if (!inside(x, y + k) || !compiled.sinks_into(material, at(x, y + k).material))
+        for (int k = 1; k <= distance; ++k) {
+            const int tx = x + side * k;
+            if (!inside(tx, y) || !compiled.spreads_into(material, at(tx, y).material))
                 break;
             last = k;
         }
-        if (last == 0) {
-            cell.vy = 0;
-            return false;
-        }
-        const auto speed = static_cast<std::int8_t>(std::min(max_fall, cell.vy + 1));
-        swap(x, y, x, y + last, chunk);
-        at(x, y + last).vy = speed;
-        return true;
-    }
-
-    /// Down and to one side, the side from the draw.
-    bool slide(int x, int y, Chunk &chunk)
-    {
-        const MaterialId material = at(x, y).material;
-        const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
-        for (int side : { first, -first }) {
-            if (inside(x + side, y + 1)
-                && compiled.sinks_into(material, at(x + side, y + 1).material)) {
-                swap(x, y, x + side, y + 1, chunk);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// Up, then up and to one side, through what is heavier.
-    bool rise(int x, int y, Chunk &chunk)
-    {
-        const MaterialId material = at(x, y).material;
-        if (inside(x, y - 1) && compiled.rises_into(material, at(x, y - 1).material)) {
-            swap(x, y, x, y - 1, chunk);
+        if (last > 0) {
+            swap(x, y, x + side * last, y, chunk);
             return true;
         }
-        const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
-        for (int side : { first, -first }) {
-            if (inside(x + side, y - 1)
-                && compiled.rises_into(material, at(x + side, y - 1).material)) {
-                swap(x, y, x + side, y - 1, chunk);
-                return true;
-            }
-        }
-        return false;
     }
-
-    /// Sideways, up to `distance` cells, into gases it may displace.
-    bool spread(int x, int y, int distance, Chunk &chunk)
-    {
-        distance = std::min(distance, detail::max_move);
-        if (distance <= 0)
-            return false;
-        const MaterialId material = at(x, y).material;
-        const int first = (draw(x, y, Purpose::spread_side) & 1U) != 0 ? 1 : -1;
-        for (int side : { first, -first }) {
-            int last = 0;
-            for (int k = 1; k <= distance; ++k) {
-                const int tx = x + side * k;
-                if (!inside(tx, y) || !compiled.spreads_into(material, at(tx, y).material))
-                    break;
-                last = k;
-            }
-            if (last > 0) {
-                swap(x, y, x + side * last, y, chunk);
-                return true;
-            }
-        }
-        return false;
-    }
-};
+    return false;
+}
 
 World::World(const Materials &materials, int chunks_x, int chunks_y, std::uint64_t seed)
 {
@@ -459,9 +423,12 @@ void World::fill_rect(int x0, int y0, int x1, int y1, MaterialId material)
 
 void World::clear()
 {
+    d->destroy_all_bodies();
     std::fill(d->cells.begin(), d->cells.end(), Cell{ });
-    for (Chunk &chunk : d->chunks)
-        chunk.next = Rect{ };
+    for (detail::Chunk &chunk : d->chunks) {
+        chunk.next = detail::Rect{ };
+        chunk.terrain_changed = true;
+    }
 }
 
 std::size_t World::count(int x, int y, int radius, MaterialId material) const noexcept
@@ -498,12 +465,22 @@ void World::colour(std::span<std::uint32_t> rgba) const
         const auto &colours = d->compiled.def(cell.material).colours;
         rgba[i] = colours[cell.variant % colours.size()];
     }
+    // Particles in flight are drawn over the grid.
+    for (const detail::Particle &p : d->particles) {
+        const int x = static_cast<int>(std::floor(p.x));
+        const int y = static_cast<int>(std::floor(p.y));
+        if (d->inside(x, y)) {
+            const auto &colours = d->compiled.def(p.cell.material).colours;
+            rgba[static_cast<std::size_t>(d->index(x, y))] =
+                    colours[p.cell.variant % colours.size()];
+        }
+    }
 }
 
 void WorldAccess::for_each_dirty_rect(const World &world,
                                       const std::function<void(int, int, int, int)> &f)
 {
-    for (const Chunk &chunk : world.d->chunks)
+    for (const detail::Chunk &chunk : world.d->chunks)
         if (!chunk.current.empty())
             f(chunk.current.x0, chunk.current.y0, chunk.current.x1, chunk.current.y1);
 }

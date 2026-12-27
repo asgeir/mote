@@ -1,0 +1,968 @@
+// Rigid bodies made of cells, and cells in flight (design 0005).
+
+#include "world_access.h"
+#include "world_impl.h"
+
+#include <mote/marks.h>
+
+#include <cmath>
+#include <optional>
+#include <stdexcept>
+#include <string>
+
+namespace mote {
+
+using detail::Body;
+using detail::Cell;
+using detail::Particle;
+using detail::Point;
+using detail::Ring;
+using detail::Stamp;
+
+namespace {
+
+/// An island smaller than this is too small to be a body: its cells fly off (D8).
+constexpr std::size_t min_body_cells = 4;
+/// RDP's tolerance, in cells (D4).
+constexpr float simplify_tolerance = 1.0f;
+/// The largest body spawn_body() makes, each way, in cells.
+constexpr int max_body_size = 1024;
+/// A displaced cell slower than this, in cells a second, is put back at once, not thrown.
+constexpr float min_throw_speed = 4.0f;
+/// How far up a displaced cell looks for a free cell, before looking round about.
+constexpr int max_rise = 128;
+/// Drag, as the fraction of a body's speed each displaced cell leaves it (D6).
+constexpr float liquid_drag = 0.998f;
+constexpr float powder_drag = 0.99f;
+/// Box2D damping, a second, for a body all under liquid; less for one partly under.
+constexpr float submerged_damping = 2.0f;
+
+constexpr Cell air{ };
+
+b2Vec2 vec(float x, float y)
+{
+    return b2Vec2{ x, y };
+}
+
+/// The islands of a grid's cells, joined side to side (4-way), in the order of their first
+/// cell, row by row; each as the indices of its cells.
+std::vector<std::vector<int>> islands(const std::vector<Cell> &cells, int width, int height)
+{
+    std::vector<std::vector<int>> found;
+    std::vector<std::uint8_t> seen(cells.size());
+    std::vector<int> stack;
+    for (int start = 0; start < width * height; ++start) {
+        if (cells[static_cast<std::size_t>(start)].material == 0
+            || seen[static_cast<std::size_t>(start)] != 0)
+            continue;
+        auto &island = found.emplace_back();
+        stack.push_back(start);
+        seen[static_cast<std::size_t>(start)] = 1;
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            island.push_back(i);
+            const int x = i % width;
+            const int y = i / width;
+            for (const auto &n : detail::neighbours) {
+                const int nx = x + n[0];
+                const int ny = y + n[1];
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height)
+                    continue;
+                const int j = ny * width + nx;
+                if (cells[static_cast<std::size_t>(j)].material == 0
+                    || seen[static_cast<std::size_t>(j)] != 0)
+                    continue;
+                seen[static_cast<std::size_t>(j)] = 1;
+                stack.push_back(j);
+            }
+        }
+    }
+    return found;
+}
+
+/// The index of the biggest island, the first of them on a tie.
+std::size_t biggest(const std::vector<std::vector<int>> &found)
+{
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < found.size(); ++i)
+        if (found[i].size() > found[best].size())
+            best = i;
+    return best;
+}
+
+/// An island's cells, cut out of its grid: the new grid and its top left cell in the old.
+struct Piece
+{
+    int x0 = 0;
+    int y0 = 0;
+    int width = 0;
+    int height = 0;
+    std::vector<Cell> cells;
+};
+
+Piece cut(const std::vector<Cell> &cells, int width, const std::vector<int> &island)
+{
+    int x0 = width;
+    int y0 = static_cast<int>(cells.size()) / width;
+    int x1 = -1;
+    int y1 = -1;
+    for (int i : island) {
+        x0 = std::min(x0, i % width);
+        x1 = std::max(x1, i % width);
+        y0 = std::min(y0, i / width);
+        y1 = std::max(y1, i / width);
+    }
+    Piece piece{ x0, y0, x1 - x0 + 1, y1 - y0 + 1, { } };
+    piece.cells.resize(static_cast<std::size_t>(piece.width)
+                       * static_cast<std::size_t>(piece.height));
+    for (int i : island)
+        piece.cells[static_cast<std::size_t>((i / width - y0) * piece.width + (i % width - x0))] =
+                cells[static_cast<std::size_t>(i)];
+    return piece;
+}
+
+bool overlaps(const b2AABB &a, const b2AABB &b)
+{
+    return a.lowerBound.x <= b.upperBound.x && b.lowerBound.x <= a.upperBound.x
+            && a.lowerBound.y <= b.upperBound.y && b.lowerBound.y <= a.upperBound.y;
+}
+
+} // namespace
+
+// ---- The tick (design 0005, D2) ----
+
+void World::Impl::step()
+{
+    step_grid();
+    MOTE_MARK("tick.grid_done", tick);
+    lift_bodies();
+    MOTE_MARK("tick.lift_done", tick);
+    update_terrain();
+    b2World_Step(physics, detail::tick_seconds, detail::substeps);
+    MOTE_MARK("tick.box2d_done", tick);
+    step_particles();
+    stamp_bodies();
+    MOTE_MARK("tick.stamp_done", tick);
+}
+
+void World::Impl::lift_bodies()
+{
+    std::vector<std::uint8_t> lift_now(bodies.size());
+    for (std::uint32_t slot : touched)
+        if (slot < bodies.size())
+            lift_now[slot] = 1;
+    touched.clear();
+    const auto n = static_cast<std::uint32_t>(bodies.size());
+    for (std::uint32_t slot = 1; slot < n; ++slot) {
+        Body &body = bodies[slot];
+        if (body.id == 0 || !body.in_world)
+            continue;
+        if (lift_now[slot] != 0 || b2Body_IsAwake(body.b2))
+            lift(slot, true);
+    }
+    for (std::uint32_t slot = 1; slot < n; ++slot)
+        if (bodies[slot].id != 0 && bodies[slot].damaged)
+            rebuild(slot);
+}
+
+/// Clears a body's cells from the world. With `read_back`, each of them that is still
+/// the body's gives the body its material, colour and life; each that isn't is a cell the
+/// body lost (D8).
+void World::Impl::lift(std::uint32_t slot, bool read_back)
+{
+    Body &body = bodies[slot];
+    if (!body.in_world)
+        return;
+    for (const Stamp &stamp : body.stamped) {
+        const Cell &cell = cells[static_cast<std::size_t>(stamp.world)];
+        Cell &mine = body.cells[static_cast<std::size_t>(stamp.local)];
+        if (!read_back || mine.material == 0)
+            continue;
+        if (detail::slot_of(cell) == slot) {
+            mine.material = cell.material;
+            mine.variant = cell.variant;
+            mine.life = cell.life;
+        } else {
+            mine = air;
+            --body.count;
+            body.damaged = true;
+        }
+    }
+    for (const Stamp &stamp : body.stamped) {
+        Cell &cell = cells[static_cast<std::size_t>(stamp.world)];
+        if (detail::slot_of(cell) != slot)
+            continue;
+        cell = air;
+        wake(stamp.world % width, stamp.world / width);
+    }
+    body.stamped.clear();
+    body.in_world = false;
+}
+
+/// A body that lost cells: its biggest island keeps the body's id, each other island of
+/// at least min_body_cells becomes a new body, and the cells of smaller ones fly off.
+void World::Impl::rebuild(std::uint32_t slot)
+{
+    Body &old = bodies[slot];
+    const std::uint32_t id = old.id;
+    const int width_ = old.width;
+    const std::vector<Cell> local = old.cells;
+    const b2WorldTransform where = b2Body_GetTransform(old.b2);
+    const float spin = b2Body_GetAngularVelocity(old.b2);
+    const b2BodyId old_b2 = old.b2;
+    const auto found = islands(local, old.width, old.height);
+
+    struct Plan
+    {
+        Piece piece;
+        b2Vec2 velocity;
+        std::vector<int> island;
+    };
+    std::vector<Plan> plans;
+    const std::size_t keep = found.empty() ? 0 : biggest(found);
+    // The biggest first, so it keeps the id; then the others, in order.
+    std::vector<std::size_t> order;
+    if (!found.empty())
+        order.push_back(keep);
+    for (std::size_t i = 0; i < found.size(); ++i)
+        if (i != keep)
+            order.push_back(i);
+    for (std::size_t i : order) {
+        Plan plan{ cut(local, width_, found[i]), { }, found[i] };
+        const b2Vec2 centre = b2TransformPoint(
+                where,
+                vec(static_cast<float>(plan.piece.x0) + 0.5f * static_cast<float>(plan.piece.width),
+                    static_cast<float>(plan.piece.y0)
+                            + 0.5f * static_cast<float>(plan.piece.height)));
+        plan.velocity = b2Body_GetWorldPointVelocity(old_b2, centre);
+        plans.push_back(std::move(plan));
+    }
+    destroy_body(slot);
+
+    bool kept = false;
+    for (Plan &plan : plans) {
+        if (plan.island.size() < min_body_cells) {
+            for (int i : plan.island) {
+                const b2Vec2 p = b2TransformPoint(where,
+                                                  vec(static_cast<float>(i % width_) + 0.5f,
+                                                      static_cast<float>(i / width_) + 0.5f));
+                const int x = static_cast<int>(std::floor(p.x));
+                const int y = static_cast<int>(std::floor(p.y));
+                if (inside(x, y))
+                    displace(x, y, local[static_cast<std::size_t>(i)], plan.velocity.x,
+                             plan.velocity.y);
+            }
+            continue;
+        }
+        const b2Vec2 origin = b2TransformPoint(
+                where, vec(static_cast<float>(plan.piece.x0), static_cast<float>(plan.piece.y0)));
+        const std::uint32_t piece_id = kept ? next_id++ : id;
+        kept = true;
+        create_body(piece_id, plan.piece.width, plan.piece.height, std::move(plan.piece.cells),
+                    b2WorldTransform{ origin, where.q }, plan.velocity, spin);
+    }
+}
+
+// ---- Terrain (D5) ----
+
+void World::Impl::update_terrain()
+{
+    // The chunks within a chunk of a body's box: those it can reach this tick.
+    std::vector<std::uint8_t> need(chunks.size());
+    for (const Body &body : bodies) {
+        if (body.id == 0)
+            continue;
+        const b2AABB box = bounds(body);
+        const auto chunk_index = [](float v) {
+            return static_cast<int>(std::floor(v / static_cast<float>(chunk_size)));
+        };
+        const int cx0 = std::max(0, chunk_index(box.lowerBound.x) - 1);
+        const int cy0 = std::max(0, chunk_index(box.lowerBound.y) - 1);
+        const int cx1 = std::min(chunks_x - 1, chunk_index(box.upperBound.x) + 1);
+        const int cy1 = std::min(chunks_y - 1, chunk_index(box.upperBound.y) + 1);
+        for (int cy = cy0; cy <= cy1; ++cy)
+            for (int cx = cx0; cx <= cx1; ++cx)
+                need[static_cast<std::size_t>(cy * chunks_x + cx)] = 1;
+    }
+
+    std::vector<std::uint8_t> mask(static_cast<std::size_t>(chunk_size * chunk_size));
+    for (std::size_t i = 0; i < chunks.size(); ++i) {
+        detail::Terrain &t = terrain[i];
+        detail::Chunk &chunk = chunks[i];
+        const bool built = B2_IS_NON_NULL(t.b2);
+        if (need[i] == 0) {
+            if (built)
+                b2DestroyBody(t.b2);
+            t = detail::Terrain{ };
+            continue;
+        }
+        if (built && !chunk.terrain_changed)
+            continue;
+        chunk.terrain_changed = false;
+
+        const int ox = static_cast<int>(i) % chunks_x * chunk_size;
+        const int oy = static_cast<int>(i) / chunks_x * chunk_size;
+        for (int y = 0; y < chunk_size; ++y)
+            for (int x = 0; x < chunk_size; ++x)
+                mask[static_cast<std::size_t>(y * chunk_size + x)] = is_terrain(at(ox + x, oy + y));
+        // Points on the chunk's edge stay, so the outlines of neighbouring chunks meet.
+        const auto on_edge = [](const Point &p) {
+            constexpr auto edge = static_cast<float>(chunk_size);
+            return p.x == 0.0f || p.y == 0.0f || p.x == edge || p.y == edge;
+        };
+        std::vector<Ring> loops;
+        for (const Ring &ring : detail::outline(mask, chunk_size, chunk_size)) {
+            Ring loop = detail::simplify(ring, simplify_tolerance, on_edge);
+            for (Point &p : loop) {
+                p.x += static_cast<float>(ox);
+                p.y += static_cast<float>(oy);
+            }
+            loops.push_back(std::move(loop));
+        }
+        if (built && loops == t.loops)
+            continue;
+
+        if (built)
+            b2DestroyBody(t.b2);
+        b2BodyDef def = b2DefaultBodyDef();
+        t.b2 = b2CreateBody(physics, &def);
+        b2SurfaceMaterial material = b2DefaultSurfaceMaterial();
+        material.friction = 0.6f;
+        std::vector<b2Vec2> points;
+        for (const Ring &loop : loops) {
+            points.clear();
+            for (const Point &p : loop)
+                points.push_back(vec(p.x, p.y));
+            b2ChainDef chain = b2DefaultChainDef();
+            chain.points = points.data();
+            chain.pointCount = static_cast<int>(points.size());
+            chain.isLoop = true;
+            chain.materials = &material;
+            chain.materialCount = 1;
+            b2CreateChain(t.b2, &chain);
+        }
+        t.loops = std::move(loops);
+        // Box2D doesn't wake a body when what it rests on goes (Box2D v3.2.0,
+        // b2DestroyBody): a body on a floor carved away would hang in the air.
+        if (built) {
+            const b2AABB area{ vec(static_cast<float>(ox - 1), static_cast<float>(oy - 1)),
+                               vec(static_cast<float>(ox + chunk_size + 1),
+                                   static_cast<float>(oy + chunk_size + 1)) };
+            for (const Body &body : bodies)
+                if (body.id != 0 && overlaps(bounds(body), area))
+                    b2Body_SetAwake(body.b2, true);
+        }
+    }
+}
+
+// ---- Particles (D7) ----
+
+void World::Impl::step_particles()
+{
+    constexpr float max_speed = static_cast<float>(detail::max_move) / detail::tick_seconds;
+    std::size_t kept = 0;
+    for (std::size_t n = 0; n < particles.size(); ++n) {
+        Particle p = particles[n];
+        p.vy += detail::gravity * detail::tick_seconds;
+        const float speed2 = p.vx * p.vx + p.vy * p.vy;
+        if (speed2 > max_speed * max_speed) {
+            const float scale = max_speed / std::sqrt(speed2);
+            p.vx *= scale;
+            p.vy *= scale;
+        }
+        const float dx = p.vx * detail::tick_seconds;
+        const float dy = p.vy * detail::tick_seconds;
+        const int steps =
+                std::max(1, static_cast<int>(std::ceil(std::fmax(std::fabs(dx), std::fabs(dy)))));
+        int cx = static_cast<int>(std::floor(p.x));
+        int cy = static_cast<int>(std::floor(p.y));
+        bool landed = false;
+        bool gone = false;
+        for (int s = 1; s <= steps; ++s) {
+            const float f = static_cast<float>(s) / static_cast<float>(steps);
+            const int nx = static_cast<int>(std::floor(p.x + dx * f));
+            const int ny = static_cast<int>(std::floor(p.y + dy * f));
+            if (nx == cx && ny == cy)
+                continue;
+            if (!inside(nx, ny)) {
+                gone = true;
+                break;
+            }
+            if (at(nx, ny).material != 0) {
+                landed = true;
+                break;
+            }
+            cx = nx;
+            cy = ny;
+        }
+        if (gone)
+            continue;
+        if (landed) {
+            place(cx, cy, p.cell);
+            continue;
+        }
+        p.x += dx;
+        p.y += dy;
+        particles[kept++] = p;
+    }
+    particles.resize(kept);
+}
+
+void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy)
+{
+    const State state = compiled.def(cell.material).state;
+    if (state == State::gas || vx * vx + vy * vy < min_throw_speed * min_throw_speed
+        || particles.size() >= detail::max_particles) {
+        place(x, y, cell);
+        return;
+    }
+    // In flight from the first free cell above, through what the body pushes into.
+    for (int k = 0; k <= max_rise; ++k) {
+        if (!inside(x, y - k) || is_terrain(at(x, y - k)))
+            break;
+        if (at(x, y - k).material == 0) {
+            Cell flying = cell;
+            flying.flags = 0;
+            particles.push_back({ flying, static_cast<float>(x) + 0.5f,
+                                  static_cast<float>(y - k) + 0.5f, vx, vy });
+            return;
+        }
+    }
+    place(x, y, cell);
+}
+
+/// Into the first free cell up from (x, y), through liquids, gases and bodies; failing
+/// that, the nearest free cell within 8. Lost when there is none.
+void World::Impl::place(int x, int y, const Cell &cell)
+{
+    std::optional<std::pair<int, int>> spot;
+    for (int k = 0; k <= max_rise && !spot; ++k) {
+        if (!inside(x, y - k) || is_terrain(at(x, y - k)))
+            break;
+        if (at(x, y - k).material == 0)
+            spot = { x, y - k };
+    }
+    for (int r = 1; r <= 8 && !spot; ++r) {
+        for (int dy = -r; dy <= r && !spot; ++dy) {
+            for (int dx = -r; dx <= r && !spot; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dy)) != r)
+                    continue;
+                if (inside(x + dx, y + dy) && at(x + dx, y + dy).material == 0)
+                    spot = { x + dx, y + dy };
+            }
+        }
+    }
+    if (!spot)
+        return;
+    Cell &target = at(spot->first, spot->second);
+    target = cell;
+    target.flags = 0;
+    target.vx = 0;
+    target.vy = 0;
+    target.body = 0;
+    wake(spot->first, spot->second);
+    if (is_terrain(target))
+        chunk_of(spot->first, spot->second).terrain_changed = true;
+}
+
+// ---- Stamping (D2, D6) ----
+
+void World::Impl::stamp_bodies()
+{
+    awake_bodies = 0;
+    shape_count = 0;
+    const auto n = static_cast<std::uint32_t>(bodies.size());
+    for (std::uint32_t slot = 1; slot < n; ++slot) {
+        Body &body = bodies[slot];
+        if (body.id == 0)
+            continue;
+        // A body wholly out of the world is gone, cells and all: it would fall for ever.
+        const b2AABB box = bounds(body);
+        if (box.upperBound.x < 0 || box.upperBound.y < 0
+            || box.lowerBound.x > static_cast<float>(width)
+            || box.lowerBound.y > static_cast<float>(height)) {
+            destroy_body(slot);
+            continue;
+        }
+        const bool is_awake = b2Body_IsAwake(body.b2);
+        awake_bodies += is_awake ? 1 : 0;
+        // A body Box2D woke during its step wasn't lifted, and may have moved.
+        if (body.in_world && is_awake)
+            lift(slot, true);
+        if (!body.in_world)
+            stamp(slot);
+        shape_count += static_cast<std::size_t>(body.shapes);
+    }
+    for (const detail::Terrain &t : terrain)
+        for (const Ring &loop : t.loops)
+            shape_count += loop.size();
+}
+
+/// Writes a body's cells where Box2D put it: each world cell in its box is mapped back
+/// into the body's grid, so a turning body has no holes. What was there is displaced,
+/// except solids and other bodies, which the body doesn't overwrite.
+void World::Impl::stamp(std::uint32_t slot)
+{
+    Body &body = bodies[slot];
+    const b2WorldTransform where = b2Body_GetTransform(body.b2);
+    const b2Vec2 centre = b2Body_GetWorldCenter(body.b2);
+    const b2AABB box = bounds(body);
+    const int x0 = std::max(0, static_cast<int>(std::floor(box.lowerBound.x)));
+    const int y0 = std::max(0, static_cast<int>(std::floor(box.lowerBound.y)));
+    const int x1 = std::min(width - 1, static_cast<int>(std::ceil(box.upperBound.x)));
+    const int y1 = std::min(height - 1, static_cast<int>(std::ceil(box.upperBound.y)));
+
+    struct Displaced
+    {
+        int x;
+        int y;
+        Cell cell;
+        float vx;
+        float vy;
+    };
+    std::vector<Displaced> displaced;
+    int liquid = 0;
+    int powder = 0;
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const b2Vec2 p = vec(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+            const b2Vec2 l = b2InvTransformPoint(where, p);
+            const int i = static_cast<int>(std::floor(l.x));
+            const int j = static_cast<int>(std::floor(l.y));
+            if (i < 0 || j < 0 || i >= body.width || j >= body.height)
+                continue;
+            const int local = j * body.width + i;
+            const Cell &mine = body.cells[static_cast<std::size_t>(local)];
+            if (mine.material == 0)
+                continue;
+            Cell &cell = at(x, y);
+            if ((cell.flags & detail::body_flag) != 0)
+                continue;
+            if (cell.material != 0) {
+                const State state = compiled.def(cell.material).state;
+                if (state == State::solid)
+                    continue;
+                // Thrown up and out, faster the faster the body hits.
+                const b2Vec2 v = b2Body_GetWorldPointVelocity(body.b2, p);
+                const float speed = std::sqrt(v.x * v.x + v.y * v.y);
+                float ox = p.x - centre.x;
+                float oy = p.y - centre.y;
+                const float length = std::sqrt(ox * ox + oy * oy);
+                if (length > 0) {
+                    ox /= length;
+                    oy /= length;
+                }
+                displaced.push_back(
+                        { x, y, cell, ox * speed * 0.6f, -speed * 0.4f + oy * speed * 0.2f });
+                liquid += state == State::liquid ? 1 : 0;
+                powder += state == State::powder ? 1 : 0;
+                if (is_terrain(cell))
+                    chunk_of(x, y).terrain_changed = true;
+            }
+            cell = mine;
+            cell.flags = 0;
+            detail::set_slot(cell, slot);
+            body.stamped.push_back({ index(x, y), local });
+            wake(x, y);
+        }
+    }
+    body.in_world = true;
+    for (const Displaced &cell : displaced)
+        displace(cell.x, cell.y, cell.cell, cell.vx, cell.vy);
+
+    // Buoyancy (D6): each row of the body's cells with liquid beside it is pushed up by the
+    // weight of the liquid it takes the place of.
+    std::size_t submerged = 0;
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1;) {
+            if (detail::slot_of(at(x, y)) != slot) {
+                ++x;
+                continue;
+            }
+            const int start = x;
+            while (x <= x1 && detail::slot_of(at(x, y)) == slot)
+                ++x;
+            const int end = x - 1;
+            float density = 0;
+            for (int side : { start - 1, end + 1 }) {
+                if (!inside(side, y))
+                    continue;
+                const MaterialDef &def = compiled.def(at(side, y).material);
+                if (def.state == State::liquid)
+                    density = std::fmax(density, def.density);
+            }
+            if (density <= 0)
+                continue;
+            const int run = end - start + 1;
+            submerged += static_cast<std::size_t>(run);
+            const float force = density * detail::gravity * static_cast<float>(run);
+            b2Body_ApplyForce(
+                    body.b2, vec(0.0f, -force),
+                    vec(0.5f * static_cast<float>(start + end + 1), static_cast<float>(y) + 0.5f),
+                    false);
+        }
+    }
+    const float under =
+            body.count > 0 ? static_cast<float>(submerged) / static_cast<float>(body.count) : 0.0f;
+    b2Body_SetLinearDamping(body.b2, submerged_damping * std::fmin(1.0f, under));
+    b2Body_SetAngularDamping(body.b2, submerged_damping * std::fmin(1.0f, under));
+    // Drag (D6), by multiplying rather than std::pow, which may differ between platforms.
+    if (liquid + powder > 0) {
+        float factor = 1.0f;
+        for (int k = 0; k < liquid; ++k)
+            factor *= liquid_drag;
+        for (int k = 0; k < powder; ++k)
+            factor *= powder_drag;
+        const b2Vec2 v = b2Body_GetLinearVelocity(body.b2);
+        b2Body_SetLinearVelocity(body.b2, vec(v.x * factor, v.y * factor));
+        b2Body_SetAngularVelocity(body.b2, b2Body_GetAngularVelocity(body.b2) * factor);
+    }
+}
+
+b2AABB World::Impl::bounds(const Body &body) const
+{
+    const b2WorldTransform where = b2Body_GetTransform(body.b2);
+    const auto w = static_cast<float>(body.width);
+    const auto h = static_cast<float>(body.height);
+    b2AABB box{ vec(1e30f, 1e30f), vec(-1e30f, -1e30f) };
+    for (const b2Vec2 corner : { vec(0, 0), vec(w, 0), vec(0, h), vec(w, h) }) {
+        const b2Vec2 p = b2TransformPoint(where, corner);
+        box.lowerBound = b2Min(box.lowerBound, p);
+        box.upperBound = b2Max(box.upperBound, p);
+    }
+    return box;
+}
+
+// ---- Making and destroying bodies ----
+
+std::uint32_t World::Impl::create_body(std::uint32_t id, int width_, int height_,
+                                       std::vector<Cell> local, b2WorldTransform where,
+                                       b2Vec2 velocity, float spin)
+{
+    std::uint32_t slot = 0;
+    if (!free_slots.empty()) {
+        // The lowest free slot, so slots depend only on the world (D9).
+        const auto it = std::min_element(free_slots.begin(), free_slots.end());
+        slot = *it;
+        free_slots.erase(it);
+    } else {
+        if (bodies.size() > detail::max_slots)
+            throw std::length_error("mote::World: too many bodies");
+        slot = static_cast<std::uint32_t>(bodies.size());
+        bodies.emplace_back();
+    }
+    Body &body = bodies[slot];
+    body.id = id;
+    body.width = width_;
+    body.height = height_;
+    body.cells = std::move(local);
+    slot_of_id[id] = slot;
+    ++live_bodies;
+
+    // Mass from the cells (D4), each a unit square of its material's density.
+    float mass = 0;
+    float cx = 0;
+    float cy = 0;
+    float inertia = 0; // about the origin
+    std::vector<std::uint8_t> mask(body.cells.size());
+    body.count = 0;
+    for (int j = 0; j < height_; ++j) {
+        for (int i = 0; i < width_; ++i) {
+            const Cell &cell = body.cells[static_cast<std::size_t>(j * width_ + i)];
+            if (cell.material == 0)
+                continue;
+            mask[static_cast<std::size_t>(j * width_ + i)] = 1;
+            ++body.count;
+            const float m = compiled.def(cell.material).density;
+            const float px = static_cast<float>(i) + 0.5f;
+            const float py = static_cast<float>(j) + 0.5f;
+            mass += m;
+            cx += m * px;
+            cy += m * py;
+            inertia += m * (px * px + py * py + 1.0f / 6.0f);
+        }
+    }
+    cx /= mass;
+    cy /= mass;
+
+    b2BodyDef def = b2DefaultBodyDef();
+    def.type = b2_dynamicBody;
+    def.position = where.p;
+    def.rotation = where.q;
+    def.linearVelocity = velocity;
+    def.angularVelocity = spin;
+    body.b2 = b2CreateBody(physics, &def);
+
+    // Shapes from the outline (D4): marching squares, RDP, earcut, a polygon a triangle.
+    b2ShapeDef shape = b2DefaultShapeDef();
+    shape.density = mass / static_cast<float>(body.count);
+    shape.updateBodyMass = false;
+    shape.material.friction = 0.6f;
+    body.shapes = 0;
+    std::vector<Ring> outer;
+    std::vector<Ring> holes;
+    for (const Ring &ring : detail::outline(mask, width_, height_)) {
+        Ring simple = detail::simplify(ring, simplify_tolerance);
+        (detail::signed_area2(simple) > 0 ? outer : holes).push_back(std::move(simple));
+    }
+    for (std::size_t k = 0; k < outer.size(); ++k) {
+        std::vector<Ring> rings{ outer[k] };
+        if (outer.size() == 1)
+            rings.insert(rings.end(), holes.begin(), holes.end());
+        for (const auto &triangle : detail::triangulate(rings)) {
+            const b2Vec2 points[3] = { vec(triangle[0].x, triangle[0].y),
+                                       vec(triangle[1].x, triangle[1].y),
+                                       vec(triangle[2].x, triangle[2].y) };
+            const b2Hull hull = b2ComputeHull(points, 3);
+            if (hull.count != 3)
+                continue; // too thin for Box2D
+            const b2Polygon polygon = b2MakePolygon(&hull, 0.0f);
+            if (B2_IS_NON_NULL(b2CreatePolygonShape(body.b2, &shape, &polygon)))
+                ++body.shapes;
+        }
+    }
+    if (body.shapes == 0) {
+        // Too small or thin to triangulate: a box per run of cells in each row.
+        for (int j = 0; j < height_; ++j) {
+            for (int i = 0; i < width_;) {
+                if (mask[static_cast<std::size_t>(j * width_ + i)] == 0) {
+                    ++i;
+                    continue;
+                }
+                const int start = i;
+                while (i < width_ && mask[static_cast<std::size_t>(j * width_ + i)] != 0)
+                    ++i;
+                const float half = 0.5f * static_cast<float>(i - start);
+                const b2Polygon box = b2MakeOffsetBox(
+                        half, 0.5f,
+                        vec(static_cast<float>(start) + half, static_cast<float>(j) + 0.5f),
+                        b2Rot_identity);
+                if (B2_IS_NON_NULL(b2CreatePolygonShape(body.b2, &shape, &box)))
+                    ++body.shapes;
+            }
+        }
+    }
+    b2MassData data;
+    data.mass = mass;
+    data.center = vec(cx, cy);
+    data.rotationalInertia = inertia - mass * (cx * cx + cy * cy);
+    b2Body_SetMassData(body.b2, data);
+    return slot;
+}
+
+void World::Impl::destroy_body(std::uint32_t slot)
+{
+    Body &body = bodies[slot];
+    lift(slot, false);
+    b2DestroyBody(body.b2);
+    slot_of_id.erase(body.id);
+    body = Body{ };
+    free_slots.push_back(slot);
+    --live_bodies;
+}
+
+void World::Impl::destroy_all_bodies()
+{
+    for (std::uint32_t slot = 1; slot < bodies.size(); ++slot)
+        if (bodies[slot].id != 0)
+            destroy_body(slot);
+    for (detail::Terrain &t : terrain) {
+        if (B2_IS_NON_NULL(t.b2))
+            b2DestroyBody(t.b2);
+        t = detail::Terrain{ };
+    }
+    particles.clear();
+    touched.clear();
+}
+
+BodyId World::Impl::spawn(int x, int y, int width_, int height_,
+                          std::span<const MaterialId> materials_)
+{
+    if (width_ < 1 || height_ < 1 || width_ > max_body_size || height_ > max_body_size)
+        throw std::invalid_argument("mote::World: a body is 1 to " + std::to_string(max_body_size)
+                                    + " cells each way");
+    if (materials_.size() != static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_))
+        throw std::invalid_argument("mote::World: a body of " + std::to_string(width_) + " × "
+                                    + std::to_string(height_) + " needs as many cells");
+    std::vector<Cell> local(materials_.size());
+    for (std::size_t k = 0; k < materials_.size(); ++k) {
+        const MaterialId m = materials_[k];
+        if (m == 0)
+            continue;
+        if (m >= compiled.count())
+            throw std::out_of_range("mote::World: no material " + std::to_string(m));
+        if (compiled.def(m).state != State::solid)
+            throw std::invalid_argument("mote::World: a body's cells must be solid, and "
+                                        + compiled.def(m).name + " isn't");
+        const int i = static_cast<int>(k) % width_;
+        const int j = static_cast<int>(k) / width_;
+        local[k] = new_cell(x + i, y + j, m);
+    }
+    const auto found = islands(local, width_, height_);
+    if (found.empty())
+        return BodyId::none;
+    const std::size_t keep = biggest(found);
+    BodyId result = BodyId::none;
+    for (std::size_t n = 0; n < found.size(); ++n) {
+        const std::size_t i = n == 0 ? keep : (n <= keep ? n - 1 : n);
+        Piece piece = cut(local, width_, found[i]);
+        const std::uint32_t id = next_id++;
+        if (n == 0)
+            result = BodyId{ id };
+        const std::uint32_t slot =
+                create_body(id, piece.width, piece.height, std::move(piece.cells),
+                            b2WorldTransform{ vec(static_cast<float>(x + piece.x0),
+                                                  static_cast<float>(y + piece.y0)),
+                                              b2Rot_identity },
+                            vec(0, 0), 0.0f);
+        stamp(slot);
+    }
+    return result;
+}
+
+// ---- The public API ----
+
+BodyId World::spawn_body(int x, int y, int width, int height, std::span<const MaterialId> cells)
+{
+    return d->spawn(x, y, width, height, cells);
+}
+
+BodyId World::spawn_box(int x, int y, int width, int height, MaterialId material)
+{
+    if (width < 1 || height < 1 || width > max_body_size || height > max_body_size)
+        throw std::invalid_argument("mote::World: a body is 1 to " + std::to_string(max_body_size)
+                                    + " cells each way");
+    const std::vector<MaterialId> cells(
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height), material);
+    return d->spawn(x, y, width, height, cells);
+}
+
+BodyId World::spawn_ball(int x, int y, int radius, MaterialId material)
+{
+    if (radius < 0 || 2 * radius + 1 > max_body_size)
+        throw std::invalid_argument("mote::World: a ball's radius is 0 to "
+                                    + std::to_string((max_body_size - 1) / 2));
+    const int size = 2 * radius + 1;
+    std::vector<MaterialId> cells(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
+    for (int j = 0; j < size; ++j)
+        for (int i = 0; i < size; ++i)
+            if ((i - radius) * (i - radius) + (j - radius) * (j - radius) <= radius * radius)
+                cells[static_cast<std::size_t>(j * size + i)] = material;
+    return d->spawn(x - radius, y - radius, size, size, cells);
+}
+
+namespace {
+
+BodyState state_of(const Body &body)
+{
+    const b2Vec2 centre = b2Body_GetWorldCenter(body.b2);
+    const b2Vec2 v = b2Body_GetLinearVelocity(body.b2);
+    BodyState state;
+    state.x = centre.x;
+    state.y = centre.y;
+    state.angle = b2Rot_GetAngle(b2Body_GetRotation(body.b2));
+    state.vx = v.x;
+    state.vy = v.y;
+    state.spin = b2Body_GetAngularVelocity(body.b2);
+    state.cells = body.count;
+    state.mass = b2Body_GetMass(body.b2);
+    state.awake = b2Body_IsAwake(body.b2);
+    return state;
+}
+
+} // namespace
+
+BodyId World::body_at(int x, int y) const noexcept
+{
+    if (!d->inside(x, y))
+        return BodyId::none;
+    const std::uint32_t slot = detail::slot_of(d->at(x, y));
+    return slot == 0 ? BodyId::none : BodyId{ d->bodies[slot].id };
+}
+
+std::optional<BodyState> World::body(BodyId id) const
+{
+    const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == d->slot_of_id.end())
+        return std::nullopt;
+    return state_of(d->bodies[it->second]);
+}
+
+bool World::push_body(BodyId id, float ix, float iy)
+{
+    const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == d->slot_of_id.end())
+        return false;
+    b2Body_ApplyLinearImpulseToCenter(d->bodies[it->second].b2, vec(ix, iy), true);
+    return true;
+}
+
+void World::for_each_body(const std::function<void(BodyId, const BodyState &)> &f) const
+{
+    for (const Body &body : d->bodies)
+        if (body.id != 0)
+            f(BodyId{ body.id }, state_of(body));
+}
+
+std::size_t World::body_count() const noexcept
+{
+    return d->live_bodies;
+}
+
+std::size_t World::awake_bodies() const noexcept
+{
+    return d->awake_bodies;
+}
+
+std::size_t World::shape_count() const noexcept
+{
+    return d->shape_count;
+}
+
+std::size_t World::particle_count() const noexcept
+{
+    return d->particles.size();
+}
+
+void WorldAccess::for_each_body_shape(const World &world,
+                                      const std::function<void(std::span<const float>)> &f)
+{
+    std::vector<b2ShapeId> shapes;
+    std::vector<float> xy;
+    for (const Body &body : world.d->bodies) {
+        if (body.id == 0)
+            continue;
+        shapes.resize(static_cast<std::size_t>(b2Body_GetShapeCount(body.b2)));
+        const int n = b2Body_GetShapes(body.b2, shapes.data(), static_cast<int>(shapes.size()));
+        const b2WorldTransform where = b2Body_GetTransform(body.b2);
+        for (int k = 0; k < n; ++k) {
+            const b2Polygon polygon = b2Shape_GetPolygon(shapes[static_cast<std::size_t>(k)]);
+            xy.clear();
+            for (int v = 0; v < polygon.count; ++v) {
+                const b2Vec2 p = b2TransformPoint(where, polygon.vertices[v]);
+                xy.push_back(p.x);
+                xy.push_back(p.y);
+            }
+            f(xy);
+        }
+    }
+}
+
+void WorldAccess::for_each_terrain_loop(const World &world,
+                                        const std::function<void(std::span<const float>)> &f)
+{
+    std::vector<float> xy;
+    for (const detail::Terrain &t : world.d->terrain) {
+        for (const Ring &loop : t.loops) {
+            xy.clear();
+            for (const Point &p : loop) {
+                xy.push_back(p.x);
+                xy.push_back(p.y);
+            }
+            f(xy);
+        }
+    }
+}
+
+} // namespace mote
