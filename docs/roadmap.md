@@ -9,7 +9,9 @@ changelog and the design documents keep it.
 ## Now
 
 - **Milestone 5, the dungeon:** procedural floors with doors, fountains and stairs,
-  unidentified items, and monster AI in Lua. Needs a design document. Milestone 4, the
+  unidentified items, and monster AI in Lua. The floor: [design
+  0011](design/0011-the-dungeon-floor.md), accepted; then items and
+  identification (0012), and monsters (0013). Milestone 4, the
   player and their tools, is done ([design 0008](design/0008-the-player.md), [design
   0009](design/0009-stains-weapons-and-potions.md)).
 
