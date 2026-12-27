@@ -12,4 +12,4 @@ new one that updates or supersedes it.
 | No. | Title | Status | Implemented |
 |-----|-------|--------|-------------|
 | [0001](0001-design-documents.md) | Design documents | Active | |
-| [0002](0002-layout-build-and-dependencies.md) | Repository layout, build and dependencies | Accepted | |
+| [0002](0002-layout-build-and-dependencies.md) | Repository layout, build and dependencies | Implemented | 2026-12-27 |

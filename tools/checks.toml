@@ -3,10 +3,10 @@
 
 [project]
 default_branch = "main"
-code_paths = ["src/", "include/", "tests/", "examples/", "tools/", "cmake/", "CMakeLists.txt", "CMakePresets.json", ".clang-tidy", ".clang-format"]
+code_paths = ["src/", "include/", "tests/", "examples/", "tools/", "cmake/", "CMakeLists.txt", "CMakePresets.json", "vcpkg.json", "mise.toml", ".clang-tidy", ".clang-format"]
 design_dir = "docs/design"
 changelog = "CHANGELOG.md"
-cache_key_files = ["build/CMakeCache.txt"]
+cache_key_files = ["build/ci/CMakeCache.txt"]
 
 [builtin]
 branch = ["pre-commit"]
@@ -45,25 +45,26 @@ stages = []
 
 [[step]]
 name = "configure"
-run = "[ -f CMakeLists.txt ] || { echo \"no CMakeLists.txt yet: skipped (drop this guard once it exists)\"; exit 0; }; test -f build/CMakeCache.txt || cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON"
+# The ci preset: Debug, warnings as errors, no Sonde, in build/ci (design 0002).
+run = "test -f build/ci/CMakeCache.txt || cmake --preset ci"
 stages = ["pre-commit", "pre-push"]
 when_code = true
 
 [[step]]
 name = "build"
 timeout = 1800
-run = "[ -f CMakeLists.txt ] || { echo \"no CMakeLists.txt yet: skipped (drop this guard once it exists)\"; exit 0; }; cmake --build build"
+run = "cmake --build --preset ci"
 stages = ["pre-commit", "pre-push"]
 when_code = true
 
 [[step]]
 name = "unit tests"
-run = "[ -f CMakeLists.txt ] || { echo \"no CMakeLists.txt yet: skipped (drop this guard once it exists)\"; exit 0; }; ctest --test-dir build --output-on-failure -j8"
+run = "ctest --preset ci -j8"
 stages = ["pre-commit", "pre-push"]
 when_code = true
 tested_tree = true
 
 [[step]]
 name = "clang-tidy"
-run = "run-clang-tidy -p build -quiet -warnings-as-errors='*' src examples"
+run = "run-clang-tidy -p build/ci -quiet -warnings-as-errors='*' src examples"
 stages = []                    # clang-tidy is not installed yet: set ["pre-push"] once it is

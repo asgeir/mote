@@ -1,0 +1,7 @@
+{
+  "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-sandbox"],
+  "run": ["build/dev/examples/sandbox/mote-sandbox"],
+  "local": "mote-sandbox-{instance}",
+  "http": "{instance}",
+  "readyTimeout": 30
+}

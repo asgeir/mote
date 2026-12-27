@@ -8,25 +8,22 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Repository layout, build and dependencies:** implement [design
-  0002](design/0002-layout-build-and-dependencies.md) (accepted): CMake with presets,
-  vcpkg, the engine library and an empty sandbox, Catch2, and CI on Linux and macOS.
+- **Milestone 1, the pixel grid in the sandbox:** a grid in 64×64 chunks with sand,
+  water, oil, stone, wood, acid and fire on a fixed 60 Hz tick, a world texture on a
+  quad, the sandbox's panel (material brush, pause and step), and the Sonde objects
+  (`sim_stats`, `world_debug`) and frame marks. Needs a design document for the cell
+  layout, the update order and the loop.
 
 ## Next
 
-- **Milestone 1, the pixel grid in a sandbox:** CMake, an SDL3 window, an OpenGL 3.3
-  quad renderer, a Dear ImGui panel (material brush, pause and step), Sonde with a
-  thread port and timing marks, and a grid in 64×64 chunks with sand, water, oil, stone,
-  wood, acid and fire at 60 Hz. Needs a design document for the cell layout and the
-  update order.
+- **Milestone 2, rigid bodies:** Box2D v3 pixel bodies (marching squares, simplification,
+  triangulation), the lift, step, stamp-and-splash loop, island splitting, and a
+  wireframe overlay. Needs a design document.
 
 ## Later
 
 Each needs a design document of its own.
 
-- **Milestone 2, rigid bodies:** Box2D v3 pixel bodies (marching squares, simplification,
-  triangulation), the lift, step, stamp-and-splash loop, island splitting, and a
-  wireframe overlay.
 - **Milestone 3, scripting:** LuaJIT with sol2, the `world` API (`spawn_circle`,
   `carve_circle`, `spawn_pixel_body`), and hot reloading from F5 and from Sonde.
 - **Milestone 4, the player:** the example roguelike begins: a player controller with

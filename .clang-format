@@ -1,0 +1,41 @@
+# The style of Mote's C++: the Qt project's _clang-format, as Sonde uses it. Format with
+# `python3 tools/check.py run "fix format"`; the pre-commit hook checks staged files.
+---
+Language: Cpp
+BasedOnStyle: WebKit
+Standard: c++20
+ColumnLimit: 100
+CommentPragmas: "^!|^:|^ SPDX-License-Identifier:"
+PointerBindsToType: false
+SpaceAfterTemplateKeyword: true
+BreakBeforeBinaryOperators: NonAssignment
+BreakBeforeBraces: Custom
+BraceWrapping:
+    AfterClass: true
+    AfterControlStatement: false
+    AfterEnum: false
+    AfterFunction: true
+    AfterNamespace: false
+    AfterObjCDeclaration: false
+    AfterStruct: true
+    AfterUnion: false
+    BeforeCatch: false
+    BeforeElse: false
+    IndentBraces: false
+ConstructorInitializerAllOnOneLineOrOnePerLine: true
+ConstructorInitializerIndentWidth: 4
+ContinuationIndentWidth: 8
+NamespaceIndentation: None
+IndentPPDirectives: AfterHash
+PPIndentWidth: 2
+AlignAfterOpenBracket: true
+AlwaysBreakTemplateDeclarations: true
+AllowShortFunctionsOnASingleLine: Inline
+SortIncludes: false
+ForEachMacros: []
+BreakConstructorInitializers: BeforeColon
+FixNamespaceComments: true
+ShortNamespaceLines: 1
+AlignEscapedNewlines: Left
+SpaceBeforeCpp11BracedList: false
+ReflowComments: false

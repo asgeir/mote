@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted (not yet implemented) |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Implemented in** | "Implement design 0002: the engine library, the sandbox and the build" (2026-12-27) |
 | **Related** | [0001](0001-design-documents.md) (design documents) |
 
 ## Summary
@@ -236,10 +237,50 @@ examples/roguelike/     from milestone 4: the NetHack-style game, C++ entry poin
 - **Developing.md** says how to get vcpkg (a checkout, with `VCPKG_ROOT` set), and how to point `CMAKE_PREFIX_PATH` at a Sonde install for the `dev`
   preset.
 
+## Implementation notes
+
+All in "Implement design 0002: the engine library, the sandbox and the build"
+(2026-12-27).
+
+- **Getting vcpkg (D3).** The design asked for a vcpkg checkout with `VCPKG_ROOT` set.
+  Instead, `tools/bootstrap_vcpkg.py` (and `mise run bootstrap`) clones vcpkg at
+  `vcpkg.json`'s baseline into `.cache/vcpkg`, and CI runs the same script. CMakeLists.txt
+  sets the toolchain itself, from `VCPKG_ROOT` or else `.cache/vcpkg`, so the presets
+  need no environment variable. A `VCPKG_ROOT` that a developer set is only checked for
+  the baseline, never checked out: it may serve other projects. That leaves one place that pins vcpkg (the baseline),
+  and a clean checkout builds with two commands.
+- **Host tools.** vcpkg needs `pkg-config` on the host (catch2's port fails without it).
+  CMake, Ninja, clang-format and gitleaks are pinned in `mise.toml`. Without a pinned
+  version, mise's shims fail, and vcpkg doesn't find Ninja.
+- **GLAD's profile (D5).** The `glad` port generates the compatibility profile unless a
+  triplet sets `GLAD_PROFILE`. Overlay triplets in `cmake/triplets/` (vcpkg's own, plus
+  that setting for the glad port) give the core profile.
+- **SDL3's features on Linux.** SDL3's default features on Linux build PipeWire,
+  PulseAudio, D-Bus, udev and liburing from source. Until a milestone needs audio
+  beyond ALSA, or gamepad hotplug, `vcpkg.json` asks for X11, Wayland and ALSA only.
+- **Who owns the Sonde server (D4).** The design has the game's `main()` own
+  `Sonde::EmbeddedServer` and the thread port. They are wrapped in
+  `mote::Introspection`, which `main()` owns, so a game needs no `#if MOTE_WITH_SONDE`:
+  without Sonde, every member does nothing. The objects (`sim_stats`, `world_debug`)
+  come with milestone 1, which has state to show.
+- **Build directories.** Each preset builds in `build/<preset>`. The git hooks and CI
+  build `ci`, so a hook's build doesn't reconfigure the `dev` build (Sonde on) that a
+  developer uses.
+- **The window is a placeholder.** `mote::Window` (SDL3, a 3.3 core context and Dear
+  ImGui) exists so the sandbox uses every dependency. Milestone 1's design settles the
+  loop and the renderer, and may replace it.
+- **Checked by using it.** Both presets build on macOS with no warnings, and their tests
+  pass. `mote-sandbox --frames 120` shows its panel and exits. With Sonde, `sonde --local
+  <socket> marks --legs frame.start,render.done` timed 240 frames: p50 8.3 ms, p99
+  9.6 ms, the swap waiting for vsync on a 120 Hz display. `.sonde/config.json` lets
+  `sonde start` build and run the sandbox. Its readiness check reports the sandbox as
+  not answering, while `sonde --local` and `--url` reach it; that is the `sonde`
+  command's problem, not Mote's.
+
 ## Open questions
 
-- Is the `macos-latest` runner fast enough for a first vcpkg build, or does the binary
-  cache need to be warmed by a scheduled job? Find out in the first CI run.
+- Is a macOS runner fast enough for a first vcpkg build, or does the binary cache need to
+  be warmed by a scheduled job? Find out in the first CI run.
 
 ## References
 

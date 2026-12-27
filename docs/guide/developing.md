@@ -11,9 +11,33 @@ follows are in [AGENTS.md](../../AGENTS.md#rules); this guide says how.
 
 ## Set up
 
-Install CMake 3.28 or later, Ninja, a C++20 compiler and Sonde (found with
-`find_package`). How the other dependencies are pulled in is to be settled in a design
-document.
+You need a C++20 compiler (Apple Clang on macOS; GCC 13 or Clang 17 or later on Linux),
+Python 3, `pkg-config` (vcpkg needs it to build some packages: `brew install pkgconf`,
+or `apt install pkg-config`), and [mise](https://mise.jdx.dev), which installs the
+versions of CMake, Ninja, clang-format and gitleaks that `mise.toml` pins.
+
+The libraries come from [vcpkg](https://vcpkg.io), in manifest mode
+([design 0002](../design/0002-layout-build-and-dependencies.md)): `vcpkg.json` lists them,
+and its `builtin-baseline` pins every version. Get vcpkg at that baseline with:
+
+```bash
+mise install
+mise run bootstrap
+```
+
+That clones vcpkg into `.cache/vcpkg`, which CMake uses unless `VCPKG_ROOT` names
+another checkout. Run `mise run bootstrap` again after the baseline changes. The first
+configure of a preset builds every library, which takes a few minutes; vcpkg keeps them
+in `~/.cache/vcpkg/archives`, so later configures take seconds. On Linux, SDL3 needs the
+X11 and Wayland development packages; `.github/workflows/checks.yml` lists them for
+Ubuntu.
+
+**Sonde** is only in the `dev` preset. It isn't in vcpkg: install it (it needs Qt 6.8 or
+later), and point CMake at the install:
+
+```bash
+export CMAKE_PREFIX_PATH=/path/to/sonde/install
+```
 
 Then install the git hooks:
 
@@ -23,11 +47,18 @@ python3 tools/check.py hooks
 
 ## Build and test
 
+Without Sonde installed, use the `ci` preset in place of `dev`.
+
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-ctest --test-dir build --output-on-failure -j8
+cmake --preset dev                  # Debug, with Sonde, in build/dev
+cmake --build --preset dev
+ctest --preset dev -j8
+build/dev/examples/sandbox/mote-sandbox
 ```
+
+The presets are `dev` (Debug, with Sonde), `ci` (Debug, without Sonde: what the git
+hooks and CI build) and `release`. Each builds in `build/<preset>`. Warnings are errors
+in all of them.
 
 ## The checks and the git hooks
 
