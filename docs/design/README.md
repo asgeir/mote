@@ -18,4 +18,4 @@ new one that updates or supersedes it.
 | [0005](0005-rigid-bodies.md) | Rigid bodies made of pixels | Implemented | 2026-12-27 |
 | [0006](0006-scripting.md) | Scripting in Lua | Implemented | 2026-12-27 |
 | [0007](0007-input-from-sonde.md) | Input from Sonde | Implemented | 2026-12-27 |
-| [0008](0008-the-player.md) | The player | Accepted | |
+| [0008](0008-the-player.md) | The player | Implemented | 2026-12-27 |

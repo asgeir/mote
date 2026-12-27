@@ -1,9 +1,8 @@
-// The scripts (design 0006). Scripts is inside the engine (D2), so these tests reach past
-// the public API, in a test executable of their own.
-#include "scripts.h"
+// The scripts (design 0006), through mote::Simulation (design 0008, D6).
 
 #include <mote/game.h>
 #include <mote/materials.h>
+#include <mote/simulation.h>
 #include <mote/world.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -14,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -57,9 +57,25 @@ private:
     std::filesystem::path m_path;
 };
 
-std::string run(mote::Scripts &scripts, const std::string &code)
+struct Result
 {
-    const mote::Scripts::Result result = scripts.run(code);
+    bool ok = false;
+    std::string text;
+};
+
+/// Runs Lua, and returns its result or its error.
+Result attempt(mote::Simulation &simulation, const std::string &code)
+{
+    try {
+        return { true, simulation.lua(code) };
+    } catch (const std::runtime_error &error) {
+        return { false, error.what() };
+    }
+}
+
+std::string run(mote::Simulation &simulation, const std::string &code)
+{
+    const Result result = attempt(simulation, code);
     INFO(code << " -> " << result.text);
     REQUIRE(result.ok);
     return result.text;
@@ -70,48 +86,46 @@ std::string run(mote::Scripts &scripts, const std::string &code)
 TEST_CASE("scripts get only the libraries that stay inside the game")
 {
     const Folder folder({ { "main.lua", "" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
 
     for (const char *name : { "io", "os", "ffi", "jit", "debug", "package", "dofile", "loadfile",
                               "collectgarbage", "module" }) {
         INFO(name);
-        CHECK(run(scripts, std::string("type(") + name + ")") == "nil");
+        CHECK(run(simulation, std::string("type(") + name + ")") == "nil");
     }
     for (const char *name : { "math", "string", "table", "bit", "coroutine", "require", "print",
                               "sorted_pairs", "world" }) {
         INFO(name);
-        CHECK(run(scripts, std::string("type(") + name + ") ~= 'nil'") == "true");
+        CHECK(run(simulation, std::string("type(") + name + ") ~= 'nil'") == "true");
     }
-    CHECK(run(scripts, "load('return 1 + 1')()") == "2");
-    CHECK(run(scripts, "loadstring('return 3')()") == "3");
-    const mote::Scripts::Result bytecode = scripts.run("load(string.dump(function() end))");
+    CHECK(run(simulation, "load('return 1 + 1')()") == "2");
+    CHECK(run(simulation, "loadstring('return 3')()") == "3");
+    const Result bytecode = attempt(simulation, "load(string.dump(function() end))");
     CHECK_FALSE(bytecode.ok);
     CHECK_THAT(bytecode.text, ContainsSubstring("not bytecode"));
-    CHECK_FALSE(scripts.run("load(function() return nil end)").ok);
-    CHECK(run(scripts, "type(math.randomseed)") == "nil");
+    CHECK_FALSE(attempt(simulation, "load(function() return nil end)").ok);
+    CHECK(run(simulation, "type(math.randomseed)") == "nil");
 }
 
 TEST_CASE("require loads a module from the scripts' folder, once, and nothing outside it")
 {
     const Folder folder({ { "main.lua", "loads = 0" },
                           { "items/potions.lua", "loads = loads + 1 return { acid = 'acid' }" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
 
-    CHECK(run(scripts, "require('items.potions').acid") == "acid");
-    CHECK(run(scripts, "require('items.potions').acid") == "acid");
-    CHECK(run(scripts, "loads") == "1");
+    CHECK(run(simulation, "require('items.potions').acid") == "acid");
+    CHECK(run(simulation, "require('items.potions').acid") == "acid");
+    CHECK(run(simulation, "loads") == "1");
     for (const char *name : { "../secret", "/etc/passwd", "items..potions", ".items", "items.",
                               "items/potions", "" }) {
         INFO(name);
-        const mote::Scripts::Result result = scripts.run(std::string("require('") + name + "')");
+        const Result result = attempt(simulation, std::string("require('") + name + "')");
         CHECK_FALSE(result.ok);
         CHECK_THAT(result.text, ContainsSubstring("isn't a module's name"));
     }
-    const mote::Scripts::Result missing = scripts.run("require('nowhere')");
+    const Result missing = attempt(simulation, "require('nowhere')");
     CHECK_FALSE(missing.ok);
     CHECK_THAT(missing.text, ContainsSubstring("no module \"nowhere\""));
 }
@@ -124,58 +138,71 @@ TEST_CASE("the hooks run at start, after each tick, and for each event")
         function on_tick() ticks = ticks + 1 end
         function on_event(e) last = e.type .. " " .. e.x .. " " .. e.y .. " " .. e.key end
     )" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
     for (int i = 0; i < 3; ++i)
-        scripts.on_tick();
-    scripts.on_event(
+        simulation.step();
+    simulation.event(
             mote::Event{ .type = mote::Event::Type::key_down, .x = 1.5f, .y = 2, .key = "R" });
-    CHECK(run(scripts, "started") == "1");
-    CHECK(run(scripts, "ticks") == "3");
-    CHECK(run(scripts, "last") == "key_down 1.5 2 R");
+    CHECK(run(simulation, "started") == "1");
+    CHECK(run(simulation, "ticks") == "3");
+    CHECK(run(simulation, "last") == "key_down 1.5 2 R");
 }
 
 TEST_CASE("the world table changes the world, with materials by name")
 {
     const Folder folder({ { "main.lua", "" } });
-    mote::World world(standard(), 4, 4, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    const mote::World &world = simulation.world();
+    REQUIRE(simulation.start());
     const mote::MaterialId sand = world.materials().id("sand");
 
-    run(scripts, "world.spawn_circle(50, 50, 3, 'sand')");
+    run(simulation, "world.spawn_circle(50, 50, 3, 'sand')");
     CHECK(world.material_at(50, 50) == sand);
-    CHECK(run(scripts, "world.material_at(50, 50)") == "sand");
-    CHECK(run(scripts, "world.count(50, 50, 3, 'sand')") == std::to_string(world.count(sand)));
-    run(scripts, "world.carve_circle(50, 50, 3)");
+    CHECK(run(simulation, "world.material_at(50, 50)") == "sand");
+    CHECK(run(simulation, "world.count(50, 50, 3, 'sand')") == std::to_string(world.count(sand)));
+    run(simulation, "world.carve_circle(50, 50, 3)");
     CHECK(world.count(sand) == 0);
-    run(scripts, "world.fill_rect(0, 250, 255, 255, 'stone')");
+    run(simulation, "world.fill_rect(0, 250, 255, 255, 'stone')");
     CHECK(world.count(world.materials().id("stone")) == 256u * 6u);
-    CHECK(run(scripts, "world.width() .. 'x' .. world.height()") == "256x256");
+    CHECK(run(simulation, "world.width() .. 'x' .. world.height()") == "256x256");
 
-    const std::string box = run(scripts, "world.spawn_box(100, 100, 10, 10, 'wood')");
+    const std::string box = run(simulation, "world.spawn_box(100, 100, 10, 10, 'wood')");
     CHECK(box != "0");
-    CHECK(run(scripts, "world.body_at(105, 105)") == box);
-    CHECK(run(scripts, "world.body(" + box + ").cells") == "100");
-    CHECK(run(scripts, "world.push_body(" + box + ", 0, -100)") == "true");
-    CHECK(run(scripts, "world.body(0)") == "nil");
-    CHECK(run(scripts, "world.push_body(0, 0, 0)") == "false");
-    const std::string cart = run(scripts,
+    CHECK(run(simulation, "world.body_at(105, 105)") == box);
+    CHECK(run(simulation, "world.body(" + box + ").cells") == "100");
+    CHECK(run(simulation, "world.push_body(" + box + ", 0, -100)") == "true");
+    CHECK(run(simulation, "world.body(0)") == "nil");
+    CHECK(run(simulation, "world.push_body(0, 0, 0)") == "false");
+    const std::string cart = run(simulation,
                                  "world.spawn_body(150, 20, { '###', '# #', '###' }, "
                                  "{ ['#'] = 'stone' })");
-    CHECK(run(scripts, "world.body(" + cart + ").cells") == "8");
-    CHECK(run(scripts, "world.spawn_ball(30, 30, 4, 'stone') > 0") == "true");
+    CHECK(run(simulation, "world.body(" + cart + ").cells") == "8");
+    CHECK(run(simulation, "world.spawn_ball(30, 30, 4, 'stone') > 0") == "true");
+
+    // Characters (design 0008, D5).
+    const std::string player =
+            run(simulation, "world.spawn_character(60, 250, { material = 'wood', step = 3 })");
+    CHECK(player != "0");
+    CHECK(run(simulation, "world.body(" + player + ").character") == "true");
+    CHECK(run(simulation, "world.body(" + box + ").character") == "false");
+    CHECK(run(simulation, "world.steer(" + player + ", 0.5, false)") == "true");
+    CHECK(run(simulation, "world.steer(" + box + ", 0.5, false)") == "false");
+    for (int i = 0; i < 30; ++i)
+        simulation.step();
+    CHECK(run(simulation, "world.character(" + player + ").throttle") == "0.5");
+    CHECK(run(simulation, "world.character(" + player + ").on_ground") == "true");
+    CHECK(run(simulation, "world.character(" + player + ").x > 60") == "true");
+    CHECK(run(simulation, "world.character(" + box + ")") == "nil");
 }
 
 TEST_CASE("a mistake in a call to the world names the function and the argument")
 {
     const Folder folder({ { "main.lua", "" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
     const auto error = [&](const std::string &code) {
-        const mote::Scripts::Result result = scripts.run(code);
+        const Result result = attempt(simulation, code);
         CHECK_FALSE(result.ok);
         return result.text;
     };
@@ -194,6 +221,16 @@ TEST_CASE("a mistake in a call to the world names the function and the argument"
     const std::string water = error("world.spawn_box(10, 10, 4, 4, 'water')");
     CHECK_THAT(water, ContainsSubstring("world.spawn_box: "));
     CHECK_THAT(water, ContainsSubstring("solid"));
+    CHECK_THAT(error("world.spawn_character(10, 10, { })"),
+               ContainsSubstring("world.spawn_character: def.material must be a material's name"));
+    CHECK_THAT(error("world.spawn_character(10, 10, { material = 'wood', width = 'wide' })"),
+               ContainsSubstring("world.spawn_character: width must be a number, not string"));
+    CHECK_THAT(error("world.spawn_character(10, 10, { material = 'wood', height = 4 })"),
+               ContainsSubstring("world.spawn_character: mote::World: a character's capsule"));
+    CHECK_THAT(error("world.steer(1, 2, false)"),
+               ContainsSubstring("world.steer: throttle must be a finite number within ±1"));
+    CHECK_THAT(error("world.steer(1, 0, 1)"),
+               ContainsSubstring("world.steer: jump must be a boolean, not number"));
 }
 
 TEST_CASE("an error in a hook is reported, and the next tick runs")
@@ -204,30 +241,30 @@ function on_tick()
     if ticks == 2 then error("boom") end
 end
 )" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
     for (int i = 0; i < 5; ++i)
-        scripts.on_tick();
-    CHECK(run(scripts, "ticks") == "5");
-    CHECK(scripts.status().errors == 1);
-    CHECK_THAT(scripts.status().last_error, ContainsSubstring("on_tick: main.lua:4: boom"));
-    CHECK_THAT(scripts.status().last_error, ContainsSubstring("stack traceback"));
+        simulation.step();
+    CHECK(run(simulation, "ticks") == "5");
+    CHECK(simulation.script_status().errors == 1);
+    CHECK_THAT(simulation.script_status().last_error,
+               ContainsSubstring("on_tick: main.lua:4: boom"));
+    CHECK_THAT(simulation.script_status().last_error, ContainsSubstring("stack traceback"));
 }
 
 TEST_CASE("an error in main.lua leaves the scripts unloaded, and a reload can fix it")
 {
     const Folder folder({ { "main.lua", "this isn't lua" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    CHECK_FALSE(scripts.start());
-    CHECK_FALSE(scripts.status().loaded);
-    CHECK_THAT(scripts.status().last_error, ContainsSubstring("loading main.lua: main.lua:1:"));
-    scripts.on_tick(); // nothing to run, and nothing breaks
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    CHECK_FALSE(simulation.start());
+    CHECK_FALSE(simulation.script_status().loaded);
+    CHECK_THAT(simulation.script_status().last_error,
+               ContainsSubstring("loading main.lua: main.lua:1:"));
+    simulation.step(); // nothing to run, and nothing breaks
     folder.write("main.lua", "fixed = true");
-    CHECK(scripts.reload());
-    CHECK(scripts.status().loaded);
-    CHECK(run(scripts, "fixed") == "true");
+    CHECK(simulation.reload());
+    CHECK(simulation.script_status().loaded);
+    CHECK(run(simulation, "fixed") == "true");
 }
 
 TEST_CASE("a reload keeps the world, replaces the functions, and runs on_reload")
@@ -236,10 +273,10 @@ TEST_CASE("a reload keeps the world, replaces the functions, and runs on_reload"
         function on_start() world.spawn_circle(20, 20, 2, 'stone') end
         function value() return "old" end
     )" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
-    run(scripts, "kept = 'from before'");
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    const mote::World &world = simulation.world();
+    REQUIRE(simulation.start());
+    run(simulation, "kept = 'from before'");
     const std::size_t stone = world.count(world.materials().id("stone"));
     REQUIRE(stone > 0);
 
@@ -249,44 +286,42 @@ TEST_CASE("a reload keeps the world, replaces the functions, and runs on_reload"
         function value() return "new" end
     )");
     std::string error;
-    REQUIRE(scripts.reload(&error));
+    REQUIRE(simulation.reload(&error));
     CHECK(world.count(world.materials().id("stone")) == stone); // on_reload, not on_start
-    CHECK(run(scripts, "value()") == "new");
-    CHECK(run(scripts, "reloaded") == "true");
-    CHECK(run(scripts, "kept") == "nil"); // a new state
-    CHECK(scripts.status().reloads == 1);
+    CHECK(run(simulation, "value()") == "new");
+    CHECK(run(simulation, "reloaded") == "true");
+    CHECK(run(simulation, "kept") == "nil"); // a new state
+    CHECK(simulation.script_status().reloads == 1);
 }
 
 TEST_CASE("a reload that fails keeps the old scripts running")
 {
     const Folder folder({ { "main.lua", "function value() return 'old' end" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
 
     folder.write("main.lua", "function value() return 'new' end\nerror('half written')");
     std::string error;
-    CHECK_FALSE(scripts.reload(&error));
+    CHECK_FALSE(simulation.reload(&error));
     CHECK_THAT(error, ContainsSubstring("half written"));
-    CHECK(run(scripts, "value()") == "old");
+    CHECK(run(simulation, "value()") == "old");
 
     folder.write("main.lua",
                  "function value() return 'new' end\n"
                  "function on_reload() error('bad reload') end");
-    CHECK_FALSE(scripts.reload(&error));
+    CHECK_FALSE(simulation.reload(&error));
     CHECK_THAT(error, ContainsSubstring("on_reload: "));
-    CHECK(run(scripts, "value()") == "old");
-    CHECK(scripts.status().reloads == 0);
+    CHECK(run(simulation, "value()") == "old");
+    CHECK(simulation.script_status().reloads == 0);
 }
 
 TEST_CASE("math.random follows the world's seed")
 {
     const Folder folder({ { "main.lua", "" } });
     const auto first = [&](std::uint64_t seed) {
-        mote::World world(standard(), 2, 2, seed);
-        mote::Scripts scripts(world, folder.path());
-        REQUIRE(scripts.start());
-        return run(scripts, "math.random(1, 1000000) .. ' ' .. math.random()");
+        mote::Simulation simulation(standard(), 2, 2, seed, folder.path());
+        REQUIRE(simulation.start());
+        return run(simulation, "math.random(1, 1000000) .. ' ' .. math.random()");
     };
     CHECK(first(7) == first(7));
     CHECK(first(7) != first(8));
@@ -295,10 +330,9 @@ TEST_CASE("math.random follows the world's seed")
 TEST_CASE("sorted_pairs visits numbers in order, then strings in order")
 {
     const Folder folder({ { "main.lua", "" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    REQUIRE(scripts.start());
-    CHECK(run(scripts, R"((function()
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, R"((function()
         local s = ""
         for k, v in sorted_pairs({ b = 1, [3] = 2, a = 3, [1] = 4, [2.5] = 5, k10 = 6, k9 = 7 }) do
             s = s .. tostring(k) .. "=" .. v .. " "
@@ -306,7 +340,7 @@ TEST_CASE("sorted_pairs visits numbers in order, then strings in order")
         return s
     end)())")
           == "1=4 2.5=5 3=2 a=3 b=1 k10=6 k9=7 ");
-    CHECK_FALSE(scripts.run("for _ in sorted_pairs({ [{}] = 1 }) do end").ok);
+    CHECK_FALSE(attempt(simulation, "for _ in sorted_pairs({ [{}] = 1 }) do end").ok);
 }
 
 TEST_CASE("worlds run by the same scripts, each with a new state, stay the same")
@@ -329,14 +363,13 @@ TEST_CASE("worlds run by the same scripts, each with a new state, stay the same"
         function on_start() world.fill_rect(0, 240, 255, 255, "stone") end
     )" } });
     const auto run_world = [&] {
-        mote::World world(standard(), 4, 4, 42);
-        mote::Scripts scripts(world, folder.path());
-        REQUIRE(scripts.start());
+        mote::Simulation simulation(standard(), 4, 4, 42, folder.path());
+        const mote::World &world = simulation.world();
+        REQUIRE(simulation.start());
         for (int i = 0; i < 1000; ++i) {
-            world.step();
-            scripts.on_tick();
+            simulation.step();
         }
-        REQUIRE(scripts.status().errors == 0);
+        REQUIRE(simulation.script_status().errors == 0);
         std::vector<std::uint32_t> rgba(static_cast<std::size_t>(world.width() * world.height()));
         world.colour(rgba);
         return rgba;
@@ -347,28 +380,25 @@ TEST_CASE("worlds run by the same scripts, each with a new state, stay the same"
 TEST_CASE("run returns an expression's values, runs statements, and returns errors")
 {
     const Folder folder({ { "main.lua", "" } });
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, folder.path());
-    CHECK_FALSE(scripts.run("1").ok); // nothing loaded yet
-    REQUIRE(scripts.start());
-    CHECK(run(scripts, "1 + 1, 'two', nil") == "2, two, nil");
-    CHECK(run(scripts, "x = 5") == "");
-    CHECK(run(scripts, "x") == "5");
-    const mote::Scripts::Result error = scripts.run("error('nope')");
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    CHECK_FALSE(attempt(simulation, "1").ok); // nothing loaded yet
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "1 + 1, 'two', nil") == "2, two, nil");
+    CHECK(run(simulation, "x = 5") == "");
+    CHECK(run(simulation, "x") == "5");
+    const Result error = attempt(simulation, "error('nope')");
     CHECK_FALSE(error.ok);
     CHECK_THAT(error.text, ContainsSubstring("nope"));
-    CHECK_FALSE(scripts.run("this isn't lua").ok);
-    CHECK(scripts.status().errors == 0); // run's errors are returned, not reported
+    CHECK_FALSE(attempt(simulation, "this isn't lua").ok);
+    CHECK(simulation.script_status().errors == 0); // run's errors are returned, not reported
 }
 
 TEST_CASE("without a folder there are no scripts")
 {
-    mote::World world(standard(), 2, 2, 1);
-    mote::Scripts scripts(world, { });
-    CHECK_FALSE(scripts.enabled());
-    CHECK_FALSE(scripts.start());
-    scripts.on_tick();
+    mote::Simulation simulation(standard(), 2, 2, 1);
+    CHECK_FALSE(simulation.start());
+    simulation.step();
     std::string error;
-    CHECK_FALSE(scripts.reload(&error));
+    CHECK_FALSE(simulation.reload(&error));
     CHECK_THAT(error, ContainsSubstring("no scripts' folder"));
 }

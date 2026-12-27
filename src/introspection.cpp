@@ -228,7 +228,7 @@ Sonde::PortObject pixel_bodies(World &world)
     object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
         Sonde::PortRows rows{ static_cast<int>(world.body_count()),
                               { "id", "x", "y", "angle", "vx", "vy", "spin", "cells", "mass",
-                                "awake" } };
+                                "awake", "character" } };
         const auto number = [](float v) {
             char text[32];
             std::snprintf(text, sizeof text, "%.2f", static_cast<double>(v));
@@ -240,7 +240,40 @@ Sonde::PortObject pixel_bodies(World &world)
                 rows.rows.push_back({ { std::to_string(static_cast<std::uint32_t>(id)), number(b.x),
                                         number(b.y), number(b.angle), number(b.vx), number(b.vy),
                                         number(b.spin), std::to_string(b.cells), number(b.mass),
-                                        b.awake ? "yes" : "no" } });
+                                        b.awake ? "yes" : "no", b.character ? "yes" : "no" } });
+            ++i;
+        });
+        return rows;
+    };
+    return object;
+}
+
+/// The characters (design 0008, D7): a row each, in the order World::for_each_character
+/// gives.
+Sonde::PortObject characters(World &world)
+{
+    const auto count = [&world] {
+        int n = 0;
+        world.for_each_character([&n](BodyId, const CharacterState &) { ++n; });
+        return n;
+    };
+    Sonde::PortObject object{ "mote::Characters", "characters",
+                              [count] { return Sonde::Values{ { "count", count() } }; } };
+    object.rows = [&world, count](int first, int n) -> std::optional<Sonde::PortRows> {
+        Sonde::PortRows rows{
+            count(), { "id", "x", "y", "vx", "vy", "throttle", "on_ground", "submerged" }
+        };
+        const auto number = [](float v) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.2f", static_cast<double>(v));
+            return std::string(text);
+        };
+        int i = 0;
+        world.for_each_character([&](BodyId id, const CharacterState &c) {
+            if (i >= first && i < first + n)
+                rows.rows.push_back({ { std::to_string(static_cast<std::uint32_t>(id)), number(c.x),
+                                        number(c.y), number(c.vx), number(c.vy), number(c.throttle),
+                                        c.on_ground ? "yes" : "no", number(c.submerged) } });
             ++i;
         });
         return rows;
@@ -396,7 +429,10 @@ Introspection::Introspection(std::string name, std::string version)
             "and read the world, spawn_box and spawn_ball make rigid bodies of a solid "
             "material and return their ids, and push_body gives one an impulse; its table "
             "lists the materials. pixel_bodies' table lists the bodies: where they are and "
-            "how they move. lua shows the game's Lua scripts: whether they are loaded, how "
+            "how they move, and whether each is a character. characters' table lists the "
+            "characters: where they are, how they move, their input (throttle, from -1 to 1), "
+            "whether they stand on ground they can walk on, and the fraction of their cells "
+            "in liquid. lua shows the game's Lua scripts: whether they are loaded, how "
             "often they were reloaded, and their errors; its method reload loads them again "
             "(failing with the error, the old scripts still running), and run(code) runs Lua "
             "in them and returns its results as text: the world table is there, as in the "
@@ -421,6 +457,7 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(sim_stats(world, state));
     d->port.addObject(world_debug(world));
     d->port.addObject(pixel_bodies(world));
+    d->port.addObject(characters(world));
     d->port.addObject(lua(scripts));
 }
 

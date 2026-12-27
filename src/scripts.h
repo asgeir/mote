@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mote/simulation.h>
+
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -19,13 +21,7 @@ struct Event;
 class Scripts
 {
 public:
-    struct Status
-    {
-        bool loaded = false; ///< A state is running.
-        std::uint64_t reloads = 0;
-        std::uint64_t errors = 0;
-        std::string last_error = { };
-    };
+    using Status = ScriptStatus;
 
     /// No scripts while `folder` is empty. `world` must outlive the Scripts.
     Scripts(World &world, std::filesystem::path folder);

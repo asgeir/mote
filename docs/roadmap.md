@@ -8,9 +8,9 @@ changelog and the design documents keep it.
 
 ## Now
 
-- **Milestone 4, the player:** the example roguelike begins with a player who walks,
-  climbs, swims and pushes crates: [design 0008](design/0008-the-player.md), accepted.
-  Stains, weapon swings and throwable potions follow in a second design document.
+- **Milestone 4, the player's tools:** stains, weapon swings and throwable potions, with
+  the contact events they need. Needs a design document. The player who walks, climbs,
+  swims and pushes crates is done ([design 0008](design/0008-the-player.md)).
 
 ## Next
 

@@ -12,6 +12,11 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-27: Sonde: `sonde start` runs one application per checkout.** Mote has two
+  programs to drive, the sandbox and the roguelike, and `.sonde/config.json` names one
+  command to build and run. To check the roguelike (design 0008), its "build" and "run"
+  had to be edited by hand, and put back after. Fix: let the configuration name several
+  applications, and `sonde start NAME` pick one, the first by default.
 - **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
   "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
   for a window you draw") and its message to this project say the key names suit
@@ -35,13 +40,6 @@ the entry links to it.
   works, but a method that has a result and a reason (`{ok, error}`, `{id, warnings}`)
   can't return both. Fix: let a method return `Sonde::Values` (a map), as properties
   do.
-- **2026-12-27: A game can't run its scripts without a window.** The scripts (design
-  0006) run only inside `mote::run()`, which opens a window, so their tests use the
-  engine's internal `Scripts`, in a test program that reaches into `src/`
-  (`mote-internal-tests`). The example game will need the same thing to test its potions
-  and monsters. Fix: a public, headless way to run a world with its scripts, a tick at a
-  time, without sol2 in the API (design 0006, D2). It belongs in the design of
-  milestone 4, with the game's own Lua bindings.
 - **2026-12-27: Sonde: a table row with more cells than headers is padded with an empty
   header, without a word.** `pixel_bodies` (design 0005) gave 10 cells a row and 9
   headers, by mistake; `sonde call model_read '{"object":"pixel_bodies"}'` returned the
@@ -96,3 +94,20 @@ the entry links to it.
   ticks, for input-driven changes.
 
 ## Fixed
+
+- **2026-12-27: The game got no keys until the world was clicked.** Dear ImGui focuses
+  the first panel it makes, and with keyboard navigation on, a focused panel takes
+  every key. Driving the roguelike through Sonde, `sonde call input_keys
+  '{"keys":"D","frames":240,"window":"world"}'` changed nothing (`game.held` stayed
+  empty, through `lua.run`) until an `input_click` on the world. Fixed in "Implement
+  design 0008: the player" (2026-12-27): `run()` clears ImGui's focus after the first
+  frame.
+- **2026-12-27: A game can't run its scripts without a window.** The scripts (design
+  0006) run only inside `mote::run()`, which opens a window, so their tests use the
+  engine's internal `Scripts`, in a test program that reaches into `src/`
+  (`mote-internal-tests`). The example game will need the same thing to test its potions
+  and monsters. Fix: a public, headless way to run a world with its scripts, a tick at a
+  time, without sol2 in the API (design 0006, D2). It belongs in the design of
+  milestone 4, with the game's own Lua bindings.
+  Fixed in "Implement design 0008: the player" (2026-12-27): `mote::Simulation` (design
+  0008, D6), which the script tests and the roguelike's tests use.

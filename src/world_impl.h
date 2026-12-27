@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -62,6 +63,24 @@ struct Stamp
     int local = 0;
 };
 
+/// What makes a body a character (design 0008): its mover's state, after Box2D's
+/// dynamic mover sample. In cells, cells a second, and y downwards.
+struct Character
+{
+    CharacterDef def;
+    b2JointId mover = b2_nullJointId;
+    b2JointId pogo = b2_nullJointId;
+    float pogo_impulse = 0;
+    float pogo_velocity = 0;
+    float throttle = 0;
+    bool jump_wanted = false;
+    bool on_ground = false;
+    bool walkable = false;
+    bool jumping = false;
+    int jump_ticks = 0;
+    int stroke_cooldown = 0;
+};
+
 /// A rigid body made of cells (design 0005, D1).
 struct Body
 {
@@ -79,6 +98,11 @@ struct Body
     /// It lost cells, so its shapes are rebuilt.
     bool damaged = false;
     int shapes = 0;
+    /// The fraction of its cells beside liquid, and the densest such liquid, at its last
+    /// stamp (design 0005, D6).
+    float submerged = 0;
+    float liquid_density = 0;
+    std::unique_ptr<Character> character; ///< Null for a body that isn't one.
 };
 
 /// A cell in flight (design 0005, D7): in cells, and cells a second.
@@ -147,6 +171,8 @@ struct World::Impl
     std::vector<std::uint32_t> touched;
     std::vector<detail::Particle> particles;
     std::vector<detail::Terrain> terrain; ///< By chunk.
+    /// The static body characters' mover joints hold to (design 0008).
+    b2BodyId anchor = b2_nullBodyId;
 
     bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
     int index(int x, int y) const noexcept { return y * width + x; }
@@ -199,11 +225,18 @@ struct World::Impl
     void step_particles();
     void stamp_bodies();
     void stamp(std::uint32_t slot);
+    void buoy(std::uint32_t slot, int x0, int y0, int x1, int y1);
     /// A body from its own cells (each island of 4 or more of them), its origin's place
     /// and its velocity. Returns its slot.
     std::uint32_t create_body(std::uint32_t id, int piece_width, int piece_height,
                               std::vector<detail::Cell> local, b2WorldTransform where,
                               b2Vec2 velocity, float spin);
+    // Characters (characters.cpp, design 0008).
+    BodyId spawn_character(int x, int y, const CharacterDef &def);
+    void steer_characters();
+    void steer(detail::Body &body, detail::Character &character);
+    void jump(detail::Body &body, detail::Character &character);
+    detail::Body *character_body(BodyId id);
     void destroy_body(std::uint32_t slot);
     void destroy_all_bodies();
     /// Puts a cell displaced from (x, y) back into the world: as a particle with this

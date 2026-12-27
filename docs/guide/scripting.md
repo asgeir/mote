@@ -56,8 +56,11 @@ cells, from the top left; y grows downwards.
 | `world.spawn_ball(x, y, radius, material)` | A round body; returns its id, or 0 |
 | `world.spawn_body(x, y, rows, legend)` | A body drawn in rows, its top left at (x, y); returns its id, or 0 |
 | `world.body_at(x, y)` | The id of the body there, or 0 |
-| `world.body(id)` | A table: `x`, `y`, `angle`, `vx`, `vy`, `spin`, `cells`, `mass`, `awake`; or nil once the body is gone |
+| `world.body(id)` | A table: `x`, `y`, `angle`, `vx`, `vy`, `spin`, `cells`, `mass`, `awake`, `character`; or nil once the body is gone |
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
+| `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
+| `world.steer(id, throttle, jump)` | Its input from the next tick on: `throttle` from -1 to 1, and whether to jump; false if it isn't a character |
+| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`; or nil if it isn't a character |
 
 A body's materials must be solid (stone, wood). In `spawn_body`, each character of the
 rows is a cell. The legend names the material of each character, and a space is air:
@@ -66,6 +69,39 @@ rows is a cell. The legend names the material of each character, and a space is 
 world.spawn_body(100, 40, { "##########", "#        #", "##########",
                             " ##    ## ", " ##    ## " }, { ["#"] = "wood" })
 ```
+
+## Characters
+
+A character (design 0008) is a body that doesn't turn and walks under control: the
+player, and later the monsters. It is drawn as its cells, floats or sinks by its
+material's density, splashes, and pushes bodies, as other bodies do. Fire and carving
+don't take its cells.
+
+`def` names its material, which must be solid, and may set the rest:
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| `material` | (needed) | Its cells' material, by name |
+| `width` | 6 | Cells across |
+| `height` | 16 | Cells from its head to its feet |
+| `step` | 4 | How long its legs are: it walks up steps lower than this |
+| `max_speed` | 60 | Cells a second, walking |
+| `jump_speed` | 55 | Cells a second, up |
+| `air_steer` | 0.3 | How much it can steer in the air, from 0 to 1 |
+
+`steer` holds until the next `steer`, so a script can steer from the keys held. A jump
+works from the ground. In liquid, with at least half its cells beside it, a jump is a
+swim stroke instead: one every quarter of a second, weaker in denser liquids. `on_ground`
+is true when it stands on ground it can walk on: up to 45°.
+
+```lua
+local player = world.spawn_character(30, 344, { material = "flesh" })
+function on_tick()
+    world.steer(player, (right and 1 or 0) - (left and 1 or 0), jumping)
+end
+```
+
+The roguelike's `examples/roguelike/scripts/main.lua` is a whole example.
 
 ## What scripts can use
 

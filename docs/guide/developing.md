@@ -68,9 +68,15 @@ sand on the pointer; press B to drop a wooden cart. Edit the script and press F5
 change takes effect, and the world stays. `--scripts DIR` runs another folder of scripts.
 [scripting.md](scripting.md) describes the Lua API.
 
+The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example game
+(design 0008). Its first level tries the player's moves: A and D or the arrows walk,
+and Space, W or Up jumps, or swims up in liquid. The game is its Lua scripts, in
+`examples/roguelike/scripts/`; it takes the sandbox's options.
+
 **Driving it through Sonde.** In the `dev` build, `sonde start` runs the sandbox, and
-the port `game-loop` has four objects: `sim_stats`, `world_debug`, `pixel_bodies` and
-`lua`.
+the port `game-loop` has five objects: `sim_stats`, `world_debug`, `pixel_bodies`,
+`characters` and `lua`. To drive the roguelike, point `.sonde/config.json`'s "build"
+and "run" at `mote-roguelike` for the while (a [rough edge](../rough-edges.md)).
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -132,9 +138,10 @@ isn't taken. Check what an input did through the objects: `lua`'s `reloads`, or
 socket with `--local mote-sandbox-<instance>` (`sonde endpoint` names it) until Sonde's
 fix is in.
 
-**Two test programs:** `mote-tests` uses the public API only, as a game would.
-`mote-internal-tests` tests what is inside the engine, such as the scripts, which a
-game reaches only through `RunConfig`. `ctest` runs both.
+**The tests** use the public API only, as a game would. `mote-tests` tests the engine;
+it runs scripts through `mote::Simulation`, a world and its scripts without a window.
+`roguelike-tests` tests the roguelike's player through its own scripts and keys, in a
+`Simulation` too. `ctest` runs both.
 
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:

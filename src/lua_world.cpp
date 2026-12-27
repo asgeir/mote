@@ -62,6 +62,36 @@ public:
         return BodyId{ static_cast<std::uint32_t>(n) };
     }
 
+    bool boolean(int i, const char *name) const
+    {
+        const sol::object value = m_args[i];
+        if (value.get_type() != sol::type::boolean)
+            fail(std::string(name) + " must be a boolean, not " + type_name(value));
+        return value.as<bool>();
+    }
+
+    /// A table's field: a number within ±limit, or `fallback` if the field is nil.
+    double field(const sol::table &table, const char *name, double limit, double fallback) const
+    {
+        const sol::object value = table[name];
+        if (value.get_type() == sol::type::lua_nil)
+            return fallback;
+        if (value.get_type() != sol::type::number)
+            fail(std::string(name) + " must be a number, not " + type_name(value));
+        const double n = value.as<double>();
+        if (!std::isfinite(n) || n < -limit || n > limit)
+            fail(std::string(name) + " must be a finite number within ±" + whole(limit));
+        return n;
+    }
+
+    int whole_field(const sol::table &table, const char *name, int fallback) const
+    {
+        const double n = field(table, name, 1'000'000, fallback);
+        if (std::floor(n) != n)
+            fail(std::string(name) + " must be a whole number");
+        return static_cast<int>(n);
+    }
+
     std::string string(int i, const char *name) const
     {
         const sol::object value = m_args[i];
@@ -182,7 +212,40 @@ sol::object body_table(sol::this_state state, const BodyState &b)
     t["cells"] = b.cells;
     t["mass"] = b.mass;
     t["awake"] = b.awake;
+    t["character"] = b.character;
     return t;
+}
+
+sol::object character_table(sol::this_state state, const CharacterState &c)
+{
+    sol::state_view lua(state);
+    sol::table t = lua.create_table();
+    t["x"] = c.x;
+    t["y"] = c.y;
+    t["vx"] = c.vx;
+    t["vy"] = c.vy;
+    t["throttle"] = c.throttle;
+    t["on_ground"] = c.on_ground;
+    t["submerged"] = c.submerged;
+    return t;
+}
+
+/// world.spawn_character's table: the material by name, and the rest as CharacterDef's
+/// defaults where left out.
+CharacterDef character_def(const World &world, const Arguments &a, const sol::table &t)
+{
+    CharacterDef def;
+    const sol::object material = t["material"];
+    if (material.get_type() != sol::type::string)
+        a.fail("def.material must be a material's name");
+    def.material = a.material(world, material.as<std::string>());
+    def.width = a.whole_field(t, "width", def.width);
+    def.height = a.whole_field(t, "height", def.height);
+    def.step = a.whole_field(t, "step", def.step);
+    def.max_speed = static_cast<float>(a.field(t, "max_speed", 1e6, def.max_speed));
+    def.jump_speed = static_cast<float>(a.field(t, "jump_speed", 1e6, def.jump_speed));
+    def.air_steer = static_cast<float>(a.field(t, "air_steer", 1, def.air_steer));
+    return def;
 }
 
 double id_number(BodyId id)
@@ -278,6 +341,25 @@ void bind_world(sol::state_view lua, World &world)
                        const auto ix = static_cast<float>(a.number(1, "ix", 1e9));
                        const auto iy = static_cast<float>(a.number(2, "iy", 1e9));
                        return w->push_body(id, ix, iy);
+                   }));
+
+    // Characters (design 0008, D5).
+    t.set_function("spawn_character", bound("world.spawn_character", 3, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const CharacterDef def = character_def(*w, a, a.table(2, "def"));
+                       return id_number(a.guard([&] { return w->spawn_character(x, y, def); }));
+                   }));
+    t.set_function("steer", bound("world.steer", 3, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const auto throttle = static_cast<float>(a.number(1, "throttle", 1));
+                       return w->steer(id, throttle, a.boolean(2, "jump"));
+                   }));
+    t.set_function("character", bound("world.character", 1, [w](A a, S state) -> sol::object {
+                       const std::optional<CharacterState> c = w->character(a.body(0, "id"));
+                       if (!c)
+                           return sol::lua_nil;
+                       return character_table(state, *c);
                    }));
 }
 

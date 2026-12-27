@@ -1,0 +1,27 @@
+# The roguelike (milestone 4, design 0008). Its content (the materials) is a library, so
+# the game and its tests share it; its tests run its scripts through mote::Simulation.
+add_library(roguelike-content STATIC materials.cpp)
+target_include_directories(roguelike-content PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(roguelike-content PUBLIC mote::engine)
+mote_set_warnings(roguelike-content)
+
+add_executable(mote-roguelike main.cpp)
+target_link_libraries(mote-roguelike PRIVATE roguelike-content)
+# Its scripts run from the source folder, so an edit takes effect at F5, with no build
+# (design 0006, D9). --scripts DIR runs others.
+target_compile_definitions(mote-roguelike
+    PRIVATE MOTE_ROGUELIKE_SCRIPTS="${CMAKE_CURRENT_SOURCE_DIR}/scripts"
+)
+mote_set_warnings(mote-roguelike)
+
+if(MOTE_BUILD_TESTS)
+    find_package(Catch2 3 CONFIG REQUIRED)
+    include(Catch)
+    add_executable(roguelike-tests tests/test_player.cpp)
+    target_link_libraries(roguelike-tests PRIVATE roguelike-content Catch2::Catch2WithMain)
+    target_compile_definitions(roguelike-tests
+        PRIVATE MOTE_ROGUELIKE_SCRIPTS="${CMAKE_CURRENT_SOURCE_DIR}/scripts"
+    )
+    mote_set_warnings(roguelike-tests)
+    catch_discover_tests(roguelike-tests)
+endif()
