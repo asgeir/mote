@@ -5,6 +5,7 @@
 #include <catch2/benchmark/catch_benchmark.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -51,7 +52,112 @@ void settle_particles(World &world, int ticks)
         world.step();
 }
 
+/// A pool walled in, its surface at y = 160 and its floor at 220, settled.
+World pool()
+{
+    World world = world_with_floor(220);
+    world.fill_rect(0, 0, 3, 255, id("stone"));
+    world.fill_rect(252, 0, 255, 255, id("stone"));
+    world.fill_rect(4, 160, 251, 219, id("water"));
+    run(world, 200);
+    return world;
+}
+
+/// How far the material is above y = 160 anywhere, in cells: 0 if it is flat.
+int rise(const World &world, const char *material)
+{
+    for (int y = 100; y < 160; ++y) {
+        for (int x = 4; x < 252; ++x) {
+            if (world.material_at(x, y) == id(material))
+                return 160 - y;
+        }
+    }
+    return 0;
+}
+
+struct Wake
+{
+    int rise = 0; ///< The most the surface rose, in cells.
+    std::size_t particles = 0; ///< The most cells in flight at once.
+};
+
+/// Holds the body still where it is, for `ticks`.
+void hold(World &world, BodyId body, int ticks)
+{
+    for (int i = 0; i < ticks; ++i) {
+        const BodyState b = *world.body(body);
+        world.push_body(body, -b.mass * b.vx, -b.mass * b.vy);
+        world.step();
+    }
+}
+
+/// Pushes the body along at 40 cells a second for `ticks`, holding it at its depth, and
+/// watches the water's surface.
+Wake push_along(World &world, BodyId body, int ticks)
+{
+    Wake wake;
+    for (int i = 0; i < ticks; ++i) {
+        const BodyState b = *world.body(body);
+        world.push_body(body, b.mass * (40.0f - b.vx), -b.mass * b.vy);
+        world.step();
+        wake.rise = std::max(wake.rise, rise(world, "water"));
+        wake.particles = std::max(wake.particles, world.particle_count());
+    }
+    return wake;
+}
+
 } // namespace
+
+// Design 0015: what a body pushes into goes into the cells it leaves. Before it, the
+// block under water threw water 27 cells up, 142 cells of it in flight at once.
+TEST_CASE("a block pushed along under water leaves the surface flat, and keeps the water",
+          "[bodies]")
+{
+    World world = pool();
+    const std::size_t water = world.count(id("water"));
+    const BodyId block = world.spawn_box(20, 183, 12, 12, id("stone"));
+    hold(world, block, 300);
+    REQUIRE(world.particle_count() == 0);
+    const int before = rise(world, "water");
+    const Wake wake = push_along(world, block, 240);
+    INFO("the surface from " << before << " to " << wake.rise << ", with " << wake.particles
+                             << " in flight");
+    CHECK(world.body(block)->x > 150);
+    CHECK(wake.rise <= before + 2);
+    CHECK(wake.particles <= 20);
+    hold(world, block, 600);
+    CHECK(world.particle_count() == 0);
+    CHECK(world.count(id("water")) == water);
+}
+
+TEST_CASE("a block pushed along the surface makes a small bow wave", "[bodies]")
+{
+    World world = pool();
+    const BodyId block = world.spawn_box(20, 156, 12, 12, id("stone"));
+    hold(world, block, 300);
+    REQUIRE(world.particle_count() == 0);
+    const int before = rise(world, "water");
+    const Wake wake = push_along(world, block, 240);
+    INFO("the surface from " << before << " to " << wake.rise << ", with " << wake.particles
+                             << " in flight");
+    CHECK(wake.particles > 0);
+    CHECK(wake.particles < 150);
+    CHECK(wake.rise <= before + 3);
+}
+
+TEST_CASE("a block dropped into water still splashes", "[bodies]")
+{
+    World world = pool();
+    const BodyId block = world.spawn_box(120, 100, 12, 12, id("stone"));
+    std::size_t most = 0;
+    for (int i = 0; i < 120; ++i) {
+        world.step();
+        most = std::max(most, world.particle_count());
+    }
+    INFO(most << " in flight at most");
+    CHECK(world.body(block)->y > 170);
+    CHECK(most >= 8);
+}
 
 TEST_CASE("a box dropped on a stone floor comes to rest on it, and sleeps", "[bodies]")
 {

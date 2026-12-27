@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
@@ -204,11 +205,13 @@ void World::Impl::lift(std::uint32_t slot, bool read_back)
             body.damaged = true;
         }
     }
+    body.was.clear();
     for (const Stamp &stamp : body.stamped) {
         Cell &cell = cells[static_cast<std::size_t>(stamp.world)];
         if (detail::slot_of(cell) != slot)
             continue;
         cell = air;
+        body.was.push_back(stamp.world);
         wake(stamp.world % width, stamp.world / width);
     }
     body.stamped.clear();
@@ -439,7 +442,7 @@ void World::Impl::step_particles()
     particles.resize(kept);
 }
 
-void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy)
+void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy, std::uint32_t from)
 {
     const State state = compiled.def(cell.material).state;
     // A slow liquid or powder is put back at once, and falls in the grid; a solid would
@@ -448,58 +451,222 @@ void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy)
     const bool slow = vx * vx + vy * vy < min_throw_speed * min_throw_speed;
     if (state == State::gas || (slow && state != State::solid)
         || particles.size() >= detail::max_particles) {
-        place(x, y, cell);
+        place(x, y, cell, from);
         return;
     }
     // In flight from the first free cell above, through what the body pushes into.
-    for (int k = 0; k <= max_rise; ++k) {
-        if (!inside(x, y - k) || is_terrain(at(x, y - k)))
-            break;
-        if (at(x, y - k).material == 0) {
-            Cell flying = cell;
-            flying.flags = 0;
-            particles.push_back({ flying, static_cast<float>(x) + 0.5f,
-                                  static_cast<float>(y - k) + 0.5f, vx, vy });
-            return;
-        }
-    }
-    place(x, y, cell);
+    const std::optional<std::pair<int, int>> spot = free_spot(x, y, from);
+    if (!spot)
+        return;
+    Cell flying = cell;
+    flying.flags = 0;
+    particles.push_back({ flying, static_cast<float>(spot->first) + 0.5f,
+                          static_cast<float>(spot->second) + 0.5f, vx, vy });
 }
 
-/// Into the first free cell up from (x, y), through liquids, gases and bodies; failing
-/// that, the nearest free cell within 8. Lost when there is none.
-// One piece, so it reads in the order of the design: two searches, upward then in rings, each a few lines.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void World::Impl::place(int x, int y, const Cell &cell)
+/// Into the first free cell from (x, y), as free_spot() finds it. Lost when there is none.
+void World::Impl::place(int x, int y, const Cell &cell, std::uint32_t from)
 {
-    std::optional<std::pair<int, int>> spot;
-    for (int k = 0; k <= max_rise && !spot; ++k) {
-        if (!inside(x, y - k) || is_terrain(at(x, y - k)))
-            break;
-        if (at(x, y - k).material == 0)
-            spot = { x, y - k };
-    }
-    for (int r = 1; r <= 8 && !spot; ++r) {
-        for (int dy = -r; dy <= r && !spot; ++dy) {
-            for (int dx = -r; dx <= r && !spot; ++dx) {
+    const std::optional<std::pair<int, int>> spot = free_spot(x, y, from);
+    if (spot)
+        put(spot->first, spot->second, cell);
+}
+
+/// The first free cell up from (x, y), through liquids, gases and bodies; failing that, the
+/// nearest free cell within 8. A cell displaced by the body in slot `from` doesn't go up
+/// through that body unless nothing nearer is free: the bow wave a swimmer pushes starts
+/// in front of them, not over their head, and a splash comes out from under a falling
+/// body's sides (design 0015, implementation notes).
+// One piece, so it reads in the order of the design: up, round about, then up through the body.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+std::optional<std::pair<int, int>> World::Impl::free_spot(int x, int y, std::uint32_t from) const
+{
+    const auto up = [&](bool through) -> std::optional<std::pair<int, int>> {
+        for (int k = 0; k <= max_rise; ++k) {
+            if (!inside(x, y - k) || is_terrain(at(x, y - k)))
+                break;
+            const Cell &cell = at(x, y - k);
+            if (!through && from != 0 && detail::slot_of(cell) == from)
+                break;
+            if (cell.material == 0)
+                return std::pair{ x, y - k };
+        }
+        return std::nullopt;
+    };
+    if (auto spot = up(false))
+        return spot;
+    for (int r = 1; r <= 8; ++r) {
+        for (int dy = -r; dy <= r; ++dy) {
+            for (int dx = -r; dx <= r; ++dx) {
                 if (std::max(std::abs(dx), std::abs(dy)) != r)
                     continue;
                 if (inside(x + dx, y + dy) && at(x + dx, y + dy).material == 0)
-                    spot = { x + dx, y + dy };
+                    return std::pair{ x + dx, y + dy };
             }
         }
     }
-    if (!spot)
-        return;
-    Cell &target = at(spot->first, spot->second);
+    return from != 0 ? up(true) : std::nullopt;
+}
+
+/// Into (x, y), still.
+void World::Impl::put(int x, int y, const Cell &cell)
+{
+    Cell &target = at(x, y);
     target = cell;
     target.flags = 0;
     target.vx = 0;
     target.vy = 0;
     target.body = 0;
-    wake(spot->first, spot->second);
+    wake(x, y);
     if (is_terrain(target))
-        chunk_of(spot->first, spot->second).terrain_changed = true;
+        chunk_of(x, y).terrain_changed = true;
+}
+
+/// Whether the cell is a liquid or a gas: what flows round bodies (design 0015, D2).
+bool World::Impl::fluid(const Cell &cell) const
+{
+    const State state = compiled.def(cell.material).state;
+    return cell.material != 0 && (state == State::liquid || state == State::gas);
+}
+
+/// Where the body has been (design 0015, D1): what it covered and no longer does, still
+/// air, with fluid behind it, against its motion `u`, past the other cells it left. Water
+/// flows in behind a body only where there is water behind it, not into what was air.
+std::vector<std::pair<int, int>> World::Impl::left_behind(const Body &body, b2Vec2 u) const
+{
+    const std::uint32_t self = slot_of_id.at(body.id);
+    const int bx = -static_cast<int>(std::lround(u.x));
+    const int by = -static_cast<int>(std::lround(u.y));
+    std::vector<int> vacated;
+    for (const int i : body.was) {
+        if (cells[static_cast<std::size_t>(i)].material == 0)
+            vacated.push_back(i);
+    }
+    std::sort(vacated.begin(), vacated.end());
+    std::vector<std::pair<int, int>> left;
+    for (const int i : vacated) {
+        int x = i % width + bx;
+        int y = i / width + by;
+        while (inside(x, y) && std::binary_search(vacated.begin(), vacated.end(), index(x, y))) {
+            x += bx;
+            y += by;
+        }
+        if (inside(x, y) && detail::slot_of(at(x, y)) != self && fluid(at(x, y)))
+            left.emplace_back(i % width, i / width);
+    }
+    return left;
+}
+
+/// Puts each of the `flowing` displaced cells into a `left` cell (design 0015, D1): on the
+/// same line across the motion `u` first, then to the nearest line. Marks those it put
+/// in `gone`.
+void World::Impl::pair_round(std::vector<std::pair<int, int>> &left,
+                             std::vector<std::size_t> &flowing,
+                             const std::vector<detail::Displaced> &displaced, b2Vec2 u,
+                             std::vector<std::uint8_t> &gone)
+{
+    const auto line = [u](int x, int y) {
+        return static_cast<int>(
+                std::lround(-static_cast<float>(x) * u.y + static_cast<float>(y) * u.x));
+    };
+    const auto along = [u](int x, int y) {
+        return static_cast<float>(x) * u.x + static_cast<float>(y) * u.y;
+    };
+    std::sort(left.begin(), left.end(), [&](const auto &a, const auto &b) {
+        const int la = line(a.first, a.second);
+        const int lb = line(b.first, b.second);
+        return la != lb ? la < lb : along(a.first, a.second) < along(b.first, b.second);
+    });
+    std::sort(flowing.begin(), flowing.end(), [&](std::size_t a, std::size_t b) {
+        const int la = line(displaced[a].x, displaced[a].y);
+        const int lb = line(displaced[b].x, displaced[b].y);
+        return la != lb
+                ? la < lb
+                : along(displaced[a].x, displaced[a].y) > along(displaced[b].x, displaced[b].y);
+    });
+    std::vector<std::uint8_t> taken(left.size());
+    const auto give = [&](std::size_t k, std::size_t n) {
+        put(left[n].first, left[n].second, displaced[k].cell);
+        gone[k] = 1;
+        taken[n] = 1;
+    };
+    std::size_t i = 0;
+    std::size_t j = 0;
+    while (i < flowing.size() && j < left.size()) {
+        const int a = line(displaced[flowing[i]].x, displaced[flowing[i]].y);
+        const int b = line(left[j].first, left[j].second);
+        if (a == b)
+            give(flowing[i], j);
+        i += a <= b ? 1 : 0;
+        j += b <= a ? 1 : 0;
+    }
+    for (const std::size_t k : flowing) {
+        if (gone[k] != 0)
+            continue;
+        const int a = line(displaced[k].x, displaced[k].y);
+        std::size_t best = left.size();
+        int nearest = std::numeric_limits<int>::max();
+        for (std::size_t n = 0; n < left.size(); ++n) {
+            const int off = std::abs(line(left[n].first, left[n].second) - a);
+            if (taken[n] == 0 && off < nearest) {
+                nearest = off;
+                best = n;
+            }
+        }
+        if (best < left.size())
+            give(k, best);
+    }
+}
+
+/// The cells a body displaced that flow round it (design 0015): each liquid or gas cell
+/// not at a liquid's surface goes into a cell the body left, on the same line across its
+/// motion (D1, D2). Those at the surface, the bow wave (D3), and those with no cell to go
+/// to, stay in `displaced`, to be thrown.
+void World::Impl::flow_round(Body &body, b2Vec2 v, std::vector<detail::Displaced> &displaced)
+{
+    const float speed = std::sqrt(v.x * v.x + v.y * v.y);
+    if (body.was.empty() || displaced.empty() || speed < 1e-3f)
+        return;
+    const b2Vec2 u = vec(v.x / speed, v.y / speed);
+    std::vector<std::pair<int, int>> left = left_behind(body, u);
+    if (left.empty())
+        return;
+    const std::uint32_t self = slot_of_id[body.id];
+    std::vector<int> moved;
+    moved.reserve(displaced.size());
+    for (const detail::Displaced &cell : displaced)
+        moved.push_back(index(cell.x, cell.y));
+    std::sort(moved.begin(), moved.end());
+    // At the surface: air within 2 cells above, looking past the body but counting what
+    // it displaced as liquid, which was there before it came (D3).
+    const auto surface = [&](int x, int y) {
+        int seen = 0;
+        for (int k = y - 1; k >= 0 && seen < 2; --k) {
+            if (std::binary_search(moved.begin(), moved.end(), index(x, k))) {
+                ++seen;
+            } else if (detail::slot_of(at(x, k)) != self) {
+                if (at(x, k).material == 0)
+                    return true;
+                ++seen;
+            }
+        }
+        return false;
+    };
+    std::vector<std::size_t> flowing;
+    for (std::size_t k = 0; k < displaced.size(); ++k) {
+        const detail::Displaced &cell = displaced[k];
+        const State state = compiled.def(cell.cell.material).state;
+        if (state == State::gas || (state == State::liquid && !surface(cell.x, cell.y)))
+            flowing.push_back(k);
+    }
+    std::vector<std::uint8_t> gone(displaced.size());
+    pair_round(left, flowing, displaced, u, gone);
+    std::size_t kept = 0;
+    for (std::size_t k = 0; k < displaced.size(); ++k) {
+        if (gone[k] == 0)
+            displaced[kept++] = displaced[k];
+    }
+    displaced.resize(kept);
 }
 
 // ---- Stamping (D2, D6) ----
@@ -552,15 +719,7 @@ void World::Impl::stamp(std::uint32_t slot)
     const int x1 = std::min(width - 1, static_cast<int>(std::ceil(box.upperBound.x)));
     const int y1 = std::min(height - 1, static_cast<int>(std::ceil(box.upperBound.y)));
 
-    struct Displaced
-    {
-        int x;
-        int y;
-        Cell cell;
-        float vx;
-        float vy;
-    };
-    std::vector<Displaced> displaced;
+    std::vector<detail::Displaced> displaced;
     int liquid = 0;
     int powder = 0;
     for (int y = y0; y <= y1; ++y) {
@@ -613,8 +772,9 @@ void World::Impl::stamp(std::uint32_t slot)
         }
     }
     body.in_world = true;
-    for (const Displaced &cell : displaced)
-        displace(cell.x, cell.y, cell.cell, cell.vx, cell.vy);
+    flow_round(body, b2Body_GetLinearVelocity(body.b2), displaced);
+    for (const detail::Displaced &cell : displaced)
+        displace(cell.x, cell.y, cell.cell, cell.vx, cell.vy, slot);
     if (body.character != nullptr)
         touch(slot);
 

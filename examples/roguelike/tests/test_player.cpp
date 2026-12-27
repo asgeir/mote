@@ -111,6 +111,30 @@ TEST_CASE("the player floats in water, and swims out of it", "[roguelike]")
     CHECK(game.run_until([](const Player &p) { return p.x > water_x1 + 10 && p.on_ground; }, 600));
 }
 
+TEST_CASE("the player swimming across the pool pushes a small wave, not a spout", "[roguelike]")
+{
+    // Design 0015: before it, the water rose 22 cells over a swimmer. In, the player
+    // waits for their splash to settle, then swims across.
+    Game game;
+    walk_to_water(game);
+    REQUIRE(game.run_until([](const Player &p) { return p.submerged > 0.5; }, 300));
+    game.release("D");
+    game.run(240);
+    game.press("D");
+    const std::string top = "(function() for y = 250, 341 do for x = 262, 337 do "
+                            "if world.material_at(x, y) == 'water' then return 341 - y end "
+                            "end end return 0 end)()";
+    double highest = 0;
+    REQUIRE(game.run_until(
+            [&](const Player &p) {
+                highest = std::max(highest, game.number(top));
+                return p.x > water_x1 - 10;
+            },
+            300));
+    INFO("the water rose " << highest << " cells");
+    CHECK(highest <= 6);
+}
+
 TEST_CASE("Down dives in the pool, and the player floats up when it is let go", "[roguelike]")
 {
     Game game;
@@ -147,12 +171,15 @@ TEST_CASE("the player pushes the crate into the oil, where it floats, and sinks 
     const std::string where = "world.body(" + std::to_string(static_cast<int>(crate)) + ")";
     swim_across(game);
     jump_wall(game);
-    // Pushed into the oil, the wooden crate floats.
+    // Pushed into the oil, the wooden crate floats. The player stops at the edge: stood on
+    // it, they would take it down, wood (0.7) and flesh (0.9) being as dense as oil (0.8).
     REQUIRE(game.run_until([&](const Player &) { return game.number(where + ".x") > oil_x0; },
                            400));
+    game.release("D");
     game.run(240);
     CHECK(game.number(where + ".y") < floor_y);
     // The player, of flesh, sinks to the bottom.
+    game.press("D");
     REQUIRE(game.run_until([](const Player &p) { return p.x > oil_x0 + 10; }, 400));
     REQUIRE(game.run_until([](const Player &p) { return p.y > floor_y + 15; }, 600));
     const Player sunk = game.player();

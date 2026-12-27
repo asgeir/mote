@@ -25,4 +25,4 @@ new one that updates or supersedes it.
 | [0012](0012-items-and-identification.md) | Items and identification | Implemented | 2026-12-27 |
 | [0013](0013-monsters.md) | Monsters | Implemented | 2026-12-27 |
 | [0014](0014-polish-diving-drains-and-sight.md) | Polish: diving, drains and sight | Implemented | 2026-12-27 |
-| [0015](0015-water-flows-round-bodies.md) | Water flows round bodies | Accepted | |
+| [0015](0015-water-flows-round-bodies.md) | Water flows round bodies | Implemented | 2026-12-27 |

@@ -7,6 +7,7 @@
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0005: rigid bodies made of pixels" (2026-12-27) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the cell's body bytes, and the tick) |
+| **Updated by** | [0015](0015-water-flows-round-bodies.md) (what a body displaces flows round it) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (dependencies) |
 
 ## Summary
