@@ -24,3 +24,4 @@ new one that updates or supersedes it.
 | [0011](0011-the-dungeon-floor.md) | The dungeon floor | Implemented | 2026-12-27 |
 | [0012](0012-items-and-identification.md) | Items and identification | Implemented | 2026-12-27 |
 | [0013](0013-monsters.md) | Monsters | Implemented | 2026-12-27 |
+| [0014](0014-polish-diving-drains-and-sight.md) | Polish: diving, drains and sight | Accepted | |
