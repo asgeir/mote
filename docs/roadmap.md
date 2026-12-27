@@ -18,7 +18,7 @@ changelog and the design documents keep it.
 
 - **Milestone 2, rigid bodies:** Box2D v3 pixel bodies (marching squares, simplification,
   triangulation), the lift, step, stamp-and-splash loop, island splitting, and a
-  wireframe overlay. Needs a design document.
+  wireframe overlay: implement [design 0005](design/0005-rigid-bodies.md) (accepted).
 
 ## Later
 

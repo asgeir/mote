@@ -6,6 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0003: the pixel grid, its tick and the sandbox" (2026-12-27) |
+| **Updated by** | [0005](0005-rigid-bodies.md) (the cell's body bytes, and the tick) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (layout, build and dependencies) |
 
 ## Summary
