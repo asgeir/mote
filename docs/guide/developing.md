@@ -198,6 +198,13 @@ python3 tools/check.py run clang-tidy
   - `python3 tools/check.py vouch-log` shows what it posted, or why it didn't.
   - After a push with `--no-verify`, or one from Linux, `python3 tools/check.py vouch`
     on a Mac runs the checks and posts for `HEAD`.
+  - **Only commits pushed from a Mac get the status.** A commit GitHub makes itself has
+    none, and branch protection then blocks the pull request, with nothing failed to show
+    why: "Update branch" on a pull request, a merge made in its conflict editor, and a
+    suggestion committed from a review. To bring a branch up to date with `main`, merge
+    `main` into it on your Mac and push: the hook checks the merge and vouches for it. If
+    GitHub made the commit already, check the branch out at that commit and run
+    `python3 tools/check.py vouch`.
   - The hosted macOS job still runs on every push to `main`, so a clean machine checks
     what your Mac vouched for, one merge later. To run it on a pull request's branch,
     use "Run workflow" on the "checks" workflow in GitHub's Actions tab.
