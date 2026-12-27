@@ -8,6 +8,9 @@ changelog and the design documents keep it.
 
 ## Now
 
+- **Minds:** goals, a planner and hierarchical states for monsters, shared with people
+  later; goblins that gather and throw ([design 0017](design/0017-minds-goals-and-plans.md),
+  accepted).
 - The game loop is done: an amulet on floor 5 to carry back up, floors that are kept,
   and stairs up ([design 0016](design/0016-the-game-loop.md)).
 - Water flows round bodies: what a body moving through liquid displaces goes into the
@@ -25,8 +28,8 @@ changelog and the design documents keep it.
 
 ## Next
 
-Richer minds for monsters and NPCs ("Later"), once the game loop gives them goals to
-plan for.
+A choice, still to be made: people in the dungeon, using the minds of design 0017, or the
+production renderer's discussion ("Later").
 
 ## Later
 
@@ -42,10 +45,6 @@ Each needs a design document of its own.
   that are only drawn, unlike the grid's particles of [design
   0005](design/0005-rigid-bodies.md), D7), and lighting and post-processing. Starts with
   a discussion of the requirements, before its design document.
-- **Richer minds for monsters and NPCs:** hierarchical state machines, and very likely
-  goal-oriented action planning, shared by monsters and NPCs, for emergent behaviour.
-  [Design 0013](design/0013-monsters.md) (D2) starts with a flat state machine of
-  plain data, made to be replaced.
 
 ## Waiting
 
