@@ -2,6 +2,7 @@
 
 #include <mapbox/earcut.hpp>
 
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -12,8 +13,14 @@ namespace {
 
 // Directions: +x, +y, -x, -y. The next one, (k + 1) % 4, is a left turn as y grows
 // downwards: the set cells are on the left of every edge.
-constexpr int dx[4] = { 1, 0, -1, 0 };
-constexpr int dy[4] = { 0, 1, 0, -1 };
+constexpr std::array<int, 4> dx = { 1, 0, -1, 0 };
+constexpr std::array<int, 4> dy = { 0, 1, 0, -1 };
+
+/// A corner's bit for direction k.
+constexpr unsigned bit(int k) noexcept
+{
+    return 1U << static_cast<unsigned>(k);
+}
 
 /// How far a ring through a corner where cells touch only diagonally is pulled into the
 /// cell it goes round: more than Box2D's slop (0.05 cells, design 0005, D3), so the two
@@ -63,6 +70,8 @@ void rdp(const Ring &ring, std::size_t first, std::size_t last, float tolerance2
 
 } // namespace
 
+// One piece, so it reads in the order of the trace: mark the edges, then follow each ring.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 std::vector<Ring> outline(std::span<const std::uint8_t> mask, int width, int height)
 {
     const auto set = [&](int x, int y) {
@@ -75,7 +84,7 @@ std::vector<Ring> outline(std::span<const std::uint8_t> mask, int width, int hei
     // diagonally.
     std::vector<std::uint8_t> out(static_cast<std::size_t>(stride * (height + 1)));
     const auto add = [&](int x, int y, int k) {
-        out[static_cast<std::size_t>(vertex(x, y))] |= static_cast<std::uint8_t>(1U << k);
+        out[static_cast<std::size_t>(vertex(x, y))] |= static_cast<std::uint8_t>(bit(k));
     };
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
@@ -102,19 +111,18 @@ std::vector<Ring> outline(std::span<const std::uint8_t> mask, int width, int hei
                 int x = x0;
                 int y = y0;
                 int k = k0;
-                out[static_cast<std::size_t>(vertex(x, y))] &=
-                        static_cast<std::uint8_t>(~(1U << k));
+                out[static_cast<std::size_t>(vertex(x, y))] &= static_cast<std::uint8_t>(~bit(k));
                 for (;;) {
-                    x += dx[k];
-                    y += dy[k];
+                    x += dx[static_cast<std::size_t>(k)];
+                    y += dy[static_cast<std::size_t>(k)];
                     const auto v = static_cast<std::size_t>(vertex(x, y));
                     const bool closing = x == x0 && y == y0;
                     // Left first, so a ring keeps round the cell it is on, then straight on,
                     // then right.
                     int next = -1;
-                    for (int turn : { 1, 0, 3 }) {
+                    for (const int turn : { 1, 0, 3 }) {
                         const int c = (k + turn) % 4;
-                        if ((out[v] & (1U << c)) != 0 || (closing && c == k0)) {
+                        if ((unsigned{ out[v] } & bit(c)) != 0 || (closing && c == k0)) {
                             next = c;
                             break;
                         }
@@ -124,14 +132,18 @@ std::vector<Ring> outline(std::span<const std::uint8_t> mask, int width, int hei
                     if (next != k) {
                         Point p{ static_cast<float>(x), static_cast<float>(y) };
                         if (std::popcount(degree[v]) == 2) {
-                            p.x += saddle_pull * static_cast<float>(dx[(k + 1) % 4] - dx[k]);
-                            p.y += saddle_pull * static_cast<float>(dy[(k + 1) % 4] - dy[k]);
+                            p.x += saddle_pull
+                                    * static_cast<float>(dx[static_cast<std::size_t>((k + 1) % 4)]
+                                                         - dx[static_cast<std::size_t>(k)]);
+                            p.y += saddle_pull
+                                    * static_cast<float>(dy[static_cast<std::size_t>((k + 1) % 4)]
+                                                         - dy[static_cast<std::size_t>(k)]);
                         }
                         ring.push_back(p);
                     }
                     if (closing && next == k0)
                         break;
-                    out[v] &= static_cast<std::uint8_t>(~(1U << next));
+                    out[v] &= static_cast<std::uint8_t>(~bit(next));
                     k = next;
                 }
                 if (ring.size() >= 3)
@@ -149,10 +161,12 @@ Ring simplify(const Ring &ring, float tolerance, const std::function<bool(const 
         return ring;
     std::vector<bool> keep(n, false);
     std::vector<std::size_t> anchors;
-    if (pinned)
-        for (std::size_t i = 0; i < n; ++i)
+    if (pinned) {
+        for (std::size_t i = 0; i < n; ++i) {
             if (pinned(ring[i]))
                 anchors.push_back(i);
+        }
+    }
     if (anchors.empty()) {
         // No pinned point: split the ring at its first point and the point farthest from it.
         std::size_t far = 0;
@@ -167,7 +181,7 @@ Ring simplify(const Ring &ring, float tolerance, const std::function<bool(const 
         }
         anchors = { 0, far };
     }
-    for (std::size_t a : anchors)
+    for (const std::size_t a : anchors)
         keep[a] = true;
     for (std::size_t i = 0; i < anchors.size(); ++i) {
         const std::size_t a = anchors[i];
@@ -175,9 +189,10 @@ Ring simplify(const Ring &ring, float tolerance, const std::function<bool(const 
         rdp(ring, a, b, tolerance * tolerance, keep);
     }
     Ring result;
-    for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t i = 0; i < n; ++i) {
         if (keep[i])
             result.push_back(ring[i]);
+    }
     return result.size() >= 3 ? result : ring;
 }
 

@@ -36,4 +36,8 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- `mote::World` refuses a world of more than 2^31 − 1 cells, whose cells an `int` can't
+  index.
+- clang-tidy runs in the pre-push hook and in CI, with the checks `.clang-tidy` lists.
+
 ### Fixed

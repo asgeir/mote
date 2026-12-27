@@ -297,7 +297,9 @@ struct Introspection::Private
 {
 };
 
-Introspection::Introspection(std::string, std::string) { }
+// By value, as in the build with Sonde, which moves them into its server.
+// NOLINTNEXTLINE(performance-unnecessary-value-param)
+Introspection::Introspection(std::string /*name*/, std::string /*version*/) { }
 
 Introspection::~Introspection() = default;
 
@@ -306,7 +308,7 @@ bool Introspection::running() const noexcept
     return false;
 }
 
-void Introspection::show(World &, LoopState &) { }
+void Introspection::show(World & /*world*/, LoopState & /*state*/) { }
 
 void Introspection::pump() { }
 

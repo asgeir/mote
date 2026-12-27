@@ -18,17 +18,20 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <string>
 #include <string_view>
 
 namespace {
 
+/// A wrong command line: main() says what, with the usage, and exits with 2.
+struct Usage : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+};
+
 [[noreturn]] void usage(const std::string &problem)
 {
-    std::fprintf(stderr, "mote-sandbox: %s\nusage: mote-sandbox [--frames N] [--seed S]\n",
-                 problem.c_str());
-    std::exit(2);
+    throw Usage(problem);
 }
 
 std::uint64_t number(std::string_view option, const char *text, bool allow_zero)
@@ -36,13 +39,14 @@ std::uint64_t number(std::string_view option, const char *text, bool allow_zero)
     const std::string_view value(text);
     std::uint64_t n = 0;
     const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), n);
-    if (error != std::errc() || end != value.data() + value.size() || (n == 0 && !allow_zero))
+    if (error != std::errc() || end != value.data() + value.size() || (n == 0 && !allow_zero)) {
         usage(std::string(option) + " takes a number" + (allow_zero ? "" : " above 0") + ", not \""
               + std::string(value) + "\"");
+    }
     return n;
 }
 
-mote::RunConfig parse(int argc, char **argv)
+mote::RunConfig parse(int argc, char *const *argv)
 {
     mote::RunConfig config{ .title = "Mote sandbox", .name = "mote-sandbox" };
     for (int i = 1; i < argc; ++i) {
@@ -51,15 +55,30 @@ mote::RunConfig parse(int argc, char **argv)
             usage("unknown argument \"" + std::string(option) + "\"");
         if (i + 1 == argc)
             usage(std::string(option) + " needs a number");
-        if (option == "--frames")
+        if (option == "--frames") {
             config.frame_limit = number(option, argv[++i], false);
-        else
+        } else {
             config.seed = number(option, argv[++i], true);
+        }
     }
     return config;
 }
 
 enum class Tool { paint, box, ball, push };
+
+const char *tool_hint(Tool tool)
+{
+    switch (tool) {
+    case Tool::paint:
+        return "paints";
+    case Tool::push:
+        return "pushes a body up";
+    case Tool::box:
+    case Tool::ball:
+        break;
+    }
+    return "drops a body of a solid";
+}
 
 class Sandbox : public mote::Game
 {
@@ -81,10 +100,11 @@ public:
         m_x = static_cast<int>(std::floor(event.x));
         m_y = static_cast<int>(std::floor(event.y));
         if (event.type == Type::mouse_down && event.button == 1) {
-            if (m_tool == Tool::paint)
+            if (m_tool == Tool::paint) {
                 m_painting = true;
-            else
+            } else {
                 m_click = true;
+            }
         }
         if (event.type == Type::mouse_down && event.button == 3)
             m_carving = true;
@@ -123,10 +143,7 @@ public:
         ImGui::SameLine();
         ImGui::RadioButton("Push", &tool, static_cast<int>(Tool::push));
         m_tool = static_cast<Tool>(tool);
-        ImGui::Text("Left %s, right carves",
-                    m_tool == Tool::paint          ? "paints"
-                            : m_tool == Tool::push ? "pushes a body up"
-                                                   : "drops a body of a solid");
+        ImGui::Text("Left %s, right carves", tool_hint(m_tool));
         if (!m_problem.empty())
             ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "%s", m_problem.c_str());
         ImGui::Text("(%d, %d): %s", m_x, m_y, materials[world.material_at(m_x, m_y)].name.c_str());
@@ -152,10 +169,11 @@ private:
             m_problem = "Bodies are made of solids: stone, wood or embers";
             return;
         }
-        if (m_tool == Tool::box)
+        if (m_tool == Tool::box) {
             world.spawn_box(m_x - m_radius, m_y - m_radius, 2 * m_radius, 2 * m_radius, m_material);
-        else
+        } else {
             world.spawn_ball(m_x, m_y, m_radius, m_material);
+        }
     }
 
     mote::MaterialId m_material = 1;
@@ -171,9 +189,17 @@ private:
 
 } // namespace
 
-int main(int argc, char **argv)
+int main(int argc, char *const *argv)
 {
-    const mote::RunConfig config = parse(argc, argv);
+    mote::RunConfig config;
+    try {
+        config = parse(argc, argv);
+    } catch (const Usage &wrong) {
+        (void)std::fprintf(stderr,
+                           "mote-sandbox: %s\nusage: mote-sandbox [--frames N] [--seed S]\n",
+                           wrong.what());
+        return 2;
+    }
     Sandbox sandbox;
     return mote::run(sandbox, mote::standard_materials(), config);
 }

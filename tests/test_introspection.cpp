@@ -13,9 +13,10 @@ TEST_CASE("introspection_available() follows MOTE_WITH_SONDE")
 TEST_CASE("MOTE_MARK takes a name and a numeric id, as a statement")
 {
     const std::uint64_t tick = 7;
-    if (tick > 0)
+    if (tick > 0) {
         MOTE_MARK("test.mark", tick);
-    else
+    } else {
         MOTE_MARK("test.other", tick);
+    }
     SUCCEED();
 }

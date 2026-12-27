@@ -42,9 +42,10 @@ void run(mote::World &world, int ticks)
 /// The highest row (smallest y) with `material` in column x, or -1.
 int top_of(const mote::World &world, int x, mote::MaterialId material)
 {
-    for (int y = 0; y < world.height(); ++y)
+    for (int y = 0; y < world.height(); ++y) {
         if (world.material_at(x, y) == material)
             return y;
+    }
     return -1;
 }
 
@@ -59,13 +60,20 @@ std::vector<std::uint32_t> colours(const mote::World &world)
 
 TEST_CASE("A world is its chunks' size, all air, and air outside")
 {
-    mote::World world(standard(), 3, 2, 1);
+    const mote::World world(standard(), 3, 2, 1);
     CHECK(world.width() == 192);
     CHECK(world.height() == 128);
     CHECK(world.count(0) == 192u * 128u);
     CHECK(world.material_at(-1, 0) == 0);
     CHECK(world.material_at(0, 128) == 0);
     CHECK_THROWS_AS(mote::World(standard(), 0, 1, 1), std::invalid_argument);
+}
+
+TEST_CASE("A world with more cells than an int indexes is refused")
+{
+    // 725 x 725 chunks of 64 x 64 is 2,152,960,000 cells; 724 x 724 would fit.
+    CHECK_THROWS_AS(mote::World(standard(), 725, 725, 1), std::invalid_argument);
+    CHECK_THROWS_AS(mote::World(standard(), 1000000, 1000000, 1), std::invalid_argument);
 }
 
 TEST_CASE("Circles are drawn and carved within the world only")
@@ -186,9 +194,10 @@ TEST_CASE("Acid eats through a slab of stone")
     CHECK(world.count(id("acid")) < 64 * 30);
     // Some of it got through.
     std::size_t below = 0;
-    for (int y = 44; y < 64; ++y)
+    for (int y = 44; y < 64; ++y) {
         for (int x = 0; x < 64; ++x)
             below += world.material_at(x, y) == id("acid");
+    }
     CHECK(below > 0);
 }
 
@@ -203,7 +212,7 @@ TEST_CASE("Water puts fire out, as steam")
 
 TEST_CASE("A tick is deterministic: the same seed gives the same world")
 {
-    auto scenario = [](std::uint64_t seed) {
+    const auto scenario = [](std::uint64_t seed) {
         mote::World world = basin(4, 3, seed);
         world.fill_rect(20, 10, 60, 40, id("sand"));
         world.fill_rect(100, 10, 140, 40, id("water"));

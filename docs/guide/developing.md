@@ -14,7 +14,7 @@ follows are in [AGENTS.md](../../AGENTS.md#rules); this guide says how.
 You need a C++20 compiler (Apple Clang on macOS; GCC 13 or Clang 17 or later on Linux),
 Python 3, `pkg-config` (vcpkg needs it to build some packages: `brew install pkgconf`,
 or `apt install pkg-config`), and [mise](https://mise.jdx.dev), which installs the
-versions of CMake, Ninja, clang-format and gitleaks that `mise.toml` pins.
+versions of CMake, Ninja, clang-format, clang-tidy and gitleaks that `mise.toml` pins.
 
 The libraries come from [vcpkg](https://vcpkg.io), in manifest mode
 ([design 0002](../design/0002-layout-build-and-dependencies.md)): `vcpkg.json` lists them,
@@ -107,6 +107,15 @@ in all of them.
 `tools/check.py` runs every check, for the git hooks, for CI and by hand. The project's
 own steps (formatting, the build, the tests, the linters) are in `tools/checks.toml`.
 `python3 tools/check.py list` shows them, and the stages they run in.
+
+**clang-tidy** runs in pre-push, with the checks `.clang-tidy` lists, and makes every
+finding an error. The file says why each check it leaves out is left out. When a finding
+is wrong for one line, put `// NOLINTNEXTLINE(check-name)` above it, with a comment
+saying why. To run it alone after a build:
+
+```bash
+python3 tools/check.py run clang-tidy
+```
 
 - **pre-commit** runs the steps the staged files call for: formatting for the files
   being committed, and the build and fast tests when code is staged. A

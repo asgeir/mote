@@ -53,15 +53,15 @@ World::Impl::Impl(const Materials &m, int cx, int cy, std::uint64_t s)
     physics = b2CreateWorld(&def);
 
     // The world's edges hold bodies in, as they hold cells: a loop facing inwards.
-    b2BodyDef edge = b2DefaultBodyDef();
+    const b2BodyDef edge = b2DefaultBodyDef();
     const b2BodyId walls = b2CreateBody(physics, &edge);
     const auto w = static_cast<float>(width);
     const auto h = static_cast<float>(height);
-    const b2Vec2 corners[4] = { { 0, 0 }, { 0, h }, { w, h }, { w, 0 } };
+    const std::array<b2Vec2, 4> corners = { { { 0, 0 }, { 0, h }, { w, h }, { w, 0 } } };
     b2SurfaceMaterial material = b2DefaultSurfaceMaterial();
     material.friction = 0.6f;
     b2ChainDef chain = b2DefaultChainDef();
-    chain.points = corners;
+    chain.points = corners.data();
     chain.pointCount = 4;
     chain.isLoop = true;
     chain.materials = &material;
@@ -77,10 +77,12 @@ World::Impl::~Impl()
 /// The cells around (x, y), in whichever chunks they are, are visited next tick.
 void World::Impl::wake(int x, int y) noexcept
 {
-    for (int dy = -1; dy <= 1; ++dy)
-        for (int dx = -1; dx <= 1; ++dx)
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
             if (inside(x + dx, y + dy))
                 chunk_of(x + dx, y + dy).next.add(x + dx, y + dy);
+        }
+    }
 }
 
 void World::Impl::changed(int x, int y) noexcept
@@ -167,9 +169,10 @@ void World::Impl::step_grid()
         }
     }
     for (detail::Chunk &chunk : chunks) {
-        for (int i : chunk.moved)
+        for (const int i : chunk.moved) {
             cells[static_cast<std::size_t>(i)].flags &=
                     static_cast<std::uint8_t>(~detail::moved_flag);
+        }
         chunk.moved.clear();
     }
 }
@@ -293,7 +296,7 @@ bool World::Impl::slide(int x, int y, detail::Chunk &chunk)
 {
     const MaterialId material = at(x, y).material;
     const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
-    for (int side : { first, -first }) {
+    for (const int side : { first, -first }) {
         if (inside(x + side, y + 1)
             && compiled.sinks_into(material, at(x + side, y + 1).material)) {
             swap(x, y, x + side, y + 1, chunk);
@@ -312,7 +315,7 @@ bool World::Impl::rise(int x, int y, detail::Chunk &chunk)
         return true;
     }
     const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
-    for (int side : { first, -first }) {
+    for (const int side : { first, -first }) {
         if (inside(x + side, y - 1)
             && compiled.rises_into(material, at(x + side, y - 1).material)) {
             swap(x, y, x + side, y - 1, chunk);
@@ -330,7 +333,7 @@ bool World::Impl::spread(int x, int y, int distance, detail::Chunk &chunk)
         return false;
     const MaterialId material = at(x, y).material;
     const int first = (draw(x, y, Purpose::spread_side) & 1U) != 0 ? 1 : -1;
-    for (int side : { first, -first }) {
+    for (const int side : { first, -first }) {
         int last = 0;
         for (int k = 1; k <= distance; ++k) {
             const int tx = x + side * k;
@@ -350,6 +353,11 @@ World::World(const Materials &materials, int chunks_x, int chunks_y, std::uint64
 {
     if (chunks_x < 1 || chunks_y < 1)
         throw std::invalid_argument("mote::World: a world needs at least one chunk each way");
+    // A cell's index is an int.
+    if (std::int64_t{ chunks_x } * chunks_y * chunk_size * chunk_size
+        > std::numeric_limits<int>::max()) {
+        throw std::invalid_argument("mote::World: a world has at most 2^31 - 1 cells");
+    }
     d = std::make_unique<Impl>(materials, chunks_x, chunks_y, seed);
 }
 
@@ -480,9 +488,10 @@ void World::colour(std::span<std::uint32_t> rgba) const
 void WorldAccess::for_each_dirty_rect(const World &world,
                                       const std::function<void(int, int, int, int)> &f)
 {
-    for (const detail::Chunk &chunk : world.d->chunks)
+    for (const detail::Chunk &chunk : world.d->chunks) {
         if (!chunk.current.empty())
             f(chunk.current.x0, chunk.current.y0, chunk.current.x1, chunk.current.y1);
+    }
 }
 
 } // namespace mote

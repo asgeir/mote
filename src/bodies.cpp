@@ -5,6 +5,8 @@
 
 #include <mote/marks.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <stdexcept>
@@ -85,9 +87,10 @@ std::vector<std::vector<int>> islands(const std::vector<Cell> &cells, int width,
 std::size_t biggest(const std::vector<std::vector<int>> &found)
 {
     std::size_t best = 0;
-    for (std::size_t i = 1; i < found.size(); ++i)
+    for (std::size_t i = 1; i < found.size(); ++i) {
         if (found[i].size() > found[best].size())
             best = i;
+    }
     return best;
 }
 
@@ -107,7 +110,7 @@ Piece cut(const std::vector<Cell> &cells, int width, const std::vector<int> &isl
     int y0 = static_cast<int>(cells.size()) / width;
     int x1 = -1;
     int y1 = -1;
-    for (int i : island) {
+    for (const int i : island) {
         x0 = std::min(x0, i % width);
         x1 = std::max(x1, i % width);
         y0 = std::min(y0, i / width);
@@ -116,9 +119,10 @@ Piece cut(const std::vector<Cell> &cells, int width, const std::vector<int> &isl
     Piece piece{ x0, y0, x1 - x0 + 1, y1 - y0 + 1, { } };
     piece.cells.resize(static_cast<std::size_t>(piece.width)
                        * static_cast<std::size_t>(piece.height));
-    for (int i : island)
+    for (const int i : island) {
         piece.cells[static_cast<std::size_t>((i / width - y0) * piece.width + (i % width - x0))] =
                 cells[static_cast<std::size_t>(i)];
+    }
     return piece;
 }
 
@@ -149,9 +153,10 @@ void World::Impl::step()
 void World::Impl::lift_bodies()
 {
     std::vector<std::uint8_t> lift_now(bodies.size());
-    for (std::uint32_t slot : touched)
+    for (std::uint32_t slot : touched) {
         if (slot < bodies.size())
             lift_now[slot] = 1;
+    }
     touched.clear();
     const auto n = static_cast<std::uint32_t>(bodies.size());
     for (std::uint32_t slot = 1; slot < n; ++slot) {
@@ -161,9 +166,10 @@ void World::Impl::lift_bodies()
         if (lift_now[slot] != 0 || b2Body_IsAwake(body.b2))
             lift(slot, true);
     }
-    for (std::uint32_t slot = 1; slot < n; ++slot)
+    for (std::uint32_t slot = 1; slot < n; ++slot) {
         if (bodies[slot].id != 0 && bodies[slot].damaged)
             rebuild(slot);
+    }
 }
 
 /// Clears a body's cells from the world. With `read_back`, each of them that is still
@@ -225,10 +231,11 @@ void World::Impl::rebuild(std::uint32_t slot)
     std::vector<std::size_t> order;
     if (!found.empty())
         order.push_back(keep);
-    for (std::size_t i = 0; i < found.size(); ++i)
+    for (std::size_t i = 0; i < found.size(); ++i) {
         if (i != keep)
             order.push_back(i);
-    for (std::size_t i : order) {
+    }
+    for (const std::size_t i : order) {
         Plan plan{ cut(local, width_, found[i]), { }, found[i] };
         const b2Vec2 centre = b2TransformPoint(
                 where,
@@ -243,15 +250,18 @@ void World::Impl::rebuild(std::uint32_t slot)
     bool kept = false;
     for (Plan &plan : plans) {
         if (plan.island.size() < min_body_cells) {
-            for (int i : plan.island) {
-                const b2Vec2 p = b2TransformPoint(where,
-                                                  vec(static_cast<float>(i % width_) + 0.5f,
-                                                      static_cast<float>(i / width_) + 0.5f));
+            for (const int i : plan.island) {
+                const int column = i % width_;
+                const int row = i / width_;
+                const b2Vec2 p = b2TransformPoint(
+                        where,
+                        vec(static_cast<float>(column) + 0.5f, static_cast<float>(row) + 0.5f));
                 const int x = static_cast<int>(std::floor(p.x));
                 const int y = static_cast<int>(std::floor(p.y));
-                if (inside(x, y))
+                if (inside(x, y)) {
                     displace(x, y, local[static_cast<std::size_t>(i)], plan.velocity.x,
                              plan.velocity.y);
+                }
             }
             continue;
         }
@@ -266,6 +276,8 @@ void World::Impl::rebuild(std::uint32_t slot)
 
 // ---- Terrain (D5) ----
 
+// One piece, so it reads in the order of the design: one pass over the chunks near bodies, in the steps of design 0005, D5.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void World::Impl::update_terrain()
 {
     // The chunks within a chunk of a body's box: those it can reach this tick.
@@ -281,9 +293,10 @@ void World::Impl::update_terrain()
         const int cy0 = std::max(0, chunk_index(box.lowerBound.y) - 1);
         const int cx1 = std::min(chunks_x - 1, chunk_index(box.upperBound.x) + 1);
         const int cy1 = std::min(chunks_y - 1, chunk_index(box.upperBound.y) + 1);
-        for (int cy = cy0; cy <= cy1; ++cy)
+        for (int cy = cy0; cy <= cy1; ++cy) {
             for (int cx = cx0; cx <= cx1; ++cx)
                 need[static_cast<std::size_t>(cy * chunks_x + cx)] = 1;
+        }
     }
 
     std::vector<std::uint8_t> mask(static_cast<std::size_t>(chunk_size * chunk_size));
@@ -303,9 +316,10 @@ void World::Impl::update_terrain()
 
         const int ox = static_cast<int>(i) % chunks_x * chunk_size;
         const int oy = static_cast<int>(i) / chunks_x * chunk_size;
-        for (int y = 0; y < chunk_size; ++y)
+        for (int y = 0; y < chunk_size; ++y) {
             for (int x = 0; x < chunk_size; ++x)
                 mask[static_cast<std::size_t>(y * chunk_size + x)] = is_terrain(at(ox + x, oy + y));
+        }
         // Points on the chunk's edge stay, so the outlines of neighbouring chunks meet.
         const auto on_edge = [](const Point &p) {
             constexpr auto edge = static_cast<float>(chunk_size);
@@ -325,7 +339,7 @@ void World::Impl::update_terrain()
 
         if (built)
             b2DestroyBody(t.b2);
-        b2BodyDef def = b2DefaultBodyDef();
+        const b2BodyDef def = b2DefaultBodyDef();
         t.b2 = b2CreateBody(physics, &def);
         b2SurfaceMaterial material = b2DefaultSurfaceMaterial();
         material.friction = 0.6f;
@@ -349,9 +363,10 @@ void World::Impl::update_terrain()
             const b2AABB area{ vec(static_cast<float>(ox - 1), static_cast<float>(oy - 1)),
                                vec(static_cast<float>(ox + chunk_size + 1),
                                    static_cast<float>(oy + chunk_size + 1)) };
-            for (const Body &body : bodies)
+            for (const Body &body : bodies) {
                 if (body.id != 0 && overlaps(bounds(body), area))
                     b2Body_SetAwake(body.b2, true);
+            }
         }
     }
 }
@@ -362,8 +377,7 @@ void World::Impl::step_particles()
 {
     constexpr float max_speed = static_cast<float>(detail::max_move) / detail::tick_seconds;
     std::size_t kept = 0;
-    for (std::size_t n = 0; n < particles.size(); ++n) {
-        Particle p = particles[n];
+    for (Particle p : particles) {
         p.vy += detail::gravity * detail::tick_seconds;
         const float speed2 = p.vx * p.vx + p.vy * p.vy;
         if (speed2 > max_speed * max_speed) {
@@ -434,6 +448,8 @@ void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy)
 
 /// Into the first free cell up from (x, y), through liquids, gases and bodies; failing
 /// that, the nearest free cell within 8. Lost when there is none.
+// One piece, so it reads in the order of the design: two searches, upward then in rings, each a few lines.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void World::Impl::place(int x, int y, const Cell &cell)
 {
     std::optional<std::pair<int, int>> spot;
@@ -494,14 +510,17 @@ void World::Impl::stamp_bodies()
             stamp(slot);
         shape_count += static_cast<std::size_t>(body.shapes);
     }
-    for (const detail::Terrain &t : terrain)
+    for (const detail::Terrain &t : terrain) {
         for (const Ring &loop : t.loops)
             shape_count += loop.size();
+    }
 }
 
 /// Writes a body's cells where Box2D put it: each world cell in its box is mapped back
 /// into the body's grid, so a turning body has no holes. What was there is displaced,
 /// except solids and other bodies, which the body doesn't overwrite.
+// One piece, so it reads in the order of the design: the stamp of design 0005, D2 and D6, read as one loop.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void World::Impl::stamp(std::uint32_t slot)
 {
     Body &body = bodies[slot];
@@ -585,7 +604,7 @@ void World::Impl::stamp(std::uint32_t slot)
                 ++x;
             const int end = x - 1;
             float density = 0;
-            for (int side : { start - 1, end + 1 }) {
+            for (const int side : { start - 1, end + 1 }) {
                 if (!inside(side, y))
                     continue;
                 const MaterialDef &def = compiled.def(at(side, y).material);
@@ -636,7 +655,9 @@ b2AABB World::Impl::bounds(const Body &body) const
 
 // ---- Making and destroying bodies ----
 
-std::uint32_t World::Impl::create_body(std::uint32_t id, int width_, int height_,
+// One piece, so it reads in the order of the design: the shapes of design 0005, D4, with their fallback, read as one recipe.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+std::uint32_t World::Impl::create_body(std::uint32_t id, int piece_width, int piece_height,
                                        std::vector<Cell> local, b2WorldTransform where,
                                        b2Vec2 velocity, float spin)
 {
@@ -654,8 +675,8 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int width_, int height_
     }
     Body &body = bodies[slot];
     body.id = id;
-    body.width = width_;
-    body.height = height_;
+    body.width = piece_width;
+    body.height = piece_height;
     body.cells = std::move(local);
     slot_of_id[id] = slot;
     ++live_bodies;
@@ -667,12 +688,12 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int width_, int height_
     float inertia = 0; // about the origin
     std::vector<std::uint8_t> mask(body.cells.size());
     body.count = 0;
-    for (int j = 0; j < height_; ++j) {
-        for (int i = 0; i < width_; ++i) {
-            const Cell &cell = body.cells[static_cast<std::size_t>(j * width_ + i)];
+    for (int j = 0; j < piece_height; ++j) {
+        for (int i = 0; i < piece_width; ++i) {
+            const Cell &cell = body.cells[static_cast<std::size_t>(j * piece_width + i)];
             if (cell.material == 0)
                 continue;
-            mask[static_cast<std::size_t>(j * width_ + i)] = 1;
+            mask[static_cast<std::size_t>(j * piece_width + i)] = 1;
             ++body.count;
             const float m = compiled.def(cell.material).density;
             const float px = static_cast<float>(i) + 0.5f;
@@ -702,7 +723,7 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int width_, int height_
     body.shapes = 0;
     std::vector<Ring> outer;
     std::vector<Ring> holes;
-    for (const Ring &ring : detail::outline(mask, width_, height_)) {
+    for (const Ring &ring : detail::outline(mask, piece_width, piece_height)) {
         Ring simple = detail::simplify(ring, simplify_tolerance);
         (detail::signed_area2(simple) > 0 ? outer : holes).push_back(std::move(simple));
     }
@@ -711,10 +732,10 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int width_, int height_
         if (outer.size() == 1)
             rings.insert(rings.end(), holes.begin(), holes.end());
         for (const auto &triangle : detail::triangulate(rings)) {
-            const b2Vec2 points[3] = { vec(triangle[0].x, triangle[0].y),
-                                       vec(triangle[1].x, triangle[1].y),
-                                       vec(triangle[2].x, triangle[2].y) };
-            const b2Hull hull = b2ComputeHull(points, 3);
+            const std::array<b2Vec2, 3> points = { vec(triangle[0].x, triangle[0].y),
+                                                   vec(triangle[1].x, triangle[1].y),
+                                                   vec(triangle[2].x, triangle[2].y) };
+            const b2Hull hull = b2ComputeHull(points.data(), 3);
             if (hull.count != 3)
                 continue; // too thin for Box2D
             const b2Polygon polygon = b2MakePolygon(&hull, 0.0f);
@@ -724,14 +745,14 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int width_, int height_
     }
     if (body.shapes == 0) {
         // Too small or thin to triangulate: a box per run of cells in each row.
-        for (int j = 0; j < height_; ++j) {
-            for (int i = 0; i < width_;) {
-                if (mask[static_cast<std::size_t>(j * width_ + i)] == 0) {
+        for (int j = 0; j < piece_height; ++j) {
+            for (int i = 0; i < piece_width;) {
+                if (mask[static_cast<std::size_t>(j * piece_width + i)] == 0) {
                     ++i;
                     continue;
                 }
                 const int start = i;
-                while (i < width_ && mask[static_cast<std::size_t>(j * width_ + i)] != 0)
+                while (i < piece_width && mask[static_cast<std::size_t>(j * piece_width + i)] != 0)
                     ++i;
                 const float half = 0.5f * static_cast<float>(i - start);
                 const b2Polygon box = b2MakeOffsetBox(
@@ -764,9 +785,10 @@ void World::Impl::destroy_body(std::uint32_t slot)
 
 void World::Impl::destroy_all_bodies()
 {
-    for (std::uint32_t slot = 1; slot < bodies.size(); ++slot)
+    for (std::uint32_t slot = 1; slot < bodies.size(); ++slot) {
         if (bodies[slot].id != 0)
             destroy_body(slot);
+    }
     for (detail::Terrain &t : terrain) {
         if (B2_IS_NON_NULL(t.b2))
             b2DestroyBody(t.b2);
@@ -776,15 +798,19 @@ void World::Impl::destroy_all_bodies()
     touched.clear();
 }
 
-BodyId World::Impl::spawn(int x, int y, int width_, int height_,
+BodyId World::Impl::spawn(int x, int y, int piece_width, int piece_height,
                           std::span<const MaterialId> materials_)
 {
-    if (width_ < 1 || height_ < 1 || width_ > max_body_size || height_ > max_body_size)
+    if (piece_width < 1 || piece_height < 1 || piece_width > max_body_size
+        || piece_height > max_body_size) {
         throw std::invalid_argument("mote::World: a body is 1 to " + std::to_string(max_body_size)
                                     + " cells each way");
-    if (materials_.size() != static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_))
-        throw std::invalid_argument("mote::World: a body of " + std::to_string(width_) + " × "
-                                    + std::to_string(height_) + " needs as many cells");
+    }
+    if (materials_.size()
+        != static_cast<std::size_t>(piece_width) * static_cast<std::size_t>(piece_height)) {
+        throw std::invalid_argument("mote::World: a body of " + std::to_string(piece_width) + " × "
+                                    + std::to_string(piece_height) + " needs as many cells");
+    }
     std::vector<Cell> local(materials_.size());
     for (std::size_t k = 0; k < materials_.size(); ++k) {
         const MaterialId m = materials_[k];
@@ -792,21 +818,28 @@ BodyId World::Impl::spawn(int x, int y, int width_, int height_,
             continue;
         if (m >= compiled.count())
             throw std::out_of_range("mote::World: no material " + std::to_string(m));
-        if (compiled.def(m).state != State::solid)
+        if (compiled.def(m).state != State::solid) {
             throw std::invalid_argument("mote::World: a body's cells must be solid, and "
                                         + compiled.def(m).name + " isn't");
-        const int i = static_cast<int>(k) % width_;
-        const int j = static_cast<int>(k) / width_;
+        }
+        const int i = static_cast<int>(k) % piece_width;
+        const int j = static_cast<int>(k) / piece_width;
         local[k] = new_cell(x + i, y + j, m);
     }
-    const auto found = islands(local, width_, height_);
+    const auto found = islands(local, piece_width, piece_height);
     if (found.empty())
         return BodyId::none;
     const std::size_t keep = biggest(found);
     BodyId result = BodyId::none;
     for (std::size_t n = 0; n < found.size(); ++n) {
-        const std::size_t i = n == 0 ? keep : (n <= keep ? n - 1 : n);
-        Piece piece = cut(local, width_, found[i]);
+        // The biggest island first, then the rest in scan order.
+        std::size_t i = n;
+        if (n == 0) {
+            i = keep;
+        } else if (n <= keep) {
+            i = n - 1;
+        }
+        Piece piece = cut(local, piece_width, found[i]);
         const std::uint32_t id = next_id++;
         if (n == 0)
             result = BodyId{ id };
@@ -830,9 +863,10 @@ BodyId World::spawn_body(int x, int y, int width, int height, std::span<const Ma
 
 BodyId World::spawn_box(int x, int y, int width, int height, MaterialId material)
 {
-    if (width < 1 || height < 1 || width > max_body_size || height > max_body_size)
+    if (width < 1 || height < 1 || width > max_body_size || height > max_body_size) {
         throw std::invalid_argument("mote::World: a body is 1 to " + std::to_string(max_body_size)
                                     + " cells each way");
+    }
     const std::vector<MaterialId> cells(
             static_cast<std::size_t>(width) * static_cast<std::size_t>(height), material);
     return d->spawn(x, y, width, height, cells);
@@ -840,15 +874,18 @@ BodyId World::spawn_box(int x, int y, int width, int height, MaterialId material
 
 BodyId World::spawn_ball(int x, int y, int radius, MaterialId material)
 {
-    if (radius < 0 || 2 * radius + 1 > max_body_size)
+    if (radius < 0 || 2 * radius + 1 > max_body_size) {
         throw std::invalid_argument("mote::World: a ball's radius is 0 to "
                                     + std::to_string((max_body_size - 1) / 2));
+    }
     const int size = 2 * radius + 1;
     std::vector<MaterialId> cells(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));
-    for (int j = 0; j < size; ++j)
-        for (int i = 0; i < size; ++i)
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
             if ((i - radius) * (i - radius) + (j - radius) * (j - radius) <= radius * radius)
                 cells[static_cast<std::size_t>(j * size + i)] = material;
+        }
+    }
     return d->spawn(x - radius, y - radius, size, size, cells);
 }
 
@@ -900,9 +937,10 @@ bool World::push_body(BodyId id, float ix, float iy)
 
 void World::for_each_body(const std::function<void(BodyId, const BodyState &)> &f) const
 {
-    for (const Body &body : d->bodies)
+    for (const Body &body : d->bodies) {
         if (body.id != 0)
             f(BodyId{ body.id }, state_of(body));
+    }
 }
 
 std::size_t World::body_count() const noexcept

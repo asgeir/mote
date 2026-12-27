@@ -165,7 +165,7 @@ struct World::Impl
     }
 
     template <typename F>
-    void for_each_in_circle(int x, int y, int radius, F &&f) const;
+    void for_each_in_circle(int x, int y, int radius, const F &f) const;
 
     std::uint64_t draw(int x, int y, detail::Purpose purpose) const noexcept
     {
@@ -201,8 +201,8 @@ struct World::Impl
     void stamp(std::uint32_t slot);
     /// A body from its own cells (each island of 4 or more of them), its origin's place
     /// and its velocity. Returns its slot.
-    std::uint32_t create_body(std::uint32_t id, int width, int height,
-                              std::vector<detail::Cell> cells, b2WorldTransform where,
+    std::uint32_t create_body(std::uint32_t id, int piece_width, int piece_height,
+                              std::vector<detail::Cell> local, b2WorldTransform where,
                               b2Vec2 velocity, float spin);
     void destroy_body(std::uint32_t slot);
     void destroy_all_bodies();
@@ -211,12 +211,13 @@ struct World::Impl
     /// above. Lost when there is none.
     void displace(int x, int y, const detail::Cell &cell, float vx, float vy);
     void place(int x, int y, const detail::Cell &cell);
-    BodyId spawn(int x, int y, int width, int height, std::span<const MaterialId> cells);
+    BodyId spawn(int x, int y, int piece_width, int piece_height,
+                 std::span<const MaterialId> materials_);
     b2AABB bounds(const detail::Body &body) const;
 };
 
 template <typename F>
-void World::Impl::for_each_in_circle(int x, int y, int radius, F &&f) const
+void World::Impl::for_each_in_circle(int x, int y, int radius, const F &f) const
 {
     if (radius < 0)
         return;

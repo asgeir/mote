@@ -1,0 +1,101 @@
+# clang-tidy for Mote: a broad set of checks, based on Sonde's, with warnings as errors.
+#
+# Left out: checks that are purely stylistic, that fight the engine's own idioms, or that
+# say nothing useful about it:
+# - a simulation is full of small constants (neighbours, tolerances, densities), named
+#   where they mean something: no magic-number checks;
+# - plain structs with public members are the engine's data (Cell, MaterialDef, Body);
+# - the C APIs it calls (SDL, OpenGL, Box2D) take arrays and pointers, and return ids
+#   and handles by value;
+# - '#pragma once' is used throughout;
+# - the grid's loops index with positions they computed in range: .at() in them would be
+#   a cost with nothing caught;
+# - literal suffixes are lower case (1.0f), as in Box2D and the C++ standard;
+# - ids are enums with one named value (BodyId::none), a strong type in the manner of
+#   std::byte, so a cast from any other value is meant;
+# - a cell's index is an int (design 0003), and a world is never so big that one
+#   overflows (World's constructor refuses one), so int arithmetic widened to size_t
+#   afterwards is meant.
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -cert-err58-cpp,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-pro-type-union-access,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -bugprone-misplaced-widening-cast,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -cppcoreguidelines-special-member-functions,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+  -cppcoreguidelines-use-enum-class,
+  -misc-include-cleaner,
+  -misc-no-recursion,
+  -misc-non-private-member-variables-in-classes,
+  -misc-use-anonymous-namespace,
+  -misc-use-internal-linkage,
+  -modernize-use-trailing-return-type,
+  -modernize-use-nodiscard,
+  -modernize-avoid-c-arrays,
+  -modernize-use-designated-initializers,
+  -modernize-use-ranges,
+  -modernize-use-std-print,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -readability-implicit-bool-conversion,
+  -readability-convert-member-functions-to-static,
+  -readability-redundant-access-specifiers,
+  -readability-avoid-unconditional-preprocessor-if,
+  -readability-math-missing-parentheses,
+  -readability-redundant-member-init,
+  -readability-use-concise-preprocessor-directives,
+  -readability-enum-initial-value,
+  -readability-trailing-comma,
+  -readability-uppercase-literal-suffix,
+  -portability-avoid-pragma-once,
+  -performance-enum-size
+
+WarningsAsErrors: '*'
+
+# Only Mote's own headers; not vcpkg's (build/*/vcpkg_installed) or Sonde's.
+HeaderFilterRegex: '.*/(include|src|examples|tests)/.*'
+ExcludeHeaderFilterRegex: '.*/(vcpkg_installed|_deps)/.*'
+
+CheckOptions:
+  - key: readability-function-cognitive-complexity.Threshold
+    value: '25'
+  - key: readability-function-cognitive-complexity.IgnoreMacros
+    value: 'true'
+  - key: readability-function-size.LineThreshold
+    value: '120'
+  - key: readability-function-size.StatementThreshold
+    value: '200'
+  - key: misc-const-correctness.AnalyzeValues
+    value: 'true'
+  - key: misc-const-correctness.WarnPointersAsValues
+    value: 'false'
+  - key: cppcoreguidelines-macro-usage.AllowedRegexp
+    value: '^MOTE_'
+  - key: readability-braces-around-statements.ShortStatementLines
+    value: '2'
+  # Shifts by, and masks with, positive literals (x << 8, x & 0xff) are well defined.
+  - key: bugprone-signed-bitwise.IgnorePositiveIntegerLiterals
+    value: 'true'
