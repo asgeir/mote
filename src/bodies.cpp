@@ -156,6 +156,8 @@ void World::Impl::step()
     step_particles();
     stamp_bodies();
     MOTE_MARK("tick.stamp_done", tick);
+    light_step();
+    MOTE_MARK("tick.light_done", tick);
 }
 
 void World::Impl::lift_bodies()

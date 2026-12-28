@@ -9,6 +9,8 @@ potions.kinds = {
     { name = "oil", material = "oil", stain = "oiled", harm = 0 },
     { name = "acid", material = "acid", stain = "acid", harm = 15 },
     { name = "poison", material = "poison_gas", stain = "poisoned", harm = 5 },
+    -- Design 0020: it widens the drinker's darkvision for a while.
+    { name = "darkvision", material = "elixir", stain = "darkvision", harm = 0 },
 }
 
 -- The kind of the name.

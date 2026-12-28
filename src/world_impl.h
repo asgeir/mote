@@ -8,6 +8,7 @@
 #include "cell.h"
 #include "compiled_materials.h"
 #include "hash.h"
+#include "light.h"
 #include "outline.h"
 
 #include <box2d/box2d.h>
@@ -193,6 +194,11 @@ struct World::Saved::Data
     std::vector<std::pair<detail::Rect, detail::Rect>> chunks;
     std::vector<detail::SavedBody> bodies;
     std::vector<detail::Particle> particles;
+    // Design 0020: the lights, the ambient light, and the player's memory.
+    std::vector<detail::LightSlot> lights;
+    std::uint32_t next_light = 1;
+    Colour ambient = { 1, 1, 1 };
+    std::vector<std::uint32_t> memory;
 };
 
 struct World::Impl
@@ -236,6 +242,8 @@ struct World::Impl
     std::vector<detail::Terrain> terrain; ///< By chunk.
     /// The static body characters' mover joints hold to (design 0008).
     b2BodyId anchor = b2_nullBodyId;
+    detail::Lighting lighting; ///< Design 0020.
+    Sight sight;
 
     bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
     int index(int x, int y) const noexcept { return y * width + x; }
@@ -291,6 +299,25 @@ struct World::Impl
     void buoy(std::uint32_t slot, int x0, int y0, int x1, int y1);
     void touch(std::uint32_t slot);
     void collect_hits();
+
+    // Light, sight and memory (design 0020): light.cpp.
+    void light_step();
+    void glow_fill();
+    bool seed_glow(std::size_t i, int &top);
+    int seed_glows();
+    void spread_glow(int i, int bucket);
+    void add_glows();
+    void see_from_eye();
+    void see_cell(int i);
+    void shine(const detail::LightSlot &slot, float lx, float ly);
+    void see();
+    float passes(int x, int y, std::uint32_t mask, std::uint32_t through) const noexcept;
+    std::uint32_t next_generation(std::uint32_t step) noexcept;
+    bool light_position(const detail::LightSlot &slot, float &x, float &y) const;
+    std::uint32_t remember(const detail::Cell &cell) const noexcept;
+    template <typename Visit>
+    void spread_light(int ox, int oy, std::uint32_t visible, std::uint32_t mask,
+                      std::uint32_t through, const Visit &visit);
     void watch(std::uint32_t slot, float speed);
     /// A body from its own cells (each island of 4 or more of them), its origin's place
     /// and its velocity. Returns its slot.

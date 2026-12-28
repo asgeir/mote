@@ -5,6 +5,9 @@
 #version 450
 
 layout(set = 2, binding = 0) uniform sampler2D cells;
+// The light (design 0020, D8): its colour, and in alpha 1 for a cell seen, 0.5 for one
+// remembered, 0 for one unknown.
+layout(set = 2, binding = 1) uniform sampler2D light;
 
 layout(set = 3, binding = 0, std140) uniform Composite
 {
@@ -35,7 +38,16 @@ void main()
                         * max(u.screen.w, 1.0)
                 + 0.5;
         // Not past the world's last cell: beyond it the texture holds nothing drawn.
-        c = texture(cells, clamp(whole + f, vec2(0.5), u.image.zw - 0.5) / u.image.xy);
+        const vec2 at = clamp(whole + f, vec2(0.5), u.image.zw - 0.5) / u.image.xy;
+        c = texture(cells, at);
+        const vec4 l = texture(light, at);
+        // Seen cells are lit; remembered ones dimmed and greyed; unknown ones black.
+        const vec3 lit = c.rgb * l.rgb;
+        const float grey = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+        const vec3 remembered = mix(c.rgb, vec3(grey), 0.6) * 0.35;
+        const float seen = clamp(l.a * 2.0 - 1.0, 0.0, 1.0);
+        const float known = clamp(l.a * 2.0, 0.0, 1.0);
+        c = vec4(mix(remembered, lit, seen) * known, 1.0);
     }
     colour = vec4(mix(c.rgb, u.overlay.rgb, u.overlay.a), 1.0);
 }

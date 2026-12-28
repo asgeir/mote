@@ -6,8 +6,6 @@
 local random = require("random")
 local creatures = require("creatures")
 local items = require("items")
-local potions = require("potions")
-local scrolls = require("scrolls")
 
 local people = {}
 
@@ -137,7 +135,8 @@ people.kinds = {
         name = "adventurer",
         def = person,
         side = "people", gold = 25, verb = "hits",
-        health = 40, reach = 3, harm = 10, sight = 160, flee = 12, drop = 14, gathers = true,
+        health = 40, reach = 3, harm = 10, sight = 160, darkvision = 10, flee = 12, drop = 14,
+        gathers = true,
         mind = {
             goals = { "kill", "survive", "follow", "gather", "rest" },
             actions = { "chase", "strike", "throw", "flee", "keep_up", "goto_item", "pick_up", "wait" },
@@ -147,7 +146,7 @@ people.kinds = {
         name = "shopkeeper",
         def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 50 },
         side = "people", gold = 100, verb = "hits",
-        health = 80, reach = 3, harm = 15, sight = 200, flee = 0, drop = 14,
+        health = 80, reach = 3, harm = 15, sight = 200, darkvision = 10, flee = 0, drop = 14,
         mind = {
             goals = { "kill", "guard", "keep_shop", "rest" },
             actions = { "chase", "strike", "go_to_post", "block_door", "wait" },
@@ -202,7 +201,7 @@ local function to_shopkeeper(game, id, c)
     end
     -- The player's items lying in the shop: it buys them, for half (D6).
     local shop, paid, bought = game.floor.shop, 0, 0
-    for _, list in ipairs({ game.bottles, game.scrolls }) do
+    for _, list in ipairs({ game.bottles, game.scrolls, game.torches }) do
         for item_id, item in pairs(list) do
             local b = world.body(item_id)
             local price = items.price(item)
@@ -270,13 +269,11 @@ function people.place(game, info, seed, depth)
     if shop then
         shop.keeper = creatures.spawn(game, "shopkeeper", shop.post.x, shop.post.y, { damages = 0 })
         local g = random.new(seed, depth + 0x60000)
+        -- A shop is lit, so that its keeper sees who takes what (design 0020).
+        world.add_light({ x = shop.post.x, y = shop.post.y - 24, colour = { r = 1, g = 0.9, b = 0.7 },
+            radius = 90 })
         for _, m in ipairs(shop.goods) do
-            local item
-            if g:next() < 0.7 then
-                item = { class = "potion", kind = g:pick(potions.kinds).name }
-            else
-                item = { class = "scroll", kind = g:pick(scrolls.kinds).name }
-            end
+            local item = items.draw(g, g:next())
             item.owner, item.price, item.shop = shop.keeper, items.price(item), depth
             items.spawn(game, item, m.x, m.y)
         end

@@ -161,16 +161,22 @@ isn't taken. Check what an input did through the objects: `lua`'s `reloads`, or
 
 Screenshots ([design 0019](../design/0019-the-gpu-renderer-and-the-camera.md)):
 `window_screenshot` takes `window` as shown, panels and all; `world` as the whole world
-at a pixel a cell, whatever the camera shows; and `render.cells`, the renderer's image
-of the cells in view. Sonde saves each in `.sonde/state/<app>/images/`. The `camera`
-object shows the view and moves it, and `renderer` names the GPU backend (`metal` on
-macOS, `vulkan` on Linux):
+at a pixel a cell, whatever the camera shows, and all of it, seen or not;
+`render.cells`, the renderer's image of the cells in view, as the player knows them;
+and `render.light`, its light there ([design
+0020](../design/0020-light-sight-and-memory.md)), black where nothing is seen. Sonde
+saves each in `.sonde/state/<app>/images/`. The `camera` object shows the view and
+moves it, and `renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux).
+`light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows
+a whole dark floor, for a screenshot:
 
 ```bash
 sonde --app roguelike call window_screenshot '{"window":"window"}'
 sonde --app roguelike call object_invoke '{"object":"camera","method":"pan","args":[300,300,0.5]}'
 sonde --app roguelike call object_invoke '{"object":"camera","method":"shake","args":[0.5]}'
 sonde --app roguelike call object_inspect '{"object":"renderer"}'
+sonde --app roguelike call window_screenshot '{"window":"render.light"}'
+sonde --app roguelike call object_invoke '{"object":"sight","method":"reveal","args":[]}'
 ```
 
 **The tests** use the public API only, as a game would. `mote-tests` tests the engine;

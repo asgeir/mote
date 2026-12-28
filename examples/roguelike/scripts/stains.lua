@@ -7,7 +7,7 @@
 local stains = {}
 
 -- The stains, in the order the HUD shows them.
-stains.names = { "wet", "oiled", "burning", "acid", "poisoned" }
+stains.names = { "wet", "oiled", "burning", "acid", "poisoned", "darkvision" }
 
 -- What makes each, by material.
 local makes = {
@@ -15,12 +15,15 @@ local makes = {
     oil = "oiled",
     acid = "acid",
     poison_gas = "poisoned",
+    elixir = "darkvision",
 }
 local hot = { fire = true, embers = true }
 
 local tick = 1 / 60
 local fill = tick -- a second to fill
 local wear = tick / 5 -- five to wear off
+-- Darkvision (design 0020) wears off in a minute.
+local wears = { darkvision = tick / 60 }
 
 -- Health lost a second, by stain, while it is on: Noita's fire takes 2% a second; ours is
 -- quicker, as a level is short.
@@ -55,7 +58,7 @@ function stains.update(s, touching)
         if touched[name] then
             s[name] = clamp(s[name] + fill)
         elseif name ~= "burning" then
-            s[name] = clamp(s[name] - wear)
+            s[name] = clamp(s[name] - (wears[name] or wear))
         end
     end
 

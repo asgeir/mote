@@ -154,6 +154,37 @@ What changed in each release of Mote. The design documents in
   looking a little ahead; a new floor comes up out of black, and the scroll of fire
   shakes the view.
 
+- Light, sight and memory ([design 0020](docs/design/0020-light-sight-and-memory.md)),
+  computed in the tick, after the bodies are stamped: an ambient light; lights
+  (`World::add_light`, `move_light`, `set_light`, `remove_light`), each at a point or
+  riding a body, that reach what a field of view from them reaches and fall off to
+  their radius; and materials that glow, with a `glow` colour that may be brighter
+  than 1, a `clarity` that says how much light passes them, and a `flicker` that varies
+  a glow, or a light, smoothly and deterministically. Fire and embers glow and flicker;
+  water, oil, smoke and steam let some light through. `World::light_at` gives a cell's
+  light and where it comes from.
+- `World::sees`: whether one cell sees another, the same both ways, stopped by what is
+  opaque, and only if the far cell is lit or within a darkvision.
+- `mote::Sight`, from `World::sight()`: the player's sight. It follows a body, sees its
+  field of view where lit or within its darkvision, and extra viewpoints, and
+  remembers the cells it has seen as they were. Remembered cells are drawn dimmed and
+  grey, and unknown ones black; the memory is saved with the world.
+  `World::remember_all` remembers everything.
+- The renderer's light image, at a pixel a cell in half floats, multiplied in the
+  composite, and Sonde's `render.light` surface of it.
+- Lua: `world.add_light`, `move_light`, `remove_light`, `light_at`, `set_ambient`,
+  `ambient` and `sees`; and the `sight` table: `follow`, `darkvision`, `range`,
+  `eye_x` and `eye_y`, `viewpoint{}`, `seen`, `remembered`, `forget`, `reveal`.
+- Sonde: the objects `light` (the ambient light, writable; the counts and time;
+  `light_at(x, y)`) and `sight` (its settings and counts; `reveal()` and `forget()`),
+  and `light_ms` in `sim_stats`. The mark `tick.light_done`.
+- The roguelike's floors below the first level are dark. The player sees what is lit,
+  and 12 cells in the dark. Torches lie about, are sold in shops, and light the way,
+  carried or thrown; a potion of darkvision widens the darkvision for a minute; a
+  scroll of magic mapping shows the whole floor, and one of clairvoyance the way down
+  for a few seconds. Shops are lit. Goblins see far in the dark, rats less, and people
+  hardly at all.
+
 ### Changed
 
 - The roguelike's creatures, monsters and people, share `creatures.lua`; `monsters.lua`
@@ -197,9 +228,21 @@ What changed in each release of Mote. The design documents in
 - The renderer no longer uses OpenGL; glad is gone from the dependencies. The world is
   no longer always drawn whole: the camera decides what shows. Sonde's `world` surface
   refuses a click on a cell out of the camera's view.
+- `BodyId` and the `category` bits are in `<mote/ids.h>`, which `<mote/world.h>`
+  includes.
+- The renderer draws the world as `World::shown` gives it: as the player's sight sees
+  and remembers it, lit. With the sight off, as before, but lit by the ambient light,
+  which is white unless set.
+- The roguelike's creatures see with `world.sees`, so they need light or their
+  darkvision to see. Its glass lets light through. Floors hold torches as well as
+  potions and scrolls: six in ten a potion, a quarter a scroll and the rest a torch.
 
 ### Fixed
 
+- Sonde's key presses to the `world` surface were refused when the camera didn't show
+  cell 0, 0: a key was checked as a click on a cell.
+- The scripts' `print()` reached `sonde log` only once 4 KB of it had built up: written
+  to a file, standard output was buffered. It is flushed at each line.
 - A character no longer wedges in a notch of rough floor narrower than itself, or stays
   on another character's shoulder: besides the ray down from its middle, the controller
   casts one from the side it walks toward, and holds to the higher walkable ground of

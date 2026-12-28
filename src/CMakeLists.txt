@@ -17,7 +17,9 @@ add_library(mote_engine STATIC
     gpu.cpp
     introspection.cpp
     keep.cpp
+    light.cpp
     lua_camera.cpp
+    lua_light.cpp
     lua_world.cpp
     materials.cpp
     outline.cpp

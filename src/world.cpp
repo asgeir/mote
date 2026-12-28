@@ -433,6 +433,9 @@ void World::clear()
 {
     d->destroy_all_bodies();
     std::fill(d->cells.begin(), d->cells.end(), Cell{ });
+    d->lighting.lights.clear();
+    d->lighting.look_everywhere = true;
+    d->sight.forget();
     for (detail::Chunk &chunk : d->chunks) {
         chunk.next = detail::Rect{ };
         chunk.terrain_changed = true;

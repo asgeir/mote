@@ -30,3 +30,4 @@ new one that updates or supersedes it.
 | [0017](0017-minds-goals-and-plans.md) | Minds: goals and plans | Implemented | 2026-12-27 |
 | [0018](0018-people-in-the-dungeon.md) | People in the dungeon | Implemented | 2026-12-28 |
 | [0019](0019-the-gpu-renderer-and-the-camera.md) | The GPU renderer and the camera | Implemented | 2026-12-28 |
+| [0020](0020-light-sight-and-memory.md) | Light, sight and memory | Implemented | 2026-12-28 |

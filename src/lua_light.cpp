@@ -1,0 +1,287 @@
+#include "lua_light.h"
+
+#include <mote/world.h>
+
+#include <sol/sol.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <exception>
+#include <string>
+
+namespace mote {
+
+namespace {
+
+[[noreturn]] void fail(sol::this_state state, const std::string &problem)
+{
+    // luaL_error unwinds through this frame: LuaJIT's unwinding runs the destructors
+    // (design 0006, "Prior art", the spike).
+    luaL_error(state, "%s", problem.c_str());
+    std::terminate(); // not reached
+}
+
+/// A number from Lua, finite and within [least, most], or `fallback` if nil.
+float number(sol::this_state state, const sol::object &value, const std::string &name, double least,
+             double most, float fallback)
+{
+    if (value.get_type() == sol::type::lua_nil)
+        return fallback;
+    if (value.get_type() != sol::type::number)
+        fail(state, name + " must be a number");
+    const double n = value.as<double>();
+    if (!std::isfinite(n) || n < least || n > most) {
+        fail(state,
+             name + " must be a finite number from " + std::to_string(least) + " to "
+                     + std::to_string(most));
+    }
+    return static_cast<float>(n);
+}
+
+int whole(sol::this_state state, const sol::object &value, const std::string &name)
+{
+    if (value.get_type() != sol::type::number)
+        fail(state, name + " must be a whole number");
+    const double n = value.as<double>();
+    if (std::floor(n) != n || n < -1'000'000 || n > 1'000'000)
+        fail(state, name + " must be a whole number within ±1000000");
+    return static_cast<int>(n);
+}
+
+BodyId body(sol::this_state state, const sol::object &value, const std::string &name)
+{
+    if (value.get_type() == sol::type::lua_nil)
+        return BodyId::none;
+    if (value.get_type() != sol::type::number)
+        fail(state, name + " must be a body's id");
+    const double n = value.as<double>();
+    if (std::floor(n) != n || n < 0 || n > 4'294'967'295.0)
+        fail(state, name + " must be a body's id: a whole number, 0 for none");
+    return BodyId{ static_cast<std::uint32_t>(n) };
+}
+
+sol::table table(sol::this_state state, const sol::object &value, const std::string &name)
+{
+    if (value.get_type() != sol::type::table)
+        fail(state, name + " must be a table");
+    return value.as<sol::table>();
+}
+
+/// A colour as { r = , g = , b = }: light, so each may exceed 1 (design 0020, D4).
+Colour colour(sol::this_state state, const sol::object &value, const std::string &name,
+              const Colour &fallback)
+{
+    if (value.get_type() == sol::type::lua_nil)
+        return fallback;
+    const sol::table t = table(state, value, name);
+    return { number(state, t["r"], name + ".r", 0, 1000, 0),
+             number(state, t["g"], name + ".g", 0, 1000, 0),
+             number(state, t["b"], name + ".b", 0, 1000, 0) };
+}
+
+sol::table colour_table(sol::this_state state, const Colour &c)
+{
+    return sol::state_view(state).create_table_with("r", c.r, "g", c.g, "b", c.b);
+}
+
+Flicker flicker(sol::this_state state, const sol::object &value, const std::string &name)
+{
+    Flicker f;
+    if (value.get_type() == sol::type::lua_nil)
+        return f;
+    const sol::table t = table(state, value, name);
+    f.amount = number(state, t["amount"], name + ".amount", 0, 1, f.amount);
+    const sol::object towards = t["colour"];
+    if (towards.get_type() != sol::type::lua_nil)
+        f.colour = colour(state, towards, name + ".colour", { });
+    f.rate = number(state, t["rate"], name + ".rate", 0, 1000, f.rate);
+    f.size = number(state, t["size"], name + ".size", 1, 1'000'000, f.size);
+    return f;
+}
+
+/// world.add_light's table: { x =, y = } or { body =, x =, y = } (an offset from the
+/// body's centre), and colour, radius and flicker as Light's defaults where left out.
+Light light(sol::this_state state, const sol::table &t)
+{
+    Light l;
+    l.body = body(state, t["body"], "light.body");
+    l.x = number(state, t["x"], "light.x", -1e6, 1e6, l.body == BodyId::none ? NAN : 0.0f);
+    l.y = number(state, t["y"], "light.y", -1e6, 1e6, l.body == BodyId::none ? NAN : 0.0f);
+    if (std::isnan(l.x) || std::isnan(l.y))
+        fail(state, "world.add_light: a light needs x and y, or a body");
+    l.colour = colour(state, t["colour"], "light.colour", l.colour);
+    l.radius = number(state, t["radius"], "light.radius", 0, 4096, l.radius);
+    l.flicker = flicker(state, t["flicker"], "light.flicker");
+    return l;
+}
+
+LightId light_id(sol::this_state state, const sol::object &value)
+{
+    if (value.get_type() != sol::type::number)
+        fail(state, "a light's id must be a number");
+    const double n = value.as<double>();
+    if (std::floor(n) != n || n < 0 || n > 4'294'967'295.0)
+        fail(state, "a light's id must be a whole number");
+    return LightId{ static_cast<std::uint32_t>(n) };
+}
+
+/// Category bits: a whole number that fits 32 bits, unsigned or, as LuaJIT's `bit`
+/// library gives them, signed (design 0014, D5).
+std::uint32_t bits(sol::this_state state, const sol::object &value, std::uint32_t fallback)
+{
+    if (value.get_type() == sol::type::lua_nil)
+        return fallback;
+    if (value.get_type() != sol::type::number)
+        fail(state, "world.sees: mask must be a number");
+    const double n = value.as<double>();
+    if (std::floor(n) != n || n < -2'147'483'648.0 || n > 4'294'967'295.0)
+        fail(state, "world.sees: mask must be a whole number of 32 bits");
+    return n < 0 ? static_cast<std::uint32_t>(static_cast<std::int32_t>(n))
+                 : static_cast<std::uint32_t>(n);
+}
+
+void bind_lights(sol::table &t, World *w)
+{
+    t.set_function("add_light", [w](sol::this_state s, const sol::object &def) {
+        const Light l = light(s, table(s, def, "world.add_light's light"));
+        try {
+            return static_cast<double>(static_cast<std::uint32_t>(w->add_light(l)));
+        } catch (const std::exception &error) {
+            const std::string problem = error.what();
+            fail(s, "world.add_light: " + problem);
+        }
+    });
+    t.set_function("move_light",
+                   [w](sol::this_state s, const sol::object &id, const sol::object &x,
+                       const sol::object &y) {
+                       return w->move_light(light_id(s, id),
+                                            number(s, x, "world.move_light: x", -1e6, 1e6, 0),
+                                            number(s, y, "world.move_light: y", -1e6, 1e6, 0));
+                   });
+    t.set_function("remove_light", [w](sol::this_state s, const sol::object &id) {
+        return w->remove_light(light_id(s, id));
+    });
+    t.set_function("light_at", [w](sol::this_state s, const sol::object &x, const sol::object &y) {
+        const LightAt at =
+                w->light_at(whole(s, x, "world.light_at: x"), whole(s, y, "world.light_at: y"));
+        sol::table out = colour_table(s, at.colour);
+        out["dx"] = at.dx;
+        out["dy"] = at.dy;
+        out["luminance"] = luminance(at.colour);
+        return out;
+    });
+    t.set_function("set_ambient", [w](sol::this_state s, const sol::object &c) {
+        if (c.get_type() == sol::type::lua_nil)
+            fail(s, "world.set_ambient takes a colour: { r =, g =, b = }");
+        w->set_ambient(colour(s, c, "world.set_ambient's colour", { }));
+    });
+    t.set_function("ambient", [w](sol::this_state s) { return colour_table(s, w->ambient()); });
+    // D6: options { range, darkvision, mask, through }.
+    t.set_function("sees",
+                   [w](sol::this_state s, const sol::object &x0, const sol::object &y0,
+                       const sol::object &x1, const sol::object &y1, const sol::object &options) {
+                       SeeFilter f;
+                       if (options.get_type() != sol::type::lua_nil) {
+                           const sol::table o = table(s, options, "world.sees' options");
+                           f.range = number(s, o["range"], "world.sees: range", 0, 1e9, f.range);
+                           f.darkvision = number(s, o["darkvision"], "world.sees: darkvision", 0,
+                                                 1e9, f.darkvision);
+                           f.mask = bits(s, o["mask"], f.mask);
+                           f.through = body(s, o["through"], "world.sees: through");
+                       }
+                       return w->sees(
+                               whole(s, x0, "world.sees: x0"), whole(s, y0, "world.sees: y0"),
+                               whole(s, x1, "world.sees: x1"), whole(s, y1, "world.sees: y1"), f);
+                   });
+}
+
+/// The player's sight (design 0020, D5, D7), as the global `sight`.
+void bind_sight_type(sol::state_view lua, World *w)
+{
+    sol::usertype<Sight> type = lua.new_usertype<Sight>("mote.Sight", sol::no_constructor);
+    type["follow"] = sol::property(
+            [](const Sight &v) -> sol::optional<double> {
+                if (v.follow == BodyId::none)
+                    return sol::nullopt;
+                return static_cast<double>(static_cast<std::uint32_t>(v.follow));
+            },
+            [](Sight &v, sol::this_state s, const sol::object &id) {
+                v.follow = body(s, id, "sight.follow");
+            });
+    const auto distance = [](float Sight::*member, const char *name) {
+        return sol::property([member](const Sight &v) { return v.*member; },
+                             [member, name](Sight &v, sol::this_state s, const sol::object &n) {
+                                 if (n.get_type() == sol::type::lua_nil)
+                                     fail(s, std::string(name) + " must be a number");
+                                 v.*member = number(s, n, name, 0, 1e9, 0);
+                             });
+    };
+    type["darkvision"] = distance(&Sight::darkvision, "sight.darkvision");
+    type["range"] = distance(&Sight::range, "sight.range");
+    const auto offset = [](float Sight::*member, const char *name) {
+        return sol::property([member](const Sight &v) { return v.*member; },
+                             [member, name](Sight &v, sol::this_state s, const sol::object &n) {
+                                 if (n.get_type() == sol::type::lua_nil)
+                                     fail(s, std::string(name) + " must be a number");
+                                 v.*member = number(s, n, name, -1e6, 1e6, 0);
+                             });
+    };
+    type["eye_x"] = offset(&Sight::eye_x, "sight.eye_x");
+    type["eye_y"] = offset(&Sight::eye_y, "sight.eye_y");
+    type["on"] = sol::readonly_property(&Sight::on);
+    type["seen_count"] = sol::readonly_property(
+            [](const Sight &v) { return static_cast<double>(v.seen_count()); });
+    type["remembered_count"] = sol::readonly_property(
+            [](const Sight &v) { return static_cast<double>(v.remembered_count()); });
+    type["viewpoints"] = sol::readonly_property(
+            [](const Sight &v) { return static_cast<double>(v.viewpoints.size()); });
+    // A viewpoint (design 0020): { x, y, radius, seconds, through_walls }; seconds nil for
+    // ever.
+    type["viewpoint"] = [](Sight &v, sol::this_state s, const sol::object &def) {
+        const sol::table t = table(s, def, "sight:viewpoint's viewpoint");
+        Viewpoint p;
+        const sol::object x = t["x"];
+        const sol::object y = t["y"];
+        if (x.get_type() == sol::type::lua_nil || y.get_type() == sol::type::lua_nil)
+            fail(s, "sight:viewpoint needs x and y");
+        p.x = number(s, t["x"], "viewpoint.x", -1e6, 1e6, 0);
+        p.y = number(s, t["y"], "viewpoint.y", -1e6, 1e6, 0);
+        p.radius = number(s, t["radius"], "viewpoint.radius", 0, 4096, p.radius);
+        const sol::object seconds = t["seconds"];
+        if (seconds.get_type() != sol::type::lua_nil) {
+            p.ticks = static_cast<int>(
+                    std::lround(number(s, seconds, "viewpoint.seconds", 0, 1e6, 0) * 60.0f));
+        }
+        const sol::object walls = t["through_walls"];
+        if (walls.get_type() != sol::type::lua_nil) {
+            if (walls.get_type() != sol::type::boolean)
+                fail(s, "viewpoint.through_walls must be a boolean");
+            p.through_walls = walls.as<bool>();
+        }
+        v.viewpoints.push_back(p);
+    };
+    type["clear_viewpoints"] = [](Sight &v) { v.viewpoints.clear(); };
+    type["seen"] = [](const Sight &v, sol::this_state s, const sol::object &x,
+                      const sol::object &y) {
+        return v.seen(whole(s, x, "sight:seen: x"), whole(s, y, "sight:seen: y"));
+    };
+    type["remembered"] = [](const Sight &v, sol::this_state s, const sol::object &x,
+                            const sol::object &y) {
+        return v.remembered(whole(s, x, "sight:remembered: x"), whole(s, y, "sight:remembered: y"));
+    };
+    type["forget"] = [](Sight &v) { v.forget(); };
+    // Remembers the whole world as it is: a scroll of magic mapping.
+    type["reveal"] = [w](Sight &) { w->remember_all(); };
+    lua["sight"] = &w->sight();
+}
+
+} // namespace
+
+void bind_light(sol::state_view lua, World &world)
+{
+    sol::table t = lua["world"];
+    bind_lights(t, &world);
+    bind_sight_type(lua, &world);
+}
+
+} // namespace mote

@@ -58,7 +58,7 @@ public:
     /// Draws `world` through `view` into a target `width` × `height`, and reads back the
     /// target and the cell image.
     void draw(WorldRenderer &renderer, const World &world, const View &view, int width, int height,
-              Image &frame, Image &cells)
+              Image &frame, Image &cells, Image *light = nullptr)
     {
         if (target != nullptr)
             SDL_ReleaseGPUTexture(device, target);
@@ -88,6 +88,8 @@ public:
         Readback frame_back(device);
         frame_back.ask();
         renderer.cells().ask();
+        if (light != nullptr)
+            renderer.light().ask();
         copy = SDL_BeginGPUCopyPass(commands);
         SDL_GPUTextureRegion region{ };
         region.texture = target;
@@ -103,8 +105,11 @@ public:
         SDL_ReleaseGPUFence(device, fence);
         frame_back.done();
         renderer.cells().done();
+        renderer.light().done();
         REQUIRE(frame_back.take(frame));
         REQUIRE(renderer.cells().take(cells));
+        if (light != nullptr)
+            REQUIRE(renderer.light().take(*light));
     }
 
     SDL_GPUDevice *device = nullptr;
@@ -224,4 +229,51 @@ TEST_CASE("the composite draws bars beyond the world, and the overlay over all",
     // In the world, a stone cell, half way to red too.
     const std::uint32_t stone = pixel(frame, 64, 60);
     CHECK((stone & 0xff) > ((stone >> 8) & 0xff) + 40);
+}
+
+TEST_CASE("the composite lights seen cells, dims remembered ones, and hides the rest",
+          "[renderer][light]")
+{
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    World world = scene();
+    world.set_ambient({ 0.5f, 0.5f, 0.5f });
+    // A viewpoint on the left half sees it; then, moved right, the left is remembered.
+    world.sight().viewpoints.push_back({ .x = 16, .y = 36, .radius = 10, .through_walls = true });
+    world.step();
+    world.sight().viewpoints[0].x = 44;
+    world.step();
+    const auto unlit = colours(world);
+    Camera camera;
+    camera.set_scale(1);
+    const View view = camera.update(0, world, 64, 64);
+    Image frame;
+    Image cells;
+    Image light;
+    gpu.draw(renderer, world, view, 64, 64, frame, cells, &light);
+    const auto channel = [](std::uint32_t p, int c) {
+        return static_cast<int>(p >> (8U * static_cast<unsigned>(c)) & 0xffU);
+    };
+    // Seen: the water at (44, 36), at half light.
+    const std::uint32_t seen = pixel(frame, 44, 36);
+    const std::uint32_t seen_was = unlit[36 * 64 + 44];
+    for (int c = 0; c < 3; ++c) {
+        INFO("channel " << c);
+        CHECK(std::abs(channel(seen, c) - (channel(seen_was, c) + 1) / 2) <= 2);
+    }
+    // Remembered: sand at (16, 36), dimmer than the cell, and greyer.
+    const std::uint32_t remembered = pixel(frame, 16, 36);
+    const std::uint32_t remembered_was = unlit[36 * 64 + 16];
+    CHECK(channel(remembered, 0) < channel(remembered_was, 0) / 2);
+    CHECK(channel(remembered, 0) > 0);
+    CHECK(channel(remembered, 0) - channel(remembered, 2)
+          < channel(remembered_was, 0) - channel(remembered_was, 2));
+    // Unknown: black.
+    CHECK((pixel(frame, 30, 5) & 0xffffff) == 0);
+    // The light image, as Sonde shows it: half grey where seen, white where remembered (it
+    // is drawn as it was), black where unknown.
+    REQUIRE(light.width == cells.width);
+    CHECK(std::abs(channel(pixel(light, 44, 36), 0) - 128) <= 1);
+    CHECK(channel(pixel(light, 16, 36), 0) == 255);
+    CHECK((pixel(light, 30, 5) & 0xffffff) == 0);
 }

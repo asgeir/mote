@@ -110,6 +110,7 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "shapes", world.shape_count() },
                                      { "particles", world.particle_count() },
                                      { "hits", world.hits().size() },
+                                     { "light_ms", world.light_seconds() * 1000.0 },
                                  };
                              } };
     object.write = [&state](const std::string &name, const Sonde::Value &value) {
@@ -454,6 +455,119 @@ std::string following(const Camera &camera)
     return "point " + std::to_string(target->point.x) + ", " + std::to_string(target->point.y);
 }
 
+/// A colour as text: "r g b".
+std::string colour_text(const Colour &c)
+{
+    char text[64];
+    std::snprintf(text, sizeof text, "%.3g %.3g %.3g", static_cast<double>(c.r),
+                  static_cast<double>(c.g), static_cast<double>(c.b));
+    return text;
+}
+
+/// The light (design 0020): the ambient light, the lights, and what glows.
+Sonde::PortObject light_object(World &world)
+{
+    Sonde::PortObject object{ "mote::Lighting", "light", [&world] {
+                                 const Colour a = world.ambient();
+                                 return Sonde::Values{
+                                     { "ambient_r", static_cast<double>(a.r) },
+                                     { "ambient_g", static_cast<double>(a.g) },
+                                     { "ambient_b", static_cast<double>(a.b) },
+                                     { "lights", world.light_count() },
+                                     { "glowing_cells", world.glowing_cells() },
+                                     { "light_ms", world.light_seconds() * 1000.0 },
+                                 };
+                             } };
+    object.write = [&world](const std::string &name, const Sonde::Value &value) {
+        const auto &v = value.variant();
+        double number = 0;
+        if (const auto *i = std::get_if<std::int64_t>(&v))
+            number = static_cast<double>(*i);
+        else if (const auto *d = std::get_if<double>(&v))
+            number = *d;
+        else
+            return false;
+        if (!std::isfinite(number) || number < 0)
+            return false;
+        Colour a = world.ambient();
+        float *channel = name == "ambient_r" ? &a.r
+                : name == "ambient_g"        ? &a.g
+                : name == "ambient_b"        ? &a.b
+                                             : nullptr;
+        if (!channel)
+            return false;
+        *channel = static_cast<float>(number);
+        world.set_ambient(a);
+        return true;
+    };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "light_at",
+          { "x", "y" },
+          [&world](Args a) {
+              const LightAt at = world.light_at(int_argument(a, "x"), int_argument(a, "y"));
+              char text[64];
+              std::snprintf(text, sizeof text, " from %.2f %.2f", static_cast<double>(at.dx),
+                            static_cast<double>(at.dy));
+              return Sonde::Value(colour_text(at.colour) + text);
+          } },
+    };
+    return object;
+}
+
+/// What the player sees and remembers (design 0020, D5 and D7).
+Sonde::PortObject sight_object(World &world)
+{
+    Sonde::PortObject object{ "mote::Sight", "sight", [&world] {
+                                 const Sight &s = world.sight();
+                                 return Sonde::Values{
+                                     { "on", s.on() },
+                                     { "following", static_cast<std::int64_t>(s.follow) },
+                                     { "darkvision", static_cast<double>(s.darkvision) },
+                                     { "range", static_cast<double>(s.range) },
+                                     { "viewpoints", s.viewpoints.size() },
+                                     { "seen_cells", s.seen_count() },
+                                     { "remembered_cells", s.remembered_count() },
+                                 };
+                             } };
+    object.write = [&world](const std::string &name, const Sonde::Value &value) {
+        const auto &v = value.variant();
+        double number = 0;
+        if (const auto *i = std::get_if<std::int64_t>(&v))
+            number = static_cast<double>(*i);
+        else if (const auto *d = std::get_if<double>(&v))
+            number = *d;
+        else
+            return false;
+        if (!std::isfinite(number) || number < 0)
+            return false;
+        Sight &s = world.sight();
+        if (name == "darkvision")
+            s.darkvision = static_cast<float>(number);
+        else if (name == "range")
+            s.range = static_cast<float>(number);
+        else
+            return false;
+        return true;
+    };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "reveal",
+          { },
+          [&world](Args) {
+              world.remember_all();
+              return Sonde::Value(world.sight().remembered_count());
+          } },
+        { "forget",
+          { },
+          [&world](Args) {
+              world.sight().forget();
+              return Sonde::Value(true);
+          } },
+    };
+    return object;
+}
+
 Sonde::PortObject camera_object(Camera &camera)
 {
     Sonde::PortObject object{ "mote::Camera", "camera", [&camera] {
@@ -596,8 +710,15 @@ Introspection::Introspection(std::string name, std::string version)
             "the sandbox's tools, and \"window\", in points, for the panel. Text input "
             "isn't taken. A click on a cell out of the camera's view is refused. "
             "window_screenshot takes the window as shown, \"world\" as the whole world at "
-            "a pixel a cell, and \"render.cells\" as the renderer's image of the cells in "
-            "view. camera shows the view (its centre x and y in cells, width, height and "
+            "a pixel a cell (all of it, seen or not), \"render.cells\" as the renderer's "
+            "image of the cells in view as the player knows them, and \"render.light\" as "
+            "its light there (unseen cells black). light shows the ambient light (ambient_r, "
+            "_g, _b, writable), how many lights and glowing cells there are, and the light "
+            "pass's time; light_at(x, y) gives a cell's light and where it comes from. sight "
+            "is what the player sees: what it follows, darkvision and range (writable), how "
+            "many cells are seen now and remembered; reveal() fills the memory, as a scroll "
+            "of magic mapping does, and forget() empties it. camera shows the view (its centre x "
+            "and y in cells, width, height and "
             "scale in pixels a cell), what it follows, and its trauma; set scale, lead, "
             "smoothing or trauma; pan(x, y, seconds) and zoom(scale, seconds) queue moves, "
             "busy while they run; follow(body), fit(), snap() and shake(amount). renderer "
@@ -619,6 +740,8 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(pixel_bodies(world));
     d->port.addObject(characters(world));
     d->port.addObject(lua(scripts));
+    d->port.addObject(light_object(world));
+    d->port.addObject(sight_object(world));
 }
 
 void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera,
@@ -663,6 +786,10 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                     },
             .input =
                     [id, &mapping](const Sonde::InputEvent &event) {
+                        using Kind = Sonde::InputEvent::Kind;
+                        // A key has no place: only the pointer's events are checked.
+                        if (event.kind == Kind::KeyDown || event.kind == Kind::KeyUp)
+                            return push(id, event, 0, 0);
                         const float cx = static_cast<float>(event.x) + 0.5f;
                         const float cy = static_cast<float>(event.y) + 0.5f;
                         if (!mapping.shows(cx, cy)) {
@@ -687,37 +814,40 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         std::memcpy(frame.rgba.data(), rgba.data(), frame.rgba.size());
                         return true;
                     } });
-    // The renderer's passes, for screenshots only (D9).
-    d->port.addSurface(
-            Sonde::Surface{ .name = "render.cells",
-                            .size =
-                                    [&renderer] {
-                                        return Sonde::SurfaceSize{
-                                            .width = static_cast<double>(renderer.cells_wide()),
-                                            .height = static_cast<double>(renderer.cells_high()),
-                                            .devicePixelRatio = 1
-                                        };
-                                    },
-                            .input = [](const Sonde::InputEvent &) -> bool {
-                                throw std::invalid_argument("render.cells is for screenshots only");
-                            },
-                            .frame =
-                                    [&renderer](Sonde::SurfaceFrame &frame) {
-                                        Image image;
-                                        if (renderer.cells().take(image)) {
-                                            frame = frame_of(std::move(image));
-                                            return true;
-                                        }
-                                        renderer.cells().ask();
-                                        return false;
-                                    } });
+    // The renderer's passes, for screenshots only (D9; design 0020, D8).
+    const auto pass = [&renderer](std::string name, Readback &readback) {
+        return Sonde::Surface{ .name = name,
+                               .size =
+                                       [&renderer] {
+                                           return Sonde::SurfaceSize{
+                                               .width = static_cast<double>(renderer.cells_wide()),
+                                               .height = static_cast<double>(renderer.cells_high()),
+                                               .devicePixelRatio = 1
+                                           };
+                                       },
+                               .input = [name](const Sonde::InputEvent &) -> bool {
+                                   throw std::invalid_argument(name + " is for screenshots only");
+                               },
+                               .frame =
+                                       [&readback](Sonde::SurfaceFrame &frame) {
+                                           Image image;
+                                           if (readback.take(image)) {
+                                               frame = frame_of(std::move(image));
+                                               return true;
+                                           }
+                                           readback.ask();
+                                           return false;
+                                       } };
+    };
+    d->port.addSurface(pass("render.cells", renderer.cells()));
+    d->port.addSurface(pass("render.light", renderer.light()));
     d->camera = d->port.addObject(camera_object(camera));
     const std::string backend(window.backend());
     d->renderer = d->port.addObject(
             Sonde::PortObject{ "mote::Renderer", "renderer", [backend, &renderer] {
                                   return Sonde::Values{
                                       { "backend", backend },
-                                      { "passes", std::string("render.cells") },
+                                      { "passes", std::string("render.cells, render.light") },
                                       { "cells_wide", renderer.cells_wide() },
                                       { "cells_high", renderer.cells_high() },
                                   };
@@ -729,6 +859,7 @@ void Introspection::hide_surfaces()
     d->port.removeSurface("window");
     d->port.removeSurface("world");
     d->port.removeSurface("render.cells");
+    d->port.removeSurface("render.light");
     if (d->camera)
         d->port.removeObject(*d->camera);
     if (d->renderer)

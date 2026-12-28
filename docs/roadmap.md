@@ -39,7 +39,10 @@ own. The requirements below were settled in discussion with the maintainer
    OpenGL, an image of the visible cells and a composite to the window, the camera, and
    Sonde screenshots. Done: "Implement design 0019: the GPU renderer and the camera"
    (2026-12-28).
-2. **Light, sight and memory.**
+2. **Light, sight and memory** ([design 0020](design/0020-light-sight-and-memory.md)):
+   light in the tick from lights and glowing materials, with flicker; the player's field
+   of view, darkvision and memory; `world.sees` for creatures; a light image in the
+   composite. Done: "Implement design 0020: light, sight and memory" (2026-12-28).
 3. **How materials look,** with coatings.
 4. **Visual particles and wind.**
 5. **Post-processing.**

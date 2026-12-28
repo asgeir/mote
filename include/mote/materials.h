@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +17,26 @@ constexpr std::uint32_t rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b) noex
     return std::uint32_t{ r } | std::uint32_t{ g } << 8 | std::uint32_t{ b } << 16
             | std::uint32_t{ 0xff } << 24;
 }
+
+/// A colour of light, linear, each part from 0 up: 1 is full, more is brighter (design
+/// 0020).
+struct Colour
+{
+    float r = 0;
+    float g = 0;
+    float b = 0;
+};
+
+/// How a glow or a light wavers (design 0020, D4): smooth noise in time and space, from
+/// the tick, the place and the world's seed only, so it is the same each run.
+struct Flicker
+{
+    float amount = 0; ///< How far the brightness dips, from 0 (steady) to 1.
+    /// What the colour moves towards as it dips; by default it keeps its colour.
+    std::optional<Colour> colour = { };
+    float rate = 6; ///< Changes a second.
+    float size = 4; ///< Cells across a patch that wavers together.
+};
 
 /// How a material moves (design 0003, D2): the engine has one routine for each.
 enum class State : std::uint8_t { solid, powder, liquid, gas };
@@ -39,6 +60,12 @@ struct MaterialDef
     std::uint8_t lifetime_variation = 0;
     /// What it becomes when its lifetime runs out.
     std::string becomes = "air";
+    /// The light it gives off (design 0020, D3, D4); none by default.
+    Colour glow = { };
+    /// The fraction of light a cell of it passes on, from 0 to 1 (design 0020, D4). By
+    /// default, by its state: solids and powders 0, liquids 0.9, gases 1.
+    std::optional<float> clarity = { };
+    Flicker flicker = { };
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

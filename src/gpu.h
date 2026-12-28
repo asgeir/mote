@@ -59,6 +59,7 @@ private:
     int m_width = 0;
     int m_height = 0;
     bool m_bgra = false;
+    bool m_half = false; ///< Four half floats a texel, shown as bytes from 0 to 1.
     Image m_image;
 };
 

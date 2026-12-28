@@ -28,7 +28,9 @@ std::size_t World::Saved::bytes() const noexcept
         return 0;
     std::size_t n = sizeof(Data) + d->cells.size() * sizeof(detail::Cell)
             + d->chunks.size() * sizeof(d->chunks[0])
-            + d->particles.size() * sizeof(detail::Particle);
+            + d->particles.size() * sizeof(detail::Particle)
+            + d->memory.size() * sizeof(std::uint32_t)
+            + d->lights.size() * sizeof(detail::LightSlot);
     for (const SavedBody &body : d->bodies) {
         n += sizeof(SavedBody) + body.cells.size() * sizeof(detail::Cell)
                 + body.stamped.size() * sizeof(detail::Stamp) + body.was.size() * sizeof(int);
@@ -52,6 +54,11 @@ World::Saved World::save() const
     for (const detail::Chunk &chunk : d->chunks)
         data->chunks.emplace_back(chunk.current, chunk.next);
     data->particles = d->particles;
+    // Design 0020: a floor keeps its lights, its ambient light, and what the player saw.
+    data->lights = d->lighting.lights;
+    data->next_light = d->lighting.next_id;
+    data->ambient = d->lighting.ambient;
+    data->memory = SightAccess::memory(d->sight);
     for (std::uint32_t slot = 1; slot < d->bodies.size(); ++slot) {
         const Body &body = d->bodies[slot];
         if (body.id == 0)
@@ -133,6 +140,17 @@ void World::load(const Saved &saved)
         }
         d->next_id = std::max(d->next_id, saved_body.id + 1);
     }
+    d->lighting.lights = data.lights;
+    d->lighting.next_id = std::max(d->lighting.next_id, data.next_light);
+    d->lighting.ambient = data.ambient;
+    auto &memory = SightAccess::memory(d->sight);
+    memory = data.memory;
+    if (memory.size() != d->cells.size())
+        memory.assign(d->cells.size(), 0);
+    SightAccess::width(d->sight) = d->width;
+    SightAccess::now(d->sight).assign(d->cells.size(), 0);
+    d->lighting.look_everywhere = true;
+    SightAccess::seen_count(d->sight) = 0;
 }
 
 } // namespace mote

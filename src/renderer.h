@@ -15,8 +15,10 @@ class World;
 /// Draws the world in two steps (design 0019, D3): the cells the camera's view shows, at
 /// one pixel a cell, into the cell image; then the composite, which draws that image to
 /// the target at the view's scale, offset and turn, through sharp bilinear filtering,
-/// with the view's overlay. Today the cell image's colours come from the CPU
-/// (World::colour); the next designs add passes at cell resolution there.
+/// with the view's overlay. The cell image's colours come from the CPU, as the player is
+/// shown them (World::shown), and so does the light image beside it, which the composite
+/// multiplies in, and which says which cells are seen, remembered or unknown (design
+/// 0020, D8).
 class WorldRenderer
 {
 public:
@@ -36,6 +38,8 @@ public:
 
     /// The cell image as the composite last took it, for Sonde's "render.cells" (D9).
     Readback &cells() noexcept { return *m_cells_readback; }
+    /// The light image, for Sonde's "render.light" (design 0020, D8).
+    Readback &light() noexcept { return *m_light_readback; }
     /// Downloads what is asked for, in `copy`, after the frame's render pass.
     void capture(SDL_GPUCopyPass *copy);
     /// The cell image's size, in cells, and where it starts in the world.
@@ -49,16 +53,21 @@ private:
     SDL_GPUGraphicsPipeline *m_pipeline = nullptr;
     SDL_GPUSampler *m_sampler = nullptr;
     SDL_GPUTexture *m_texture = nullptr;
+    SDL_GPUTexture *m_light = nullptr; ///< Four half floats a cell (design 0020, D8).
     int m_capacity_w = 0;
     int m_capacity_h = 0;
     SDL_GPUTransferBuffer *m_upload = nullptr;
     std::uint32_t m_upload_bytes = 0;
     std::vector<std::uint32_t> m_rgba;
+    SDL_GPUTransferBuffer *m_light_upload = nullptr;
+    std::uint32_t m_light_upload_bytes = 0;
+    std::vector<std::uint16_t> m_halves;
     int m_rect_x = 0; ///< The cell image's origin in the world.
     int m_rect_y = 0;
     int m_rect_w = 0;
     int m_rect_h = 0;
     std::unique_ptr<Readback> m_cells_readback;
+    std::unique_ptr<Readback> m_light_readback;
 };
 
 } // namespace mote

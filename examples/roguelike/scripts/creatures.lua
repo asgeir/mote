@@ -80,8 +80,9 @@ end
 -- doesn't hide another behind it (design 0018).
 local sight = { mask = 3 }
 
--- Whether the creature `id` sees `target` (design 0013, D3): a line from its eye, a cell
--- below its top, to the target's middle meets nothing but characters, within `range`.
+-- Whether the creature `id` sees `target` (design 0013, D3; design 0020, D6): a line
+-- from its eye, a cell below its top, to the target's middle meets nothing but
+-- characters, within `range`, and the target is lit or within the kind's darkvision.
 function creatures.sees(game, id, target, range)
     if target == game.player and game.health <= 0 then
         return false
@@ -95,7 +96,11 @@ function creatures.sees(game, id, target, range)
         return false
     end
     local eye = math.floor(me.y - size(game, id).height / 2 + 1)
-    return world.cast(math.floor(me.x), eye, math.floor(you.x), math.floor(you.y), sight) == nil
+    local c = game.creatures[id]
+    local k = c and creatures.kinds[c.kind]
+    sight.range, sight.through = range, id
+    sight.darkvision = k and k.darkvision or 0
+    return world.sees(math.floor(me.x), eye, math.floor(you.x), math.floor(you.y), sight)
 end
 
 -- Whether `key` is a foe of the creature `c` (D2): by its side, or by a grudge.
@@ -242,7 +247,7 @@ end
 -- The items lying in the world, still, by list and id: what a creature may pick up.
 local function lying_items(game)
     local out = {}
-    for _, list in ipairs({ game.bottles, game.scrolls, game.amulets }) do
+    for _, list in ipairs({ game.bottles, game.scrolls, game.amulets, game.torches }) do
         local ids = {}
         for id in pairs(list) do
             ids[#ids + 1] = id
@@ -506,7 +511,7 @@ actions.pick_up = {
                 world.steer(s.id, 0, false, false)
                 local game, c = s.game, s.m
                 local id = c.target
-                for _, list in ipairs({ game.bottles, game.scrolls, game.amulets }) do
+                for _, list in ipairs({ game.bottles, game.scrolls, game.amulets, game.torches }) do
                     local item = id and list[id]
                     if item then
                         list[id] = nil

@@ -44,7 +44,9 @@ constexpr int texture_step = 64;
 } // namespace
 
 WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
-    : m_device(device), m_cells_readback(std::make_unique<Readback>(device))
+    : m_device(device),
+      m_cells_readback(std::make_unique<Readback>(device)),
+      m_light_readback(std::make_unique<Readback>(device))
 {
     SDL_GPUShader *vertex =
             make_shader(device, SDL_GPU_SHADERSTAGE_VERTEX, shaders::fullscreen_vert_spv,
@@ -52,7 +54,7 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
     SDL_GPUShader *fragment = nullptr;
     try {
         fragment = make_shader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, shaders::composite_frag_spv,
-                               shaders::composite_frag_msl, 1, 1);
+                               shaders::composite_frag_msl, 2, 1);
     } catch (...) {
         SDL_ReleaseGPUShader(device, vertex);
         throw;
@@ -87,10 +89,15 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
 WorldRenderer::~WorldRenderer()
 {
     m_cells_readback.reset();
+    m_light_readback.reset();
     if (m_upload != nullptr)
         SDL_ReleaseGPUTransferBuffer(m_device, m_upload);
+    if (m_light_upload != nullptr)
+        SDL_ReleaseGPUTransferBuffer(m_device, m_light_upload);
     if (m_texture != nullptr)
         SDL_ReleaseGPUTexture(m_device, m_texture);
+    if (m_light != nullptr)
+        SDL_ReleaseGPUTexture(m_device, m_light);
     if (m_sampler != nullptr)
         SDL_ReleaseGPUSampler(m_device, m_sampler);
     if (m_pipeline != nullptr)
@@ -108,6 +115,9 @@ void WorldRenderer::grow(int width, int height)
     const int h = std::max(m_capacity_h, round_up(height));
     if (m_texture != nullptr)
         SDL_ReleaseGPUTexture(m_device, m_texture);
+    if (m_light != nullptr)
+        SDL_ReleaseGPUTexture(m_device, m_light);
+    m_texture = m_light = nullptr;
     SDL_GPUTextureCreateInfo info{ };
     info.type = SDL_GPU_TEXTURETYPE_2D;
     info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -118,6 +128,10 @@ void WorldRenderer::grow(int width, int height)
     info.num_levels = 1;
     m_texture = SDL_CreateGPUTexture(m_device, &info);
     if (m_texture == nullptr)
+        fail("SDL_CreateGPUTexture");
+    info.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    m_light = SDL_CreateGPUTexture(m_device, &info);
+    if (m_light == nullptr)
         fail("SDL_CreateGPUTexture");
     m_capacity_w = w;
     m_capacity_h = h;
@@ -153,34 +167,42 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
         return;
 
     grow(m_rect_w, m_rect_h);
-    m_rgba.resize(static_cast<std::size_t>(m_rect_w) * static_cast<std::size_t>(m_rect_h));
-    world.colour(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba);
-    const auto bytes = static_cast<std::uint32_t>(m_rgba.size() * sizeof(std::uint32_t));
-    if (bytes > m_upload_bytes) {
-        if (m_upload != nullptr)
-            SDL_ReleaseGPUTransferBuffer(m_device, m_upload);
-        SDL_GPUTransferBufferCreateInfo info{ };
-        info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-        info.size = bytes;
-        m_upload = SDL_CreateGPUTransferBuffer(m_device, &info);
-        if (m_upload == nullptr)
-            fail("SDL_CreateGPUTransferBuffer");
-        m_upload_bytes = bytes;
-    }
-    void *mapped = SDL_MapGPUTransferBuffer(m_device, m_upload, true);
-    if (mapped == nullptr)
-        fail("SDL_MapGPUTransferBuffer");
-    std::memcpy(mapped, m_rgba.data(), bytes);
-    SDL_UnmapGPUTransferBuffer(m_device, m_upload);
-    SDL_GPUTextureTransferInfo from{ };
-    from.transfer_buffer = m_upload;
-    from.pixels_per_row = static_cast<Uint32>(m_rect_w);
-    SDL_GPUTextureRegion to{ };
-    to.texture = m_texture;
-    to.w = static_cast<Uint32>(m_rect_w);
-    to.h = static_cast<Uint32>(m_rect_h);
-    to.d = 1;
-    SDL_UploadToGPUTexture(copy, &from, &to, false);
+    const std::size_t n = static_cast<std::size_t>(m_rect_w) * static_cast<std::size_t>(m_rect_h);
+    m_rgba.resize(n);
+    m_halves.resize(4 * n);
+    world.shown(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba, m_halves);
+    const auto send = [&](SDL_GPUTransferBuffer *&buffer, std::uint32_t &capacity, const void *data,
+                          std::uint32_t bytes, SDL_GPUTexture *texture) {
+        if (bytes > capacity) {
+            if (buffer != nullptr)
+                SDL_ReleaseGPUTransferBuffer(m_device, buffer);
+            SDL_GPUTransferBufferCreateInfo info{ };
+            info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+            info.size = bytes;
+            buffer = SDL_CreateGPUTransferBuffer(m_device, &info);
+            if (buffer == nullptr)
+                fail("SDL_CreateGPUTransferBuffer");
+            capacity = bytes;
+        }
+        void *mapped = SDL_MapGPUTransferBuffer(m_device, buffer, true);
+        if (mapped == nullptr)
+            fail("SDL_MapGPUTransferBuffer");
+        std::memcpy(mapped, data, bytes);
+        SDL_UnmapGPUTransferBuffer(m_device, buffer);
+        SDL_GPUTextureTransferInfo from{ };
+        from.transfer_buffer = buffer;
+        from.pixels_per_row = static_cast<Uint32>(m_rect_w);
+        SDL_GPUTextureRegion to{ };
+        to.texture = texture;
+        to.w = static_cast<Uint32>(m_rect_w);
+        to.h = static_cast<Uint32>(m_rect_h);
+        to.d = 1;
+        SDL_UploadToGPUTexture(copy, &from, &to, false);
+    };
+    send(m_upload, m_upload_bytes, m_rgba.data(),
+         static_cast<std::uint32_t>(n * sizeof(std::uint32_t)), m_texture);
+    send(m_light_upload, m_light_upload_bytes, m_halves.data(),
+         static_cast<std::uint32_t>(m_halves.size() * sizeof(std::uint16_t)), m_light);
 }
 
 void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass,
@@ -202,22 +224,29 @@ void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
         u.turn[2] = u.turn[3] = 0;
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
-    const SDL_GPUTextureSamplerBinding binding{ m_texture, m_sampler };
-    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    const std::array<SDL_GPUTextureSamplerBinding, 2> bindings{ { { m_texture, m_sampler },
+                                                                  { m_light, m_sampler } } };
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 2);
     SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 }
 
 void WorldRenderer::capture(SDL_GPUCopyPass *copy)
 {
-    if (!m_cells_readback->asked() || m_rect_w == 0 || m_rect_h == 0)
+    if (m_rect_w == 0 || m_rect_h == 0)
         return;
     SDL_GPUTextureRegion region{ };
-    region.texture = m_texture;
     region.w = static_cast<Uint32>(m_rect_w);
     region.h = static_cast<Uint32>(m_rect_h);
     region.d = 1;
-    m_cells_readback->download(copy, region, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    if (m_cells_readback->asked()) {
+        region.texture = m_texture;
+        m_cells_readback->download(copy, region, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    }
+    if (m_light_readback->asked()) {
+        region.texture = m_light;
+        m_light_readback->download(copy, region, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT);
+    }
 }
 
 } // namespace mote
