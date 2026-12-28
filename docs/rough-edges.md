@@ -12,6 +12,27 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: A character can wedge in a notch of rough floor and never get out.** While
+  checking design 0018 through Sonde, an awake goblin chasing the player on floor 2 (run
+  1) stopped at x 122 for good: it sat in one of the floor's "bites" (design 0011's
+  roughening, `world.carve_circle` of radius 2), about 4 cells wide and 2 deep, with
+  throttle −1 and `vx` near 0, `on_ground` flickering. The controller finds the ground
+  with one ray straight down from the capsule's middle (`World::Impl::steer` in
+  `src/characters.cpp`); in a notch narrower than the capsule, that ray meets the
+  notch's sloped side, steeper than `min_ground_normal` (0.7), so the ground isn't
+  walkable: no walking force, and no jump, which wants walkable ground. Shown by
+  `lua.run`: `g = require('monsters').spawn(game, 'goblin', 126, 71)
+  game.creatures[g].state = 'awake'` there, then `world.character(g)` each second.
+  Monsters have had it since design 0011 roughened the floors; people (design 0018) made
+  it show, as they walk more. A second case, the same run: an adventurer following the
+  player jumped over them to reach that goblin (design 0018) and came down on the
+  player's head, at y 54 above the player's 63. The ray met the top of the player's
+  capsule, too steep to stand on, so it stayed there, throttle 1 and `vx` 0, not on the
+  ground and unable to jump off. Fix: probe the ground as Box2D's mover sample can, with
+  a shape cast (a circle the capsule's width) or rays at the capsule's two sides as well
+  as its middle, and take the most walkable hit; and let a character that is on
+  something too steep to stand on slide off it, or jump from it.
+
 - **2026-12-27: Sonde: `input_keys` can't hold one key while it presses another.** To
   check designs 0011 and 0012 through Sonde, the player had to cross floor 0's pools and
   jump its wall: hold D, and press Space on the way. `input_keys` takes a key sequence

@@ -14,7 +14,7 @@
 -- air tiles and a stone lintel; a fountain's spout is above a basin of stone. A room with
 -- a fountain has a drain in its floor, a little way from the basin.
 
-return {
+local rooms = {
     -- Through, with a bump and a platform.
     {
         "####################",
@@ -196,3 +196,50 @@ return {
         "####################",
     },
 }
+
+-- The shops (design 0018, D7): a room of its own, with one door, set in place of a room
+-- off the path. "left" opens on its left side, "right" on its right.
+--   k  where the shopkeeper stands      s  an item for sale
+-- `inside` is the shop, in tiles: all of it within the door, the shopkeeper's place
+-- included, so that only going out past the door is leaving. `door` is the column the
+-- shopkeeper stands in to block the way out.
+rooms.shops = {
+    left = {
+        tiles = {
+            "####################",
+            "####################",
+            "####################",
+            "####################",
+            "####################",
+            "#######..........###",
+            ".................###",
+            "..................##",
+            "...k.......s.s.s.s##",
+            "####################",
+            "####################",
+            "####################",
+        },
+        inside = { c0 = 3, c1 = 18, r0 = 6, r1 = 9 },
+        door = 2,
+    },
+    right = {
+        tiles = {
+            "####################",
+            "####################",
+            "####################",
+            "####################",
+            "####################",
+            "###..........#######",
+            "###.................",
+            "##..................",
+            "##s.s.s.s.......k...",
+            "####################",
+            "####################",
+            "####################",
+        },
+        inside = { c0 = 3, c1 = 18, r0 = 6, r1 = 9 },
+        door = 19,
+    },
+}
+
+return rooms

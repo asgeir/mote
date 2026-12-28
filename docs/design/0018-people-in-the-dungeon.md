@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-27 |
-| **Updated** | 2026-12-27 |
+| **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0018: people in the dungeon" (2026-12-28) |
 | **Updates** | [0013](0013-monsters.md) (monsters as one kind of creature), [0017](0017-minds-goals-and-plans.md) (facts about a foe, not the player) |
 | **Related** | [0012](0012-items-and-identification.md) (items, and learning what they are), [0016](0016-the-game-loop.md) (kept floors) |
 
@@ -312,6 +313,46 @@ spawns them beside the player and puts their records back, with new ids.
 
 The M window lists people as well as monsters, with their side, their foe and, for a
 follower, its leader. An agent reads `game.creatures` through `lua.run`.
+
+## Implementation notes
+
+In "Implement design 0018: people in the dungeon" (2026-12-28):
+
+- **Sight passes characters.** Design 0013's sight stopped at the first body or
+  character on the line. With people, a follower beside the player couldn't see the
+  goblin behind them, nor the goblin the player. Sight now stops only at the terrain and
+  bodies (a cast's `mask` of 3); a door or a crate still hides.
+- **A creature jumps a character in its way** that isn't the one it goes to. Characters
+  collide, and `go` treated a character as no wall, so a follower behind the player
+  pushed against them for good.
+- **A shop's inside runs to its door,** the shopkeeper's place included. Drawn first as
+  only the room beyond the shopkeeper, the player walking to the shopkeeper to pay had
+  already left the shop, and was a thief. `test_people.cpp` checks that the
+  shopkeeper's place is inside.
+- **A shop is placed after the floor checks,** by random numbers of its own (stream
+  `depth + 0x50000`), in place of a room off the path that opens on a room beside it, so
+  a floor without a shop is the floor it was. A floor where no such room works has no
+  shop. A shop's items carry the depth with their shopkeeper's id, as an id is only a
+  floor's. The shop rooms are `rooms.shops`, apart from the templates the path draws
+  from.
+- **What isn't billed.** An item of the shop broken by someone other than the player,
+  or by the player's sword where it lies, goes on no bill: the game doesn't know who did
+  it (D9). Used, or thrown by the player and broken, it is billed.
+- **The shopkeeper chases a thief** out of the shop, unlike NetHack's, which keeps to
+  its shop; its mind has no goal that keeps it in.
+- **A rough edge in the engine** (docs/rough-edges.md, 2026-12-28): a character can
+  wedge in a notch of rough floor, or stay on another character's head, because the
+  controller finds the ground with one ray down the middle. Monsters had it already;
+  people walk more, and show it.
+- **What it costs.** As for design 0017: 600 ticks of the first level in the `ci`
+  preset's Debug build took 0.51 ms a tick with no creatures, 2.23 ms with twenty
+  goblins asleep, and 3.12 ms with them awake.
+- **Through Sonde,** on floor 2 of run 1: a murky potion picked up in the shop was
+  quoted "For you, 30 gold.", the price of acid; the shopkeeper went to its doorway;
+  walking to it and pressing T paid ("30 gold. Thank you."), after which it went back to
+  its place. Walking out owing, past it, made it a foe, and it hit the player until
+  their health was 3. An adventurer asked on floor 1 came down the stairs to floor 2
+  beside the player, and went after a goblin set on them.
 
 ## Open questions
 

@@ -8,6 +8,8 @@ changelog and the design documents keep it.
 
 ## Now
 
+- People are done: a lost adventurer who follows, and shops, with sides, grudges and
+  gold, on the minds of design 0017 ([design 0018](design/0018-people-in-the-dungeon.md)).
 - Minds are done: goals, a planner and hierarchical states for monsters, shared with
   people later; goblins that gather and throw ([design
   0017](design/0017-minds-goals-and-plans.md)).
@@ -28,9 +30,9 @@ changelog and the design documents keep it.
 
 ## Next
 
-**People in the dungeon:** a shopkeeper and a lost adventurer who follows, on the minds
-of design 0017, with sides, grudges, gold and shops ([design
-0018](design/0018-people-in-the-dungeon.md), accepted).
+The character controller's ground probe: a character can wedge in a notch of rough floor
+or stay on another's head (docs/rough-edges.md, 2026-12-28). Then a choice, still to be
+made: the production renderer's discussion ("Later"), or more of the dungeon's life.
 
 ## Later
 

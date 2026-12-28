@@ -16,18 +16,19 @@ std::string awake(Game &game, const std::string &kind, int x)
 {
     const std::string id = game.lua("require('monsters').spawn(game, '" + kind + "', "
                                     + std::to_string(x) + ", 344)");
-    game.lua("game.monsters[" + id + "].state = 'awake'");
+    game.lua("game.creatures[" + id + "].state = 'awake'");
     return id;
 }
 
 /// The plan for the goblin's actions from these facts to the goal `kill`.
 std::string plan(Game &game, const std::string &facts)
 {
-    return game.lua("(function() local monsters = require('monsters') "
-                    "local p = require('mind').plan("
-                    + facts
-                    + ", monsters.goals.kill.wants, monsters.kinds.goblin.mind.actions, "
-                      "monsters.actions) return p and table.concat(p, ',') or 'none' end)()");
+    return game.lua(
+            "(function() local monsters, creatures = require('monsters'), require('creatures') "
+            "local p = require('mind').plan("
+            + facts
+            + ", creatures.goals.kill.wants, monsters.kinds.goblin.mind.actions, "
+              "creatures.actions) return p and table.concat(p, ',') or 'none' end)()");
 }
 
 /// A wall between the player, at 30, and a monster beyond x 46.
@@ -42,17 +43,16 @@ TEST_CASE("the planner finds the cheapest plan, the same each time", "[roguelike
 {
     Game game;
     // Far, with a potion: a throw (1.5) costs less than going and biting (2).
-    CHECK(plan(game, "{ sees_player = true, knows_player = true, holds_throwable = true }")
-          == "throw");
+    CHECK(plan(game, "{ sees_foe = true, knows_foe = true, holds_throwable = true }") == "throw");
     // Near, a bite (1) costs less than a throw.
     CHECK(plan(game,
-               "{ sees_player = true, knows_player = true, near_player = true, "
+               "{ sees_foe = true, knows_foe = true, near_foe = true, "
                "holds_throwable = true }")
           == "bite");
     // Nothing to throw: go, then bite.
-    CHECK(plan(game, "{ sees_player = true, knows_player = true }") == "chase,bite");
+    CHECK(plan(game, "{ sees_foe = true, knows_foe = true }") == "chase,bite");
     // Where the player was, not seen now: go there, expecting to see them.
-    CHECK(plan(game, "{ knows_player = true }") == "chase,bite");
+    CHECK(plan(game, "{ knows_foe = true }") == "chase,bite");
     // Nothing known of the player: no plan reaches the goal.
     CHECK(plan(game, "{}") == "none");
 }
@@ -96,9 +96,9 @@ TEST_CASE("a goblin that sees a potion lying about, and no player, picks it up",
     const std::string goblin = awake(game, "goblin", 56);
     game.lua("require('items').spawn(game, { class = 'potion', kind = 'oil' }, 52, 344)");
     REQUIRE(game.run_until(
-            [&](const auto &) { return game.lua("#game.monsters[" + goblin + "].pack") == "1"; },
+            [&](const auto &) { return game.lua("#game.creatures[" + goblin + "].pack") == "1"; },
             300));
-    CHECK(game.lua("game.monsters[" + goblin + "].pack[1].kind") == "oil");
+    CHECK(game.lua("game.creatures[" + goblin + "].pack[1].kind") == "oil");
     CHECK(game.lua("next(game.bottles)") == "nil");
 }
 
@@ -108,11 +108,11 @@ TEST_CASE("a goblin that sees the player throws a potion at them, and bites when
     Game game;
     game.run(10);
     const std::string goblin = awake(game, "goblin", 56);
-    game.lua("game.monsters[" + goblin + "].pack = { { class = 'potion', kind = 'water' } }");
+    game.lua("game.creatures[" + goblin + "].pack = { { class = 'potion', kind = 'water' } }");
     REQUIRE(game.run_until(
             [&](const auto &) { return game.lua("game.message") == "The goblin throws a potion!"; },
             120));
-    CHECK(game.lua("#game.monsters[" + goblin + "].pack") == "0");
+    CHECK(game.lua("#game.creatures[" + goblin + "].pack") == "0");
     CHECK(game.lua("next(game.bottles) ~= nil") == "true");
     // Nothing left to throw: it comes, and bites.
     REQUIRE(game.run_until([&](const auto &) { return game.number("game.health") < 100; }, 600));
@@ -128,7 +128,7 @@ TEST_CASE("a goblin carries the amulet, and drops it when it dies", "[roguelike]
     game.lua("require('items').spawn(game, { class = 'amulet', kind = 'amulet', labelled = true }, "
              "52, 344)");
     REQUIRE(game.run_until(
-            [&](const auto &) { return game.lua("#game.monsters[" + goblin + "].pack") == "1"; },
+            [&](const auto &) { return game.lua("#game.creatures[" + goblin + "].pack") == "1"; },
             300));
     CHECK(game.lua("next(game.amulets)") == "nil");
     game.lua("require('monsters').hurt(game, " + goblin + ", 100)");
@@ -140,13 +140,13 @@ TEST_CASE("a mind is plain data, and a reload keeps it", "[roguelike][minds]")
     Game game;
     game.run(10);
     const std::string goblin = awake(game, "goblin", 56);
-    game.lua("game.monsters[" + goblin + "].pack = { { class = 'potion', kind = 'water' } }");
+    game.lua("game.creatures[" + goblin + "].pack = { { class = 'potion', kind = 'water' } }");
     REQUIRE(game.run_until(
             [&](const auto &) {
-                return game.lua("(game.monsters[" + goblin + "].path or {})[3]") == "aiming";
+                return game.lua("(game.creatures[" + goblin + "].path or {})[3]") == "aiming";
             },
             60));
-    const std::string mind = "(function() local m = game.monsters[" + goblin
+    const std::string mind = "(function() local m = game.creatures[" + goblin
             + "] return m.goal .. ' ' .. table.concat(m.plan, ',') .. ' ' .. "
               "table.concat(m.path, '/') end)()";
     const std::string before = game.lua(mind);

@@ -60,6 +60,7 @@ function potions.throw(bottles, item, self, angle)
     world.push_body(id, dx * potions.speed * b.mass, dy * potions.speed * b.mass)
     world.watch_hits(id, potions.shatters)
     item.cells = b.cells
+    item.by = self -- who threw it: a creature it hits holds a grudge (design 0018, D9)
     bottles[id] = item
     return id
 end

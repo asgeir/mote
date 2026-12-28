@@ -126,8 +126,22 @@ What changed in each release of Mote. The design documents in
   state machines, all plain data in `keep`. Goblins pick up what lies about, the amulet
   included, throw potions at the player, and drop what they carry when they die. M
   shows each monster's goal, plan and state.
+- People in the roguelike ([design 0018](docs/design/0018-people-in-the-dungeon.md)): a
+  lost adventurer on some floors, who follows the player once asked and fights beside
+  them, and shops on some floors, whose shopkeeper quotes, bills, buys, blocks the door
+  while the player owes, and turns on a thief. T talks to the person nearest. Gold
+  coins: a purse of 50 to start, carried by goblins and people, dropped when they die.
+  Prices go by an item's kind, so a price says something about an unknown item.
+  Creatures are on sides and keep grudges against whoever struck them or threw a bottle
+  at them. Followers near the player take the stairs with them.
 
 ### Changed
+
+- The roguelike's creatures, monsters and people, share `creatures.lua`; `monsters.lua`
+  keeps the monsters' kinds. `game.monsters` is now `game.creatures`, each with a
+  `side`. A mind's facts are about the foe it picks (`sees_foe`, `near_foe`), not the
+  player. Sight passes characters, stopping only at terrain and bodies, and a creature
+  jumps over a character in its way.
 
 - The roguelike's monsters think with the minds of design 0017. A monster's `state` is
   "asleep" or "awake"; awake, its `goal`, `plan` and `path` say what it is doing, in

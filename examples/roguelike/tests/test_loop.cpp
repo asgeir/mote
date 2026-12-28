@@ -80,7 +80,7 @@ TEST_CASE("a floor left and come back to has its cells, items and monsters", "[r
     game.run(30);
     game.lua("world.fill_rect(40, 40, 43, 43, 'stone')");
     const std::string monsters =
-            game.lua("(function() local ids = {} for id in sorted_pairs(game.monsters) do "
+            game.lua("(function() local ids = {} for id in sorted_pairs(game.creatures) do "
                      "ids[#ids + 1] = id end return table.concat(ids, ',') end)()");
     const std::string items =
             game.lua("(function() local n = 0 for _ in pairs(game.bottles) do n = n + 1 end "
@@ -94,10 +94,10 @@ TEST_CASE("a floor left and come back to has its cells, items and monsters", "[r
     CHECK(game.lua("game.message") == "You go down to floor 1.");
     CHECK(game.lua("world.material_at(41, 41)") == "stone");
     CHECK(game.lua(fingerprint) == print);
-    CHECK(game.lua("(function() local ids = {} for id in sorted_pairs(game.monsters) do "
+    CHECK(game.lua("(function() local ids = {} for id in sorted_pairs(game.creatures) do "
                    "ids[#ids + 1] = id end return table.concat(ids, ',') end)()")
           == monsters);
-    CHECK(game.lua("(function() for id in pairs(game.monsters) do "
+    CHECK(game.lua("(function() for id in pairs(game.creatures) do "
                    "if not world.character(id) then return false end end return true end)()")
           == "true");
     CHECK(game.lua("(function() local n = 0 for _ in pairs(game.bottles) do n = n + 1 end "
