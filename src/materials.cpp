@@ -123,6 +123,51 @@ void Materials::add(Reaction reaction)
     m_reactions.push_back(std::move(reaction));
 }
 
+CoatingId Materials::add_coating(CoatingDef coating)
+{
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: coating \"" + coating.name + "\" " + what);
+    };
+    if (coating.name.empty() || coating.name == "none" || contains_coating(coating.name))
+        fail("needs a name of its own, not \"none\"");
+    if (coating.colours.empty())
+        fail("has no colours");
+    if (coating.most < 1 || coating.most > 7)
+        fail("needs a most from 1 to 7");
+    // Written so that NaN fails: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    if (!within(coating.growth, 0, 1))
+        fail("needs a growth from 0 to 1");
+    const auto finite_non_negative = [](float v) { return std::isfinite(v) && v >= 0; };
+    const Colour &g = coating.glow;
+    if (!finite_non_negative(g.r) || !finite_non_negative(g.g) || !finite_non_negative(g.b))
+        fail("needs a glow finite and 0 or more");
+    if (m_coatings.size() >= max_coatings)
+        throw std::length_error("mote::Materials: at most 7 coatings");
+    m_coatings.push_back(std::move(coating));
+    return static_cast<CoatingId>(m_coatings.size());
+}
+
+void Materials::add(CoatingReaction reaction)
+{
+    m_coating_reactions.push_back(std::move(reaction));
+}
+
+CoatingId Materials::coating(std::string_view name) const
+{
+    for (std::size_t i = 0; i < m_coatings.size(); ++i) {
+        if (m_coatings[i].name == name)
+            return static_cast<CoatingId>(i + 1);
+    }
+    throw std::out_of_range("mote::Materials: no coating \"" + std::string(name) + "\"");
+}
+
+bool Materials::contains_coating(std::string_view name) const noexcept
+{
+    return std::ranges::any_of(m_coatings,
+                               [name](const CoatingDef &coating) { return coating.name == name; });
+}
+
 bool Materials::contains(std::string_view name) const noexcept
 {
     return std::ranges::any_of(
@@ -249,6 +294,40 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
     for (const Reaction &reaction : materials.reactions()) {
         m_rules[materials.id(reaction.material)].push_back(
                 { materials.id(reaction.neighbour), resolve(reaction.material_becomes),
+                  resolve(reaction.neighbour_becomes), reaction.probability });
+    }
+    compile_coatings(materials);
+}
+
+/// The coatings and their reactions, with names resolved (design 0024).
+void CompiledMaterials::compile_coatings(const Materials &materials)
+{
+    const auto resolve = [&](const std::string &name) {
+        return name.empty() ? unchanged : materials.id(name);
+    };
+    const auto becomes = [&](const std::string &name) -> std::uint8_t {
+        if (name.empty())
+            return Coating::kept;
+        if (name == "none")
+            return 0;
+        return materials.coating(name);
+    };
+    for (const CoatingDef &def : materials.coatings()) {
+        Coating c{ .colours = def.colours,
+                   .grows_on = std::vector<std::uint8_t>(m_count),
+                   .growth = def.growth,
+                   .most = def.most,
+                   .glow = def.glow,
+                   .glows = def.glow.r > 0 || def.glow.g > 0 || def.glow.b > 0,
+                   .rules = { } };
+        for (const std::string &name : def.grows_on)
+            c.grows_on[materials.id(name)] = 1;
+        m_coating_glows = m_coating_glows || c.glows;
+        m_coatings.push_back(std::move(c));
+    }
+    for (const CoatingReaction &reaction : materials.coating_reactions()) {
+        m_coatings[materials.coating(reaction.coating) - 1U].rules.push_back(
+                { materials.id(reaction.neighbour), becomes(reaction.coating_becomes),
                   resolve(reaction.neighbour_becomes), reaction.probability });
     }
 }

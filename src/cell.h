@@ -27,6 +27,34 @@ constexpr std::uint8_t moved_flag = 1 << 0;
 /// cell, so its velocity bytes hold the body's slot instead: see slot_of().
 constexpr std::uint8_t body_flag = 1 << 1;
 
+/// Bits 2 to 4 are the cell's coating, 1 to 7, and bits 5 to 7 its amount, 1 to 7; 0 for
+/// none (design 0024, D2). They travel with the cell, as its material does.
+constexpr std::uint8_t coating_shift = 2;
+constexpr std::uint8_t amount_shift = 5;
+constexpr std::uint8_t coating_bits = 0xfc;
+
+constexpr std::uint8_t coating_of(const Cell &cell) noexcept
+{
+    return static_cast<std::uint8_t>((unsigned{ cell.flags } >> coating_shift) & 7U);
+}
+
+constexpr std::uint8_t amount_of(const Cell &cell) noexcept
+{
+    return static_cast<std::uint8_t>((unsigned{ cell.flags } >> amount_shift) & 7U);
+}
+
+/// Coats the cell; a coating or amount of 0 takes its coating off.
+constexpr void set_coating(Cell &cell, std::uint8_t coating, std::uint8_t amount) noexcept
+{
+    const unsigned rest = unsigned{ cell.flags } & ~unsigned{ coating_bits };
+    if (coating == 0 || amount == 0) {
+        cell.flags = static_cast<std::uint8_t>(rest);
+        return;
+    }
+    cell.flags = static_cast<std::uint8_t>(rest | (unsigned{ coating } & 7U) << coating_shift
+                                           | (unsigned{ amount } & 7U) << amount_shift);
+}
+
 /// The most bodies a world has at once: slots are 24 bits, and 0 is none.
 constexpr std::uint32_t max_slots = (1U << 24) - 1;
 

@@ -145,6 +145,7 @@ bool overlaps(const b2AABB &a, const b2AABB &b)
 void World::Impl::step()
 {
     step_grid();
+    grow_coatings();
     MOTE_MARK("tick.grid_done", tick);
     lift_bodies();
     MOTE_MARK("tick.lift_done", tick);
@@ -201,6 +202,7 @@ void World::Impl::lift(std::uint32_t slot, bool read_back)
             mine.material = cell.material;
             mine.variant = cell.variant;
             mine.life = cell.life;
+            detail::set_coating(mine, detail::coating_of(cell), detail::amount_of(cell));
         } else {
             mine = air;
             --body.count;
@@ -461,7 +463,7 @@ void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy, s
     if (!spot)
         return;
     Cell flying = cell;
-    flying.flags = 0;
+    flying.flags &= detail::coating_bits; // the coating flies with it (design 0024, D6)
     particles.push_back({ flying, static_cast<float>(spot->first) + 0.5f,
                           static_cast<float>(spot->second) + 0.5f, vx, vy });
 }
@@ -530,7 +532,7 @@ void World::Impl::put(int x, int y, const Cell &cell)
 {
     Cell &target = at(x, y);
     target = cell;
-    target.flags = 0;
+    target.flags &= detail::coating_bits;
     target.vx = 0;
     target.vy = 0;
     target.body = 0;
@@ -782,7 +784,7 @@ void World::Impl::stamp(std::uint32_t slot)
                     chunk_of(x, y).terrain_changed = true;
             }
             cell = mine;
-            cell.flags = 0;
+            cell.flags &= detail::coating_bits;
             detail::set_slot(cell, slot);
             body.stamped.push_back({ index(x, y), local });
             wake(x, y);
@@ -1335,7 +1337,7 @@ bool World::shatter_body(BodyId id)
                 return static_cast<float>(bits & 0xffffU) / 65535.0f * 2.0f - 1.0f;
             };
             Cell loose = cell;
-            loose.flags = 0;
+            loose.flags &= detail::coating_bits;
             flying.push_back({ loose, p.x, p.y, v.x + unit(r) * scatter_speed,
                                v.y + unit(r >> 16) * scatter_speed - scatter_lift });
         }

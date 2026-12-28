@@ -34,4 +34,4 @@ new one that updates or supersedes it.
 | [0021](0021-firelight-and-the-edges-of-sight.md) | Firelight and the edges of sight | Implemented | 2026-12-28 |
 | [0022](0022-how-gases-rise.md) | How gases rise | Implemented | 2026-12-28 |
 | [0023](0023-how-materials-look.md) | How materials look | Implemented | 2026-12-28 |
-| [0024](0024-coatings.md) | Coatings | Accepted | |
+| [0024](0024-coatings.md) | Coatings | Implemented | 2026-12-28 |
