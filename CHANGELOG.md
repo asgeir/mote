@@ -135,6 +135,25 @@ What changed in each release of Mote. The design documents in
   Creatures are on sides and keep grudges against whoever struck them or threw a bottle
   at them. Followers near the player take the stairs with them.
 
+- The GPU renderer and the camera ([design
+  0019](docs/design/0019-the-gpu-renderer-and-the-camera.md)). The world is drawn with
+  SDL3's GPU API, on Metal on macOS and Vulkan on Linux, from shaders written in GLSL
+  and compiled when building. An image of the visible cells, at a pixel a cell, is
+  scaled to the window with sharp bilinear filtering, so cells stay crisp at any scale
+  and the view moves by fractions of a cell.
+- `mote::Camera`, from `Simulation::camera()`, and the Lua `camera` table: zoom by a
+  scale or by a reference size; following a body or a point with an offset, a lead, a
+  dead zone, smoothing by a half-life, and limits; queued pans, zooms and holds; trauma
+  shake, sway, fades and flashes.
+- Sonde: `window_screenshot` of the `window` and `world` surfaces, and of the
+  renderer's cell image, `render.cells`; the objects `camera` and `renderer`.
+- `World::colour` of a rectangle of the world.
+- `mote-gpu-tests`, the renderer's tests on a GPU device with no window; in CI, on Mesa's
+  lavapipe.
+- The roguelike's camera follows the player at 8 pixels a cell (on a Retina screen),
+  looking a little ahead; a new floor comes up out of black, and the scroll of fire
+  shakes the view.
+
 ### Changed
 
 - The roguelike's creatures, monsters and people, share `creatures.lua`; `monsters.lua`
@@ -175,6 +194,9 @@ What changed in each release of Mote. The design documents in
   `mote-internal-tests` is gone.
 - A failed reload's error starts "reloading the scripts", not "reloading main.lua": it
   may fail in copying `keep`.
+- The renderer no longer uses OpenGL; glad is gone from the dependencies. The world is
+  no longer always drawn whole: the camera decides what shows. Sonde's `world` surface
+  refuses a click on a cell out of the camera's view.
 
 ### Fixed
 

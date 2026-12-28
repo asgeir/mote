@@ -656,3 +656,58 @@ TEST_CASE("world.save and world.load keep whole worlds by name, and a reload kee
     CHECK_THAT(attempt(simulation, "world.save(3)").text,
                ContainsSubstring("world.save: name must be a string"));
 }
+
+TEST_CASE("the camera table sets the camera, and its mistakes say what is wrong")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    mote::Camera &camera = simulation.camera();
+    run(simulation,
+        "camera.scale = 6 camera.whole = false camera.offset = { y = -8 } camera.lead = 0.25 "
+        "camera.dead_zone = { width = 0.1, height = 0.2 } camera.smoothing = 0 "
+        "camera.limits = { x0 = 10, y0 = 10, x1 = 200, y1 = 200 } camera.follow = { x = 100, "
+        "y = 120 } camera:snap()");
+    CHECK(camera.whole == false);
+    CHECK(camera.offset.x == 0);
+    CHECK(camera.offset.y == -8);
+    CHECK(camera.lead == 0.25f);
+    CHECK(camera.dead_zone.height == 0.2f);
+    REQUIRE(camera.limits);
+    CHECK(camera.limits->x1 == 200);
+    camera.update(0, simulation.world(), 600, 300);
+    CHECK(run(simulation, "return camera.scale") == "6");
+    CHECK(run(simulation, "local v = camera.view return v.x, v.y, v.width, v.height")
+          == "100, 112, 100, 50");
+    CHECK(run(simulation, "local f = camera.follow return f.x, f.y") == "100, 120");
+    // A setting's part, through the setting.
+    run(simulation, "camera.offset.x = 3 camera.shaking.distance = 4 camera.sway.period = 2");
+    CHECK(camera.offset.x == 3);
+    CHECK(camera.shaking.distance == 4);
+    CHECK(camera.sway.period == 2);
+    // Moves queue, and the camera is busy until they end.
+    run(simulation,
+        "camera:shots({ { pan = { x = 50, y = 50 }, seconds = 1 }, { hold = 0.5 }, "
+        "{ zoom = 3, seconds = 0.5, ease = 'linear' } })");
+    CHECK(run(simulation, "return camera.busy") == "true");
+    run(simulation,
+        "camera:stop() camera:shake(0.5) camera:fade({ r = 1 }, 0.5, 0) "
+        "camera:flash({ g = 1 }, 0.2)");
+    CHECK(run(simulation, "return camera.busy, camera.trauma") == "false, 0.5");
+    run(simulation, "camera.follow = nil");
+    CHECK_FALSE(camera.following());
+
+    const auto error = [&](const std::string &code) {
+        const Result result = attempt(simulation, code);
+        CHECK_FALSE(result.ok);
+        return result.text;
+    };
+    CHECK_THAT(error("camera.scale = 'big'"),
+               ContainsSubstring("camera: scale must be a finite number"));
+    CHECK_THAT(error("camera.follow = -1"),
+               ContainsSubstring("camera: follow must be a body's id or a point"));
+    CHECK_THAT(error("camera:pan({ x = 1 }, 1, 'sideways')"),
+               ContainsSubstring("camera: an ease must be"));
+    CHECK_THAT(error("camera:fade('black', 1, 1)"),
+               ContainsSubstring("camera: a colour must be a table"));
+}

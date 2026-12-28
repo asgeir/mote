@@ -5,6 +5,7 @@ include(Catch)
 
 add_executable(mote-tests
     test_bodies.cpp
+    test_camera.cpp
     test_characters.cpp
     test_introspection.cpp
     test_materials.cpp
@@ -18,3 +19,12 @@ target_link_libraries(mote-tests PRIVATE mote::engine Catch2::Catch2WithMain)
 target_compile_definitions(mote-tests PRIVATE MOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
 mote_set_warnings(mote-tests)
 catch_discover_tests(mote-tests)
+
+# The renderer's tests (design 0019, D10): a GPU device with no window. They reach into the
+# engine's renderer, past its public API, so they are a program of their own.
+find_package(SDL3 CONFIG REQUIRED)
+add_executable(mote-gpu-tests gpu/test_renderer.cpp)
+target_include_directories(mote-gpu-tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(mote-gpu-tests PRIVATE mote::engine SDL3::SDL3 Catch2::Catch2WithMain)
+mote_set_warnings(mote-gpu-tests)
+catch_discover_tests(mote-gpu-tests)

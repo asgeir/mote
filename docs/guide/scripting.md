@@ -176,6 +176,61 @@ function on_ui()
 end
 ```
 
+## The camera table
+
+The `camera` table moves the view of the world ([design
+0019](../design/0019-the-gpu-renderer-and-the-camera.md)). It shows the whole world
+until a script says otherwise.
+
+**Zoom.** `camera.scale` is pixels a cell; reading it gives the scale in use.
+`camera:fit(w, h)` picks the largest scale that shows at least `w` × `h` cells, and
+`camera:fill(w, h)` the smallest that fills the window with no more than that.
+`camera.whole` (true by default) keeps the scale a whole number, so every cell is the
+same size; `min_scale` and `max_scale` bound it.
+
+**Following.**
+
+| Setting | What it does |
+|---------|--------------|
+| `camera.follow` | A body's id, a point `{ x, y }`, or nil |
+| `camera.offset` | Cells added to the target, `{ x, y }`: y negative looks up |
+| `camera.lead` | Seconds of the target's velocity to look ahead by |
+| `camera.dead_zone` | `{ width, height }`, fractions of the view the target moves in without the camera moving |
+| `camera.smoothing` | A half-life, in seconds: after it, the camera has come half way. 0 snaps |
+| `camera.limits` | `{ x0, y0, x1, y1 }` that the view stays inside, or nil for the world |
+| `camera:snap()` | Jumps to the target this frame, without smoothing: after a teleport |
+
+**Moves.** `camera:pan(target, seconds, ease)`, `camera:zoom(scale, seconds, ease)` and
+`camera:hold(seconds)` queue shots that run in order; `camera:shots(list)` queues
+several, each a table of `pan`, `zoom`, `seconds`, `hold` and `ease`. The ease is
+`"linear"`, `"in"`, `"out"` or `"in_out"` (the default). `camera.busy` is true while
+shots remain, and `camera:stop()` drops them. Following pauses for the shots and stays
+paused until `camera.follow` is set again.
+
+**Effects.** `camera:shake(amount)` adds trauma, from 0 to 1; the shake is trauma
+squared, so small knocks barely show. `camera.shaking` sets its `distance` (cells),
+`angle` (degrees), `frequency` and `decay` (trauma lost a second). `camera.sway` is a
+slow drift, for drunkenness: its `distance`, `angle` and `period`. `camera:fade(colour,
+alpha, seconds)` moves to a tint and holds it; `camera:flash(colour, seconds)` covers the
+view and fades out. A colour is `{ r, g, b }` from 0 to 1.
+
+`camera.view` gives what is shown: `x` and `y` (the centre), `width` and `height` in
+cells, `scale`, and its edges `x0`, `y0`, `x1` and `y1`.
+
+```lua
+camera:fit(320, 192)
+camera.offset = { x = 0, y = -12 }
+camera.lead = 0.6
+camera.follow = game.player
+camera:snap()
+
+-- A boss: look at it and hold. Once camera.busy is false, set camera.follow again.
+camera:shots({ { pan = { x = boss.x, y = boss.y }, seconds = 1.5 }, { hold = 1 } })
+```
+
+The camera moves once a frame, not once a tick, so it doesn't change the world: a
+script may read it, but what a tick does shouldn't depend on it.
+
 ## What scripts can use
 
 Scripts get `base`, `math`, `string`, `table`, `bit` and `coroutine`, and two more

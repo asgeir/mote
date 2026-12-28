@@ -12,6 +12,20 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: Sonde: a click whose every event the surface refused still says
+  "Clicked".** Design 0019's `world` surface refuses a cell out of the camera's view.
+  `sonde --app roguelike call input_click '{"window":"world","x":20,"y":20}'`, with the
+  camera panned to (400, 250), answered "Clicked at (20, 20) in surface 'world': 3
+  events over 3 pumps of its thread. Its input function threw on: move (...), press
+  (...), release (...)", and the call succeeded. An agent that reads the first words, or
+  only the exit status, thinks the click landed. Fix: when the input function threw on
+  every event, fail the call with the first reason.
+- **2026-12-28: Sonde: a surface for screenshots only still needs an input function.**
+  Design 0019 shows the renderer's cell image as a surface, `render.cells`, so that
+  `window_screenshot` can take it; nothing should click on it. `Sonde::Surface::input`
+  is required, so Mote gives one that throws "render.cells is for screenshots only",
+  and `window_list` still offers the surface to the input tools. Fix: let `input` be
+  empty, and have the input tools refuse such a surface with Sonde's own message.
 - **2026-12-27: Sonde: `input_keys` can't hold one key while it presses another.** To
   check designs 0011 and 0012 through Sonde, the player had to cross floor 0's pools and
   jump its wall: hold D, and press Space on the way. `input_keys` takes a key sequence
@@ -42,20 +56,6 @@ the entry links to it.
   do.
   Sonde 1.28.0 adds `PortMethod::callForValues`, which returns `Values`; what
   is left is for Mote's `lua.reload` to use it.
-- **2026-12-27: Sonde: a game can't be screenshotted.** The bodies' wireframe overlay
-  (design 0005) couldn't be checked by eye: Sonde's `window_screenshot` works on Qt
-  windows only, and the sandbox is a bare executable, which the desktop's screen tools
-  can't capture. Without a picture, an agent also can't find a panel's controls to click
-  (design 0007 found the panel's button from ImGui's layout by hand). Fix: a screenshot
-  hook on `Sonde::Surface`, which the renderer would fill from the frame it has drawn.
-  The input half of this entry was fixed in Sonde 1.27.0 and design 0007: before, the
-  brush (design 0003) could be checked only through `world_debug.spawn_circle`. Again
-  in design 0009: the roguelike's HUD (the `ui` table) could be checked only by a test
-  that draws it into a headless ImGui context, and `screencapture -l` of its window
-  failed with "could not create image from window", for want of the screen-recording
-  permission.
-  Sonde 1.28.0 lets a `Sonde::Surface` give its frames to `window_screenshot`;
-  what is left is for Mote's renderer to give them.
 - **2026-12-27: Sonde: `sonde marks` names the application differently from the other
   commands.** `sonde marks --legs tick.start,tick.grid_done --local
   mote-sandbox-<instance>` failed with "unrecognized arguments: --local"; it takes
@@ -83,6 +83,21 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-27: Sonde: a game can't be screenshotted.** The bodies' wireframe overlay
+  (design 0005) couldn't be checked by eye: Sonde's `window_screenshot` works on Qt
+  windows only, and the sandbox is a bare executable, which the desktop's screen tools
+  can't capture. Without a picture, an agent also can't find a panel's controls to click
+  (design 0007 found the panel's button from ImGui's layout by hand). Fix: a screenshot
+  hook on `Sonde::Surface`, which the renderer would fill from the frame it has drawn.
+  The input half of this entry was fixed in Sonde 1.27.0 and design 0007: before, the
+  brush (design 0003) could be checked only through `world_debug.spawn_circle`. Again
+  in design 0009: the roguelike's HUD (the `ui` table) could be checked only by a test
+  that draws it into a headless ImGui context, and `screencapture -l` of its window
+  failed with "could not create image from window", for want of the screen-recording
+  permission.
+  Sonde 1.28.0 lets a `Sonde::Surface` give its frames to `window_screenshot`, and
+  design 0019 gives them: "Implement design 0019: the GPU renderer and the camera"
+  (2026-12-28).
 - **2026-12-28: A character can wedge in a notch of rough floor and never get out.** While
   checking design 0018 through Sonde, an awake goblin chasing the player on floor 2 (run
   1) stopped at x 122 for good: it sat in one of the floor's "bites" (design 0011's

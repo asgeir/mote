@@ -1,9 +1,12 @@
 #pragma once
 
+#include "gpu.h"
+
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 
 union SDL_Event;
 
@@ -23,8 +26,8 @@ struct Size
     int height = 0;
 };
 
-/// The window, its OpenGL 3.3 core context and Dear ImGui's backends, for the loop
-/// (design 0003, D7). Make it and use it on one thread.
+/// The window, its GPU device (SDL's GPU API, design 0019) and Dear ImGui's backends, for
+/// the loop (design 0003, D7). Make it and use it on one thread.
 class Window
 {
 public:
@@ -39,10 +42,26 @@ public:
     bool poll_events(const std::function<void(const SDL_Event &)> &handle);
     /// Starts Dear ImGui's frame.
     void begin_frame();
-    /// Clears, calls `draw_scene` with the viewport the whole window, draws ImGui over it,
-    /// and presents.
-    void end_frame(const std::function<void()> &draw_scene);
+    /// Draws and presents a frame: `copy` uploads, in a copy pass; `draw` draws, in a
+    /// render pass to the window cleared to the clear colour, and ImGui draws over it.
+    /// Then, if a read-back is asked for, `capture` downloads, in a copy pass after the
+    /// render pass; the window's own screenshot is taken there too.
+    void
+    end_frame(const std::function<void(SDL_GPUCopyPass *)> &copy,
+              const std::function<void(SDL_GPUCommandBuffer *, SDL_GPURenderPass *, Size)> &draw,
+              const std::function<void(SDL_GPUCopyPass *)> &capture);
+    /// Finishes the read-backs whose frame the GPU has done. Call it once a frame, before
+    /// Sonde's pump, which takes them.
+    void poll_readbacks();
+    /// A read-back that downloads in `capture`: the window finishes it with its frame.
+    void watch(Readback &readback);
 
+    /// The window as shown, the world and ImGui, for Sonde (design 0019, D9).
+    Readback &screenshot();
+
+    SDL_GPUDevice *device() const noexcept;
+    SDL_GPUTextureFormat format() const noexcept; ///< The swapchain's.
+    std::string_view backend() const noexcept; ///< "metal", "vulkan", "direct3d12".
     Size pixel_size() const; ///< The drawable, in pixels.
     Size point_size() const; ///< The window, in the points events and ImGui use.
     std::uint32_t id() const; ///< SDL's id of the window, which its events carry.

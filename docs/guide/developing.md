@@ -100,8 +100,8 @@ options.
 `sonde start --app roguelike` the roguelike: `.sonde/config.json` names both, and they
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
-five objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters` and `lua`. Sonde
-1.28 or later is needed.
+five objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters` and `lua`, and two
+more once the window is open: `camera` and `renderer`. Sonde 1.28 or later is needed.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -159,10 +159,27 @@ press and release come a frame apart; `frames` holds a key or button longer. Tex
 isn't taken. Check what an input did through the objects: `lua`'s `reloads`, or
 `world.count` through `lua.run`.
 
+Screenshots ([design 0019](../design/0019-the-gpu-renderer-and-the-camera.md)):
+`window_screenshot` takes `window` as shown, panels and all; `world` as the whole world
+at a pixel a cell, whatever the camera shows; and `render.cells`, the renderer's image
+of the cells in view. Sonde saves each in `.sonde/state/<app>/images/`. The `camera`
+object shows the view and moves it, and `renderer` names the GPU backend (`metal` on
+macOS, `vulkan` on Linux):
+
+```bash
+sonde --app roguelike call window_screenshot '{"window":"window"}'
+sonde --app roguelike call object_invoke '{"object":"camera","method":"pan","args":[300,300,0.5]}'
+sonde --app roguelike call object_invoke '{"object":"camera","method":"shake","args":[0.5]}'
+sonde --app roguelike call object_inspect '{"object":"renderer"}'
+```
+
 **The tests** use the public API only, as a game would. `mote-tests` tests the engine;
 it runs scripts through `mote::Simulation`, a world and its scripts without a window.
 `roguelike-tests` tests the roguelike's player, tools and floors through its own
-scripts, keys and pointer, in a `Simulation` too. `ctest` runs both.
+scripts, keys and pointer, in a `Simulation` too. `mote-gpu-tests` tests the renderer on
+a GPU device with no window: Metal on macOS, Vulkan on Linux. Without a GPU, Mesa's
+lavapipe gives Vulkan on the CPU (`mesa-vulkan-drivers` on Ubuntu), as in CI. `ctest`
+runs all three.
 
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:

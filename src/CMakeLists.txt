@@ -2,7 +2,6 @@
 # include/mote/; this directory is PRIVATE, so an example that reaches past the public
 # API doesn't compile.
 find_package(SDL3 CONFIG REQUIRED)
-find_package(glad CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(box2d CONFIG REQUIRED)
 find_package(earcut_hpp CONFIG REQUIRED)
@@ -13,9 +12,12 @@ pkg_check_modules(LUAJIT REQUIRED IMPORTED_TARGET luajit)
 
 add_library(mote_engine STATIC
     bodies.cpp
+    camera.cpp
     characters.cpp
+    gpu.cpp
     introspection.cpp
     keep.cpp
+    lua_camera.cpp
     lua_world.cpp
     materials.cpp
     outline.cpp
@@ -29,6 +31,10 @@ add_library(mote_engine STATIC
     world.cpp
 )
 add_library(mote::engine ALIAS mote_engine)
+mote_add_shaders(mote_engine
+    shaders/fullscreen.vert
+    shaders/composite.frag
+)
 
 target_include_directories(mote_engine
     PUBLIC ${PROJECT_SOURCE_DIR}/include
@@ -40,7 +46,7 @@ target_compile_definitions(mote_engine
 # imgui is public: games draw their debug panels and HUD with it.
 target_link_libraries(mote_engine
     PUBLIC imgui::imgui
-    PRIVATE SDL3::SDL3 glad::glad box2d::box2d earcut_hpp::earcut_hpp PkgConfig::LUAJIT
+    PRIVATE SDL3::SDL3 box2d::box2d earcut_hpp::earcut_hpp PkgConfig::LUAJIT
             sol2::sol2
 )
 # sol2 checks every argument from Lua (design 0006, D7): Lua runs per tick and per
