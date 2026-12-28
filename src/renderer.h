@@ -40,6 +40,9 @@ public:
     Readback &cells() noexcept { return *m_cells_readback; }
     /// The light image, for Sonde's "render.light" (design 0020, D8).
     Readback &light() noexcept { return *m_light_readback; }
+    /// How relief shaded each cell's light in the last image, a byte a cell, 128 for none,
+    /// for Sonde's "render.relief" (design 0023, D6).
+    const std::vector<std::uint8_t> &relief() const noexcept { return m_relief; }
     /// Downloads what is asked for, in `copy`, after the frame's render pass.
     void capture(SDL_GPUCopyPass *copy);
     /// The cell image's size, in cells, and where it starts in the world.
@@ -62,6 +65,7 @@ private:
     SDL_GPUTransferBuffer *m_light_upload = nullptr;
     std::uint32_t m_light_upload_bytes = 0;
     std::vector<std::uint16_t> m_halves;
+    std::vector<std::uint8_t> m_relief;
     int m_rect_x = 0; ///< The cell image's origin in the world.
     int m_rect_y = 0;
     int m_rect_w = 0;

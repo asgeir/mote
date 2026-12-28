@@ -455,7 +455,7 @@ local function feet(c, r)
     return (c - 1) * floor.tile + floor.tile / 2, r * floor.tile
 end
 
-local materials = { ["#"] = "stone", ["="] = "wood", ["~"] = "water", ["_"] = "stone" }
+local materials = { ["#"] = "brick", ["="] = "wood", ["~"] = "water", ["_"] = "stone" }
 floor.liquids = { "water", "water", "water", "oil", "acid", "poison_gas" }
 
 -- An archway of stone over the tile whose foot's middle is (x, y): the stairs down, and

@@ -262,6 +262,19 @@ brighter and farther, up to four times, as a whole fire does ([design
 0021](../design/0021-firelight-and-the-edges-of-sight.md)). Light above 1 brightens what
 it falls on without washing it out to white.
 
+**Surfaces** ([design 0023](../design/0023-how-materials-look.md)) are set in C++ too:
+- `pattern`, rows of indices into `colours` (`0`–`9`, then `a`–`z`), anchored to the
+  world where a cell is made; the cell keeps its colour as it moves, so a body cut from
+  a brick wall keeps its bricks.
+- `rim`: for the `top`, `side` and `bottom`, a `tint` its cells are multiplied by within
+  `depth` cells of an exposed face, one the eye sees into.
+- `heights`, one a colour, `relief` and `bevel`: the cells' heights give each a normal,
+  which shades its light by where the light comes from, and from in front where it has
+  no direction. A bevel rounds the edges.
+
+Stone is rough, lighter along its top and darker underneath; the roguelike's built walls
+are `brick`.
+
 **Gases** rise unevenly and sway, so a flame licks and smoke billows ([design
 0022](../design/0022-how-gases-rise.md)). Two fields of `MaterialDef` set how:
 - `rise` is the chance a tick that a cell rises. Without one, a gas rises more readily

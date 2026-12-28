@@ -106,7 +106,15 @@ Cell World::Impl::new_cell(int x, int y, MaterialId material) const noexcept
     const MaterialDef &def = compiled.def(material);
     Cell cell;
     cell.material = material;
-    cell.variant = static_cast<std::uint8_t>(draw(x, y, Purpose::variant) % def.colours.size());
+    // A pattern is anchored to the world where the cell is made (design 0023, D2).
+    const detail::Surface &surface = compiled.surface(material);
+    if (surface.width > 0) {
+        const int px = ((x % surface.width) + surface.width) % surface.width;
+        const int py = ((y % surface.height) + surface.height) % surface.height;
+        cell.variant = surface.pattern[static_cast<std::size_t>(py * surface.width + px)];
+    } else {
+        cell.variant = static_cast<std::uint8_t>(draw(x, y, Purpose::variant) % def.colours.size());
+    }
     if (def.lifetime > 0) {
         const auto extra = draw(x, y, Purpose::lifetime) % (def.lifetime_variation + 1U);
         cell.life = static_cast<std::uint8_t>(
@@ -513,6 +521,14 @@ void World::colour(std::span<std::uint32_t> rgba) const
         const auto &colours = d->compiled.def(cell.material).colours;
         rgba[i] = colours[cell.variant % colours.size()];
     }
+    if (d->compiled.surfaced()) { // rims along exposed faces (design 0023, D3)
+        for (int y = 0; y < d->height; ++y) {
+            for (int x = 0; x < d->width; ++x) {
+                auto &px = rgba[static_cast<std::size_t>(d->index(x, y))];
+                px = d->rimmed(x, y, px);
+            }
+        }
+    }
     // Particles in flight are drawn over the grid.
     for (const detail::Particle &p : d->particles) {
         const int x = static_cast<int>(std::floor(p.x));
@@ -540,7 +556,9 @@ void World::colour(int x, int y, int width, int height, std::span<std::uint32_t>
         for (int i = 0; i < width; ++i) {
             const Cell &cell = d->cells[static_cast<std::size_t>(d->index(x + i, y + j))];
             const auto &colours = d->compiled.def(cell.material).colours;
-            rgba[static_cast<std::size_t>(j * width + i)] = colours[cell.variant % colours.size()];
+            const std::uint32_t c = colours[cell.variant % colours.size()];
+            rgba[static_cast<std::size_t>(j * width + i)] =
+                    d->compiled.surfaced() ? d->rimmed(x + i, y + j, c) : c;
         }
     }
     for (const detail::Particle &p : d->particles) {

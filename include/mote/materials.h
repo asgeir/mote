@@ -41,6 +41,22 @@ struct Flicker
 /// How a material moves (design 0003, D2): the engine has one routine for each.
 enum class State : std::uint8_t { solid, powder, liquid, gas };
 
+/// A rim along a material's exposed faces (design 0023, D3): its cells within `depth`
+/// cells of such a face are multiplied by `tint`.
+struct Rim
+{
+    Colour tint = { 1, 1, 1 };
+    std::uint8_t depth = 0; ///< Cells, at most 4; 0 for no rim.
+};
+
+/// A material's rims, one for each way a face looks: up, to a side, and down.
+struct Rims
+{
+    Rim top = { };
+    Rim side = { };
+    Rim bottom = { };
+};
+
 /// One row of the material table.
 // Every member has a default, so designated initializers may leave any out (GCC's
 // -Wmissing-field-initializers).
@@ -77,6 +93,20 @@ struct MaterialDef
     /// For a gas, how much the breeze sways it as it rises, from 0 to 1 (design 0022,
     /// D2): 0.3 by default.
     std::optional<float> drift = { };
+    /// A pattern anchored to the world (design 0023, D1, D2): rows of indices into
+    /// `colours`, `0` to `9` then `a` to `z`, all of one length. A cell made at (x, y)
+    /// takes the colour at (x mod width, y mod height), and keeps it as it moves. With none,
+    /// a cell's colour is drawn at random.
+    std::vector<std::string> pattern = { };
+    /// How high each of `colours` stands, from 0 to 1, for relief (D4): 1 each by default.
+    std::vector<float> heights = { };
+    /// How strongly the heights shade the light on it, from 0 (flat) to 1 (D4).
+    float relief = 0;
+    /// How many cells from an exposed face its heights are lowered, so its edges are
+    /// rounded; at most 4 (D4).
+    std::uint8_t bevel = 0;
+    /// Its rims along exposed faces (D3).
+    Rims rim = { };
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

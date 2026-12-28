@@ -164,7 +164,9 @@ Screenshots ([design 0019](../design/0019-the-gpu-renderer-and-the-camera.md)):
 at a pixel a cell, whatever the camera shows, and all of it, seen or not;
 `render.cells`, the renderer's image of the cells in view, as the player knows them;
 and `render.light`, its light there ([design
-0020](../design/0020-light-sight-and-memory.md)), black where nothing is seen. Sonde
+0020](../design/0020-light-sight-and-memory.md)), black where nothing is seen; and
+`render.relief`, how the materials' relief shades that light, grey, mid-grey where flat
+([design 0023](../design/0023-how-materials-look.md)). Sonde
 saves each in `.sonde/state/<app>/images/`. The `camera` object shows the view and
 moves it, and `renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux).
 `light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows

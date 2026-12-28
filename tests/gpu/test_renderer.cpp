@@ -124,11 +124,26 @@ std::uint32_t pixel(const Image &image, int x, int y)
 }
 
 /// A world of one chunk, 64 × 64 cells: stone below row 40, sand on it, water beside.
+/// The standard materials and "rock", a stone with no relief or rims (design 0023), so
+/// that what the composite draws is the cell image's colour, unshaded.
+const mote::Materials &flat_materials()
+{
+    static const mote::Materials materials = [] {
+        mote::Materials m = mote::standard_materials();
+        m.add({ .name = "rock",
+                .state = mote::State::solid,
+                .density = 2.5f,
+                .colours = { mote::rgb(110, 110, 116), mote::rgb(100, 100, 106) } });
+        return m;
+    }();
+    return materials;
+}
+
 World scene()
 {
-    World world(mote::standard_materials(), 1, 1, 7);
+    World world(flat_materials(), 1, 1, 7);
     const auto id = [&world](const char *name) { return world.materials().id(name); };
-    world.fill_rect(0, 40, 63, 63, id("stone"));
+    world.fill_rect(0, 40, 63, 63, id("rock"));
     world.fill_rect(10, 30, 30, 39, id("sand"));
     world.fill_rect(40, 30, 60, 39, id("water"));
     return world;

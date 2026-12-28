@@ -333,8 +333,9 @@ TEST_CASE("A settled world sleeps")
 
 TEST_CASE("Colours come from each material's palette")
 {
+    // The middle of a block, away from its faces' rims (design 0023, D3).
     mote::World world(standard(), 1, 1, 1);
-    world.spawn_circle(10, 10, 0, id("stone"));
+    world.fill_rect(8, 8, 12, 12, id("stone"));
     const auto rgba = colours(world);
     const auto &stone = standard()[id("stone")].colours;
     CHECK(std::find(stone.begin(), stone.end(), rgba[10 * 64 + 10]) != stone.end());

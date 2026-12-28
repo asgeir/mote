@@ -43,6 +43,29 @@ void add_brazier(mote::Materials &m)
             .probability = 0.3f });
 }
 
+/// The dungeon's built walls (design 0023, D7): courses of bricks, a shade each, in
+/// mortar that stands lower, with their edges rounded.
+void add_brick(mote::Materials &m)
+{
+    m.add({ .name = "brick",
+            .state = mote::State::solid,
+            .density = 2.2f,
+            .colours = { mote::rgb(62, 58, 56), mote::rgb(112, 82, 70), mote::rgb(100, 74, 64),
+                         mote::rgb(122, 90, 76) },
+            .pattern = { "1111111033333330", "1131111033333330", "0000000000000000",
+                         "2220111111102222", "2220111111102222", "0000000000000000" },
+            .heights = { 0.15f, 1, 1, 0.95f },
+            .relief = 0.6f,
+            .bevel = 1,
+            .rim = { .top = { .tint = { 1.12f, 1.1f, 1.08f }, .depth = 1 },
+                     .bottom = { .tint = { 0.75f, 0.75f, 0.78f }, .depth = 1 } } });
+    m.add({ .material = "acid",
+            .neighbour = "brick",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.04f });
+}
+
 } // namespace
 
 mote::Materials materials()
@@ -73,6 +96,7 @@ mote::Materials materials()
                          .rate = 6,
                          .size = 4 } });
     add_brazier(m);
+    add_brick(m);
     // A potion of darkvision (design 0020): a pale liquid with a faint glow of its own.
     // Touching it gives darkvision, as drinking it does.
     m.add({ .name = "elixir",

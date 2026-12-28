@@ -725,7 +725,9 @@ Introspection::Introspection(std::string name, std::string version)
             "window_screenshot takes the window as shown, \"world\" as the whole world at "
             "a pixel a cell (all of it, seen or not), \"render.cells\" as the renderer's "
             "image of the cells in view as the player knows them, and \"render.light\" as "
-            "its light there (unseen cells black). light shows the ambient light (ambient_r, "
+            "its light there (unseen cells black), and \"render.relief\" as how the "
+            "materials' relief shades that light (grey, 128 for none). light shows the ambient "
+            "light (ambient_r, "
             "_g, _b, writable), how many lights and glowing cells there are, and the light "
             "pass's time; light_at(x, y) gives a cell's light and where it comes from. sight "
             "is what the player sees: what it follows, darkvision, range, wall_clarity and "
@@ -855,17 +857,48 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
     };
     d->port.addSurface(pass("render.cells", renderer.cells()));
     d->port.addSurface(pass("render.light", renderer.light()));
+    // Relief's shading, grey, from the CPU's copy (design 0023, D6).
+    d->port.addSurface(Sonde::Surface{
+            .name = "render.relief",
+            .size =
+                    [&renderer] {
+                        return Sonde::SurfaceSize{
+                            .width = static_cast<double>(renderer.cells_wide()),
+                            .height = static_cast<double>(renderer.cells_high()),
+                            .devicePixelRatio = 1
+                        };
+                    },
+            .input = [](const Sonde::InputEvent &) -> bool {
+                throw std::invalid_argument("render.relief is for screenshots only");
+            },
+            .frame =
+                    [&renderer](Sonde::SurfaceFrame &frame) {
+                        const std::vector<std::uint8_t> &grey = renderer.relief();
+                        const std::size_t n = static_cast<std::size_t>(renderer.cells_wide())
+                                * static_cast<std::size_t>(renderer.cells_high());
+                        if (n == 0 || grey.size() < n)
+                            return false;
+                        frame.width = renderer.cells_wide();
+                        frame.height = renderer.cells_high();
+                        frame.rgba.resize(n * 4);
+                        for (std::size_t i = 0; i < n; ++i) {
+                            frame.rgba[4 * i] = frame.rgba[4 * i + 1] = frame.rgba[4 * i + 2] =
+                                    grey[i];
+                            frame.rgba[4 * i + 3] = 255;
+                        }
+                        return true;
+                    } });
     d->camera = d->port.addObject(camera_object(camera));
     const std::string backend(window.backend());
-    d->renderer = d->port.addObject(
-            Sonde::PortObject{ "mote::Renderer", "renderer", [backend, &renderer] {
-                                  return Sonde::Values{
-                                      { "backend", backend },
-                                      { "passes", std::string("render.cells, render.light") },
-                                      { "cells_wide", renderer.cells_wide() },
-                                      { "cells_high", renderer.cells_high() },
-                                  };
-                              } });
+    d->renderer = d->port.addObject(Sonde::PortObject{
+            "mote::Renderer", "renderer", [backend, &renderer] {
+                return Sonde::Values{
+                    { "backend", backend },
+                    { "passes", std::string("render.cells, render.light, render.relief") },
+                    { "cells_wide", renderer.cells_wide() },
+                    { "cells_high", renderer.cells_high() },
+                };
+            } });
 }
 
 void Introspection::hide_surfaces()
@@ -874,6 +907,7 @@ void Introspection::hide_surfaces()
     d->port.removeSurface("world");
     d->port.removeSurface("render.cells");
     d->port.removeSurface("render.light");
+    d->port.removeSurface("render.relief");
     if (d->camera)
         d->port.removeObject(*d->camera);
     if (d->renderer)

@@ -98,6 +98,7 @@ bug report finds one that a reviewer could have caught, add a row.
 | A character as short as it was wide walked through walls (design 0013) | Box2D 3.2's `b2CreateCapsuleShape` returns a null shape for a capsule shorter than its linear slop, through `B2_CHECK_INPUT_RETURN`, with no assertion in a release build; the engine didn't look at what it returned | A Box2D `b2Create...` call's id is checked with `B2_IS_NULL`, and a shape's size is checked against Box2D's limits |
 | A Lua error raised in a call from C++ vanished, and the C++ code went on (design 0006, the spike) | sol2's `lua["f"]()` returns a result that holds the error; nothing reads it, and nothing fails | Every call into Lua goes through `protected_call` in `src/scripts.cpp`, and its result is checked |
 | A box fell out of the world and on for ever (design 0005) | The grid can't move a cell out of the world, and every body test had a floor | Whatever moves outside the grid (bodies, particles) is held in at the world's edges, or removed there |
+| A loop over an initializer list of pairs, `for (const auto [dx, dy] : { std::pair{ 0, -1 }, … })`, failed CI on Linux (design 0023) | GCC's `-Wrange-loop-construct` warns that it copies each pair; Clang on macOS doesn't, so `check.py pre-push` passed there | A structured binding in a range loop binds by reference, `const auto &[a, b]` |
 
 ## Writing review comments
 
