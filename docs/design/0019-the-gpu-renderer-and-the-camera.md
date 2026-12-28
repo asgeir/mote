@@ -7,7 +7,7 @@
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0019: the GPU renderer and the camera" (2026-12-28) |
 | **Updates** | [0002](0002-layout-build-and-dependencies.md) (OpenGL 3.3 and glad), [0003](0003-the-pixel-grid.md) (D8, drawing the world), [0007](0007-input-from-sonde.md) (the surfaces) |
-| **Updated by** | [0020](0020-light-sight-and-memory.md) (the light image in the composite) |
+| **Updated by** | [0020](0020-light-sight-and-memory.md) (the light image in the composite), [0026](0026-post-processing.md) (D3: the composite draws into an image of its own, and passes follow) |
 | **Related** | The [roadmap](../roadmap.md#next)'s requirements for the production renderer |
 
 ## Summary
