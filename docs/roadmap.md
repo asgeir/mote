@@ -52,7 +52,10 @@ own. The requirements below were settled in discussion with the maintainer
    and steam rising unevenly and swaying, gases updated top row first, and the brazier
    fed by coals, so that rising gas no longer forms bands. Done: "Implement design 0022:
    how gases rise" (2026-12-28).
-3. **How materials look,** with coatings.
+3. **How materials look,** with coatings. First **surfaces** ([design
+   0023](design/0023-how-materials-look.md), accepted): patterns anchored to the world,
+   rims along exposed faces, and relief lit by the light's direction. Then coatings, in a
+   document of their own.
 4. **Visual particles and wind.**
 5. **Post-processing.**
 

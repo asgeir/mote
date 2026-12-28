@@ -6,7 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0003: the pixel grid, its tick and the sandbox" (2026-12-27) |
-| **Updated by** | [0005](0005-rigid-bodies.md) (the cell's body bytes, and the tick), [0006](0006-scripting.md) (the loop's hooks), [0019](0019-the-gpu-renderer-and-the-camera.md) (D8: the cell image and the camera), [0020](0020-light-sight-and-memory.md) (the material table's light, and the tick), [0022](0022-how-gases-rise.md) (D2 and D3: how a gas rises, and the update order) |
+| **Updated by** | [0005](0005-rigid-bodies.md) (the cell's body bytes, and the tick), [0006](0006-scripting.md) (the loop's hooks), [0019](0019-the-gpu-renderer-and-the-camera.md) (D8: the cell image and the camera), [0020](0020-light-sight-and-memory.md) (the material table's light, and the tick), [0022](0022-how-gases-rise.md) (D2 and D3: how a gas rises, and the update order), [0023](0023-how-materials-look.md) (D2: a cell's variant from a pattern) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (layout, build and dependencies) |
 
 ## Summary
