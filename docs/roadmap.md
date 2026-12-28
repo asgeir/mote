@@ -76,6 +76,34 @@ Each needs a design document of its own.
   0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
+- **Liquids that settle:** water at rest jitters, flickering between states that are the
+  same but for which cell holds which colour, and a lone droplet skitters over a floor
+  as if on a hot skillet. Both come from `spread` (`src/world.cpp`): a liquid cell that
+  can't fall moves sideways each tick, as far as it can, into any lighter cell beside it,
+  on a side drawn at random, so the top row of a pool that isn't full, and a lone cell
+  on a floor, never rest, and keep their chunks awake. Wanted: a settled state, or at
+  least a slow slosh, so still water is still and a droplet comes to rest or soaks away.
+  Look first at how Noita, The Powder Toy and Sandspiel keep liquids still; the cell's
+  `vx` byte is free for a liquid's sideways speed.
+- **Faster CI:** a pull request's Linux job takes 5 to 6 minutes, nearly all in
+  `check.py pre-push`: on 2026-12-28 the unit tests took 103–135 s, clang-tidy 87–123 s
+  and the build 29–36 s. Installing the apt packages took 14 s once and 556 s once, when
+  the mirror was slow. Sonde's CI has what to borrow: ccache
+  (`hendrikmuhs/ccache-action`), a cache of the files clang-tidy last found clean, by a
+  hash of their input (`tools/tidy_cache.py`), lint alone for a change to documentation
+  only (`tools/ci_changes.py`), and a report of where a build's time went
+  (`tools/ci_build_report.py`). The apt packages could come from a cache or a prebuilt
+  image, which would also remove the slow mirror. The slow debug tests, such as the
+  fountain's minute, are worth a look too.
+- **A structure for the source files:** `src/` is 44 files in one directory (grid, bodies,
+  characters, light and sight, surfaces, the renderer and the GPU, the window and loop,
+  Lua's bindings, saving, Sonde's objects), with `include/mote/` and `tests/` flat
+  beside it, and the roguelike's scripts 16 files in one. They should be grouped by
+  module or role, such as `grid/`, `bodies/`, `light/`, `render/`, `scripting/` and
+  `introspection/`, with the tests grouped to match. Design 0002 laid out `src/`, so
+  this is a design document of its own, updating it: which modules there are, what each
+  may include, whether the public headers are grouped the same way, and how the move is
+  made without losing each file's history.
 - **Sound:** sound as part of the game, as light is: noise that spreads through the grid
   and round corners, which monsters hear (footsteps, a breaking potion, an explosion),
   and the sound the player hears. Starts with a discussion of the requirements, after
