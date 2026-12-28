@@ -99,6 +99,7 @@ bug report finds one that a reviewer could have caught, add a row.
 | A Lua error raised in a call from C++ vanished, and the C++ code went on (design 0006, the spike) | sol2's `lua["f"]()` returns a result that holds the error; nothing reads it, and nothing fails | Every call into Lua goes through `protected_call` in `src/scripts.cpp`, and its result is checked |
 | A box fell out of the world and on for ever (design 0005) | The grid can't move a cell out of the world, and every body test had a floor | Whatever moves outside the grid (bodies, particles) is held in at the world's edges, or removed there |
 | A loop over an initializer list of pairs, `for (const auto [dx, dy] : { std::pair{ 0, -1 }, … })`, failed CI on Linux (design 0023) | GCC's `-Wrange-loop-construct` warns that it copies each pair; Clang on macOS doesn't, so `check.py pre-push` passed there | A structured binding in a range loop binds by reference, `const auto &[a, b]` |
+| A test that used `NAN` failed to build on Linux (design 0027) | `NAN` is a macro from `<cmath>`; libc++ on macOS brings it in through other headers and libstdc++ doesn't, so `check.py pre-push` passed there | A file includes the header of each name it uses, `<cmath>` for `NAN`, `INFINITY` and `std::` maths, `<limits>` for `numeric_limits`, and doesn't rely on another header to bring it in |
 
 ## Writing review comments
 
