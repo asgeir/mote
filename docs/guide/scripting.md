@@ -348,6 +348,14 @@ the dark, but never through a wall. The standard table's fire and embers throw `
 In the roguelike, the brazier throws them too, dust motes drift off the brick into the
 light, ceilings near water drip, and a broken bottle throws glass.
 
+**Liquids** come to rest ([design 0028](../design/0028-liquids-that-settle.md)). A
+liquid cell that can't fall moves sideways, up to its `spread` cells a tick. When it
+lands on a liquid it becomes restless for 120 such moves, which it spends going the way
+it last went, turning only at what blocks it, so a poured pool levels out. With none
+left, it moves only towards a place where it can fall, which it looks for up to 64 cells
+away along its own liquid's surface; else it rests, and its chunk sleeps. A pool rests
+with its top within 2 cells of level, and a drop on a floor stays where it lands.
+
 **Gases** rise unevenly and sway, so a flame licks and smoke billows ([design
 0022](../design/0022-how-gases-rise.md)). Two fields of `MaterialDef` set how:
 - `rise` is the chance a tick that a cell rises. Without one, a gas rises more readily

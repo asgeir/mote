@@ -424,6 +424,17 @@ struct World::Impl
     float shading_in(const std::vector<float> &heights, int x, int y, int wide, int cx,
                      int cy) const noexcept;
     bool spread(int x, int y, int distance, detail::Chunk &chunk);
+    bool flow(int x, int y, int distance, detail::Chunk &chunk);
+    void restless(int x, int y, int side) noexcept;
+    int heading(int x, int y) const noexcept;
+    /// What a liquid at (x, y) finds to one side (design 0028).
+    struct Reach
+    {
+        int last = 0; ///< As far as it can go this tick.
+        int drop = 0; ///< How far it goes towards the nearest place it can fall, or 0.
+    };
+    Reach reach(int x, int y, int side, int distance) const noexcept;
+    void left_by_liquid(int x, int y) noexcept;
 
     // Bodies and particles (bodies.cpp).
     void step();

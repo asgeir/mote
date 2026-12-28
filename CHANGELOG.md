@@ -242,6 +242,14 @@ What changed in each release of Mote. The design documents in
   remembered in blue-grey, and the potion of darkvision brightens the picture in green.
 
 ### Changed
+- Liquids come to rest ([design 0028](docs/design/0028-liquids-that-settle.md)): a liquid
+  cell that lands on a liquid is restless for 120 sideways moves, which it spends going
+  the way it last went; then it moves only towards a place where it can fall, looked for
+  up to 64 cells along its own liquid. A pool levels and sleeps, a drop rests where it
+  lands, and a part-filled surface no longer flips every tick. A level pool's tops are
+  within 2 of each other, not 1.
+- A loaded body's centre is within a rounding step of the saved one, as Box2D gives it
+  back; the save test no longer asks for it exactly (design 0016, implementation notes).
 - Fire is drawn as one body, not as cells ([design
   0027](docs/design/0027-fire-that-holds-together.md)): `MaterialDef::flame` gives a
   flame's colours by its age, above 1 when young, and the renderer keeps the flames'
