@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <stdexcept>
 
@@ -289,4 +290,98 @@ TEST_CASE("a character as short as it is wide is stopped by a wall", "[character
     world.steer(rat, 1, false);
     run(world, 90);
     CHECK(std::abs(state(world, rat).x - 148.0f) < 0.5f);
+}
+
+namespace {
+
+/// A goblin's size (the roguelike's), which the first notch held.
+CharacterDef goblin()
+{
+    return { .material = id("flesh"), .width = 6, .height = 14, .step = 4, .max_speed = 45 };
+}
+
+} // namespace
+
+TEST_CASE("a character walks through a notch narrower than itself, either way", "[characters]")
+{
+    // A notch as the roguelike's rough floors have: a bite of radius 2 out of the floor's
+    // top, about 4 cells wide and 2 deep (design 0011).
+    for (const float way : { 1.0f, -1.0f }) {
+        for (const CharacterDef &def : { player(), goblin() }) {
+            World world = world_with_floor();
+            world.carve_circle(128, floor_y, 2);
+            const int from = way > 0 ? 100 : 156;
+            const BodyId p = world.spawn_character(from, floor_y, def);
+            run(world, 30);
+            world.steer(p, way, false);
+            run(world, 180);
+            const CharacterState s = state(world, p);
+            INFO("going " << way << ", " << def.height << " tall, at " << s.x << ", " << s.y);
+            CHECK(std::fabs(s.x - static_cast<float>(from)) > 56);
+            CHECK(s.on_ground);
+        }
+    }
+}
+
+TEST_CASE("a character standing in a notch walks out of it", "[characters]")
+{
+    for (const float way : { 1.0f, -1.0f }) {
+        World world = world_with_floor();
+        world.carve_circle(128, floor_y, 2);
+        const BodyId p = world.spawn_character(128, floor_y + 1, goblin());
+        run(world, 30);
+        world.steer(p, way, false);
+        run(world, 120);
+        const CharacterState s = state(world, p);
+        INFO("going " << way << ", at " << s.x << ", " << s.y);
+        CHECK(std::fabs(s.x - 128) > 30);
+    }
+}
+
+TEST_CASE("a character on another's shoulder walks off it", "[characters]")
+{
+    // As the roguelike's adventurer (design 0018) came down on the player after jumping
+    // them: its feet 10 cells over the player's, 4 cells to one side, steered over them.
+    for (const float way : { 1.0f, -1.0f }) {
+        World world = world_with_floor();
+        REQUIRE(world.spawn_character(100, floor_y, player()) != BodyId::none);
+        run(world, 30);
+        const CharacterDef adventurer{
+            .material = id("flesh"), .width = 6, .height = 14, .step = 4, .max_speed = 55
+        };
+        const int x = way > 0 ? 96 : 104;
+        const BodyId above = world.spawn_character(x, floor_y - 10, adventurer);
+        world.steer(above, way, false);
+        run(world, 180);
+        const CharacterState s = state(world, above);
+        INFO("going " << way << ", at " << s.x << ", " << s.y);
+        CHECK(std::fabs(s.x - 100) > 10);
+        CHECK(s.on_ground);
+    }
+}
+
+TEST_CASE("a character walks over the roguelike's rough floor", "[characters]")
+{
+    // The top of floor 2's stone at x 100 to 150 in the roguelike's first run, where a
+    // goblin walking left from x 126 stuck for good in the bite at x 120 to 124.
+    const std::array<const char *, 3> rows = {
+        "######.....#########.....#####..........######...##",
+        "#######...###########...#######...##...########.###",
+        "########.#############.#########.####.#############",
+    };
+    for (const float way : { -1.0f, 1.0f }) {
+        World w = world_with_floor();
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            for (int i = 0; rows.at(r)[i] != 0; ++i) {
+                if (rows.at(r)[i] == '.')
+                    w.carve_circle(100 + i, floor_y + static_cast<int>(r), 0);
+            }
+        }
+        const BodyId p = w.spawn_character(126, floor_y, goblin());
+        w.steer(p, way, false);
+        run(w, 120);
+        const CharacterState s = state(w, p);
+        INFO("going " << way << ", at " << s.x << ", " << s.y);
+        CHECK(std::fabs(s.x - 126) > 40);
+    }
 }

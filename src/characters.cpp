@@ -2,8 +2,11 @@
 //
 // The mover follows Box2D 3.2's samples/dynamic_mover.cpp, turned for y downwards: a mover
 // joint to a static anchor drives the horizontal velocity, and a pogo joint, made afresh
-// each tick from a ray cast down, holds the capsule over the ground at the length of its
-// legs.
+// each tick from rays cast down, holds the capsule over the ground at the length of its
+// legs. The sample casts one ray, from the capsule's middle; this casts a second, near
+// the side it walks toward, a leading foot, and holds to the higher walkable ground of
+// the two: over a notch narrower than the capsule, the middle ray alone went down into
+// it, and the pogo pulled the capsule down onto its rims, wedged.
 
 #include "world_impl.h"
 
@@ -60,13 +63,15 @@ Capsule capsule_of(const CharacterDef &def)
     return { vec(cx, r), vec(cx, static_cast<float>(def.height - def.step) - r), r };
 }
 
-/// The ray cast down from the capsule: the nearest hit that isn't the character itself.
+/// A ray cast down from the capsule: the nearest hit that isn't the character itself.
 struct RayHit
 {
     bool hit = false;
     b2Vec2 point = { };
     b2Vec2 normal = { };
     b2BodyId body = b2_nullBodyId;
+    float fraction = 1.0f;
+    b2Vec2 origin = { }; ///< Where on the character it was cast from, in its own cells.
 };
 
 struct Cast
@@ -81,7 +86,11 @@ float cast_callback(b2ShapeId shape, b2Vec2 point, b2Vec2 normal, float fraction
     const b2BodyId body = b2Shape_GetBody(shape);
     if (B2_ID_EQUALS(body, cast->self))
         return -1.0f; // its own capsule, which the ray starts in
-    cast->hit = { true, point, normal, body };
+    cast->hit.hit = true;
+    cast->hit.point = point;
+    cast->hit.normal = normal;
+    cast->hit.body = body;
+    cast->hit.fraction = fraction;
     return fraction;
 }
 
@@ -255,6 +264,46 @@ void World::Impl::dive(Body &body, Character &c)
     c.stroke_cooldown = stroke_ticks;
 }
 
+namespace {
+
+bool walkable(const RayHit &hit)
+{
+    return -hit.normal.y >= min_ground_normal; // up is -y
+}
+
+/// The ground under the character: rays down from its capsule's lowest circle, at its
+/// middle and, walking, half a cell in from the side it walks toward; of what they hit,
+/// the nearest walkable ground, or else the nearest of anything. `reach` is how far below
+/// the circle's centre. Only the leading side counts, so that a character standing still,
+/// or walking off a ledge, is held by the ground under its middle, as before: a trailing
+/// foot on the ledge would hold it over the drop. And the side ray counts only ground at
+/// least a radius down, no higher than a step over the feet: nearer, it is ground the
+/// legs couldn't step onto, such as the top of a wall the capsule is against.
+RayHit probe(b2WorldId physics, b2BodyId self, const Capsule &capsule, float reach, float throttle)
+{
+    const float side = std::fmax(0.0f, capsule.radius - 0.5f);
+    const float lead = throttle > 0 ? side : -side;
+    RayHit best;
+    for (const float dx : { 0.0f, lead }) {
+        if (dx != 0.0f && throttle == 0.0f)
+            break; // standing still: the middle ray only
+        const b2Vec2 from = vec(capsule.bottom.x + dx, capsule.bottom.y);
+        Cast cast{ self, { } };
+        b2World_CastRay(physics, b2Body_GetWorldPoint(self, from), vec(0, reach),
+                        b2DefaultQueryFilter(), cast_callback, &cast);
+        if (!cast.hit.hit || (dx != 0.0f && cast.hit.fraction * reach < capsule.radius))
+            continue;
+        cast.hit.origin = from;
+        const bool better = !best.hit || (walkable(cast.hit) && !walkable(best))
+                || (walkable(cast.hit) == walkable(best) && cast.hit.fraction < best.fraction);
+        if (better)
+            best = cast.hit;
+    }
+    return best;
+}
+
+} // namespace
+
 // One piece, so it reads in the order of Box2D's sample, DynamicMover::Update.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void World::Impl::steer(Body &body, Character &c)
@@ -274,10 +323,7 @@ void World::Impl::steer(Body &body, Character &c)
     const Capsule capsule = capsule_of(c.def);
     const float rest = capsule.radius + static_cast<float>(c.def.step);
     const float reach = c.on_ground ? rest + static_cast<float>(c.def.step) : rest;
-    const b2Vec2 origin = b2Body_GetWorldPoint(body.b2, capsule.bottom);
-    Cast cast{ body.b2, { } };
-    b2World_CastRay(physics, origin, vec(0, reach), b2DefaultQueryFilter(), cast_callback, &cast);
-    const RayHit &hit = cast.hit;
+    const RayHit hit = probe(physics, body.b2, capsule, reach, c.throttle);
 
     if (c.jumping) {
         // Time to leave the ground; then the jump ends as it comes down to it.
@@ -288,7 +334,7 @@ void World::Impl::steer(Body &body, Character &c)
     }
     if (hit.hit) {
         c.on_ground = !c.jumping;
-        c.walkable = -hit.normal.y >= min_ground_normal; // up is -y
+        c.walkable = walkable(hit);
     } else {
         c.on_ground = false;
         c.walkable = false;
@@ -339,7 +385,7 @@ void World::Impl::steer(Body &body, Character &c)
     if (hit.hit) {
         b2PogoJointDef pogo = b2DefaultPogoJointDef();
         pogo.base.localFrameA.p = b2Body_GetLocalPoint(hit.body, hit.point);
-        pogo.base.localFrameB.p = capsule.bottom;
+        pogo.base.localFrameB.p = hit.origin;
         // The pogo measures its length along its frame's y, as if y grew upwards: turned
         // half round, that is up in Mote's world.
         pogo.base.localFrameB.q = b2Rot{ -1.0f, 0.0f };

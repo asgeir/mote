@@ -30,9 +30,8 @@ changelog and the design documents keep it.
 
 ## Next
 
-The character controller's ground probe: a character can wedge in a notch of rough floor
-or stay on another's head (docs/rough-edges.md, 2026-12-28). Then a choice, still to be
-made: the production renderer's discussion ("Later"), or more of the dungeon's life.
+A choice, still to be made: the production renderer's discussion ("Later"), or more of
+the dungeon's life.
 
 ## Later
 

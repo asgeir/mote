@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Implemented |
 | **Created** | 2026-12-27 |
-| **Updated** | 2026-12-27 |
+| **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0008: the player" (2026-12-27) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies, buoyancy, units), [0006](0006-scripting.md) (Lua, and its open question on a game's own bindings), [0007](0007-input-from-sonde.md) (checking input through Sonde) |
 
@@ -355,6 +355,19 @@ In "Implement design 0008: the player" (2026-12-27):
   until an `input_click` on the world. `run()` now clears ImGui's focus after the
   first frame. The sandbox's keys had the same problem, hidden because its tools are
   used with the mouse first.
+
+In "Let characters' leading foot find the ground" (2026-12-28):
+
+- **One ray down wasn't enough.** Box2D's sample, and so the controller, found the ground
+  with one ray from the capsule's middle. On the roguelike's rough floors (design 0011)
+  a goblin stuck in a notch narrower than itself: the ray went down to the notch's
+  bottom, and the pogo pulled the capsule down onto its rims. A follower (design 0018)
+  stayed on the player's shoulder, the ray missing them. A second ray, from the side it
+  walks toward, finds the rim or the shoulder, and the higher walkable ground of the
+  two holds it. Only the leading side, so that a character walking off a ledge drops
+  when its middle is past it, as before; and only ground a step or less above its feet,
+  or it walked up the first level's 6-cell wall. See [rough
+  edges](../rough-edges.md#fixed).
 
 ## References
 
