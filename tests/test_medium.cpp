@@ -19,7 +19,7 @@ namespace {
 /// A pool that covers by half, in blue; a gas that covers a little; stone; and a lamp.
 const mote::Materials &materials()
 {
-    static const mote::Materials m = [] {
+    static const mote::Materials all = [] {
         mote::Materials m;
         m.add({ .name = "stone", .state = mote::State::solid, .density = 2.5f });
         m.add({ .name = "pool",
@@ -35,7 +35,7 @@ const mote::Materials &materials()
         m.add({ .name = "lamp", .state = mote::State::solid, .glow = { 1, 1, 1 } });
         return m;
     }();
-    return m;
+    return all;
 }
 
 mote::MaterialId id(const char *name)
