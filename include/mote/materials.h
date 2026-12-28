@@ -57,6 +57,44 @@ struct Rims
     Rim bottom = { };
 };
 
+/// A kind of visual particle's index in its Materials (design 0025).
+using ParticleId = std::uint16_t;
+
+/// What a visual particle does when it meets a cell that isn't air or a gas (design 0025,
+/// D2): it lies there until its life runs out, it bounces, or it is gone.
+enum class Touch : std::uint8_t { stop, bounce, vanish };
+
+/// A kind of visual particle (design 0025, D2): a speck the size of a cell, only looked at.
+struct ParticleDef
+{
+    std::string name = { };
+    /// One is picked for each speck, unless it takes a cell's colour (D3).
+    std::vector<std::uint32_t> colours = { rgb(255, 255, 255) };
+    std::uint16_t life = 60; ///< Ticks, and up to this many more at random.
+    std::uint16_t life_variation = 0;
+    /// How much gravity pulls it: 1 falls as a cell in flight, 0 floats, below 0 rises.
+    float gravity = 0;
+    float drag = 0.02f; ///< The fraction of its speed it loses a tick.
+    float wind = 1; ///< How much the wind carries it, from 0 to 1.
+    Touch touch = Touch::vanish;
+    float bounce = 0.4f; ///< For Touch::bounce: the speed it keeps off the face.
+    float friction = 0.3f; ///< And the speed along the face it loses.
+    Colour glow = { };
+    Flicker flicker = { };
+};
+
+/// How a material emits visual particles (design 0025, D4), on picks among the cells in
+/// view.
+struct Emits
+{
+    std::string particle = { };
+    float chance = 0; ///< A pick's chance, from 0 to 1.
+    bool open = true; ///< Only where it faces air or a gas.
+    float vx = 0; ///< Cells a second.
+    float vy = 0;
+    float spread = 0; ///< Cells a second, at random in each direction.
+};
+
 /// One row of the material table.
 // Every member has a default, so designated initializers may leave any out (GCC's
 // -Wmissing-field-initializers).
@@ -107,6 +145,10 @@ struct MaterialDef
     std::uint8_t bevel = 0;
     /// Its rims along exposed faces (D3).
     Rims rim = { };
+    /// The visual particles it gives off (design 0025, D4); none by default.
+    std::optional<Emits> emits = { };
+    /// How much it lifts the wind above it (design 0025, D5): about 1 for a fire.
+    float heat = 0;
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for
@@ -171,6 +213,9 @@ public:
     /// eighth (design 0024, D2). Not an overload of add(): a braced MaterialDef would fit
     /// both.
     CoatingId add_coating(CoatingDef coating);
+    /// Adds a kind of visual particle (design 0025, D2); throws std::invalid_argument for a
+    /// name already there, no colours, or numbers out of range.
+    ParticleId add_particle(ParticleDef particle);
     void add(CoatingReaction reaction);
 
     /// Throws std::out_of_range for an unknown name.
@@ -195,11 +240,17 @@ public:
     /// The most coatings a Materials has (design 0024, D2).
     static constexpr std::size_t max_coatings = 7;
 
+    /// Throws std::out_of_range for an unknown name.
+    ParticleId particle(std::string_view name) const;
+    bool contains_particle(std::string_view name) const noexcept;
+    const std::vector<ParticleDef> &particles() const noexcept { return m_particles; }
+
 private:
     std::vector<MaterialDef> m_materials;
     std::vector<Reaction> m_reactions;
     std::vector<CoatingDef> m_coatings;
     std::vector<CoatingReaction> m_coating_reactions;
+    std::vector<ParticleDef> m_particles;
 };
 
 /// The materials of milestone 1: sand, water, oil, stone, wood, acid and fire, with the

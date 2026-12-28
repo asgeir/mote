@@ -35,4 +35,4 @@ new one that updates or supersedes it.
 | [0022](0022-how-gases-rise.md) | How gases rise | Implemented | 2026-12-28 |
 | [0023](0023-how-materials-look.md) | How materials look | Implemented | 2026-12-28 |
 | [0024](0024-coatings.md) | Coatings | Implemented | 2026-12-28 |
-| [0025](0025-visual-particles-and-wind.md) | Visual particles and wind | Accepted | |
+| [0025](0025-visual-particles-and-wind.md) | Visual particles and wind | Implemented | 2026-12-28 |

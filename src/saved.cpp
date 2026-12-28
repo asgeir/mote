@@ -114,6 +114,7 @@ void World::load(const Saved &saved)
         chunk.coated = true; // found again by the scan (design 0024, D3)
     }
     d->particles = data.particles;
+    d->specks.clear(); // never saved (design 0025, D1)
     for (const SavedBody &saved_body : data.bodies) {
         const std::uint32_t slot = d->create_body(
                 saved_body.id, saved_body.width, saved_body.height, saved_body.cells,

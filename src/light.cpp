@@ -547,9 +547,14 @@ void World::Impl::see_from_eye()
     const auto through = static_cast<std::uint32_t>(sight.follow);
     const std::uint32_t visible = next_generation(2);
     const auto blocks = [&](int x, int y) { return passes(x, y, mask, through) <= 0; };
+    auto &reached = SightAccess::reached(sight);
+    const std::uint32_t mark = SightAccess::mark(sight);
     const auto reveal = [&](int x, int y) {
-        if (inside(x, y))
-            l.stamp[static_cast<std::size_t>(index(x, y))] = visible;
+        if (inside(x, y)) {
+            const auto i = static_cast<std::size_t>(index(x, y));
+            l.stamp[i] = visible;
+            reached[i] = mark;
+        }
     };
     const int range = static_cast<int>(std::ceil(std::max(0.0f, sight.range)));
     detail::field_of_view(ox, oy, range, blocks, reveal);
@@ -631,9 +636,13 @@ void World::Impl::see()
         now.assign(n, 0);
     if (SightAccess::clear(sight).size() != n)
         SightAccess::clear(sight).assign(n, 0);
+    auto &reached = SightAccess::reached(sight);
+    if (reached.size() != n)
+        reached.assign(n, 0);
     auto &mark_of_tick = SightAccess::mark(sight);
     if (++mark_of_tick == 0) {
         std::fill(now.begin(), now.end(), 0);
+        std::fill(reached.begin(), reached.end(), 0);
         mark_of_tick = 1;
     }
     count = 0;
@@ -928,12 +937,17 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     std::vector<float> heights;
     if (shaded)
         d->relief_heights(x, y, width + 2, height + 2, heights);
-    colour(x, y, width, height, rgba);
+    d->colour_cells(x, y, width, height, rgba);
     const detail::Lighting &l = d->lighting;
     const Sight &s = d->sight;
     const auto &memory = SightAccess::memory(s);
     const auto &clear = SightAccess::clear(s);
     const bool on = s.on() && memory.size() == d->cells.size() && clear.size() == d->cells.size();
+    // Visual particles (design 0025): those the sight shows, and the light their glow
+    // adds to the look, at their cells and round them (D7, D8).
+    std::vector<detail::ShownSpeck> specks;
+    std::vector<Colour> extra;
+    d->shown_specks(x, y, width, height, on, specks, extra);
     constexpr std::uint16_t one = 0x3c00;
     constexpr std::uint16_t half = 0x3800;
     // The cell's haze in its colour's alpha, for the composite (design 0021, D4).
@@ -954,6 +968,12 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
                 relief[out] = static_cast<std::uint8_t>(
                         std::lround(std::clamp(shade * 128, 0.0f, 255.0f)));
             }
+        }
+        if (!extra.empty()) {
+            const int cx = static_cast<int>(at % static_cast<std::size_t>(d->width));
+            const int cy = static_cast<int>(at / static_cast<std::size_t>(d->width));
+            const Colour &e = extra[static_cast<std::size_t>((cy - y) * width + (cx - x))];
+            c = { c.r + e.r, c.g + e.g, c.b + e.b };
         }
         px[0] = detail::to_half(c.r);
         px[1] = detail::to_half(c.g);
@@ -989,6 +1009,86 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
             }
         }
     }
+    detail::draw_shown(specks, extra, rgba, light);
+}
+
+namespace detail {
+
+/// The specks over the cells: where the cell isn't seen, a glowing speck shows by its
+/// own light (design 0025, D7).
+void draw_shown(std::span<const ShownSpeck> specks, std::span<const Colour> extra,
+                std::span<std::uint32_t> rgba, std::span<std::uint16_t> light) noexcept
+{
+    for (const ShownSpeck &sp : specks) {
+        rgba[sp.out] = (rgba[sp.out] & 0xff000000U) | (sp.colour & 0x00ffffffU);
+        if (sp.seen)
+            continue;
+        std::uint16_t *px = &light[4 * sp.out];
+        const Colour &e = extra[sp.out];
+        px[0] = to_half(e.r);
+        px[1] = to_half(e.g);
+        px[2] = to_half(e.b);
+        px[3] = 0x3c00; // 1
+    }
+}
+
+} // namespace detail
+
+/// The specks in the rectangle the sight shows (design 0025, D7), and the light their glow adds,
+/// at their cell and falling off over 2 cells (D8): `extra` is left empty if none glows.
+void World::Impl::shown_specks(int x0, int y0, int w, int h, bool on,
+                               std::vector<detail::ShownSpeck> &out,
+                               std::vector<Colour> &extra) const
+{
+    constexpr std::array<float, 3> falloff = { 1, 0.5f, 0.25f };
+    for (const detail::Speck &sp : specks) {
+        const int cx = static_cast<int>(std::floor(sp.x));
+        const int cy = static_cast<int>(std::floor(sp.y));
+        if (cx < x0 || cy < y0 || cx >= x0 + w || cy >= y0 + h)
+            continue;
+        const auto at = static_cast<std::size_t>(index(cx, cy));
+        const auto [colour, glow] = speck_look(sp);
+        const bool glows = glow.r > 0 || glow.g > 0 || glow.b > 0;
+        const bool seen = !on || SightAccess::seen(sight, at);
+        if (!seen && !(glows && SightAccess::reached(sight, at)))
+            continue;
+        out.push_back({ static_cast<std::size_t>((cy - y0) * w + (cx - x0)), colour, seen });
+        if (!glows)
+            continue;
+        if (extra.empty())
+            extra.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), Colour{ });
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dx = -2; dx <= 2; ++dx) {
+                const int ex = cx + dx - x0;
+                const int ey = cy + dy - y0;
+                if (ex < 0 || ey < 0 || ex >= w || ey >= h)
+                    continue;
+                const float f =
+                        falloff[static_cast<std::size_t>(std::max(std::abs(dx), std::abs(dy)))];
+                Colour &e = extra[static_cast<std::size_t>(ey * w + ex)];
+                e = { e.r + glow.r * f, e.g + glow.g * f, e.b + glow.b * f };
+            }
+        }
+    }
+}
+
+std::pair<std::uint32_t, Colour> World::Impl::speck_look(const detail::Speck &s) const noexcept
+{
+    const ParticleDef &def = compiled.particle(s.kind);
+    if (def.flicker.amount <= 0)
+        return { s.colour, def.glow };
+    const float dip = detail::flicker_dip(seed, tick, s.x, s.y, def.flicker);
+    return { s.colour, detail::flickered(def.glow, def.flicker, dip) };
+}
+
+void World::Impl::draw_specks(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const
+{
+    for (const detail::Speck &s : specks) {
+        const int px = static_cast<int>(std::floor(s.x)) - x0;
+        const int py = static_cast<int>(std::floor(s.y)) - y0;
+        if (px >= 0 && py >= 0 && px < w && py < h)
+            rgba[static_cast<std::size_t>(py * w + px)] = s.colour;
+    }
 }
 
 bool Sight::seen(int x, int y) const noexcept
@@ -1009,6 +1109,15 @@ float Sight::visibility(int x, int y) const noexcept
     if (m_mark == 0 || i >= m_now.size() || m_now[i] != m_mark || i >= m_clear.size())
         return 0;
     return static_cast<float>(m_clear[i]) / 255;
+}
+
+bool Sight::reached(int x, int y) const noexcept
+{
+    if (x < 0 || y < 0 || x >= m_width || m_width == 0)
+        return false;
+    return SightAccess::reached(*this,
+                                static_cast<std::size_t>(y) * static_cast<std::size_t>(m_width)
+                                        + static_cast<std::size_t>(x));
 }
 
 bool Sight::remembered(int x, int y) const noexcept

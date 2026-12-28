@@ -126,9 +126,12 @@ cells × cells a second: a body of mass 100 (`pixel_bodies` shows it; a cell of 
 weighs 1, wood 0.7, stone 2.5) moves 50 cells a second faster for 5000.
 `sim_stats` counts the bodies, the awake ones, the Box2D shapes and the particles, and
 the cells picked and grown last tick for their coatings (`coatings_picked`,
-`coatings_grown`); its `show_shapes` and `show_chunks` turn the overlays on.
-`world_debug`'s `coating_at(x, y)` names a cell's coating and amount, as `"moss 3"`, and
-`coat(x, y, coating, amount)` puts one there.
+`coatings_grown`), and the visual particles: how many there are, and how many were
+emitted and dropped at the cap last tick (`specks`, `specks_emitted`, `specks_dropped`);
+its `show_shapes` and `show_chunks` turn the overlays on. `world_debug`'s `coating_at(x,
+y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, amount)`
+puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
+`emit(x, y, particle, n)` emits specks.
 
 Lua, through the `lua` object ([scripting.md](scripting.md#through-sonde)):
 
@@ -169,7 +172,9 @@ at a pixel a cell, whatever the camera shows, and all of it, seen or not;
 and `render.light`, its light there ([design
 0020](../design/0020-light-sight-and-memory.md)), black where nothing is seen; and
 `render.relief`, how the materials' relief shades that light, grey, mid-grey where flat
-([design 0023](../design/0023-how-materials-look.md)). Sonde
+([design 0023](../design/0023-how-materials-look.md)); and `render.wind`, the wind there,
+its direction as the hue and its speed as the brightness, full at 10 cells a second
+([design 0025](../design/0025-visual-particles-and-wind.md)). Sonde
 saves each in `.sonde/state/<app>/images/`. The `camera` object shows the view and
 moves it, and `renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux).
 `light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows

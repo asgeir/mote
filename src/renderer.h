@@ -48,6 +48,8 @@ public:
     /// The cell image's size, in cells, and where it starts in the world.
     int cells_wide() const noexcept { return m_rect_w; }
     int cells_high() const noexcept { return m_rect_h; }
+    int cells_x() const noexcept { return m_rect_x; }
+    int cells_y() const noexcept { return m_rect_y; }
 
 private:
     void grow(int width, int height);

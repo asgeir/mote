@@ -15,9 +15,12 @@
 
 #include <algorithm>
 #include <array>
+#include <deque>
 #include <memory>
 #include <unordered_map>
 #include <optional>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace mote::detail {
@@ -141,6 +144,36 @@ struct Particle
     float vy = 0;
 };
 
+/// A visual particle (design 0025, D1): only looked at, never saved.
+struct Speck
+{
+    float x = 0; ///< Cells.
+    float y = 0;
+    float vx = 0; ///< Cells a second.
+    float vy = 0;
+    std::uint32_t colour = 0;
+    std::uint16_t kind = 0;
+    std::uint16_t life = 0; ///< Ticks left.
+    bool resting = false; ///< It stopped against a cell (Touch::stop).
+};
+
+/// A speck the sight shows (design 0025, D7): where in the rectangle, in what colour, and
+/// whether its cell is seen.
+struct ShownSpeck
+{
+    std::size_t out;
+    std::uint32_t colour;
+    bool seen;
+};
+void draw_shown(std::span<const ShownSpeck> specks, std::span<const Colour> extra,
+                std::span<std::uint32_t> rgba, std::span<std::uint16_t> light) noexcept;
+
+/// A gust from Lua (design 0025, D5), applied in the next tick.
+struct Gust
+{
+    float x, y, radius, vx, vy;
+};
+
 /// A chunk's terrain for bodies (design 0005, D5): chains round its solid and powder cells.
 struct Terrain
 {
@@ -230,6 +263,39 @@ struct World::Impl
     std::size_t coating_scan = 0; ///< The chunk the next tick scans for coatings.
     std::size_t coatings_picked = 0; ///< In the last tick.
     std::size_t coatings_grown = 0;
+    // ---- Visual particles and wind (design 0025) ----
+    std::deque<detail::Speck> specks;
+    std::size_t speck_cap = 8192;
+    int emit_picks = 512;
+    std::size_t specks_emitted = 0; ///< In the last tick, and since it, by Lua.
+    std::size_t specks_dropped = 0;
+    std::uint64_t emit_serial = 0; ///< Tells apart the draws of calls within a tick.
+    /// The view, in cells, that the renderer last set; a width of 0 for the whole world.
+    int view_x = 0;
+    int view_y = 0;
+    int view_w = 0;
+    int view_h = 0;
+    /// The wind round the view, in squares of `wind_square` cells, from (wind_x, wind_y).
+    int wind_x = 0;
+    int wind_y = 0;
+    int wind_w = 0;
+    int wind_h = 0;
+    std::vector<float> wind_vx; ///< Cells a second.
+    std::vector<float> wind_vy;
+    /// Each square's cells, as of the last time its chunk changed: whether it holds
+    /// anything solid or powder, and its heat; and the breeze at its centre, a row in
+    /// eight refreshed a tick.
+    std::vector<std::uint8_t> wind_still;
+    std::vector<float> wind_heat;
+    std::vector<float> wind_breeze;
+    std::vector<float> wind_next_x; ///< The tick's new wind, kept to save allocating it.
+    std::vector<float> wind_next_y;
+    std::vector<float> wind_lift;
+    bool wind_rescan = true; ///< Every square's cells are read again in the next tick.
+    /// The tick a body last covered each square, plus 1: a body moves without waking its
+    /// chunk, so the squares it covers, and covered, are read again.
+    std::vector<std::uint64_t> wind_bodied;
+    std::vector<detail::Gust> gusts;
 
     // ---- Bodies and particles (design 0005) ----
     b2WorldId physics = b2_nullWorldId;
@@ -296,6 +362,30 @@ struct World::Impl
     bool open_face(int x, int y) const noexcept;
     bool react_coating(int x, int y, detail::Chunk &chunk);
     bool glows(const detail::Cell &cell) const noexcept;
+    // Visual particles and wind (design 0025), in specks.cpp and wind.cpp.
+    void step_specks();
+    void move_speck(detail::Speck &s, const ParticleDef &def, bool &gone) const;
+    void emit_in_view();
+    void add_speck(float x, float y, ParticleId kind, float vx, float vy, float spread,
+                   std::optional<std::uint32_t> colour);
+    bool open_for_speck(int x, int y) const noexcept;
+    void step_wind();
+    void scan_square(int i, int j);
+    void refresh_squares();
+    bool still_square(int i, int j) const noexcept;
+    std::pair<float, float> relaxed(int i, int j) const noexcept;
+    void blow_gusts();
+    void place_wind();
+    float breeze_wind(int x, int y) const noexcept;
+    std::pair<float, float> wind_at(float x, float y) const noexcept;
+    void colour_cells(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+    /// The visual particles over a rectangle's colours, all of them (design 0025, D8).
+    void draw_specks(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+    /// A speck's colour and glow now, by its flicker.
+    std::pair<std::uint32_t, Colour> speck_look(const detail::Speck &s) const noexcept;
+    void shown_specks(int x0, int y0, int w, int h, bool on, std::vector<detail::ShownSpeck> &out,
+                      std::vector<Colour> &extra) const;
+
     void coat(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
     std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;
     bool fall(int x, int y, detail::Chunk &chunk);

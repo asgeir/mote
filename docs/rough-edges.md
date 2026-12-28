@@ -12,6 +12,13 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
+  roguelike was to mist over its pools, but water comes from `standard_materials()`, and
+  `Materials` can only add: there is no way to give the standard water an `emits`. So
+  the standard fire and embers throw sparks for every game, and no game's water mists. A
+  fix: `Materials::edit(name)`, returning the `MaterialDef` to change before a World is
+  made from it; it changes the C++ API, so it needs a design.
+
 - **2026-12-28: Sonde: `sonde marks` names the app differently from every other
   command.** Timing the roguelike's frame, `sonde marks roguelike` failed with "APP is
   [LABEL=]here, local:NAME, url:URL or docker:CONTAINER[:SOCKET], not 'roguelike'", where

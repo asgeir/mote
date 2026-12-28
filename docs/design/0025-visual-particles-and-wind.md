@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0025: visual particles and wind" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the tick, a step for particles and the wind), [0020](0020-light-sight-and-memory.md) (D8, how light is drawn: particles' glow in the look only) |
 | **Related** | [0005](0005-rigid-bodies.md) (the simulation's particles, cells in flight), [0022](0022-how-gases-rise.md) (the breeze), the [roadmap](../roadmap.md#next)'s renderer, of which this is the fifth document |
 
@@ -380,6 +381,42 @@ reads each. A guess of 0.3 ms in release, measured by a mark in the implementati
   body or a fast cell falls into a liquid?
 - Should gases be moved by the wind (D6, B), with the wind worked out for the whole world?
 - Should particles drift on the GPU (D1, C), once the effects want more than 8192?
+
+## Implementation notes
+
+"Implement design 0025: visual particles and wind" (2026-12-28):
+
+- **The speed is a struct of its own, `EmitSpeed`,** not `World::Speed`: a struct nested
+  in `World`, with default member initialisers, can't be a default argument of `World`'s
+  own functions. In Lua it is the optional table D9 names.
+- **The view is what was just drawn.** The engine's loop calls `World::set_view` after
+  each frame with the renderer's cell image, which is the camera's view and a cell round
+  it.
+- **The standard table has the `spark`,** and fire and embers throw it and have `heat`:
+  fire is a standard material, and a game can't change one
+  ([rough edges](../rough-edges.md)). For the same reason, water doesn't mist, which D10
+  asked for; it waits on that rough edge.
+- **A still square's heat lifts the square above it.** Coals and embers are solid, so the
+  square they are in is still (D5): as designed, their heat lifted nothing.
+- **The wind was too slow as designed:** 2.7 ms a tick in a debug build for the
+  roguelike's view, reading 16 cells and the breeze's noise for each of about 9,000
+  squares. A square's cells are now read again only when its chunk changed, or a body
+  covered it this tick or the last (a body moves without waking its chunk); the breeze
+  is read for a row in eight a tick; and the buffers are kept. Then 0.85 ms in debug. A
+  release benchmark of a 640 × 384 world of rooms: the tick costs 69 µs more with
+  particles, for the roguelike's view, and 120 µs with the whole world in view.
+- **A broken bottle throws `shard`s from a point,** in glass's colours, not `emit_from`
+  over its cells: when it breaks, its cells are flying as the simulation's particles,
+  not in the grid.
+- **Drips come from Lua,** as the design said: the floor keeps the ceilings near water
+  and, every 3 ticks, drips from one picked by the tick.
+- **A speck that stops stays,** even if what it stopped against goes. It lives a few
+  seconds at most.
+- **`World::colour` draws every speck;** `World::shown` draws them by the sight. Where a
+  glowing speck shows on a cell that isn't seen, the cell's light is the speck's glow.
+- **Checked in the game:** on floor 1, about 120 specks, most of them motes. With coals
+  beside the player, `wind_at` gave −4.1 cells a second upwards just above them, −2.8
+  higher up, and 0 at the ceiling and inside walls and the player's body.
 
 ## References
 

@@ -215,6 +215,21 @@ What changed in each release of Mote. The design documents in
 - The roguelike's `coals`: they glow, never burn away, and give off fire into the air
   above them, and now and then a `spark`, which glows, wanders up and dies out. The
   first level's brazier holds a bed of them in its top.
+- Visual particles and wind ([design 0025](docs/design/0025-visual-particles-and-wind.md)):
+  specks a cell in size that are only looked at, never saved and read by nothing in the
+  simulation. `Materials::add_particle` and `ParticleDef` (colours, life, gravity, drag,
+  how much the wind carries it, glow and flicker, and whether it stops, bounces or
+  vanishes at a cell); `MaterialDef::emits`, picked at random among the cells in view,
+  and `MaterialDef::heat`. `World::emit`, `emit_rect`, `emit_circle`, `emit_stencil`,
+  `emit_from`, `specks`, `set_speck_cap`, `set_emit_picks`, `set_view`, `wind_at` and
+  `push_wind`, and the same in Lua. The wind is a coarse grid round the view that the
+  breeze sets going, walls stop and heat lifts. A speck shows where its cell is seen, and
+  a glowing one wherever the eye's view reaches; its glow lights the picture only.
+  `Sight::reached`. In Sonde, `sim_stats`' `specks`, `specks_emitted` and
+  `specks_dropped`, `world_debug`'s `wind_at` and `emit`, and the `render.wind` surface.
+- The standard `spark` particle: fire and embers throw sparks and lift the wind. In the
+  roguelike, the brazier's coals throw them, dust motes drift off brick into the light,
+  wet ceilings drip, and a broken bottle throws glass.
 
 ### Changed
 
@@ -226,6 +241,8 @@ What changed in each release of Mote. The design documents in
   0022](docs/design/0022-how-gases-rise.md)). Fire is a smaller, denser flame: it lives
   16 to 32 ticks rather than 30 to 60, and doesn't spread sideways. The roguelike's
   `level.tick` is gone: its brazier's coals keep the fire going.
+- The roguelike's `spark` is a visual particle, the engine's, rather than a material: it
+  no longer wakes its chunk or lights the world for play (design 0025).
 
 - The roguelike's creatures, monsters and people, share `creatures.lua`; `monsters.lua`
   keeps the monsters' kinds. `game.monsters` is now `game.creatures`, each with a

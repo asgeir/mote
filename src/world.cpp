@@ -481,6 +481,7 @@ void World::clear()
     d->lighting.lights.clear();
     d->lighting.look_everywhere = true;
     d->sight.forget();
+    d->specks.clear();
     for (detail::Chunk &chunk : d->chunks) {
         chunk.next = detail::Rect{ };
         chunk.terrain_changed = true;
@@ -537,7 +538,7 @@ void World::colour(std::span<std::uint32_t> rgba) const
             }
         }
     }
-    // Particles in flight are drawn over the grid.
+    // Particles in flight are drawn over the grid, and visual particles over them.
     for (const detail::Particle &p : d->particles) {
         const int x = static_cast<int>(std::floor(p.x));
         const int y = static_cast<int>(std::floor(p.y));
@@ -547,6 +548,7 @@ void World::colour(std::span<std::uint32_t> rgba) const
                     colours[p.cell.variant % colours.size()];
         }
     }
+    d->draw_specks(0, 0, d->width, d->height, rgba);
 }
 
 void World::colour(int x, int y, int width, int height, std::span<std::uint32_t> rgba) const
@@ -560,24 +562,31 @@ void World::colour(int x, int y, int width, int height, std::span<std::uint32_t>
         throw std::invalid_argument(
                 "mote::World::colour: the buffer is smaller than the rectangle");
     }
-    for (int j = 0; j < height; ++j) {
-        for (int i = 0; i < width; ++i) {
-            const Cell &cell = d->cells[static_cast<std::size_t>(d->index(x + i, y + j))];
-            const auto &colours = d->compiled.def(cell.material).colours;
+    d->colour_cells(x, y, width, height, rgba);
+    d->draw_specks(x, y, width, height, rgba);
+}
+
+/// The cells of a rectangle, with their coatings and rims, and the particles in flight over
+/// them; not the visual particles, which World::shown draws by the sight (design 0025, D7).
+void World::Impl::colour_cells(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const
+{
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            const Cell &cell = cells[static_cast<std::size_t>(index(x0 + i, y0 + j))];
+            const auto &colours = compiled.def(cell.material).colours;
             std::uint32_t c = colours[cell.variant % colours.size()];
-            if (d->compiled.coatings() > 0)
-                c = d->coated(x + i, y + j, c);
-            rgba[static_cast<std::size_t>(j * width + i)] =
-                    d->compiled.surfaced() ? d->rimmed(x + i, y + j, c) : c;
+            if (compiled.coatings() > 0)
+                c = coated(x0 + i, y0 + j, c);
+            rgba[static_cast<std::size_t>(j * w + i)] =
+                    compiled.surfaced() ? rimmed(x0 + i, y0 + j, c) : c;
         }
     }
-    for (const detail::Particle &p : d->particles) {
-        const int px = static_cast<int>(std::floor(p.x)) - x;
-        const int py = static_cast<int>(std::floor(p.y)) - y;
-        if (px >= 0 && py >= 0 && px < width && py < height) {
-            const auto &colours = d->compiled.def(p.cell.material).colours;
-            rgba[static_cast<std::size_t>(py * width + px)] =
-                    colours[p.cell.variant % colours.size()];
+    for (const detail::Particle &p : particles) {
+        const int px = static_cast<int>(std::floor(p.x)) - x0;
+        const int py = static_cast<int>(std::floor(p.y)) - y0;
+        if (px >= 0 && py >= 0 && px < w && py < h) {
+            const auto &colours = compiled.def(p.cell.material).colours;
+            rgba[static_cast<std::size_t>(py * w + px)] = colours[p.cell.variant % colours.size()];
         }
     }
 }

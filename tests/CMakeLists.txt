@@ -14,6 +14,7 @@ add_executable(mote-tests
     test_scripts.cpp
     test_surface.cpp
     test_coatings.cpp
+    test_specks.cpp
     test_tools.cpp
     test_version.cpp
     test_world.cpp

@@ -174,6 +174,34 @@ TEST_CASE("the world table coats cells, with coatings by name")
                ContainsSubstring("world.coat"));
 }
 
+TEST_CASE("the world table emits visual particles, and reads and pushes the wind")
+{
+    // Design 0025, D9: the standard table's spark.
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    const mote::World &world = simulation.world();
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "world.emit(50, 50, 'spark', 4)") == "4");
+    CHECK(run(simulation, "world.emit(50, 50, 'spark', 2, { vy = -10, spread = 3 })") == "2");
+    CHECK(run(simulation, "world.emit_rect(10, 10, 12, 11, 'spark', 1)") == "6");
+    CHECK(run(simulation, "world.emit_circle(80, 80, 0, 'spark', 1)") == "1");
+    CHECK(run(simulation, "world.emit_stencil(20, 20, { 'x.x', ' x ' }, 'spark')") == "3");
+    run(simulation, "world.fill_rect(100, 100, 101, 101, 'stone')");
+    CHECK(run(simulation, "world.emit_from(90, 90, 110, 110, 'stone', 'spark', 1)") == "4");
+    CHECK(world.speck_count() == 20);
+    CHECK(run(simulation, "local vx, vy = world.wind_at(200, 30) return type(vx) .. type(vy)")
+          == "numbernumber");
+    run(simulation, "world.push_wind(200, 30, 10, 0, -20)");
+    CHECK_THAT(attempt(simulation, "world.emit(1, 1, 'smoke', 1)").text,
+               ContainsSubstring("no particle \"smoke\""));
+    CHECK_THAT(attempt(simulation, "world.emit_rect(0, 0, 1, 1, 'spark', 2)").text,
+               ContainsSubstring("chance"));
+    CHECK_THAT(attempt(simulation, "world.emit(1, 1, 'spark', 1, { spread = -1 })").text,
+               ContainsSubstring("spread"));
+    CHECK_THAT(attempt(simulation, "world.emit(1, 1, 'spark')").text,
+               ContainsSubstring("world.emit"));
+}
+
 TEST_CASE("the world table changes the world, with materials by name")
 {
     const Folder folder({ { "main.lua", "" } });

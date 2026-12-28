@@ -14,9 +14,13 @@
 
 #  include <SDL3/SDL.h>
 
+#  include <algorithm>
+#  include <array>
+
 #  include <cmath>
 #  include <cstdio>
 #  include <cstring>
+#  include <numbers>
 #  include <optional>
 #  include <stdexcept>
 #endif
@@ -67,6 +71,52 @@ int int_argument(const Sonde::Values &arguments, const std::string &name)
     return static_cast<int>(number);
 }
 
+/// The wind as a colour: its direction the hue, its speed the brightness (design 0025, D9).
+std::array<std::uint8_t, 3> wind_colour(float vx, float vy)
+{
+    constexpr float full = 10; // cells a second
+    const float speed = std::sqrt(vx * vx + vy * vy);
+    const float value = std::min(1.0f, speed / full);
+    const float turn = (std::atan2(vy, vx) + std::numbers::pi_v<float>)
+            / (2 * std::numbers::pi_v<float>); // 0 to 1
+    const float h6 = turn * 6;
+    const float f = h6 - std::floor(h6);
+    const auto sector = static_cast<int>(std::floor(h6)) % 6;
+    const float rising = value * f;
+    const float falling = value * (1 - f);
+    float r = 0;
+    float g = 0;
+    float b = 0;
+    switch (sector) {
+    case 0:
+        r = value;
+        g = rising;
+        break;
+    case 1:
+        r = falling;
+        g = value;
+        break;
+    case 2:
+        g = value;
+        b = rising;
+        break;
+    case 3:
+        g = falling;
+        b = value;
+        break;
+    case 4:
+        r = rising;
+        b = value;
+        break;
+    default:
+        r = value;
+        b = falling;
+        break;
+    }
+    const auto byte = [](float c) { return static_cast<std::uint8_t>(std::lround(c * 255)); };
+    return { byte(r), byte(g), byte(b) };
+}
+
 float float_argument(const Sonde::Values &arguments, const std::string &name)
 {
     const auto &value = argument(arguments, name).variant();
@@ -113,6 +163,9 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "light_ms", world.light_seconds() * 1000.0 },
                                      { "coatings_picked", world.coatings_picked() },
                                      { "coatings_grown", world.coatings_grown() },
+                                     { "specks", world.speck_count() },
+                                     { "specks_emitted", world.specks_emitted() },
+                                     { "specks_dropped", world.specks_dropped() },
                                  };
                              } };
     object.write = [&state](const std::string &name, const Sonde::Value &value) {
@@ -219,6 +272,31 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
               return Sonde::Value(world.coat(int_argument(a, "x"), int_argument(a, "y"),
                                              world.materials().coating(*name),
                                              int_argument(a, "amount")));
+          } },
+        // Visual particles and the wind (design 0025, D9): the wind at a point, as
+        // "vx vy" in cells a second; and emit specks, so an agent can watch them.
+        { "wind_at",
+          { "x", "y" },
+          [&world](Args a) {
+              const auto [vx, vy] = world.wind_at(float_argument(a, "x"), float_argument(a, "y"));
+              char text[64];
+              std::snprintf(text, sizeof text, "%.2f %.2f", static_cast<double>(vx),
+                            static_cast<double>(vy));
+              return Sonde::Value(std::string(text));
+          } },
+        { "emit",
+          { "x", "y", "particle", "n" },
+          [&world](Args a) {
+              const auto &value = argument(a, "particle").variant();
+              const auto *name = std::get_if<std::string>(&value);
+              if (!name || !world.materials().contains_particle(*name))
+                  throw std::invalid_argument("\"particle\" must be a particle's name");
+              const int n = int_argument(a, "n");
+              if (n < 0 || n > 65536)
+                  throw std::invalid_argument("\"n\" must be from 0 to 65536");
+              return Sonde::Value(static_cast<std::uint64_t>(
+                      world.emit(float_argument(a, "x"), float_argument(a, "y"),
+                                 world.materials().particle(*name), n)));
           } },
         { "count_material",
           { "x", "y", "radius", "material" },
@@ -913,13 +991,54 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         }
                         return true;
                     } });
+    // The wind round the view (design 0025, D9): its direction as the hue, its speed as
+    // the brightness, full at 10 cells a second.
+    d->port.addSurface(Sonde::Surface{
+            .name = "render.wind",
+            .size =
+                    [&renderer] {
+                        return Sonde::SurfaceSize{
+                            .width = static_cast<double>(renderer.cells_wide()),
+                            .height = static_cast<double>(renderer.cells_high()),
+                            .devicePixelRatio = 1
+                        };
+                    },
+            .input = [](const Sonde::InputEvent &) -> bool {
+                throw std::invalid_argument("render.wind is for screenshots only");
+            },
+            .frame =
+                    [&renderer, &world](Sonde::SurfaceFrame &frame) {
+                        const int w = renderer.cells_wide();
+                        const int h = renderer.cells_high();
+                        if (w <= 0 || h <= 0)
+                            return false;
+                        frame.width = w;
+                        frame.height = h;
+                        frame.rgba.resize(static_cast<std::size_t>(w) * static_cast<std::size_t>(h)
+                                          * 4);
+                        for (int j = 0; j < h; ++j) {
+                            for (int i = 0; i < w; ++i) {
+                                const auto [vx, vy] = world.wind_at(
+                                        static_cast<float>(renderer.cells_x() + i) + 0.5f,
+                                        static_cast<float>(renderer.cells_y() + j) + 0.5f);
+                                const auto rgb = wind_colour(vx, vy);
+                                const auto k = 4 * static_cast<std::size_t>(j * w + i);
+                                frame.rgba[k] = rgb[0];
+                                frame.rgba[k + 1] = rgb[1];
+                                frame.rgba[k + 2] = rgb[2];
+                                frame.rgba[k + 3] = 255;
+                            }
+                        }
+                        return true;
+                    } });
     d->camera = d->port.addObject(camera_object(camera));
     const std::string backend(window.backend());
     d->renderer = d->port.addObject(Sonde::PortObject{
             "mote::Renderer", "renderer", [backend, &renderer] {
                 return Sonde::Values{
                     { "backend", backend },
-                    { "passes", std::string("render.cells, render.light, render.relief") },
+                    { "passes",
+                      std::string("render.cells, render.light, render.relief, render.wind") },
                     { "cells_wide", renderer.cells_wide() },
                     { "cells_high", renderer.cells_high() },
                 };
@@ -933,6 +1052,7 @@ void Introspection::hide_surfaces()
     d->port.removeSurface("render.cells");
     d->port.removeSurface("render.light");
     d->port.removeSurface("render.relief");
+    d->port.removeSurface("render.wind");
     if (d->camera)
         d->port.removeObject(*d->camera);
     if (d->renderer)

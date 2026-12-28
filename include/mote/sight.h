@@ -53,6 +53,9 @@ public:
     float visibility(int x, int y) const noexcept;
     /// Whether it has ever seen the cell, since the last forget().
     bool remembered(int x, int y) const noexcept;
+    /// Whether its field of view reached the cell in the last tick, lit or not: where a
+    /// glowing visual particle shows (design 0025, D7). False outside the world.
+    bool reached(int x, int y) const noexcept;
     /// Whether it sees at all: it follows a body or has a viewpoint.
     bool on() const noexcept { return follow != BodyId::none || !viewpoints.empty(); }
     /// Forgets everything seen.
@@ -69,6 +72,8 @@ private:
     std::vector<std::uint32_t> m_now;
     /// How well each cell seen in the last tick was seen, from 0 to 255.
     std::vector<std::uint8_t> m_clear;
+    /// The tick's mark where its field of view reached in the last tick (design 0025, D7).
+    std::vector<std::uint32_t> m_reached;
     std::uint32_t m_mark = 0;
     std::size_t m_seen_count = 0;
 };

@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -90,6 +91,14 @@ struct CastHit
     BodyId body = BodyId::none; ///< The body whose cell it is, or none for the terrain.
 };
 
+/// The speed visual particles are emitted at (design 0025, D3).
+struct EmitSpeed
+{
+    float vx = 0; ///< Cells a second.
+    float vy = 0;
+    float spread = 0; ///< Cells a second, at random in each direction.
+};
+
 /// The simulated world (design 0003): a grid of cells in 64×64 chunks, with rigid bodies
 /// made of cells (design 0005), stepped a tick at a time. y grows downwards; (0, 0) is the top left cell. A tick is deterministic: the same
 /// world, seed and calls give the same next world.
@@ -152,6 +161,56 @@ public:
     /// In the last tick: cells picked to grow, and those that grew.
     std::size_t coatings_picked() const noexcept;
     std::size_t coatings_grown() const noexcept;
+
+    /// Visual particles (design 0025): specks a cell in size, only looked at. Nothing in
+    /// the simulation reads them, and a save leaves them out (D1).
+    /// n specks of a kind at (x, y), in cells; how many. Throws std::out_of_range for an
+    /// id that isn't a kind of particle.
+    std::size_t emit(float x, float y, ParticleId particle, int n, EmitSpeed speed = { });
+    /// One at each cell of a rectangle, corners included, or a circle, with a chance (D3).
+    std::size_t emit_rect(int x0, int y0, int x1, int y1, ParticleId particle, float chance,
+                          EmitSpeed speed = { });
+    std::size_t emit_circle(int x, int y, int radius, ParticleId particle, float chance,
+                            EmitSpeed speed = { });
+    /// One at each marked cell of rows of text, from (x, y) at the top left: any character
+    /// but a space or a '.' marks it.
+    std::size_t emit_stencil(int x, int y, std::span<const std::string_view> rows,
+                             ParticleId particle, EmitSpeed speed = { });
+    /// One, with a chance, at each cell of a material in a rectangle, in the cell's colour.
+    std::size_t emit_from(int x0, int y0, int x1, int y1, MaterialId material, ParticleId particle,
+                          float chance, EmitSpeed speed = { });
+    /// The specks now, in no order: for tests and Sonde.
+    struct SpeckAt
+    {
+        float x = 0;
+        float y = 0;
+        float vx = 0;
+        float vy = 0;
+        ParticleId particle = 0;
+        std::uint32_t colour = 0;
+        int life = 0;
+    };
+    std::vector<SpeckAt> specks() const;
+    std::size_t speck_count() const noexcept;
+    /// At most this many (8192 by default); at it, a new one replaces the oldest.
+    void set_speck_cap(std::size_t cap);
+    std::size_t speck_cap() const noexcept;
+    /// Cells picked in the view each tick for materials to emit (D4): 512 by default, from 0
+    /// to 65536.
+    void set_emit_picks(int picks);
+    int emit_picks() const noexcept;
+    /// In the last tick, and by calls since it: specks emitted, and those the cap replaced.
+    std::size_t specks_emitted() const noexcept;
+    std::size_t specks_dropped() const noexcept;
+    /// The view, in cells, that the renderer shows (D4, D5): where materials emit and the
+    /// wind is worked out. A width or height of 0 is the whole world, as before any call.
+    void set_view(int x, int y, int width, int height);
+    /// The wind (D5) at (x, y), in cells a second: worked out round the view, and the
+    /// breeze elsewhere.
+    std::pair<float, float> wind_at(float x, float y) const noexcept;
+    /// A gust in the next tick: the wind within `radius` of (x, y) pushed by (vx, vy), in
+    /// cells a second, less towards its edge.
+    void push_wind(float x, float y, float radius, float vx, float vy);
 
     /// The whole world as it was when save() made it (design 0016, D2): its grid, its
     /// bodies with their ids, and its particles in flight. A value: copies are cheap, and
