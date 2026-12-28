@@ -174,9 +174,15 @@ and `render.light`, its light there ([design
 `render.relief`, how the materials' relief shades that light, grey, mid-grey where flat
 ([design 0023](../design/0023-how-materials-look.md)); and `render.wind`, the wind there,
 its direction as the hue and its speed as the brightness, full at 10 cells a second
-([design 0025](../design/0025-visual-particles-and-wind.md)). Sonde
-saves each in `.sonde/state/<app>/images/`. The `camera` object shows the view and
-moves it, and `renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux).
+([design 0025](../design/0025-visual-particles-and-wind.md)); and, at the window's
+resolution, `render.scene`, the picture before its last pass, untoned and clipped at
+1, and `render.glow`, the glow added to it, at half the resolution ([design
+0026](../design/0026-post-processing.md)). Sonde saves each in
+`.sonde/state/<app>/images/`. The `camera` object shows the view and moves it, and
+`renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux), how many levels
+the glow has and the first that adds at this zoom, and the camera's look, whose fields
+`object_set` changes at once: `exposure`, `glow`, `saturation`, `contrast`, `tint_r`,
+`vignette_strength`, `memory_dim` and the others.
 `light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows
 a whole dark floor, for a screenshot, and its `wall_clarity` and `outside` can be set,
 to compare how sight looks ([design

@@ -84,6 +84,35 @@ struct Tint
     float a = 0;
 };
 
+/// A darkening towards the screen's edges (design 0026, D6).
+struct Vignette
+{
+    float strength = 0; ///< 0 for none, to 1, its colour at the corners.
+    float from = 0.6f; ///< Where it starts, from the centre (0) to a corner (1).
+    float softness = 0.4f; ///< How far it takes to reach its strength.
+    Colour colour = { 0, 0, 0 };
+};
+
+/// How remembered cells are drawn (design 0026, D7; design 0020, D8).
+struct Memory
+{
+    float dim = 0.35f; ///< Their light, times this.
+    float grey = 0.6f; ///< From their colour (0) to grey (1).
+    Colour tint = { 1, 1, 1 };
+};
+
+/// How the picture is finished, after the composite (design 0026, D5, D6, D7).
+struct Look
+{
+    float exposure = 1; ///< The light times this, before the tone curve.
+    float glow = 1; ///< The glow's strength; 0 for none.
+    float saturation = 1; ///< 0 for grey.
+    float contrast = 1; ///< Round the middle grey.
+    Colour tint = { 1, 1, 1 }; ///< The picture times this.
+    Vignette vignette = { };
+    Memory memory = { };
+};
+
 /// What the camera shows this frame: what the renderer draws, and input maps through.
 struct View
 {
@@ -93,6 +122,7 @@ struct View
     Vec shake = { }; ///< Shake and sway's offset, in cells.
     float angle = 0; ///< Shake and sway's turn, in radians, clockwise on screen.
     Tint overlay = { }; ///< A fade's or flash's colour over the view.
+    Look look = { }; ///< How the picture is finished (design 0026).
 
     /// The cell at the window's pixel (px, py), through the shake and the turn.
     Vec cell_at(float px, float py, float pixels_wide, float pixels_high) const noexcept;
@@ -149,6 +179,14 @@ public:
     /// The overlay at `colour`'s alpha at once, fading out over `seconds`.
     void flash(Tint colour, float seconds) noexcept;
 
+    // The look (design 0026, D9).
+    /// Eases every part of the look, from what it is now, to `to` over `seconds`.
+    void look(const Look &to, float seconds) noexcept;
+    /// The look now.
+    const Look &look() const noexcept { return m_view.look; }
+    /// The look it is easing to, or is at.
+    const Look &look_to() const noexcept { return m_look_to; }
+
     /// Moves the camera by `seconds`, for a window `pixels_wide` × `pixels_high`, over
     /// `world`, and returns the view.
     const View &update(float seconds, const World &world, int pixels_wide, int pixels_high);
@@ -187,6 +225,11 @@ private:
     float m_fade_rate = 0; ///< Alpha a second.
     Tint m_flash = { };
     float m_flash_rate = 0; ///< Alpha a second, falling.
+
+    Look m_look_from = { };
+    Look m_look_to = { };
+    float m_look_seconds = 0;
+    float m_look_time = 0;
 
     View m_view;
 };

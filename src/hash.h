@@ -18,7 +18,8 @@ enum class Purpose : std::uint8_t {
     coating_pick, ///< Which cells of a chunk a tick picks to grow (design 0024, D3).
     coating_growth, ///< Whether a picked coating grows, and to which neighbour (D4).
     emit_pick, ///< Which cells in view a tick picks to emit (design 0025, D4).
-    emit ///< Whether a picked cell emits, and its speck's speed, colour and life (D3, D4).
+    emit, ///< Whether a picked cell emits, and its speck's speed, colour and life (D3, D4).
+    shimmer ///< Whether the air over heat wavers, and which way (design 0026, D8).
 };
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.

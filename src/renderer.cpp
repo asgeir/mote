@@ -2,6 +2,9 @@
 
 #include "composite_frag.h"
 #include "fullscreen_vert.h"
+#include "glow_down_frag.h"
+#include "glow_up_frag.h"
+#include "post_frag.h"
 
 #include <mote/world.h>
 
@@ -11,6 +14,9 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <span>
+#include <string_view>
+#include <utility>
 #include <stdexcept>
 #include <string>
 
@@ -23,56 +29,153 @@ namespace {
     throw std::runtime_error(what + ": " + SDL_GetError());
 }
 
+using Vec4 = std::array<float, 4>;
+
 /// The composite's uniforms, as std140 lays out composite.frag's block.
 struct Composite
 {
-    std::array<float, 4> screen;
-    std::array<float, 4> view;
-    std::array<float, 4> turn;
-    std::array<float, 4> image;
-    std::array<float, 4> overlay;
-    std::array<float, 4> outside;
-    std::array<float, 4> ambient;
+    Vec4 screen;
+    Vec4 view;
+    Vec4 turn;
+    Vec4 image;
+    Vec4 outside;
+    Vec4 ambient;
+    Vec4 memory;
+    Vec4 memory_tint;
+};
+
+/// The glow's passes' uniforms (glow_down.frag's and glow_up.frag's blocks).
+struct Level
+{
+    Vec4 target;
+    Vec4 extra;
+};
+
+/// The last pass's uniforms (post.frag's block).
+struct Post
+{
+    Vec4 screen;
+    Vec4 grade;
+    Vec4 tint;
+    Vec4 vignette;
+    Vec4 vignette_colour;
+    Vec4 overlay;
 };
 
 /// The colour beyond the world's edges: the window's clear colour.
-constexpr std::array<float, 4> outside{ 0.04f, 0.04f, 0.05f, 1.0f };
+constexpr Vec4 outside{ 0.04f, 0.04f, 0.05f, 1.0f };
 
 /// Textures grow in steps of this many texels, so a view that changes size by a cell
 /// doesn't make a new one each frame.
 constexpr int texture_step = 64;
 
-} // namespace
+/// The scene and the glow, in half floats (design 0026, D1).
+constexpr SDL_GPUTextureFormat hdr = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 
-WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
-    : m_device(device),
-      m_cells_readback(std::make_unique<Readback>(device)),
-      m_light_readback(std::make_unique<Readback>(device))
+/// The glow's levels: at most this many, none smaller than `smallest` pixels across.
+constexpr int most_levels = 10;
+constexpr int smallest = 2;
+/// Each level's weight, from the first that adds, a halo about 2 cells wide, outwards
+/// (design 0026, D3).
+constexpr std::array<float, 6> weights{ 1.0f, 0.8f, 0.6f, 0.4f, 0.3f, 0.2f };
+
+SDL_GPUGraphicsPipeline *pipeline(SDL_GPUDevice *device, std::span<const unsigned char> spirv,
+                                  std::string_view msl, std::uint32_t samplers,
+                                  std::span<const SDL_GPUTextureFormat> formats)
 {
     SDL_GPUShader *vertex =
             make_shader(device, SDL_GPU_SHADERSTAGE_VERTEX, shaders::fullscreen_vert_spv,
                         shaders::fullscreen_vert_msl, 0, 0);
     SDL_GPUShader *fragment = nullptr;
     try {
-        fragment = make_shader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, shaders::composite_frag_spv,
-                               shaders::composite_frag_msl, 2, 1);
+        fragment = make_shader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, spirv, msl, samplers, 1);
     } catch (...) {
         SDL_ReleaseGPUShader(device, vertex);
         throw;
     }
-    SDL_GPUColorTargetDescription target{ };
-    target.format = format;
+    std::array<SDL_GPUColorTargetDescription, 2> targets{ };
+    for (std::size_t i = 0; i < formats.size(); ++i)
+        targets.at(i).format = formats[i];
     SDL_GPUGraphicsPipelineCreateInfo info{ };
     info.vertex_shader = vertex;
     info.fragment_shader = fragment;
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-    info.target_info.color_target_descriptions = &target;
-    info.target_info.num_color_targets = 1;
-    m_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    info.target_info.color_target_descriptions = targets.data();
+    info.target_info.num_color_targets = static_cast<Uint32>(formats.size());
+    SDL_GPUGraphicsPipeline *made = SDL_CreateGPUGraphicsPipeline(device, &info);
     SDL_ReleaseGPUShader(device, vertex);
     SDL_ReleaseGPUShader(device, fragment);
-    if (m_pipeline == nullptr)
+    if (made == nullptr)
         fail("SDL_CreateGPUGraphicsPipeline");
+    return made;
+}
+
+SDL_GPUTexture *texture(SDL_GPUDevice *device, SDL_GPUTextureFormat format,
+                        SDL_GPUTextureUsageFlags usage, int width, int height)
+{
+    SDL_GPUTextureCreateInfo info{ };
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = format;
+    info.usage = usage;
+    info.width = static_cast<Uint32>(width);
+    info.height = static_cast<Uint32>(height);
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    SDL_GPUTexture *made = SDL_CreateGPUTexture(device, &info);
+    if (made == nullptr)
+        fail("SDL_CreateGPUTexture");
+    return made;
+}
+
+/// A level's size: the window's, halved `level` times, at least a pixel.
+int halved(int size, int level) noexcept
+{
+    return std::max(1,
+                    static_cast<int>(static_cast<unsigned>(size) >> static_cast<unsigned>(level)));
+}
+
+void release(SDL_GPUDevice *device, SDL_GPUTexture *&t) noexcept
+{
+    if (t != nullptr)
+        SDL_ReleaseGPUTexture(device, t);
+    t = nullptr;
+}
+
+/// A render pass that draws one fullscreen triangle into `target`.
+void fullscreen(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *target,
+                SDL_GPUGraphicsPipeline *pipe, std::span<const SDL_GPUTextureSamplerBinding> from,
+                const void *uniforms, std::uint32_t bytes)
+{
+    SDL_GPUColorTargetInfo colour{ };
+    colour.texture = target;
+    colour.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    colour.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &colour, 1, nullptr);
+    SDL_BindGPUGraphicsPipeline(pass, pipe);
+    SDL_BindGPUFragmentSamplers(pass, 0, from.data(), static_cast<Uint32>(from.size()));
+    SDL_PushGPUFragmentUniformData(commands, 0, uniforms, bytes);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
+} // namespace
+
+WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
+    : m_device(device),
+      m_cells_readback(std::make_unique<Readback>(device)),
+      m_light_readback(std::make_unique<Readback>(device)),
+      m_scene_readback(std::make_unique<Readback>(device)),
+      m_glow_readback(std::make_unique<Readback>(device))
+{
+    const std::array<SDL_GPUTextureFormat, 2> two{ hdr, hdr };
+    m_composite =
+            pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl, 4, two);
+    m_down_pipeline = pipeline(device, shaders::glow_down_frag_spv, shaders::glow_down_frag_msl, 1,
+                               std::span(two).first(1));
+    m_up_pipeline = pipeline(device, shaders::glow_up_frag_spv, shaders::glow_up_frag_msl, 2,
+                             std::span(two).first(1));
+    m_post = pipeline(device, shaders::post_frag_spv, shaders::post_frag_msl, 2,
+                      std::span(&format, 1));
 
     SDL_GPUSamplerCreateInfo sampler{ };
     sampler.min_filter = SDL_GPU_FILTER_LINEAR; // sharp bilinear's blend, at the edges
@@ -84,6 +187,8 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
     m_sampler = SDL_CreateGPUSampler(device, &sampler);
     if (m_sampler == nullptr)
         fail("SDL_CreateGPUSampler");
+    m_black = texture(device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+                      1, 1);
     grow(texture_step, texture_step);
 }
 
@@ -91,18 +196,21 @@ WorldRenderer::~WorldRenderer()
 {
     m_cells_readback.reset();
     m_light_readback.reset();
-    if (m_upload != nullptr)
-        SDL_ReleaseGPUTransferBuffer(m_device, m_upload);
-    if (m_light_upload != nullptr)
-        SDL_ReleaseGPUTransferBuffer(m_device, m_light_upload);
-    if (m_texture != nullptr)
-        SDL_ReleaseGPUTexture(m_device, m_texture);
-    if (m_light != nullptr)
-        SDL_ReleaseGPUTexture(m_device, m_light);
+    m_scene_readback.reset();
+    m_glow_readback.reset();
+    for (SDL_GPUTransferBuffer *b : { m_upload, m_light_upload, m_glow_upload, m_offsets_upload }) {
+        if (b != nullptr)
+            SDL_ReleaseGPUTransferBuffer(m_device, b);
+    }
+    release_targets();
+    for (SDL_GPUTexture **t : { &m_texture, &m_light, &m_glow_cells, &m_offsets, &m_black })
+        release(m_device, *t);
     if (m_sampler != nullptr)
         SDL_ReleaseGPUSampler(m_device, m_sampler);
-    if (m_pipeline != nullptr)
-        SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
+    for (SDL_GPUGraphicsPipeline *p : { m_composite, m_down_pipeline, m_up_pipeline, m_post }) {
+        if (p != nullptr)
+            SDL_ReleaseGPUGraphicsPipeline(m_device, p);
+    }
 }
 
 void WorldRenderer::grow(int width, int height)
@@ -114,28 +222,60 @@ void WorldRenderer::grow(int width, int height)
     };
     const int w = std::max(m_capacity_w, round_up(width));
     const int h = std::max(m_capacity_h, round_up(height));
-    if (m_texture != nullptr)
-        SDL_ReleaseGPUTexture(m_device, m_texture);
-    if (m_light != nullptr)
-        SDL_ReleaseGPUTexture(m_device, m_light);
-    m_texture = m_light = nullptr;
-    SDL_GPUTextureCreateInfo info{ };
-    info.type = SDL_GPU_TEXTURETYPE_2D;
-    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    info.width = static_cast<Uint32>(w);
-    info.height = static_cast<Uint32>(h);
-    info.layer_count_or_depth = 1;
-    info.num_levels = 1;
-    m_texture = SDL_CreateGPUTexture(m_device, &info);
-    if (m_texture == nullptr)
-        fail("SDL_CreateGPUTexture");
-    info.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
-    m_light = SDL_CreateGPUTexture(m_device, &info);
-    if (m_light == nullptr)
-        fail("SDL_CreateGPUTexture");
+    for (SDL_GPUTexture **t : { &m_texture, &m_light, &m_glow_cells, &m_offsets })
+        release(m_device, *t);
+    m_texture = texture(m_device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+                        SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+    m_light = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+    m_glow_cells = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+    m_offsets =
+            texture(m_device, SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
     m_capacity_w = w;
     m_capacity_h = h;
+}
+
+void WorldRenderer::release_targets()
+{
+    release(m_device, m_scene);
+    release(m_device, m_glow0);
+    for (SDL_GPUTexture *&t : m_down)
+        release(m_device, t);
+    for (SDL_GPUTexture *&t : m_up)
+        release(m_device, t);
+    m_down.clear();
+    m_up.clear();
+    m_target_w = m_target_h = 0;
+}
+
+void WorldRenderer::size_targets(int width, int height)
+{
+    if (width == m_target_w && height == m_target_h)
+        return;
+    release_targets();
+    constexpr SDL_GPUTextureUsageFlags both =
+            SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    m_scene = texture(m_device, hdr, both, width, height);
+    m_glow0 = texture(m_device, hdr, both, width, height);
+    for (int k = 1; k <= most_levels; ++k) {
+        const int w = halved(width, k);
+        const int h = halved(height, k);
+        if (k > 1 && std::min(w, h) < smallest)
+            break;
+        m_down.push_back(texture(m_device, hdr, both, w, h));
+        m_up.push_back(texture(m_device, hdr, both, w, h));
+    }
+    m_target_w = width;
+    m_target_h = height;
+}
+
+int WorldRenderer::glow_wide() const noexcept
+{
+    return m_target_w > 0 ? halved(m_target_w, 1) : 0;
+}
+
+int WorldRenderer::glow_high() const noexcept
+{
+    return m_target_h > 0 ? halved(m_target_h, 1) : 0;
 }
 
 void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View &view,
@@ -172,7 +312,10 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
     m_rgba.resize(n);
     m_halves.resize(4 * n);
     m_relief.resize(n);
-    world.shown(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba, m_halves, m_relief);
+    m_glow_halves.resize(4 * n);
+    m_offset_codes.resize(n);
+    world.shown(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba, m_halves, m_relief, m_glow_halves,
+                m_offset_codes);
     const auto send = [&](SDL_GPUTransferBuffer *&buffer, std::uint32_t &capacity, const void *data,
                           std::uint32_t bytes, SDL_GPUTexture *texture) {
         if (bytes > capacity) {
@@ -205,11 +348,24 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
          static_cast<std::uint32_t>(n * sizeof(std::uint32_t)), m_texture);
     send(m_light_upload, m_light_upload_bytes, m_halves.data(),
          static_cast<std::uint32_t>(m_halves.size() * sizeof(std::uint16_t)), m_light);
+    send(m_glow_upload, m_glow_upload_bytes, m_glow_halves.data(),
+         static_cast<std::uint32_t>(m_glow_halves.size() * sizeof(std::uint16_t)), m_glow_cells);
+    send(m_offsets_upload, m_offsets_upload_bytes, m_offset_codes.data(),
+         static_cast<std::uint32_t>(m_offset_codes.size()), m_offsets);
 }
 
-void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass,
-                         const World &world, const View &view, int pixels_wide, int pixels_high)
+void WorldRenderer::render(SDL_GPUCommandBuffer *commands, const World &world, const View &view,
+                           int pixels_wide, int pixels_high)
 {
+    size_targets(std::max(1, pixels_wide), std::max(1, pixels_high));
+    if (!m_black_cleared) {
+        SDL_GPUColorTargetInfo clear{ };
+        clear.texture = m_black;
+        clear.load_op = SDL_GPU_LOADOP_CLEAR;
+        clear.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &clear, 1, nullptr));
+        m_black_cleared = true;
+    }
     const float scale = std::fmax(view.scale, 1e-3f);
     Composite u{ };
     u.screen = { static_cast<float>(pixels_wide), static_cast<float>(pixels_high), 1.0f / scale,
@@ -220,16 +376,90 @@ void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
                static_cast<float>(world.height()) };
     u.image = { static_cast<float>(m_capacity_w), static_cast<float>(m_capacity_h),
                 static_cast<float>(m_rect_w), static_cast<float>(m_rect_h) };
-    u.overlay = { view.overlay.r, view.overlay.g, view.overlay.b, view.overlay.a };
     u.outside = outside;
     const Colour ambient = world.ambient();
     u.ambient = { ambient.r, ambient.g, ambient.b, 0 };
+    const Memory &memory = view.look.memory;
+    u.memory = { memory.dim, memory.grey, 0, 0 };
+    u.memory_tint = { memory.tint.r, memory.tint.g, memory.tint.b, 1 };
     if (m_rect_w == 0 || m_rect_h == 0) // nothing of the world in view
         u.turn[2] = u.turn[3] = 0;
 
-    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
-    const std::array<SDL_GPUTextureSamplerBinding, 2> bindings{ { { m_texture, m_sampler },
-                                                                  { m_light, m_sampler } } };
+    std::array<SDL_GPUColorTargetInfo, 2> targets{ };
+    targets[0].texture = m_scene;
+    targets[1].texture = m_glow0;
+    for (SDL_GPUColorTargetInfo &target : targets) {
+        target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        target.store_op = SDL_GPU_STOREOP_STORE;
+    }
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, targets.data(), 2, nullptr);
+    SDL_BindGPUGraphicsPipeline(pass, m_composite);
+    const std::array<SDL_GPUTextureSamplerBinding, 4> bindings{ { { m_texture, m_sampler },
+                                                                  { m_light, m_sampler },
+                                                                  { m_glow_cells, m_sampler },
+                                                                  { m_offsets, m_sampler } } };
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 4);
+    SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    glow_passes(commands, scale);
+}
+
+/// Down the chain from the cells' glow, then back up it, each level adding its halo at
+/// its weight (design 0026, D3). The first that adds is the one whose pixels are about two
+/// cells across, so a halo is as many cells wide at any zoom.
+void WorldRenderer::glow_passes(SDL_GPUCommandBuffer *commands, float scale)
+{
+    const int levels = glow_levels();
+    m_glow_first =
+            std::clamp(static_cast<int>(std::lround(std::log2(2 * scale))), 1, std::max(1, levels));
+    for (int k = 1; k <= levels; ++k) {
+        SDL_GPUTexture *source = k == 1 ? m_glow0 : m_down[static_cast<std::size_t>(k - 2)];
+        const auto w = static_cast<float>(halved(m_target_w, k));
+        const auto h = static_cast<float>(halved(m_target_h, k));
+        const auto sw = static_cast<float>(halved(m_target_w, k - 1));
+        const auto sh = static_cast<float>(halved(m_target_h, k - 1));
+        const Level u{ { w, h, 1 / sw, 1 / sh }, { k == 1 ? 1.0f : 0.0f, 0, 0, 0 } };
+        const std::array<SDL_GPUTextureSamplerBinding, 1> from{ { { source, m_sampler } } };
+        fullscreen(commands, m_down[static_cast<std::size_t>(k - 1)], m_down_pipeline, from, &u,
+                   sizeof(u));
+    }
+    for (int k = levels; k >= 1; --k) {
+        const bool top = k == levels;
+        SDL_GPUTexture *lower = top ? m_black : m_up[static_cast<std::size_t>(k)];
+        const auto w = static_cast<float>(halved(m_target_w, k));
+        const auto h = static_cast<float>(halved(m_target_h, k));
+        const float lw = top ? 1.0f : static_cast<float>(halved(m_target_w, k + 1));
+        const float lh = top ? 1.0f : static_cast<float>(halved(m_target_h, k + 1));
+        const int step = k - m_glow_first;
+        const float weight = step >= 0 && std::cmp_less(step, weights.size())
+                ? weights.at(static_cast<std::size_t>(step))
+                : 0.0f;
+        const Level u{ { w, h, 1 / lw, 1 / lh }, { weight, 0, 0, 0 } };
+        const std::array<SDL_GPUTextureSamplerBinding, 2> from{
+            { { lower, m_sampler }, { m_down[static_cast<std::size_t>(k - 1)], m_sampler } }
+        };
+        fullscreen(commands, m_up[static_cast<std::size_t>(k - 1)], m_up_pipeline, from, &u,
+                   sizeof(u));
+    }
+}
+
+void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const View &view)
+{
+    if (m_scene == nullptr || m_up.empty())
+        return;
+    const Look &look = view.look;
+    Post u{ };
+    u.screen = { static_cast<float>(m_target_w), static_cast<float>(m_target_h), 0, 0 };
+    u.grade = { look.exposure, look.glow, look.saturation, look.contrast };
+    u.tint = { look.tint.r, look.tint.g, look.tint.b, 1 };
+    u.vignette = { look.vignette.strength, look.vignette.from, look.vignette.softness, 0 };
+    u.vignette_colour = { look.vignette.colour.r, look.vignette.colour.g, look.vignette.colour.b,
+                          1 };
+    u.overlay = { view.overlay.r, view.overlay.g, view.overlay.b, view.overlay.a };
+    SDL_BindGPUGraphicsPipeline(pass, m_post);
+    const std::array<SDL_GPUTextureSamplerBinding, 2> bindings{ { { m_scene, m_sampler },
+                                                                  { m_up.front(), m_sampler } } };
     SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 2);
     SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -237,19 +467,31 @@ void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
 
 void WorldRenderer::capture(SDL_GPUCopyPass *copy)
 {
+    SDL_GPUTextureRegion region{ };
+    region.d = 1;
+    if (m_scene != nullptr && m_scene_readback->asked()) {
+        region.texture = m_scene;
+        region.w = static_cast<Uint32>(m_target_w);
+        region.h = static_cast<Uint32>(m_target_h);
+        m_scene_readback->download(copy, region, hdr);
+    }
+    if (!m_up.empty() && m_glow_readback->asked()) {
+        region.texture = m_up.front();
+        region.w = static_cast<Uint32>(glow_wide());
+        region.h = static_cast<Uint32>(glow_high());
+        m_glow_readback->download(copy, region, hdr);
+    }
     if (m_rect_w == 0 || m_rect_h == 0)
         return;
-    SDL_GPUTextureRegion region{ };
     region.w = static_cast<Uint32>(m_rect_w);
     region.h = static_cast<Uint32>(m_rect_h);
-    region.d = 1;
     if (m_cells_readback->asked()) {
         region.texture = m_texture;
         m_cells_readback->download(copy, region, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
     }
     if (m_light_readback->asked()) {
         region.texture = m_light;
-        m_light_readback->download(copy, region, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT);
+        m_light_readback->download(copy, region, hdr);
     }
 }
 

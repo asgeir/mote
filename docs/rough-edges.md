@@ -12,6 +12,13 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: Sonde: `sonde marks` gives negative times when a mark's id repeats,
+  and doesn't say why.** Timing `World::shown` for design 0026, temporary marks all used
+  the id 0; `sonde --app roguelike marks --legs extra.start,extra.glow,extra.done --for 2`
+  reported "extra.start → extra.glow 1 -57 ms" as its p50, since it paired one frame's
+  start with another's end. With an id a frame, the same call gave 44 pairs and 11 ms. A
+  fix: when a leg ends before it starts, or an id comes again before its leg ended, say
+  so (as the "unmatched" line does), and leave such pairs out of the times.
 - **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
   roguelike was to mist over its pools, but water comes from `standard_materials()`, and
   `Materials` can only add: there is no way to give the standard water an `emits`. So

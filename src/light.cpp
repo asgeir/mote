@@ -8,6 +8,7 @@
 #include "world_impl.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -253,16 +254,7 @@ int World::Impl::seed_glow(std::size_t i)
     const MaterialDef &def = compiled.def(cells[i].material);
     const int x = static_cast<int>(i) % width;
     const int y = static_cast<int>(i) / width;
-    const float dip = detail::flicker_dip(seed, tick, static_cast<float>(x), static_cast<float>(y),
-                                          def.flicker);
-    Colour c = detail::flickered(def.glow, def.flicker, dip);
-    // A coating's glow, by how thick it is, and steady (design 0024, D7).
-    if (const std::uint8_t coating = detail::coating_of(cells[i]); coating != 0) {
-        const detail::Coating &on = compiled.coating(coating);
-        const float k =
-                static_cast<float>(detail::amount_of(cells[i])) / static_cast<float>(on.most);
-        c = { c.r + on.glow.r * k, c.g + on.glow.g * k, c.b + on.glow.b * k };
-    }
+    Colour c = own_glow(i);
     const int tx = x / detail::crowd_tile;
     const int ty = y / detail::crowd_tile;
     const int n = l.crowd[static_cast<std::size_t>(ty * l.crowd_width + tx)];
@@ -284,6 +276,24 @@ int World::Impl::seed_glow(std::size_t i)
     l.glowed.push_back(static_cast<int>(i));
     ++l.glowing;
     return k;
+}
+
+Colour World::Impl::own_glow(std::size_t i) const noexcept
+{
+    const MaterialDef &def = compiled.def(cells[i].material);
+    const int x = static_cast<int>(i) % width;
+    const int y = static_cast<int>(i) / width;
+    const float dip = detail::flicker_dip(seed, tick, static_cast<float>(x), static_cast<float>(y),
+                                          def.flicker);
+    Colour c = detail::flickered(def.glow, def.flicker, dip);
+    // A coating's glow, by how thick it is, and steady (design 0024, D7).
+    if (const std::uint8_t coating = detail::coating_of(cells[i]); coating != 0) {
+        const detail::Coating &on = compiled.coating(coating);
+        const float k =
+                static_cast<float>(detail::amount_of(cells[i])) / static_cast<float>(on.most);
+        c = { c.r + on.glow.r * k, c.g + on.glow.g * k, c.b + on.glow.b * k };
+    }
+    return c;
 }
 
 /// Glowing cells are looked for where the world changed this tick (an awake chunk), where
@@ -920,16 +930,36 @@ void World::remember_all()
         memory[i] = d->remember(d->cells[i]);
 }
 
+namespace detail {
+
+/// Throws if one of World::shown's buffers, by their sizes, is too small for `n` cells:
+/// the colours, the light (four a cell), and, if given, the relief, the glow (four a
+/// cell) and the offsets.
+void check_shown(std::size_t n, const std::array<std::size_t, 5> &sizes)
+{
+    constexpr std::array<std::size_t, 5> each{ 1, 4, 1, 4, 1 };
+    constexpr std::array<bool, 5> optional{ false, false, true, true, true };
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        if ((!optional.at(i) || sizes.at(i) != 0) && sizes.at(i) < each.at(i) * n) {
+            throw std::invalid_argument(
+                    "mote::World::shown: a buffer is smaller than the rectangle");
+        }
+    }
+}
+
+} // namespace detail
+
 void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
-                  std::span<std::uint16_t> light, std::span<std::uint8_t> relief) const
+                  std::span<std::uint16_t> light, std::span<std::uint8_t> relief,
+                  std::span<std::uint16_t> glow, std::span<std::uint8_t> offsets) const
 {
     if (width < 0 || height < 0 || x < 0 || y < 0 || x + width > d->width
         || y + height > d->height) {
         throw std::out_of_range("mote::World::shown: the rectangle isn't inside the world");
     }
     const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    if (rgba.size() < n || light.size() < 4 * n || (!relief.empty() && relief.size() < n))
-        throw std::invalid_argument("mote::World::shown: a buffer is smaller than the rectangle");
+    detail::check_shown(n,
+                        { rgba.size(), light.size(), relief.size(), glow.size(), offsets.size() });
     if (!relief.empty())
         std::fill_n(relief.begin(), n, std::uint8_t{ 128 });
     const bool shaded = d->compiled.relief();
@@ -1010,6 +1040,89 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
         }
     }
     detail::draw_shown(specks, extra, rgba, light);
+    d->shown_glow(x, y, width, height, on, specks, glow);
+    d->shown_offsets(x, y, width, height, offsets);
+}
+
+void World::Impl::shown_glow(int x0, int y0, int w, int h, bool on,
+                             std::span<const detail::ShownSpeck> drawn,
+                             std::span<std::uint16_t> glow) const
+{
+    if (glow.empty())
+        return;
+    const std::size_t n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    std::fill_n(glow.begin(), 4 * n, std::uint16_t{ 0 });
+    const auto add = [&](std::size_t out, const Colour &c) {
+        std::uint16_t *px = &glow[4 * out];
+        px[0] = detail::to_half(detail::from_half(px[0]) + c.r);
+        px[1] = detail::to_half(detail::from_half(px[1]) + c.g);
+        px[2] = detail::to_half(detail::from_half(px[2]) + c.b);
+        px[3] = detail::to_half(1);
+    };
+    // A fire across a dark cave glows; one behind a wall doesn't (D2).
+    const auto shows = [&](std::size_t at) {
+        return !on || SightAccess::seen(sight, at) || SightAccess::reached(sight, at);
+    };
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            const auto at = static_cast<std::size_t>(index(x0 + i, y0 + j));
+            if (glows(cells[at]) && shows(at))
+                add(static_cast<std::size_t>(j * w + i), own_glow(at));
+        }
+    }
+    for (const detail::ShownSpeck &sp : drawn) {
+        if (sp.glow.r > 0 || sp.glow.g > 0 || sp.glow.b > 0)
+            add(sp.out, sp.glow);
+    }
+}
+
+void World::Impl::shown_offsets(int x0, int y0, int w, int h, std::span<std::uint8_t> offsets) const
+{
+    if (offsets.empty())
+        return;
+    // Air or gas in wind rising faster than this, in cells a second, wavers (D8), more
+    // often the faster it rises, up to `most` of the cells at `full`. The wind rises about
+    // 5 a second just over heat, and half as fast each square higher: so about 10 cells.
+    constexpr float from = 1.5f;
+    constexpr float full = 6;
+    constexpr float most = 0.35f;
+    constexpr std::uint8_t none = 4;
+    // The noise holds for a few ticks, so the shimmer is seen, not a blur.
+    constexpr std::uint64_t hold = 3;
+    const std::size_t n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    std::fill_n(offsets.begin(), n, none);
+    if (!compiled.hot())
+        return;
+    // The wind is the same over a square: looked up once for each, a row of squares at a
+    // time.
+    constexpr int sq = detail::wind_square;
+    const int first = x0 / sq;
+    std::vector<float> rises(static_cast<std::size_t>((x0 + w - 1) / sq - first + 1));
+    int row = -1;
+    for (int j = 0; j < h; ++j) {
+        const int cy = y0 + j;
+        if (cy / sq != row) {
+            row = cy / sq;
+            for (std::size_t k = 0; k < rises.size(); ++k) {
+                const auto sx = static_cast<float>((first + static_cast<int>(k)) * sq);
+                rises[k] = -wind_at(sx, static_cast<float>(cy)).second;
+            }
+        }
+        for (int i = 0; i < w; ++i) {
+            const int cx = x0 + i;
+            const float rise = rises[static_cast<std::size_t>(cx / sq - first)];
+            if (rise <= from)
+                continue;
+            const auto at = static_cast<std::size_t>(index(cx, cy));
+            if (compiled.def(cells[at].material).state != State::gas)
+                continue;
+            const float chance = most * std::min(1.0f, (rise - from) / (full - from));
+            const std::uint64_t r =
+                    detail::draw(seed, tick / hold, cx, cy, detail::Purpose::shimmer);
+            if (detail::unit(r) < chance)
+                offsets[static_cast<std::size_t>(j * w + i)] = (r >> 63) != 0 ? none + 1 : none - 1;
+        }
+    }
 }
 
 namespace detail {
@@ -1052,7 +1165,7 @@ void World::Impl::shown_specks(int x0, int y0, int w, int h, bool on,
         const bool seen = !on || SightAccess::seen(sight, at);
         if (!seen && !(glows && SightAccess::reached(sight, at)))
             continue;
-        out.push_back({ static_cast<std::size_t>((cy - y0) * w + (cx - x0)), colour, seen });
+        out.push_back({ static_cast<std::size_t>((cy - y0) * w + (cx - x0)), colour, seen, glow });
         if (!glows)
             continue;
         if (extra.empty())

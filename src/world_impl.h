@@ -144,6 +144,9 @@ struct Particle
     float vy = 0;
 };
 
+/// The wind's squares, cells a side (design 0025, D5).
+constexpr int wind_square = 4;
+
 /// A visual particle (design 0025, D1): only looked at, never saved.
 struct Speck
 {
@@ -161,9 +164,10 @@ struct Speck
 /// whether its cell is seen.
 struct ShownSpeck
 {
-    std::size_t out;
-    std::uint32_t colour;
-    bool seen;
+    std::size_t out = 0;
+    std::uint32_t colour = 0;
+    bool seen = false;
+    Colour glow = { }; ///< What it gives off now (design 0026, D2).
 };
 void draw_shown(std::span<const ShownSpeck> specks, std::span<const Colour> extra,
                 std::span<std::uint32_t> rgba, std::span<std::uint16_t> light) noexcept;
@@ -385,6 +389,12 @@ struct World::Impl
     std::pair<std::uint32_t, Colour> speck_look(const detail::Speck &s) const noexcept;
     void shown_specks(int x0, int y0, int w, int h, bool on, std::vector<detail::ShownSpeck> &out,
                       std::vector<Colour> &extra) const;
+    /// What cell i gives off now: its material's glow, flickered, and its coating's.
+    Colour own_glow(std::size_t i) const noexcept;
+    /// World::shown's glow and offsets images (design 0026, D2, D8).
+    void shown_glow(int x0, int y0, int w, int h, bool on,
+                    std::span<const detail::ShownSpeck> drawn, std::span<std::uint16_t> glow) const;
+    void shown_offsets(int x0, int y0, int w, int h, std::span<std::uint8_t> offsets) const;
 
     void coat(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
     std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;

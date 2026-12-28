@@ -64,11 +64,11 @@ own. The requirements below were settled in discussion with the maintainer
    specks only looked at, emitted by materials in view and from Lua, touching the grid,
    moved by a coarse wind round the view, hidden by sight unless they glow, and lighting
    the look only. Done: "Implement design 0025: visual particles and wind" (2026-12-28).
-5. **Post-processing** ([design 0026](design/0026-post-processing.md),
-   accepted): glow
-   from what gives off light and is seen, a tone curve that takes the brightest to white,
-   an exposure the game sets, grading and a vignette, memory's edge smooth at any zoom,
-   and heat shimmer by whole cells.
+5. **Post-processing** ([design 0026](design/0026-post-processing.md)): glow from what
+   gives off light and is seen, a tone curve that takes the brightest to white, an
+   exposure the game sets, grading and a vignette, memory's edge smooth at any zoom, and
+   heat shimmer by whole cells. Done: "Implement design 0026: post-processing"
+   (2026-12-28).
 
 | | Requirement |
 |---|---|

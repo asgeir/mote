@@ -224,6 +224,24 @@ slow drift, for drunkenness: its `distance`, `angle` and `period`. `camera:fade(
 alpha, seconds)` moves to a tint and holds it; `camera:flash(colour, seconds)` covers the
 view and fades out. A colour is `{ r, g, b }` from 0 to 1.
 
+**The look** ([design 0026](../design/0026-post-processing.md)). After the world is
+drawn, the picture is finished: what gives off light glows, light above 1 is toned
+towards white, and the look grades it. `camera:look(fields, seconds)` eases the fields
+given to their new values over `seconds` (0, at once, by default), and keeps the rest;
+`camera:look()` gives the look now, as a table. Its fields:
+
+| Field | What it does | Default |
+|---|---|---|
+| `exposure` | The light times this, before the tone curve | 1 |
+| `glow` | The glow's strength; 0 for none | 1 |
+| `saturation` | 0 for grey | 1 |
+| `contrast` | Round the middle grey | 1 |
+| `tint` | The picture times this colour | `{ r = 1, g = 1, b = 1 }` |
+| `vignette` | A darkening to the edges: `strength` (0 to 1), `from` (0 at the centre, 1 at a corner), `softness` and `colour` | 0, 0.6, 0.4, black |
+| `memory` | How remembered cells look: `dim`, `grey` (0 to 1) and `tint` | 0.35, 0.6, white |
+
+Exposure is the game's to set: nothing adapts it to a dark cave by itself.
+
 `camera.view` gives what is shown: `x` and `y` (the centre), `width` and `height` in
 cells, `scale`, and its edges `x0`, `y0`, `x1` and `y1`.
 
@@ -236,6 +254,10 @@ camera:snap()
 
 -- A boss: look at it and hold. Once camera.busy is false, set camera.follow again.
 camera:shots({ { pan = { x = boss.x, y = boss.y }, seconds = 1.5 }, { hold = 1 } })
+
+-- A cold floor, remembered in blue, over two seconds.
+camera:look({ saturation = 0.8, tint = { r = 0.9, g = 0.95, b = 1.05 },
+              vignette = { strength = 0.5 }, memory = { tint = { r = 0.8, g = 0.9 } } }, 2)
 ```
 
 The camera moves once a frame, not once a tick, so it doesn't change the world: a

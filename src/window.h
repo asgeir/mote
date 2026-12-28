@@ -42,12 +42,14 @@ public:
     bool poll_events(const std::function<void(const SDL_Event &)> &handle);
     /// Starts Dear ImGui's frame.
     void begin_frame();
-    /// Draws and presents a frame: `copy` uploads, in a copy pass; `draw` draws, in a
-    /// render pass to the window cleared to the clear colour, and ImGui draws over it.
-    /// Then, if a read-back is asked for, `capture` downloads, in a copy pass after the
-    /// render pass; the window's own screenshot is taken there too.
+    /// Draws and presents a frame: `copy` uploads, in a copy pass; `render` records passes
+    /// of its own, for the window's size, before the window's (design 0026, D1); `draw`
+    /// draws, in a render pass to the window cleared to the clear colour, and ImGui draws
+    /// over it. Then, if a read-back is asked for, `capture` downloads, in a copy pass
+    /// after the render pass; the window's own screenshot is taken there too.
     void
     end_frame(const std::function<void(SDL_GPUCopyPass *)> &copy,
+              const std::function<void(SDL_GPUCommandBuffer *, Size)> &render,
               const std::function<void(SDL_GPUCommandBuffer *, SDL_GPURenderPass *, Size)> &draw,
               const std::function<void(SDL_GPUCopyPass *)> &capture);
     /// Finishes the read-backs whose frame the GPU has done. Call it once a frame, before

@@ -184,6 +184,49 @@ void Camera::flash(Tint colour, float seconds) noexcept
     m_flash_rate = seconds > 0 ? m_flash.a / seconds : INFINITY;
 }
 
+namespace {
+
+float between(float a, float b, float t) noexcept
+{
+    return a + (b - a) * t;
+}
+
+Colour between(const Colour &a, const Colour &b, float t) noexcept
+{
+    return { between(a.r, b.r, t), between(a.g, b.g, t), between(a.b, b.b, t) };
+}
+
+/// The look a fraction `t` of the way from `a` to `b`.
+Look between(const Look &a, const Look &b, float t) noexcept
+{
+    Look l;
+    l.exposure = between(a.exposure, b.exposure, t);
+    l.glow = between(a.glow, b.glow, t);
+    l.saturation = between(a.saturation, b.saturation, t);
+    l.contrast = between(a.contrast, b.contrast, t);
+    l.tint = between(a.tint, b.tint, t);
+    l.vignette.strength = between(a.vignette.strength, b.vignette.strength, t);
+    l.vignette.from = between(a.vignette.from, b.vignette.from, t);
+    l.vignette.softness = between(a.vignette.softness, b.vignette.softness, t);
+    l.vignette.colour = between(a.vignette.colour, b.vignette.colour, t);
+    l.memory.dim = between(a.memory.dim, b.memory.dim, t);
+    l.memory.grey = between(a.memory.grey, b.memory.grey, t);
+    l.memory.tint = between(a.memory.tint, b.memory.tint, t);
+    return l;
+}
+
+} // namespace
+
+void Camera::look(const Look &to, float seconds) noexcept
+{
+    m_look_from = m_view.look;
+    m_look_to = to;
+    m_look_seconds = std::isfinite(seconds) ? std::fmax(0.0f, seconds) : 0.0f;
+    m_look_time = 0;
+    if (m_look_seconds == 0)
+        m_view.look = to;
+}
+
 float Camera::wanted_scale(int pixels_wide, int pixels_high) const noexcept
 {
     float scale = m_scale;
@@ -363,6 +406,12 @@ void Camera::effects(float seconds) noexcept
         m_flash.a = std::fmax(0.0f, m_flash.a - m_flash_rate * seconds);
     }
     m_view.overlay = out;
+
+    // The look eases to where it is going (design 0026, D9).
+    if (m_look_time < m_look_seconds) {
+        m_look_time = std::fmin(m_look_seconds, m_look_time + seconds);
+        m_view.look = between(m_look_from, m_look_to, m_look_time / m_look_seconds);
+    }
 }
 
 } // namespace mote
