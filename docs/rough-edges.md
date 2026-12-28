@@ -23,7 +23,9 @@ the entry links to it.
   command.** Timing the roguelike's frame, `sonde marks roguelike` failed with "APP is
   [LABEL=]here, local:NAME, url:URL or docker:CONTAINER[:SOCKET], not 'roguelike'", where
   `sonde --app roguelike call …` and `sonde --app roguelike stop` take the name as it is.
-  `sonde --app roguelike marks --legs frame.start,render.done` works. A fix: let `marks`
+  `sonde --app roguelike marks --legs frame.start,render.done` works. Still so in Sonde
+  1.30.0: `sonde marks roguelike --legs frame.start,render.done --for 1` fails the same
+  way. A fix: let `marks`
   take a bare app name as `--app` does, as `here` for that app.
 - **2026-12-28: A material's reactions with one neighbour share one random draw, so
   their order matters.** Giving the roguelike's coals a rare spark (0.01) beside their
@@ -34,33 +36,6 @@ the entry links to it.
   less the rare one's. A fix: a draw for each rule (mix in the rule's index), so each
   rule's probability means what it says; it changes which reactions fire for a seed,
   so the determinism tests' worlds change too.
-- **2026-12-28: Sonde: a command with no `--app` doesn't say which app it tried.** With
-  the roguelike running and the sandbox not, `sonde describe input_keys` failed with
-  "sonde: nothing is listening at http://127.0.0.1:29447/mcp", where
-  `sonde --app roguelike describe input_keys` worked. `.sonde/config.json` names two
-  apps, `sandbox` and `roguelike`, so the command picked one without saying which, or
-  that `--app` chooses. Fix: name the app in the message, and list the others that are
-  running.
-- **2026-12-28: Sonde: `sonde log` with no `--app` reads a stale log.** With two apps in
-  `.sonde/config.json` and only the roguelike running, `sonde log -n 2` printed the
-  sandbox's "lua: sandbox script started" from `.sonde/state/app.log`, a file of the
-  day before, when there was one app; `sonde --app roguelike log` read the running
-  app's. A fix: with no `--app`, read the one app that is running, or say that several
-  are configured and name them, as `sonde status` does.
-- **2026-12-28: Sonde: a click whose every event the surface refused still says
-  "Clicked".** Design 0019's `world` surface refuses a cell out of the camera's view.
-  `sonde --app roguelike call input_click '{"window":"world","x":20,"y":20}'`, with the
-  camera panned to (400, 250), answered "Clicked at (20, 20) in surface 'world': 3
-  events over 3 pumps of its thread. Its input function threw on: move (...), press
-  (...), release (...)", and the call succeeded. An agent that reads the first words, or
-  only the exit status, thinks the click landed. Fix: when the input function threw on
-  every event, fail the call with the first reason.
-- **2026-12-28: Sonde: a surface for screenshots only still needs an input function.**
-  Design 0019 shows the renderer's cell image as a surface, `render.cells`, so that
-  `window_screenshot` can take it; nothing should click on it. `Sonde::Surface::input`
-  is required, so Mote gives one that throws "render.cells is for screenshots only",
-  and `window_list` still offers the surface to the input tools. Fix: let `input` be
-  empty, and have the input tools refuse such a surface with Sonde's own message.
 - **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
   "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
   for a window you draw") and its message to this project say the key names suit
@@ -89,6 +64,44 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-28: Sonde: a surface for screenshots only still needs an input function.**
+  Design 0019 shows the renderer's cell image as a surface, `render.cells`, so that
+  `window_screenshot` can take it; nothing should click on it. `Sonde::Surface::input`
+  is required, so Mote gives one that throws "render.cells is for screenshots only",
+  and `window_list` still offers the surface to the input tools. Fix: let `input` be
+  empty, and have the input tools refuse such a surface with Sonde's own message.
+  Fixed in Sonde 1.30.0, and in Mote by "Upgrade to Sonde 1.30.0" (2026-12-28): the four
+  render surfaces have no input function. `window_list` says each "takes no input: for
+  window_screenshot only", and `input_click` on `render.cells` fails with "Surface
+  'render.cells' takes no input", naming `window` and `world`.
+- **2026-12-28: Sonde: a click whose every event the surface refused still says
+  "Clicked".** Design 0019's `world` surface refuses a cell out of the camera's view.
+  `sonde --app roguelike call input_click '{"window":"world","x":20,"y":20}'`, with the
+  camera panned to (400, 250), answered "Clicked at (20, 20) in surface 'world': 3
+  events over 3 pumps of its thread. Its input function threw on: move (...), press
+  (...), release (...)", and the call succeeded. An agent that reads the first words, or
+  only the exit status, thinks the click landed. Fix: when the input function threw on
+  every event, fail the call with the first reason.
+  Fixed in Sonde 1.30.0: the same click out of the camera's view now fails, exit 1,
+  with "The input function threw on move at (20, 20) in surface 'world': the cell isn't
+  in the camera's view". It fails when any event throws, not only all of them.
+- **2026-12-28: Sonde: `sonde log` with no `--app` reads a stale log.** With two apps in
+  `.sonde/config.json` and only the roguelike running, `sonde log -n 2` printed the
+  sandbox's "lua: sandbox script started" from `.sonde/state/app.log`, a file of the
+  day before, when there was one app; `sonde --app roguelike log` read the running
+  app's. A fix: with no `--app`, read the one app that is running, or say that several
+  are configured and name them, as `sonde status` does.
+  Fixed in Sonde 1.30.0: with only the roguelike running, `sonde log -n 2` said
+  "roguelike, the only application running (--app picks another)" and printed its log.
+- **2026-12-28: Sonde: a command with no `--app` doesn't say which app it tried.** With
+  the roguelike running and the sandbox not, `sonde describe input_keys` failed with
+  "sonde: nothing is listening at http://127.0.0.1:29447/mcp", where
+  `sonde --app roguelike describe input_keys` worked. `.sonde/config.json` names two
+  apps, `sandbox` and `roguelike`, so the command picked one without saying which, or
+  that `--app` chooses. Fix: name the app in the message, and list the others that are
+  running.
+  Fixed in Sonde 1.30.0: with only the roguelike running, `sonde describe input_keys`
+  said "roguelike, the only application running (--app picks another)" and worked.
 - **2026-12-27: Sonde: `input_keys` can't hold one key while it presses another.** To
   check designs 0011 and 0012 through Sonde, the player had to cross floor 0's pools and
   jump its wall: hold D, and press Space on the way. `input_keys` takes a key sequence
