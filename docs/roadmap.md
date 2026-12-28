@@ -43,10 +43,11 @@ own. The requirements below were settled in discussion with the maintainer
    light in the tick from lights and glowing materials, with flicker; the player's field
    of view, darkvision and memory; `world.sees` for creatures; a light image in the
    composite. Done: "Implement design 0020: light, sight and memory" (2026-12-28).
-   Next: **firelight and the edges of sight** ([design
-   0021](design/0021-firelight-and-the-edges-of-sight.md), accepted): glows that add up,
-   fall off softly and flicker as a whole flame; a tone curve and a glow in the air;
-   walls seen a few cells deep, and a lit floor dimmed out of view.
+   Then **firelight and the edges of sight** ([design
+   0021](design/0021-firelight-and-the-edges-of-sight.md)): glows that add up, fall off
+   softly and flicker as a whole flame; a tone curve and a glow in the air; walls seen
+   a few cells deep, and a lit floor dimmed out of view. Done: "Implement design 0021:
+   firelight and the edges of sight" (2026-12-28).
 3. **How materials look,** with coatings.
 4. **Visual particles and wind.**
 5. **Post-processing.**

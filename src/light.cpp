@@ -37,25 +37,36 @@ float lattice(std::uint64_t seed, std::int64_t x, std::int64_t y, std::int64_t t
     return unit(mix(mix(mix(seed ^ 0x6c69676874ULL) ^ static_cast<std::uint64_t>(t)) ^ position));
 }
 
-constexpr float glow_step = 1.0f / 12; ///< What a glow loses a cell (D3): fire reaches 19 cells.
-constexpr int glow_buckets = 254;
+// Design 0021, D2: a glow keeps this fraction a cell, and loses `glow_step` more, so that
+// it ends: fire's own glow reaches about 23 cells, and a tile full of fire about 36.
+constexpr float glow_keep = 0.9f;
+constexpr float glow_step = 1.0f / 64;
 constexpr float diagonal = std::numbers::sqrt2_v<float>;
+// Buckets by the logarithm of what is left (D2): bucket b holds glows from
+// glow_top × glow_ratio^(top − b + 1) to glow_top × glow_ratio^(top − b), brightest last.
+constexpr int glow_buckets = 254;
+constexpr float glow_top = 6.4f;
+constexpr float glow_ratio = 0.97f;
+// Design 0021, D1: glowing cells crowded in a tile of this many cells across shine more.
+constexpr int crowd_tile = 8;
+constexpr float crowd_most = 4;
 constexpr std::array<std::array<int, 2>, 8> around = {
     { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }
 };
 
 } // namespace
 
-float flicker_dip(std::uint64_t seed, std::uint64_t tick, float x, float y,
-                  const Flicker &flicker) noexcept
+namespace {
+
+/// Smooth noise in [0, 1), at `size` cells across and `rate` changes a second.
+float noise(std::uint64_t seed, std::uint64_t tick, float x, float y, float size,
+            float rate) noexcept
 {
-    if (flicker.amount <= 0)
-        return 0;
-    const double t = static_cast<double>(tick) * static_cast<double>(flicker.rate) / 60.0;
+    const double t = static_cast<double>(tick) * static_cast<double>(rate) / 60.0;
     const auto t0 = static_cast<std::int64_t>(std::floor(t));
     const float ft = smooth(static_cast<float>(t - static_cast<double>(t0)));
-    const float sx = x / flicker.size;
-    const float sy = y / flicker.size;
+    const float sx = x / size;
+    const float sy = y / size;
     const auto x0 = static_cast<std::int64_t>(std::floor(sx));
     const auto y0 = static_cast<std::int64_t>(std::floor(sy));
     const float fx = smooth(sx - static_cast<float>(x0));
@@ -67,6 +78,22 @@ float flicker_dip(std::uint64_t seed, std::uint64_t tick, float x, float y,
         return lerp(top, bottom, fy);
     };
     return lerp(at(t0), at(t0 + 1), ft);
+}
+
+} // namespace
+
+/// Two layers of noise (design 0021, D5): one at the flicker's size and rate, and one at
+/// half the size and twice the rate, at half the strength, so a flame both sways and
+/// flutters.
+float flicker_dip(std::uint64_t seed, std::uint64_t tick, float x, float y,
+                  const Flicker &flicker) noexcept
+{
+    if (flicker.amount <= 0)
+        return 0;
+    const float broad = noise(seed, tick, x, y, flicker.size, flicker.rate);
+    const float fine = noise(seed ^ 0x666c757474ULL, tick, x, y, std::max(1.0f, flicker.size / 2),
+                             flicker.rate * 2);
+    return (broad + 0.5f * fine) / 1.5f;
 }
 
 Colour flickered(const Colour &colour, const Flicker &flicker, float dip) noexcept
@@ -205,11 +232,18 @@ void World::Impl::spread_light(int ox, int oy, std::uint32_t visible, std::uint3
 namespace detail {
 namespace {
 
-/// The bucket a glow waits in: what is left of its brightest part, in steps of loss.
+/// The bucket a glow waits in: by the logarithm of its brightest part, brightest highest.
 int glow_bucket(const float *v) noexcept
 {
     const float most = std::max({ v[0], v[1], v[2] });
-    return std::clamp(static_cast<int>(most / glow_step), 0, glow_buckets - 1);
+    if (!(most > 0))
+        return 0;
+    const float below = std::log(glow_top / most) / std::log(1 / glow_ratio);
+    if (below <= 0)
+        return glow_buckets - 1;
+    if (below >= static_cast<float>(glow_buckets - 1))
+        return 0;
+    return glow_buckets - 1 - static_cast<int>(below);
 }
 
 /// Puts cell i in bucket k, unless it already waits in that bucket or a brighter one.
@@ -225,39 +259,71 @@ void wait_in(Lighting &l, std::size_t i, int k)
 } // namespace
 } // namespace detail
 
-bool World::Impl::seed_glow(std::size_t i, int &top)
+/// Cell i, if it glows and wasn't found already this tick, is a glowing cell, and counts
+/// in its tile's crowd (design 0021, D1).
+bool World::Impl::find_glow(std::size_t i)
 {
     detail::Lighting &l = lighting;
-    const MaterialId m = cells[i].material;
-    if (!compiled.glows(m) || l.queued[i] != 0)
+    if (!compiled.glows(cells[i].material) || l.glow_mark[i] == l.mark)
         return false;
-    const MaterialDef &def = compiled.def(m);
+    l.glow_at(i); // marks it found
+    l.found.push_back(static_cast<int>(i));
+    const int x = static_cast<int>(i) % width;
+    const int y = static_cast<int>(i) / width;
+    ++l.crowd[static_cast<std::size_t>(y / detail::crowd_tile * l.crowd_width
+                                       + x / detail::crowd_tile)];
+    return true;
+}
+
+/// Seeds the fill from glowing cell i, its glow flickered, and boosted by its tile's
+/// crowd: √n at most 4 times, wavering by the tile's own flicker (design 0021, D1, D5).
+/// Returns its bucket.
+int World::Impl::seed_glow(std::size_t i)
+{
+    detail::Lighting &l = lighting;
+    const MaterialDef &def = compiled.def(cells[i].material);
     const int x = static_cast<int>(i) % width;
     const int y = static_cast<int>(i) / width;
     const float dip = detail::flicker_dip(seed, tick, static_cast<float>(x), static_cast<float>(y),
                                           def.flicker);
-    const Colour c = detail::flickered(def.glow, def.flicker, dip);
+    Colour c = detail::flickered(def.glow, def.flicker, dip);
+    const int tx = x / detail::crowd_tile;
+    const int ty = y / detail::crowd_tile;
+    const int n = l.crowd[static_cast<std::size_t>(ty * l.crowd_width + tx)];
+    if (n > 1) {
+        const float centre = (static_cast<float>(detail::crowd_tile) - 1) / 2;
+        const float tile_dip = detail::flicker_dip(
+                seed, tick, static_cast<float>(tx * detail::crowd_tile) + centre,
+                static_cast<float>(ty * detail::crowd_tile) + centre, def.flicker);
+        const float boost = std::min(std::sqrt(static_cast<float>(n)), detail::crowd_most)
+                * (1 - def.flicker.amount * tile_dip);
+        c = { c.r * boost, c.g * boost, c.b * boost };
+    }
     float *v = l.glow_at(i);
-    v[0] = c.r;
-    v[1] = c.g;
-    v[2] = c.b;
+    v[0] = std::max(v[0], c.r);
+    v[1] = std::max(v[1], c.g);
+    v[2] = std::max(v[2], c.b);
     const int k = detail::glow_bucket(v);
     detail::wait_in(l, i, k);
-    top = std::max(top, k);
     l.glowed.push_back(static_cast<int>(i));
     ++l.glowing;
-    return true;
+    return k;
 }
 
 /// Glowing cells are looked for where the world changed this tick (an awake chunk), where
 /// they were last tick, and in the bodies (D3): a chunk that sleeps doesn't change, so
-/// its cells needn't be looked at again. Returns the brightest bucket.
+/// its cells needn't be looked at again. They are all found first, to count each tile's
+/// crowd, then seeded. Returns the brightest bucket.
 int World::Impl::seed_glows()
 {
     detail::Lighting &l = lighting;
-    int top = 0;
     if (l.chunk_glows.size() != chunks.size())
         l.chunk_glows.assign(chunks.size(), 1);
+    l.crowd_width = (width + detail::crowd_tile - 1) / detail::crowd_tile;
+    const int crowd_height = (height + detail::crowd_tile - 1) / detail::crowd_tile;
+    if (l.crowd.size() != static_cast<std::size_t>(l.crowd_width * crowd_height))
+        l.crowd.assign(static_cast<std::size_t>(l.crowd_width * crowd_height), 0);
+    l.found.clear();
     for (std::size_t k = 0; k < chunks.size(); ++k) {
         if (!l.look_everywhere && chunks[k].current.empty() && l.chunk_glows[k] == 0)
             continue;
@@ -266,7 +332,7 @@ int World::Impl::seed_glows()
         bool found = false;
         for (int y = cy; y < cy + World::chunk_size; ++y) {
             for (int x = cx; x < cx + World::chunk_size; ++x)
-                found = seed_glow(static_cast<std::size_t>(index(x, y)), top) || found;
+                found = find_glow(static_cast<std::size_t>(index(x, y))) || found;
         }
         l.chunk_glows[k] = found ? 1 : 0;
     }
@@ -275,17 +341,27 @@ int World::Impl::seed_glows()
         if (body.id == 0 || !body.in_world)
             continue;
         for (const detail::Stamp &stamp : body.stamped) {
-            if (!seed_glow(static_cast<std::size_t>(stamp.world), top))
+            if (!find_glow(static_cast<std::size_t>(stamp.world)))
                 continue;
             const detail::Chunk &chunk = chunk_of(stamp.world % width, stamp.world / width);
             l.chunk_glows[static_cast<std::size_t>(&chunk - chunks.data())] = 1;
         }
     }
+    int top = 0;
+    for (const int i : l.found)
+        top = std::max(top, seed_glow(static_cast<std::size_t>(i)));
+    for (const int i : l.found) {
+        const int x = i % width;
+        const int y = i / width;
+        l.crowd[static_cast<std::size_t>(y / detail::crowd_tile * l.crowd_width
+                                         + x / detail::crowd_tile)] = 0;
+    }
     return top;
 }
 
-/// The cell i, in `bucket`, passes its glow on to its neighbours, less a step each,
-/// keeping the brightest of what reaches each, channel by channel (D3).
+/// The cell i, in `bucket`, passes its glow on to its neighbours, keeping a fraction and
+/// less a step each (design 0021, D2), keeping the brightest of what reaches each, channel
+/// by channel (design 0020, D3).
 void World::Impl::spread_glow(int i, int bucket)
 {
     detail::Lighting &l = lighting;
@@ -298,24 +374,26 @@ void World::Impl::spread_glow(int i, int bucket)
     const float out = compiled.glows(cells[ui].material) ? 1.0f : passes(x, y, blockers, 0);
     if (out <= 0)
         return;
+    static const float keep_diagonal = std::pow(detail::glow_keep, detail::diagonal);
     const float *here = l.glow_at(ui);
     const std::array<float, 3> mine = { here[0] * out, here[1] * out, here[2] * out };
     for (const auto &[dx, dy] : detail::around) {
         if (!inside(x + dx, y + dy))
             continue;
-        const float loss =
-                dx != 0 && dy != 0 ? detail::glow_step * detail::diagonal : detail::glow_step;
+        const bool slant = dx != 0 && dy != 0;
+        const float keep = slant ? keep_diagonal : detail::glow_keep;
+        const float loss = slant ? detail::glow_step * detail::diagonal : detail::glow_step;
         const auto j = static_cast<std::size_t>(index(x + dx, y + dy));
         float *v = l.glow_at(j);
         bool more = false;
         for (std::size_t c = 0; c < 3; ++c)
-            more = more || mine.at(c) - loss > v[c] + 1e-4f;
+            more = more || mine.at(c) * keep - loss > v[c] + 1e-4f;
         if (!more)
             continue;
         if (v[0] == 0 && v[1] == 0 && v[2] == 0)
             l.glowed.push_back(static_cast<int>(j));
         for (std::size_t c = 0; c < 3; ++c)
-            v[c] = std::max(v[c], mine.at(c) - loss);
+            v[c] = std::max(v[c], mine.at(c) * keep - loss);
         detail::wait_in(l, j, std::min(detail::glow_bucket(v), bucket));
     }
 }
@@ -431,20 +509,51 @@ std::uint32_t World::Impl::remember(const Cell &cell) const noexcept
             | detail::remembered_bit;
 }
 
-/// The sight sees cell i this tick, and remembers it as it is (D5, D7).
-void World::Impl::see_cell(int i)
+/// The sight sees cell i this tick, as well as `visibility` says, and remembers it as it is
+/// (design 0020, D5, D7; design 0021, D6). Seen twice, it keeps the better.
+void World::Impl::see_cell(int i, float visibility)
 {
     auto &now = SightAccess::now(sight);
+    auto &clear = SightAccess::clear(sight);
     const auto ui = static_cast<std::size_t>(i);
     const std::uint32_t mark = SightAccess::mark(sight);
-    if (now[ui] == mark)
+    const auto v = static_cast<std::uint8_t>(std::lround(std::clamp(visibility, 0.0f, 1.0f) * 255));
+    if (now[ui] == mark) {
+        clear[ui] = std::max(clear[ui], v);
         return;
+    }
     now[ui] = mark;
+    clear[ui] = v;
     ++SightAccess::seen_count(sight);
     SightAccess::memory(sight)[ui] = remember(cells[ui]);
 }
 
-/// The eye (D5): what is in its field of view, and lit or within darkvision.
+namespace detail {
+namespace {
+
+/// How well a cell is seen by its light (design 0021, D6): 0 at the threshold, 1 at three
+/// times it.
+float by_light(float light) noexcept
+{
+    const float t = std::clamp((light - seen_luminance) / (2 * seen_luminance), 0.0f, 1.0f);
+    return smooth(t);
+}
+
+constexpr int wall_most = 12; ///< Cells the eye sees into a wall, at most (design 0021, D6).
+constexpr float range_fade = 16; ///< Cells over which sight fades at its range's end.
+
+/// How much of a cell `distance` from the eye is seen, as sight fades at its range's end.
+float fade(float range, float distance) noexcept
+{
+    return std::clamp((range - distance) / range_fade, 0.0f, 1.0f);
+}
+
+} // namespace
+} // namespace detail
+
+/// The eye (design 0020, D5): what is in its field of view, and lit or within darkvision;
+/// and into walls as far as their faces' light allows, seen better the more light, and
+/// fading at the range's end (design 0021, D6).
 void World::Impl::see_from_eye()
 {
     if (sight.follow == BodyId::none)
@@ -469,13 +578,67 @@ void World::Impl::see_from_eye()
     const int range = static_cast<int>(std::ceil(std::max(0.0f, sight.range)));
     detail::field_of_view(ox, oy, range, blocks, reveal);
     const float dark2 = sight.darkvision * sight.darkvision;
+    const float far = std::max(0.0f, sight.range);
     spread_light(ox, oy, visible, mask, through, [&](int i, int x, int y, float passed) {
         const float dx = static_cast<float>(x) + 0.5f - ex;
         const float dy = static_cast<float>(y) + 0.5f - ey;
+        const float d2 = dx * dx + dy * dy;
         const Colour c = l.at(static_cast<std::size_t>(i));
-        if (dx * dx + dy * dy <= dark2 || luminance(c) * passed >= seen_luminance)
-            see_cell(i);
+        const float light = luminance(c) * passed;
+        const bool dark = d2 <= dark2;
+        if (!dark && light < seen_luminance)
+            return;
+        const float distance = std::sqrt(d2);
+        see_cell(i, (dark ? 1.0f : detail::by_light(light)) * detail::fade(far, distance));
+        if (passes(x, y, mask, through) > 0 || distance < 1e-3f)
+            return;
+        see_into_wall({ .i = i,
+                        .ux = dx / distance,
+                        .uy = dy / distance,
+                        .colour = c,
+                        .light = light,
+                        .distance = distance,
+                        .dark = dark,
+                        .mask = mask,
+                        .through = through });
     });
+}
+
+/// The cells behind a face the eye sees, away from the eye, while they are solid and lit
+/// enough through what lies before them, a fraction a cell (design 0021, D6); within
+/// darkvision, one deep. Each takes the face's light, where nothing lights it more.
+void World::Impl::see_into_wall(const detail::Face &face)
+{
+    detail::Lighting &l = lighting;
+    const float wall = std::clamp(sight.wall_clarity, 0.0f, 1.0f);
+    const float far = std::max(0.0f, sight.range);
+    const int column = face.i % width;
+    const int row = face.i / width;
+    const float cx = static_cast<float>(column) + 0.5f;
+    const float cy = static_cast<float>(row) + 0.5f;
+    const int most = face.dark ? 1 : detail::wall_most;
+    float behind = face.light;
+    int last = face.i;
+    for (int k = 1; k <= most; ++k) {
+        const auto step = static_cast<float>(k);
+        const auto wx = static_cast<int>(std::floor(cx + face.ux * step));
+        const auto wy = static_cast<int>(std::floor(cy + face.uy * step));
+        if (!inside(wx, wy) || passes(wx, wy, face.mask, face.through) > 0)
+            return;
+        const int j = index(wx, wy);
+        if (j == last)
+            continue;
+        last = j;
+        behind *= wall;
+        if (!face.dark && behind < seen_luminance)
+            return;
+        float *rgb = l.touch(static_cast<std::size_t>(j));
+        rgb[0] = std::max(rgb[0], face.colour.r);
+        rgb[1] = std::max(rgb[1], face.colour.g);
+        rgb[2] = std::max(rgb[2], face.colour.b);
+        const float v = face.dark ? 1.0f : detail::by_light(behind);
+        see_cell(j, v * detail::fade(far, face.distance + step));
+    }
 }
 
 void World::Impl::see()
@@ -490,6 +653,8 @@ void World::Impl::see()
     }
     if (now.size() != n)
         now.assign(n, 0);
+    if (SightAccess::clear(sight).size() != n)
+        SightAccess::clear(sight).assign(n, 0);
     auto &mark_of_tick = SightAccess::mark(sight);
     if (++mark_of_tick == 0) {
         std::fill(now.begin(), now.end(), 0);
@@ -498,7 +663,7 @@ void World::Impl::see()
     count = 0;
     if (!sight.on())
         return;
-    const auto mark = [&](int i) { see_cell(i); };
+    const auto mark = [&](int i) { see_cell(i, 1); };
     see_from_eye();
     const std::uint32_t mask = category::terrain | category::body;
     // Viewpoints: farvision and clairvoyance, lit or not.
@@ -784,29 +949,47 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     const detail::Lighting &l = d->lighting;
     const Sight &s = d->sight;
     const auto &memory = SightAccess::memory(s);
-    const bool on = s.on() && memory.size() == d->cells.size();
+    const auto &clear = SightAccess::clear(s);
+    const bool on = s.on() && memory.size() == d->cells.size() && clear.size() == d->cells.size();
     constexpr std::uint16_t one = 0x3c00;
     constexpr std::uint16_t half = 0x3800;
+    // The cell's haze in its colour's alpha, for the composite (design 0021, D4).
+    const auto hazed = [&](std::uint32_t colour, std::size_t at) {
+        const float haze = d->compiled.haze(d->cells[at].material);
+        return (colour & 0x00ffffffU) | static_cast<std::uint32_t>(std::lround(haze * 255)) << 24;
+    };
+    const auto lit = [&](std::uint16_t *px, std::size_t at, float alpha) {
+        const Colour c = l.at(at);
+        px[0] = detail::to_half(c.r);
+        px[1] = detail::to_half(c.g);
+        px[2] = detail::to_half(c.b);
+        px[3] = detail::to_half(alpha);
+    };
     for (int j = 0; j < height; ++j) {
         for (int i = 0; i < width; ++i) {
             const auto out = static_cast<std::size_t>(j * width + i);
             const auto at = static_cast<std::size_t>(d->index(x + i, y + j));
             std::uint16_t *px = &light[4 * out];
-            if (!on || SightAccess::seen(s, at)) {
-                const Colour c = l.at(at);
-                px[0] = detail::to_half(c.r);
-                px[1] = detail::to_half(c.g);
-                px[2] = detail::to_half(c.b);
-                px[3] = one;
+            if (!on) {
+                rgba[out] = hazed(rgba[out], at);
+                lit(px, at, 1);
+            } else if (SightAccess::seen(s, at)) {
+                // Seen: from 0.5 (barely, drawn as remembered) to 1 (well), design 0021, D6.
+                rgba[out] = hazed(rgba[out], at);
+                lit(px, at, 0.5f + 0.5f * static_cast<float>(clear[at]) / 255);
+            } else if (s.outside == Outside::dimmed) {
+                // Out of view on a lit floor: as it is now, lit, and dimmed (D7).
+                rgba[out] &= 0x00ffffffU;
+                lit(px, at, 0.5f);
             } else if ((memory[at] & detail::remembered_bit) != 0) {
                 const auto material = static_cast<MaterialId>(memory[at] & 0xffff);
                 const auto variant = static_cast<std::uint8_t>(memory[at] >> 16);
                 const auto &colours = d->compiled.def(material).colours;
-                rgba[out] = colours[variant % colours.size()];
+                rgba[out] = colours[variant % colours.size()] & 0x00ffffffU;
                 px[0] = px[1] = px[2] = one;
                 px[3] = half;
             } else {
-                rgba[out] = 0xff000000U;
+                rgba[out] = 0;
                 px[0] = px[1] = px[2] = px[3] = 0;
             }
         }
@@ -820,6 +1003,17 @@ bool Sight::seen(int x, int y) const noexcept
     const auto i = static_cast<std::size_t>(y) * static_cast<std::size_t>(m_width)
             + static_cast<std::size_t>(x);
     return m_mark != 0 && i < m_now.size() && m_now[i] == m_mark;
+}
+
+float Sight::visibility(int x, int y) const noexcept
+{
+    if (x < 0 || y < 0 || x >= m_width || m_width == 0)
+        return 0;
+    const auto i = static_cast<std::size_t>(y) * static_cast<std::size_t>(m_width)
+            + static_cast<std::size_t>(x);
+    if (m_mark == 0 || i >= m_now.size() || m_now[i] != m_mark || i >= m_clear.size())
+        return 0;
+    return static_cast<float>(m_clear[i]) / 255;
 }
 
 bool Sight::remembered(int x, int y) const noexcept

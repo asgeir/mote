@@ -7,7 +7,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -263,7 +265,7 @@ TEST_CASE("shown draws seen cells lit, remembered ones as they were, and the res
     CHECK(light[3] == 0x3c00); // seen: 1.0
     world.shown(120, floor, 1, 1, std::span(rgba).first(1), std::span(light).first(4));
     CHECK(light[3] == 0);
-    CHECK(rgba[0] == 0xff000000u);
+    CHECK(rgba[0] == 0); // black, and no haze (design 0021, D4)
     // Remembered: drawn as it was, at a light of 1, half known.
     world.sight().follow = mote::BodyId::none;
     world.sight().viewpoints.push_back({ .x = 0, .y = 0, .radius = 0 });
@@ -276,6 +278,143 @@ TEST_CASE("shown draws seen cells lit, remembered ones as they were, and the res
     world.step();
     world.shown(120, floor, 1, 1, std::span(rgba).first(1), std::span(light).first(4));
     CHECK(light[3] == 0x3c00);
+}
+
+TEST_CASE("glowing cells crowded together shine further than one alone, and stay warm", "[light]")
+{
+    // Design 0021, D1 and D2: one lamp, and a tile of 8 × 8 lamps.
+    mote::World one = dark();
+    one.fill_rect(60, 60, 60, 60, id("lamp"));
+    mote::World crowd = dark();
+    crowd.fill_rect(64, 64, 71, 71, id("lamp"));
+    one.step();
+    crowd.step();
+    CHECK(crowd.glowing_cells() == 64);
+    // 25 cells off, the crowd's glow reaches, and the lone lamp's doesn't.
+    CHECK(lum(one, 85, 60) == 0);
+    CHECK(lum(crowd, 96, 67) > 0);
+    // A glow keeps a fraction a cell, so 10 cells off it still has green: it was all red
+    // when a glow lost a fixed step a cell.
+    const mote::Colour ten = one.light_at(70, 60).colour;
+    CHECK(ten.g > 0);
+    CHECK(ten.r > ten.g);
+}
+
+TEST_CASE("a crowd of flickering cells wavers as a whole", "[light]")
+{
+    // Design 0021, D5: a tile of candles, seen from 6 cells off, over two seconds.
+    mote::World world = dark();
+    world.fill_rect(64, 64, 71, 71, id("candle"));
+    float least = 1e9f;
+    float most = 0;
+    for (int t = 0; t < 120; ++t) {
+        world.step();
+        least = std::min(least, lum(world, 77, 67));
+        most = std::max(most, lum(world, 77, 67));
+    }
+    REQUIRE(most > 0);
+    CHECK(least < 0.8f * most);
+}
+
+TEST_CASE("the eye sees into a wall as far as the light on its face allows", "[light][sight]")
+{
+    // Design 0021, D6: stone from y 200 down, lit by the ambient light only, and the eye
+    // straight above x 42.
+    mote::World world = dark();
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    const mote::BodyId box = world.spawn_box(40, 192, 4, 4, id("stone"));
+    mote::Sight &sight = world.sight();
+    sight.follow = box;
+    sight.eye_y = -6;
+    world.set_ambient({ 1, 1, 1 });
+    world.step();
+    // At a light of 1, 0.7 a cell: 1, 0.7 ... 0.168 at 5 deep, 0.118 at 6.
+    CHECK(sight.seen(42, 200));
+    CHECK(sight.seen(42, 205));
+    CHECK_FALSE(sight.seen(42, 206));
+    // Seen less well the deeper.
+    CHECK(sight.visibility(42, 200) == Approx(1));
+    CHECK(sight.visibility(42, 205) < sight.visibility(42, 202));
+    CHECK(sight.visibility(42, 205) > 0);
+    // Lit as its face is.
+    CHECK(lum(world, 42, 203) == Approx(1));
+    // A candle's worth: 0.25 on the face, 0.175 and 0.1225 behind it, then too dim.
+    world.set_ambient({ 0.25f, 0.25f, 0.25f });
+    world.step();
+    CHECK(sight.seen(42, 202));
+    CHECK_FALSE(sight.seen(42, 203));
+    // Faces only.
+    sight.wall_clarity = 0;
+    world.step();
+    CHECK(sight.seen(42, 200));
+    CHECK_FALSE(sight.seen(42, 201));
+    // Within darkvision, unlit, one deep.
+    sight.wall_clarity = 0.7f;
+    sight.darkvision = 30;
+    world.set_ambient({ 0, 0, 0 });
+    world.step();
+    CHECK(sight.seen(42, 201));
+    CHECK_FALSE(sight.seen(42, 202));
+}
+
+TEST_CASE("sight fades over the end of its range, and with too little light", "[light][sight]")
+{
+    mote::World world = dark();
+    const mote::BodyId box = world.spawn_box(40, 100, 4, 4, id("stone"));
+    mote::Sight &sight = world.sight();
+    sight.follow = box;
+    sight.eye_y = 0;
+    sight.range = 40;
+    world.set_ambient({ 1, 1, 1 });
+    world.step();
+    const std::optional<mote::BodyState> state = world.body(box);
+    REQUIRE(state);
+    const int eye = static_cast<int>(std::floor(state->x));
+    // Well lit and near: fully seen. Within the range's last 16 cells: less, then not at
+    // all past it.
+    CHECK(sight.visibility(eye + 10, 102) == Approx(1));
+    const float near_end = sight.visibility(eye + 32, 102);
+    CHECK(near_end > 0);
+    CHECK(near_end < 0.6f);
+    CHECK_FALSE(sight.seen(eye + 42, 102));
+    // Dim light: seen, barely, at just above the threshold.
+    world.set_ambient({ 0.15f, 0.15f, 0.15f });
+    world.step();
+    CHECK(sight.seen(eye + 10, 102));
+    CHECK(sight.visibility(eye + 10, 102) < 0.2f);
+}
+
+TEST_CASE("shown takes how well a cell is seen, its haze, and what is out of view on a lit floor",
+          "[light][sight]")
+{
+    mote::World world = dark();
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(80, 150, 81, 199, id("stone")); // a wall, to be out of view behind
+    const mote::BodyId box = world.spawn_box(40, 192, 4, 4, id("stone"));
+    mote::Sight &sight = world.sight();
+    sight.follow = box;
+    world.set_ambient({ 0.6f, 0.6f, 0.6f });
+    world.step();
+    std::vector<std::uint32_t> rgba(1);
+    std::vector<std::uint16_t> light(4);
+    // Air, seen well: its haze (0.08 for a gas by default) in alpha, and alpha 1.
+    world.shown(50, 190, 1, 1, rgba, light);
+    CHECK(rgba[0] >> 24 == 20);
+    CHECK(light[3] == 0x3c00);
+    // Stone, seen: no haze.
+    world.shown(50, 200, 1, 1, rgba, light);
+    CHECK(rgba[0] >> 24 == 0);
+    // Behind the wall, out of view: unknown.
+    REQUIRE_FALSE(sight.seen(100, 190));
+    world.shown(100, 190, 1, 1, rgba, light);
+    CHECK(light[3] == 0);
+    // Dimmed: drawn as it is now, lit, half known (design 0021, D7).
+    sight.outside = mote::Outside::dimmed;
+    world.step();
+    world.shown(100, 200, 1, 1, rgba, light);
+    CHECK(light[3] == 0x3800);
+    CHECK((rgba[0] & 0xffffffU) != 0);
+    CHECK(light[0] == 0x38cd); // 0.6, the ambient light
 }
 
 TEST_CASE("lights, the ambient light and the memory are saved with the world", "[light][saved]")

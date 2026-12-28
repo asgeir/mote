@@ -101,7 +101,7 @@ options.
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
 five objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters` and `lua`, and two
-more once the window is open: `camera` and `renderer`. Sonde 1.28 or later is needed.
+more once the window is open: `camera` and `renderer`. Sonde 1.29 or later is needed.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -168,11 +168,14 @@ and `render.light`, its light there ([design
 saves each in `.sonde/state/<app>/images/`. The `camera` object shows the view and
 moves it, and `renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux).
 `light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows
-a whole dark floor, for a screenshot:
+a whole dark floor, for a screenshot, and its `wall_clarity` and `outside` can be set,
+to compare how sight looks ([design
+0021](../design/0021-firelight-and-the-edges-of-sight.md)). A method's arguments can be
+given by name, as `object_inspect` lists them:
 
 ```bash
 sonde --app roguelike call window_screenshot '{"window":"window"}'
-sonde --app roguelike call object_invoke '{"object":"camera","method":"pan","args":[300,300,0.5]}'
+sonde --app roguelike call object_invoke '{"object":"camera","method":"pan","args":{"x":300,"y":300,"seconds":0.5}}'
 sonde --app roguelike call object_invoke '{"object":"camera","method":"shake","args":[0.5]}'
 sonde --app roguelike call object_inspect '{"object":"renderer"}'
 sonde --app roguelike call window_screenshot '{"window":"render.light"}'

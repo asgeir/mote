@@ -277,3 +277,72 @@ TEST_CASE("the composite lights seen cells, dims remembered ones, and hides the 
     CHECK(channel(pixel(light, 16, 36), 0) == 255);
     CHECK((pixel(light, 30, 5) & 0xffffff) == 0);
 }
+
+TEST_CASE("the composite tones bright light down, keeping its hue, and haze glows in it",
+          "[renderer][light]")
+{
+    // Design 0021, D3 and D4, with the sight off: every cell seen.
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    World world = scene();
+    world.set_ambient({ 3, 3, 3 });
+    world.step();
+    const auto unlit = colours(world);
+    Camera camera;
+    camera.set_scale(1);
+    const View view = camera.update(0, world, 64, 64);
+    Image frame;
+    Image cells;
+    gpu.draw(renderer, world, view, 64, 64, frame, cells);
+    const auto channel = [](std::uint32_t p, int c) {
+        return static_cast<int>(p >> (8U * static_cast<unsigned>(c)) & 0xffU);
+    };
+    // Sand at three times its colour: bright, but not white, and as yellow as it was.
+    const std::uint32_t sand = pixel(frame, 20, 35);
+    const std::uint32_t sand_was = unlit[35 * 64 + 20];
+    CHECK(channel(sand, 0) > channel(sand_was, 0));
+    CHECK(channel(sand, 2) < 250);
+    const float was =
+            static_cast<float>(channel(sand_was, 2)) / static_cast<float>(channel(sand_was, 0));
+    const float now = static_cast<float>(channel(sand, 2)) / static_cast<float>(channel(sand, 0));
+    CHECK(std::abs(now - was) <= 0.05f);
+    // Air by a light, in the dark: its colour lit, and its haze (0.08) glowing with the
+    // light above the ambient.
+    world.set_ambient({ 0, 0, 0 });
+    world.add_light({ .x = 32.5f, .y = 15.5f, .colour = { 1, 1, 1 }, .radius = 20 });
+    world.step();
+    gpu.draw(renderer, world, view, 64, 64, frame, cells);
+    const float l = world.light_at(36, 15).colour.r;
+    REQUIRE(l > 0.5f);
+    const std::uint32_t air = pixel(frame, 36, 15);
+    const std::uint32_t air_was = colours(world)[15 * 64 + 36];
+    const float expected = static_cast<float>(channel(air_was, 0)) * l + 0.08f * l * 255;
+    CHECK(std::abs(static_cast<float>(channel(air, 0)) - expected) <= 3);
+}
+
+TEST_CASE("the composite softens the edge of what is seen", "[renderer][light]")
+{
+    // Design 0021, D8: a viewpoint sees a disc of the stone; beyond it is unknown.
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    World world = scene();
+    world.set_ambient({ 0.5f, 0.5f, 0.5f });
+    world.sight().viewpoints.push_back({ .x = 32, .y = 50, .radius = 8, .through_walls = true });
+    world.step();
+    REQUIRE(world.sight().seen(40, 50));
+    REQUIRE_FALSE(world.sight().seen(41, 50));
+    const auto unlit = colours(world);
+    Camera camera;
+    camera.set_scale(1);
+    const View view = camera.update(0, world, 64, 64);
+    Image frame;
+    Image cells;
+    gpu.draw(renderer, world, view, 64, 64, frame, cells);
+    const auto red = [](std::uint32_t p) { return static_cast<int>(p & 0xffU); };
+    // Inside: lit, at half light. At the edge: darker, as it fades into the unknown.
+    const int inside = red(pixel(frame, 32, 50));
+    CHECK(std::abs(inside - (red(unlit[50 * 64 + 32]) + 1) / 2) <= 2);
+    const int edge = red(pixel(frame, 40, 50));
+    CHECK(edge > 0);
+    CHECK(static_cast<float>(edge) < 0.85f * static_cast<float>(red(unlit[50 * 64 + 40])) / 2);
+}

@@ -25,10 +25,10 @@ mote::Materials materials()
             .colours = { mote::rgb(255, 190, 90), mote::rgb(255, 150, 60),
                          mote::rgb(240, 120, 40) },
             .glow = { 1.4f, 0.8f, 0.35f },
-            .flicker = { .amount = 0.35f,
+            .flicker = { .amount = 0.5f,
                          .colour = mote::Colour{ 1.2f, 0.4f, 0.1f },
-                         .rate = 8,
-                         .size = 2 } });
+                         .rate = 6,
+                         .size = 4 } });
     // A potion of darkvision (design 0020): a pale liquid with a faint glow of its own.
     // Touching it gives darkvision, as drinking it does.
     m.add({ .name = "elixir",

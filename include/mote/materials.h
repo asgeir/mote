@@ -66,6 +66,10 @@ struct MaterialDef
     /// default, by its state: solids and powders 0, liquids 0.9, gases 1.
     std::optional<float> clarity = { };
     Flicker flicker = { };
+    /// How much of the light on a cell of it it scatters back to the eye, from 0 to 1, so
+    /// that the air round a fire glows (design 0021, D4). By default, by its state: solids
+    /// and powders 0, liquids 0.1, gases 0.08, and gases that dim light (smoke, steam) 0.3.
+    std::optional<float> haze = { };
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

@@ -32,6 +32,7 @@ struct Composite
     std::array<float, 4> image;
     std::array<float, 4> overlay;
     std::array<float, 4> outside;
+    std::array<float, 4> ambient;
 };
 
 /// The colour beyond the world's edges: the window's clear colour.
@@ -220,6 +221,8 @@ void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
                 static_cast<float>(m_rect_w), static_cast<float>(m_rect_h) };
     u.overlay = { view.overlay.r, view.overlay.g, view.overlay.b, view.overlay.a };
     u.outside = outside;
+    const Colour ambient = world.ambient();
+    u.ambient = { ambient.r, ambient.g, ambient.b, 0 };
     if (m_rect_w == 0 || m_rect_h == 0) // nothing of the world in view
         u.turn[2] = u.turn[3] = 0;
 

@@ -184,6 +184,13 @@ What changed in each release of Mote. The design documents in
   scroll of magic mapping shows the whole floor, and one of clairvoyance the way down
   for a few seconds. Shops are lit. Goblins see far in the dark, rats less, and people
   hardly at all.
+- Firelight and the edges of sight ([design
+  0021](docs/design/0021-firelight-and-the-edges-of-sight.md)): `MaterialDef::haze`, how
+  much of the light on a cell it gives back to the eye, so the air round a fire glows;
+  `Sight::wall_clarity`, how deep the eye sees into a wall by the light on its face;
+  `Sight::outside`, to draw what is out of view as it is now, dimmed (`Outside::dimmed`),
+  rather than as remembered; and `Sight::visibility(x, y)`, how well a cell was seen.
+  Lua's `sight.wall_clarity` and `sight.outside`, and both in Sonde's `sight` object.
 
 ### Changed
 
@@ -236,6 +243,21 @@ What changed in each release of Mote. The design documents in
 - The roguelike's creatures see with `world.sees`, so they need light or their
   darkvision to see. Its glass lets light through. Floors hold torches as well as
   potions and scrolls: six in ten a potion, a quarter a scroll and the rest a torch.
+- Glows add up: glowing cells crowded in a tile of 8 × 8 cells shine up to four times
+  as brightly. A glow fades by a fraction a cell, not a fixed step, so it reaches
+  farther and stays warm. Flicker is two layers of noise, and a crowd's tile wavers as a
+  whole; fire's flicker is stronger and slower, in larger patches.
+- What is drawn: light above 1 is toned down smoothly, keeping its hue, rather than
+  clipped; how well a cell is seen fades with its light and over the last 16 cells of
+  the sight's range; the edges of what is seen are softened; and `World::shown` gives a
+  seen cell's alpha from 0.5 to 1 by how well it is seen, and its haze in the colour's
+  alpha. Unknown cells' colour is 0, not opaque black. Screenshots of the cell image
+  are opaque.
+- The roguelike's first level is lit at 0.6, not 1, and shows what is out of the
+  player's view dimmed; the brazier's column of fire lights the level round it and
+  shows behind the door's lintel. The torch's light flickers more, and more slowly.
+- The guides use Sonde 1.29's arguments by name: the development build is checked with
+  Sonde 1.29.
 
 ### Fixed
 
