@@ -16,6 +16,11 @@ struct SightAccess
     static const std::vector<std::uint32_t> &memory(const Sight &s) noexcept { return s.m_memory; }
     static std::vector<std::uint32_t> &now(Sight &s) noexcept { return s.m_now; }
     static std::vector<std::uint8_t> &clear(Sight &s) noexcept { return s.m_clear; }
+    static std::vector<std::uint32_t> &reached(Sight &s) noexcept { return s.m_reached; }
+    static bool reached(const Sight &s, std::size_t i) noexcept
+    {
+        return s.m_mark != 0 && i < s.m_reached.size() && s.m_reached[i] == s.m_mark;
+    }
     static const std::vector<std::uint8_t> &clear(const Sight &s) noexcept { return s.m_clear; }
     static std::uint32_t &mark(Sight &s) noexcept { return s.m_mark; }
     /// Whether the sight saw cell `i` in the last tick.

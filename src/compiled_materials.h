@@ -47,6 +47,17 @@ struct Coating
     std::vector<Rule> rules;
 };
 
+/// What a material emits (design 0025, D4), with its particle's id; none if `chance` is 0.
+struct Emitting
+{
+    std::uint16_t particle = 0;
+    float chance = 0;
+    bool open = true;
+    float vx = 0;
+    float vy = 0;
+    float spread = 0;
+};
+
 /// A Materials, with names resolved to ids and what the tick asks precomputed.
 struct CompiledMaterials
 {
@@ -103,6 +114,15 @@ struct CompiledMaterials
     const Coating &coating(std::uint8_t c) const noexcept { return m_coatings[c - 1U]; }
     std::size_t coatings() const noexcept { return m_coatings.size(); }
     bool coating_glows() const noexcept { return m_coating_glows; }
+    /// Visual particles (design 0025): each material's emission and heat, and the kinds.
+    const Emitting &emits(MaterialId id) const noexcept { return m_emits[id]; }
+    float heat(MaterialId id) const noexcept { return m_heat[id]; }
+    /// Solid or powder: the wind is still in a square that holds one.
+    bool blocks_wind(MaterialId id) const noexcept { return m_blocks_wind[id] != 0; }
+    bool emitting() const noexcept { return m_emitting; }
+    bool hot() const noexcept { return m_hot; }
+    const ParticleDef &particle(std::uint16_t id) const noexcept { return m_particles[id]; }
+    std::size_t particles() const noexcept { return m_particles.size(); }
 
 private:
     void compile_coatings(const Materials &materials);
@@ -124,6 +144,14 @@ private:
     std::vector<std::vector<Rule>> m_rules;
     std::vector<Coating> m_coatings;
     bool m_coating_glows = false;
+    std::vector<Emitting> m_emits;
+    std::vector<float> m_heat;
+    std::vector<std::uint8_t> m_blocks_wind;
+
+    void compile_particles(const Materials &materials);
+    std::vector<ParticleDef> m_particles;
+    bool m_emitting = false;
+    bool m_hot = false;
 };
 
 } // namespace mote::detail

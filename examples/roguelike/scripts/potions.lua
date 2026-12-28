@@ -25,6 +25,7 @@ end
 
 potions.speed = 120 -- a throw, in cells a second
 potions.shatters = 30 -- a hit at least this fast breaks a bottle, in cells a second
+potions.shards = 14 -- the glass that flies off a broken bottle, as visual particles
 potions.spill = 4 -- the radius of what a broken bottle spills
 
 potions.bottle = { " g ", "ggg", "ggg", "ggg" }
@@ -86,6 +87,9 @@ function potions.break_bottle(bottles, id, x, y)
     local item = bottles[id]
     bottles[id] = nil
     world.shatter_body(id)
+    -- Glass flies off it (design 0025, D10), only to look at: the shards that stay are
+    -- the bottle's own cells.
+    world.emit(x, y, "shard", potions.shards, { vy = -12, spread = 14 })
     spill(x, y - potions.spill, potions.spill, potions.kind(item.kind).material)
     return item
 end

@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <exception>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -122,6 +124,38 @@ public:
         if (!world.materials().contains_coating(name))
             fail("no coating \"" + name + "\"");
         return world.materials().coating(name);
+    }
+
+    ParticleId particle(const World &world, int i) const
+    {
+        const std::string name = string(i, "particle");
+        if (!world.materials().contains_particle(name))
+            fail("no particle \"" + name + "\"");
+        return world.materials().particle(name);
+    }
+
+    /// A chance, from 0 to 1.
+    float chance(int i) const
+    {
+        const double n = number(i, "chance", 1);
+        if (n < 0)
+            fail("chance must be from 0 to 1");
+        return static_cast<float>(n);
+    }
+
+    /// The optional speed table, { vx, vy, spread }, at i if given (design 0025, D9).
+    EmitSpeed speed(int i, int count) const
+    {
+        if (i >= count)
+            return { };
+        const sol::table t = table(i, "speed");
+        constexpr double fastest = 1'000'000;
+        const double spread = field(t, "spread", fastest, 0);
+        if (spread < 0)
+            fail("spread must be 0 or more");
+        return { .vx = static_cast<float>(field(t, "vx", fastest, 0)),
+                 .vy = static_cast<float>(field(t, "vy", fastest, 0)),
+                 .spread = static_cast<float>(spread) };
     }
 
     MaterialId material(const World &world, const std::string &name) const
@@ -298,6 +332,7 @@ double id_number(BodyId id)
 void bind_tools(sol::table &t, World *w);
 void bind_saves(sol::table &t, World *w, SavedWorlds &saves);
 void bind_coatings(sol::table &t, World *w);
+void bind_particles(sol::table &t, World *w);
 void bind_sight(sol::table &t, World *w);
 
 } // namespace
@@ -347,6 +382,7 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
                        a.guard([&] { w->fill_rect(x0, y0, x1, y1, material); });
                    }));
     bind_coatings(t, w);
+    bind_particles(t, w);
     // A new floor starts from an empty world (design 0011, implementation notes).
     t.set_function("clear", bound("world.clear", 0, [w](A, S) { w->clear(); }));
     bind_saves(t, w, saves);
@@ -579,6 +615,90 @@ void bind_coatings(sol::table &t, World *w)
                                state, w->materials().coatings()[c.coating - 1U].name));
                        out.push_back(sol::make_object(state, c.amount));
                        return out;
+                   }));
+}
+
+/// Visual particles and the wind (design 0025, D9).
+void bind_particles(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("emit", bound_between("world.emit", 4, 5, [w](A a, S, int count) {
+                       const auto x = static_cast<float>(a.number(0, "x", 1'000'000));
+                       const auto y = static_cast<float>(a.number(1, "y", 1'000'000));
+                       const ParticleId particle = a.particle(*w, 2);
+                       const int n = a.integer(3, "n");
+                       if (n < 0 || n > 65536)
+                           a.fail("n must be from 0 to 65536");
+                       const EmitSpeed speed = a.speed(4, count);
+                       return static_cast<double>(w->emit(x, y, particle, n, speed));
+                   }));
+    t.set_function("emit_rect", bound_between("world.emit_rect", 6, 7, [w](A a, S, int count) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       const ParticleId particle = a.particle(*w, 4);
+                       const float chance = a.chance(5);
+                       const EmitSpeed speed = a.speed(6, count);
+                       return static_cast<double>(
+                               w->emit_rect(x0, y0, x1, y1, particle, chance, speed));
+                   }));
+    t.set_function("emit_circle", bound_between("world.emit_circle", 5, 6, [w](A a, S, int count) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int radius = a.integer(2, "radius");
+                       const ParticleId particle = a.particle(*w, 3);
+                       const float chance = a.chance(4);
+                       const EmitSpeed speed = a.speed(5, count);
+                       return static_cast<double>(
+                               w->emit_circle(x, y, radius, particle, chance, speed));
+                   }));
+    t.set_function("emit_stencil",
+                   bound_between("world.emit_stencil", 4, 5, [w](A a, S, int count) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const sol::table rows = a.table(2, "rows");
+                       const ParticleId particle = a.particle(*w, 3);
+                       const EmitSpeed speed = a.speed(4, count);
+                       std::vector<std::string> kept;
+                       for (std::size_t i = 1; i <= rows.size(); ++i) {
+                           const sol::object row = rows[i];
+                           if (row.get_type() != sol::type::string)
+                               a.fail("rows[" + std::to_string(i) + "] must be a string");
+                           kept.push_back(row.as<std::string>());
+                       }
+                       const std::vector<std::string_view> views(kept.begin(), kept.end());
+                       return static_cast<double>(w->emit_stencil(x, y, views, particle, speed));
+                   }));
+    t.set_function("emit_from", bound_between("world.emit_from", 7, 8, [w](A a, S, int count) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       const MaterialId material = a.material(*w, 4);
+                       const ParticleId particle = a.particle(*w, 5);
+                       const float chance = a.chance(6);
+                       const EmitSpeed speed = a.speed(7, count);
+                       return static_cast<double>(
+                               w->emit_from(x0, y0, x1, y1, material, particle, chance, speed));
+                   }));
+    t.set_function("push_wind", bound("world.push_wind", 5, [w](A a, S) {
+                       constexpr double far = 1'000'000;
+                       const double radius = a.number(2, "radius", far);
+                       if (radius < 0)
+                           a.fail("radius must be 0 or more");
+                       w->push_wind(static_cast<float>(a.number(0, "x", far)),
+                                    static_cast<float>(a.number(1, "y", far)),
+                                    static_cast<float>(radius),
+                                    static_cast<float>(a.number(3, "vx", far)),
+                                    static_cast<float>(a.number(4, "vy", far)));
+                   }));
+    t.set_function("wind_at", bound("world.wind_at", 2, [w](A a, S) {
+                       const auto [vx, vy] =
+                               w->wind_at(static_cast<float>(a.number(0, "x", 1'000'000)),
+                                          static_cast<float>(a.number(1, "y", 1'000'000)));
+                       return std::make_tuple(static_cast<double>(vx), static_cast<double>(vy));
                    }));
 }
 

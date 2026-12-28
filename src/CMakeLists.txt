@@ -30,6 +30,8 @@ add_library(mote_engine STATIC
     simulation.cpp
     surface.cpp
     coatings.cpp
+    specks.cpp
+    wind.cpp
     version.cpp
     window.cpp
     world.cpp

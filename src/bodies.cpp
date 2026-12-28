@@ -159,6 +159,8 @@ void World::Impl::step()
     MOTE_MARK("tick.stamp_done", tick);
     light_step();
     MOTE_MARK("tick.light_done", tick);
+    step_specks(); // only looked at, after all that is simulated (design 0025, D1)
+    MOTE_MARK("tick.specks_done", tick);
 }
 
 void World::Impl::lift_bodies()

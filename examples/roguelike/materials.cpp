@@ -13,34 +13,52 @@ void add_brazier(mote::Materials &m)
             .density = 1.2f,
             .colours = { mote::rgb(200, 70, 25), mote::rgb(240, 120, 35), mote::rgb(150, 45, 20) },
             .glow = { 0.7f, 0.28f, 0.06f },
-            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 } });
-    // The spark's rule comes first: a material's rules with one neighbour share one draw,
-    // so after fire's it would never fire (docs/rough-edges.md).
-    m.add({ .material = "coals",
-            .neighbour = "air",
-            .neighbour_becomes = "spark",
-            .probability = 0.01f });
+            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
+            // Now and then a spark flies up off them (design 0025, D10): the engine's,
+            // a visual particle that glows, rises on their heat and dies out.
+            .emits = mote::Emits{ .particle = "spark", .chance = 1, .vy = -8, .spread = 4 },
+            .heat = 0.6f });
     m.add({ .material = "coals",
             .neighbour = "air",
             .neighbour_becomes = "fire",
             .probability = 0.35f });
-    // Now and then a spark flies up off them: it glows, wanders as it rises, and dies
-    // out, and sets nothing alight.
-    m.add({ .name = "spark",
-            .state = mote::State::gas,
-            .density = 0.0004f,
-            .colours = { mote::rgb(255, 200, 90), mote::rgb(255, 150, 50) },
-            .spread = 1,
-            .lifetime = 40,
-            .lifetime_variation = 40,
-            .glow = { 0.5f, 0.25f, 0.06f },
-            .flicker = { .amount = 0.5f, .rate = 8, .size = 1 },
-            .rise = 0.7f,
-            .drift = 0.7f });
     m.add({ .material = "coals",
             .neighbour = "water",
             .material_becomes = "stone",
             .probability = 0.3f });
+}
+
+/// Visual particles (design 0025, D10): dust in the light, drips from wet ceilings, and a
+/// broken bottle's glass. The floor script drips, and the potions' break throws shards.
+void add_particles(mote::Materials &m)
+{
+    m.add_particle({ .name = "mote",
+                     .colours = { mote::rgb(200, 190, 160), mote::rgb(176, 168, 146),
+                                  mote::rgb(214, 206, 180) },
+                     .life = 240,
+                     .life_variation = 240,
+                     .gravity = 0.01f,
+                     .drag = 0.05f,
+                     .wind = 1,
+                     .touch = mote::Touch::stop });
+    m.add_particle({ .name = "drip",
+                     .colours = { mote::rgb(90, 140, 214), mote::rgb(120, 166, 226) },
+                     .life = 180,
+                     .gravity = 1,
+                     .drag = 0.01f,
+                     .wind = 0.05f,
+                     .touch = mote::Touch::vanish });
+    m.add_particle({ .name = "shard",
+                     .colours = { mote::rgb(176, 214, 226), mote::rgb(196, 228, 236),
+                                  mote::rgb(160, 200, 214) },
+                     .life = 50,
+                     .life_variation = 40,
+                     .gravity = 1,
+                     .drag = 0.01f,
+                     .wind = 0.1f,
+                     .touch = mote::Touch::bounce,
+                     .bounce = 0.4f,
+                     .friction = 0.4f });
 }
 
 /// The dungeon's built walls (design 0023, D7): courses of bricks, a shade each, in
@@ -58,7 +76,9 @@ void add_brick(mote::Materials &m)
             .relief = 0.6f,
             .bevel = 1,
             .rim = { .top = { .tint = { 1.12f, 1.1f, 1.08f }, .depth = 1 },
-                     .bottom = { .tint = { 0.75f, 0.75f, 0.78f }, .depth = 1 } } });
+                     .bottom = { .tint = { 0.75f, 0.75f, 0.78f }, .depth = 1 } },
+            // Dust motes drift off its faces (design 0025, D10), seen only in the light.
+            .emits = mote::Emits{ .particle = "mote", .chance = 0.02f, .spread = 0.5f } });
     m.add({ .material = "acid",
             .neighbour = "brick",
             .material_becomes = "air",
@@ -146,6 +166,7 @@ mote::Materials materials()
                          .colour = mote::Colour{ 1.2f, 0.4f, 0.1f },
                          .rate = 6,
                          .size = 4 } });
+    add_particles(m);
     add_brazier(m);
     add_brick(m);
     add_coatings(m);

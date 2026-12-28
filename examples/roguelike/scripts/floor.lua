@@ -489,7 +489,10 @@ end
 -- Coatings (design 0024, D9): moss on the walls' faces within a tile and a half of water,
 -- a fountain or a drain, which spreads from there; and below the first floor, a few
 -- patches of glowcaps. Their own randomness, so the rest of the look is as it was.
+-- Returns the ceilings near water that drip (design 0025, D10): cells of wall with air
+-- below them.
 local function coat(layout, depth, seed)
+    local drips = {}
     local r = random.new(seed, depth + 0x60000)
     local get, t = layout.get, floor.tile
     local w, h = floor.cols * floor.across, floor.rows * floor.down
@@ -504,6 +507,10 @@ local function coat(layout, depth, seed)
                         if wall(x, y) and facing_air(x, y) and r:next() < 0.5 then
                             world.coat(x, y, "moss", r:int(1, 4))
                         end
+                        if tile ~= "_" and wall(x, y) and world.material_at(x, y + 1) == "air"
+                            and r:next() < 0.25 then
+                            drips[#drips + 1] = { x = x, y = y + 1 }
+                        end
                     end
                 end
             elseif tile == "#" and depth > 1 and r:next() < 0.02 then
@@ -517,6 +524,7 @@ local function coat(layout, depth, seed)
             end
         end
     end
+    return drips
 end
 
 function floor.make(depth, seed, last)
@@ -599,7 +607,7 @@ function floor.make(depth, seed, last)
             end
         end
     end
-    coat(layout, depth, seed)
+    info.drips = coat(layout, depth, seed)
     local sx, sy = feet(layout.start.c, layout.start.r)
     info.start = { x = sx, y = sy }
     archway(sx, sy)
@@ -638,7 +646,18 @@ floor.fountain_budget = 1200 -- the most a fountain gives, in cells (design 0014
 
 -- Each tick: the fountains keep their basins full of the floor's liquid, until each has
 -- given its budget. `given` is kept with the floor, so a reload doesn't refill it.
+floor.drip_every = 3 -- ticks between drips from a wet floor's ceilings
+
 function floor.tick(info)
+    -- Drips from the ceilings near water (design 0025, D10): one now and then, from a
+    -- ceiling picked by the tick, so a floor drips as it did each time.
+    local drips = info.drips
+    if drips and #drips > 0 and world.tick() % floor.drip_every == 0 then
+        local d = drips[(world.tick() * 7919) % #drips + 1]
+        if world.material_at(d.x, d.y) == "air" then
+            world.emit(d.x + 0.5, d.y + 0.5, "drip", 1)
+        end
+    end
     if world.tick() % 4 ~= 0 then
         return
     end

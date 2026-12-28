@@ -288,6 +288,10 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
                     renderer.draw(commands, pass, world, view, size.width, size.height);
                 },
                 [&](SDL_GPUCopyPass *copy) { renderer.capture(copy); });
+        // Where materials emit visual particles and the wind is worked out (design 0025,
+        // D4, D5): what was just drawn.
+        world.set_view(renderer.cells_x(), renderer.cells_y(), renderer.cells_wide(),
+                       renderer.cells_high());
         MOTE_MARK("render.done", frame);
     }
     return 0;

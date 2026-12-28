@@ -112,6 +112,16 @@ MaterialId Materials::add(MaterialDef material)
                                       "or more and a size of 1 or more");
     }
     check_surface(material);
+    if (material.emits
+        && (!within(material.emits->chance, 0, 1) || !std::isfinite(material.emits->vx)
+            || !std::isfinite(material.emits->vy) || !within(material.emits->spread, 0, 1e6f))) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s emits needs a chance from 0 to 1, and finite speeds");
+    }
+    if (!std::isfinite(material.heat)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s heat must be finite");
+    }
     if (m_materials.size() >= 0xffff)
         throw std::length_error("mote::Materials: too many materials");
     m_materials.push_back(std::move(material));
@@ -151,6 +161,49 @@ CoatingId Materials::add_coating(CoatingDef coating)
 void Materials::add(CoatingReaction reaction)
 {
     m_coating_reactions.push_back(std::move(reaction));
+}
+
+ParticleId Materials::add_particle(ParticleDef particle)
+{
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: particle \"" + particle.name + "\" " + what);
+    };
+    if (particle.name.empty() || contains_particle(particle.name))
+        fail("needs a name of its own");
+    if (particle.colours.empty())
+        fail("has no colours");
+    // Written so that NaN fails: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    if (!within(particle.drag, 0, 1) || !within(particle.wind, 0, 1)
+        || !within(particle.bounce, 0, 1) || !within(particle.friction, 0, 1)
+        || !std::isfinite(particle.gravity)) {
+        fail("needs a drag, wind, bounce and friction from 0 to 1, and a finite gravity");
+    }
+    const Colour &g = particle.glow;
+    if (!within(g.r, 0, std::numeric_limits<float>::max())
+        || !within(g.g, 0, std::numeric_limits<float>::max())
+        || !within(g.b, 0, std::numeric_limits<float>::max())) {
+        fail("needs a glow finite and 0 or more");
+    }
+    if (m_particles.size() >= 0xffff)
+        throw std::length_error("mote::Materials: too many particles");
+    m_particles.push_back(std::move(particle));
+    return static_cast<ParticleId>(m_particles.size() - 1);
+}
+
+ParticleId Materials::particle(std::string_view name) const
+{
+    for (std::size_t i = 0; i < m_particles.size(); ++i) {
+        if (m_particles[i].name == name)
+            return static_cast<ParticleId>(i);
+    }
+    throw std::out_of_range("mote::Materials: no particle \"" + std::string(name) + "\"");
+}
+
+bool Materials::contains_particle(std::string_view name) const noexcept
+{
+    return std::ranges::any_of(
+            m_particles, [name](const ParticleDef &particle) { return particle.name == name; });
 }
 
 CoatingId Materials::coating(std::string_view name) const
@@ -297,6 +350,29 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
                   resolve(reaction.neighbour_becomes), reaction.probability });
     }
     compile_coatings(materials);
+    compile_particles(materials);
+}
+
+/// Visual particles (design 0025): what each material emits, by id, and its heat.
+void CompiledMaterials::compile_particles(const Materials &materials)
+{
+    for (const MaterialDef &def : m_defs) {
+        m_heat.push_back(def.heat);
+        m_blocks_wind.push_back(def.state == State::solid || def.state == State::powder ? 1 : 0);
+        Emitting e;
+        if (def.emits) {
+            e = { .particle = materials.particle(def.emits->particle),
+                  .chance = def.emits->chance,
+                  .open = def.emits->open,
+                  .vx = def.emits->vx,
+                  .vy = def.emits->vy,
+                  .spread = def.emits->spread };
+            m_emitting = true;
+        }
+        m_emits.push_back(e);
+        m_hot = m_hot || def.heat != 0;
+    }
+    m_particles = materials.particles();
 }
 
 /// The coatings and their reactions, with names resolved (design 0024).
@@ -384,6 +460,20 @@ void add_reactions(Materials &m)
 Materials standard_materials()
 {
     Materials m;
+    // Design 0025, D10: sparks, thrown up by fire and embers. They glow, rise on the heat,
+    // swirl in the wind and bounce off what they meet.
+    m.add_particle({ .name = "spark",
+                     .colours = { rgb(255, 200, 90), rgb(255, 150, 50), rgb(255, 230, 140) },
+                     .life = 30,
+                     .life_variation = 40,
+                     .gravity = -0.15f,
+                     .drag = 0.03f,
+                     .wind = 1,
+                     .touch = Touch::bounce,
+                     .bounce = 0.3f,
+                     .friction = 0.5f,
+                     .glow = { 0.5f, 0.25f, 0.06f },
+                     .flicker = { .amount = 0.5f, .rate = 8, .size = 1 } });
     m.add({ .name = "sand",
             .state = State::powder,
             .density = 1.6f,
@@ -440,7 +530,10 @@ Materials standard_materials()
             // doesn't spread sideways as it waits, so it stays a body of flame rather than
             // fraying into specks; it sways a little.
             .rise = 0.8f,
-            .drift = 0.25f });
+            .drift = 0.25f,
+            // Design 0025: it throws sparks, and lifts the wind above it.
+            .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -6, .spread = 4 },
+            .heat = 1 });
     // Wood that has caught: it stays put and burns down, giving off flames, where fire,
     // a gas, would rise off the wood before the fire could spread into it.
     m.add({ .name = "embers",
@@ -451,7 +544,9 @@ Materials standard_materials()
             .lifetime_variation = 90,
             .becomes = "smoke",
             .glow = { 0.7f, 0.28f, 0.06f },
-            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 } });
+            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
+            .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -4, .spread = 3 },
+            .heat = 0.5f });
     m.add({ .name = "smoke",
             .state = State::gas,
             .density = 0.0006f,

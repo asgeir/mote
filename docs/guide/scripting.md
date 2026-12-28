@@ -60,6 +60,13 @@ cells, from the top left; y grows downwards.
 | `world.coat(x, y, coating, amount)` | Coats the cell with a coating, 1 to its most thick; 0 takes it off. False outside the world or on air |
 | `world.coat_rect(x0, y0, x1, y1, coating, amount)` | Coats the cells of a rectangle that the coating grows on; how many |
 | `world.coating(x, y)` | The cell's coating and how thick it is, or nil |
+| `world.emit(x, y, particle, n[, speed])` | n visual particles at a point; how many. `speed` is `{ vx, vy, spread }`, in cells a second |
+| `world.emit_rect(x0, y0, x1, y1, particle, chance[, speed])` | One at each cell of a rectangle, with a chance |
+| `world.emit_circle(x, y, radius, particle, chance[, speed])` | One at each cell of a circle, with a chance |
+| `world.emit_stencil(x, y, rows, particle[, speed])` | One at each cell of rows of text marked by anything but a space or a `.` |
+| `world.emit_from(x0, y0, x1, y1, material, particle, chance[, speed])` | One at each cell of the material in a rectangle, with a chance, in the cell's colour |
+| `world.wind_at(x, y)` | The wind there: vx and vy, in cells a second |
+| `world.push_wind(x, y, radius, vx, vy)` | A gust in the next tick, weaker towards its edge |
 | `world.clear()` | Air everywhere, with no bodies, characters or particles: for a new level |
 | `world.save(name)` | Keeps the whole world as it is, by name: its cells, its bodies with their ids, and its particles in flight. A reload keeps it |
 | `world.load(name)` | Puts back the world saved by that name, in place of the one there is; false if there is none. Bodies keep their ids, and a new body never has a saved one's |
@@ -293,6 +300,28 @@ cell becomes another material. A `CoatingReaction` changes it beside a material,
 reaction changes a material: a `coating_becomes` of `"none"` takes it off. In the
 roguelike, moss grows near water, and fire sets it smouldering, which gives off flames;
 below the first floor, glowcaps light the walls faintly.
+
+**Visual particles** ([design 0025](../design/0025-visual-particles-and-wind.md)) are
+specks a cell in size that are only looked at: sparks, dust, drips, flying glass. Nothing
+in the simulation reads them, and a save leaves them out. A kind is set in C++, with
+`Materials::add_particle`:
+- `colours`, `life` and `life_variation`, in ticks;
+- `gravity`, 1 to fall as a cell in flight, 0 to float, below 0 to rise; `drag`, the
+  speed it loses a tick; and `wind`, how much the wind carries it;
+- `touch`: at a cell that isn't air or a gas, it `stop`s there, `bounce`s off, or
+  `vanish`es. A liquid counts, so a drip vanishes into a pool;
+- `glow` and `flicker`. A glowing speck lights its cell and those round it in the
+  picture, never the light that sight and `world.sees` go by.
+
+A material emits them with `MaterialDef::emits`: a few hundred cells in the camera's view
+are picked each tick, and a picked cell of the material emits one with its chance, only
+where it faces the open unless `open` is false. Out of view, nothing emits. Lua emits
+them with `world.emit` and its kin. The wind moves them: a coarse grid of air round the
+view that the breeze sets going, walls stop, and a material's `heat` lifts. A speck is
+shown where its cell is seen; a glowing one also wherever the eye's view reaches, even in
+the dark, but never through a wall. The standard table's fire and embers throw `spark`s.
+In the roguelike, the brazier throws them too, dust motes drift off the brick into the
+light, ceilings near water drip, and a broken bottle throws glass.
 
 **Gases** rise unevenly and sway, so a flame licks and smoke billows ([design
 0022](../design/0022-how-gases-rise.md)). Two fields of `MaterialDef` set how:
