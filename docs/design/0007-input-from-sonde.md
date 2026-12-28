@@ -6,6 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0007: input from Sonde" (2026-12-27) |
+| **Updated by** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the surfaces through the camera, and their screenshots) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (Sonde, optional), [0003](0003-the-pixel-grid.md) (the loop and the sandbox's tools), [0006](0006-scripting.md) (F5 and the panel's reload) |
 
 ## Summary
