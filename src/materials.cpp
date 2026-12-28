@@ -9,6 +9,63 @@
 
 namespace mote {
 
+namespace detail {
+
+int pattern_index(char c) noexcept
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'z')
+        return c - 'a' + 10;
+    return -1;
+}
+
+} // namespace detail
+
+namespace {
+
+/// Design 0023's fields: the pattern's rows of one length, its indices among the colours,
+/// and the numbers in their ranges.
+void check_surface(const MaterialDef &material)
+{
+    // Written so that NaN fails: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name + "\"'s " + what);
+    };
+    for (const std::string &row : material.pattern) {
+        if (row.empty() || row.size() != material.pattern.front().size())
+            fail("pattern needs rows of one length, none empty");
+        for (const char c : row) {
+            const int i = detail::pattern_index(c);
+            if (i < 0 || static_cast<std::size_t>(i) >= material.colours.size())
+                fail("pattern names a colour it doesn't have: '" + std::string(1, c) + "'");
+        }
+    }
+    if (!material.heights.empty() && material.heights.size() != material.colours.size())
+        fail("heights need one for each colour");
+    for (const float h : material.heights) {
+        if (!within(h, 0, 1))
+            fail("heights must be from 0 to 1");
+    }
+    if (!within(material.relief, 0, 1))
+        fail("relief must be from 0 to 1");
+    constexpr int deepest = 4;
+    if (material.bevel > deepest || material.rim.top.depth > deepest
+        || material.rim.side.depth > deepest || material.rim.bottom.depth > deepest) {
+        fail("bevel and rims must be at most 4 cells deep");
+    }
+    for (const Rim *rim : { &material.rim.top, &material.rim.side, &material.rim.bottom }) {
+        const Colour &t = rim->tint;
+        if (!(t.r >= 0 && t.g >= 0 && t.b >= 0 && std::isfinite(t.r) && std::isfinite(t.g)
+              && std::isfinite(t.b))) {
+            fail("rims' tints must be finite and 0 or more");
+        }
+    }
+}
+
+} // namespace
+
 Materials::Materials()
 {
     m_materials.push_back({ .name = "air",
@@ -54,6 +111,7 @@ MaterialId Materials::add(MaterialDef material)
                                     + "\"'s flicker needs an amount from 0 to 1, a rate of 0 "
                                       "or more and a size of 1 or more");
     }
+    check_surface(material);
     if (m_materials.size() >= 0xffff)
         throw std::length_error("mote::Materials: too many materials");
     m_materials.push_back(std::move(material));
@@ -128,6 +186,28 @@ float rise_of(const MaterialDef &def, float air) noexcept
     return std::clamp(1 - def.density / air, 0.2f, 1.0f);
 }
 
+Surface surface_of(const MaterialDef &def)
+{
+    Surface s;
+    if (!def.pattern.empty()) {
+        s.width = static_cast<int>(def.pattern.front().size());
+        s.height = static_cast<int>(def.pattern.size());
+        for (const std::string &row : def.pattern) {
+            for (const char c : row)
+                s.pattern.push_back(static_cast<std::uint8_t>(pattern_index(c)));
+        }
+    }
+    s.heights = def.heights.empty() ? std::vector<float>(def.colours.size(), 1.0f) : def.heights;
+    s.relief = def.relief;
+    s.bevel = def.bevel;
+    s.rim = def.rim;
+    s.rimmed = def.rim.top.depth > 0 || def.rim.side.depth > 0 || def.rim.bottom.depth > 0;
+    s.reach = std::max({ s.bevel, static_cast<int>(def.rim.top.depth),
+                         static_cast<int>(def.rim.side.depth),
+                         static_cast<int>(def.rim.bottom.depth) });
+    return s;
+}
+
 } // namespace
 
 CompiledMaterials::CompiledMaterials(const Materials &materials)
@@ -146,6 +226,9 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
         m_haze.push_back(haze_of(def, clarity));
         m_rise.push_back(rise_of(def, m_defs.front().density));
         m_drift.push_back(def.drift.value_or(0.3f));
+        m_surfaces.push_back(surface_of(def));
+        m_reach = std::max(m_reach, m_surfaces.back().reach);
+        m_relief = m_relief || def.relief > 0;
     }
     for (std::size_t m = 0; m < m_count; ++m) {
         for (std::size_t t = 0; t < m_count; ++t) {
@@ -243,7 +326,12 @@ Materials standard_materials()
             .state = State::solid,
             .density = 2.5f,
             .colours = { rgb(110, 110, 116), rgb(100, 100, 106), rgb(120, 118, 124),
-                         rgb(94, 94, 100) } });
+                         rgb(94, 94, 100) },
+            // Design 0023, D7: rough, worn lighter along its top and darker underneath.
+            .heights = { 0.8f, 0.65f, 1, 0.55f },
+            .relief = 0.3f,
+            .rim = { .top = { .tint = { 1.15f, 1.15f, 1.12f }, .depth = 1 },
+                     .bottom = { .tint = { 0.8f, 0.8f, 0.82f }, .depth = 1 } } });
     m.add({ .name = "wood",
             .state = State::solid,
             .density = 0.7f,

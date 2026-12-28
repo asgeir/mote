@@ -896,15 +896,22 @@ void World::remember_all()
 }
 
 void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
-                  std::span<std::uint16_t> light) const
+                  std::span<std::uint16_t> light, std::span<std::uint8_t> relief) const
 {
     if (width < 0 || height < 0 || x < 0 || y < 0 || x + width > d->width
         || y + height > d->height) {
         throw std::out_of_range("mote::World::shown: the rectangle isn't inside the world");
     }
     const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    if (rgba.size() < n || light.size() < 4 * n)
+    if (rgba.size() < n || light.size() < 4 * n || (!relief.empty() && relief.size() < n))
         throw std::invalid_argument("mote::World::shown: a buffer is smaller than the rectangle");
+    if (!relief.empty())
+        std::fill_n(relief.begin(), n, std::uint8_t{ 128 });
+    const bool shaded = d->compiled.relief();
+    // Each cell's height for relief, once, for the rectangle and a cell round it (D4).
+    std::vector<float> heights;
+    if (shaded)
+        d->relief_heights(x, y, width + 2, height + 2, heights);
     colour(x, y, width, height, rgba);
     const detail::Lighting &l = d->lighting;
     const Sight &s = d->sight;
@@ -918,8 +925,20 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
         const float haze = d->compiled.haze(d->cells[at].material);
         return (colour & 0x00ffffffU) | static_cast<std::uint32_t>(std::lround(haze * 255)) << 24;
     };
+    // The cell's light, shaded by its relief (design 0023, D4).
     const auto lit = [&](std::uint16_t *px, std::size_t at, float alpha) {
-        const Colour c = l.at(at);
+        Colour c = l.at(at);
+        if (shaded) {
+            const int cx = static_cast<int>(at % static_cast<std::size_t>(d->width));
+            const int cy = static_cast<int>(at / static_cast<std::size_t>(d->width));
+            const float shade = d->shading_in(heights, x, y, width + 2, cx, cy);
+            c = { c.r * shade, c.g * shade, c.b * shade };
+            if (!relief.empty()) {
+                const auto out = static_cast<std::size_t>((cy - y) * width + (cx - x));
+                relief[out] = static_cast<std::uint8_t>(
+                        std::lround(std::clamp(shade * 128, 0.0f, 255.0f)));
+            }
+        }
         px[0] = detail::to_half(c.r);
         px[1] = detail::to_half(c.g);
         px[2] = detail::to_half(c.b);

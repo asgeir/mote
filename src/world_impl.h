@@ -286,6 +286,20 @@ struct World::Impl
     bool slide(int x, int y, detail::Chunk &chunk);
     bool rise(int x, int y, detail::Chunk &chunk);
     float breeze(int x, int y) const noexcept;
+    // How a surface is drawn (design 0023), in surface.cpp.
+    bool open_to_eye(int x, int y) const noexcept;
+    int face(int x, int y, int dx, int dy, int most) const noexcept;
+    std::uint32_t rimmed(int x, int y, std::uint32_t rgba) const noexcept;
+    float height_at(int x, int y) const noexcept;
+    /// The heights round a cell, for its relief.
+    struct Around
+    {
+        float left, right, up, down;
+    };
+    float shading(int x, int y, const Around &heights) const noexcept;
+    void relief_heights(int x, int y, int wide, int high, std::vector<float> &heights) const;
+    float shading_in(const std::vector<float> &heights, int x, int y, int wide, int cx,
+                     int cy) const noexcept;
     bool spread(int x, int y, int distance, detail::Chunk &chunk);
 
     // Bodies and particles (bodies.cpp).

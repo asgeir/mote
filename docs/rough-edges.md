@@ -12,6 +12,12 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: Sonde: `sonde marks` names the app differently from every other
+  command.** Timing the roguelike's frame, `sonde marks roguelike` failed with "APP is
+  [LABEL=]here, local:NAME, url:URL or docker:CONTAINER[:SOCKET], not 'roguelike'", where
+  `sonde --app roguelike call …` and `sonde --app roguelike stop` take the name as it is.
+  `sonde --app roguelike marks --legs frame.start,render.done` works. A fix: let `marks`
+  take a bare app name as `--app` does, as `here` for that app.
 - **2026-12-28: A material's reactions with one neighbour share one random draw, so
   their order matters.** Giving the roguelike's coals a rare spark (0.01) beside their
   fire (0.6): written after the fire's rule, the spark's never fired, since

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0023: how materials look" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D2, the material table: a cell's variant), [0020](0020-light-sight-and-memory.md) (D8, how light is drawn) |
 | **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the cell image and the composite), the [roadmap](../roadmap.md#next)'s renderer, of which this is the third document; coatings, the second half of its "Materials" requirement, are the next document |
 
@@ -300,12 +301,52 @@ implementation notes. A world with no relief or rims skips steps 2 to 6.
 - **Storing each cell's height and normal** in the cell: it has no room (design 0003,
   D1), and they follow from its neighbours, which change.
 
+## Implementation notes
+
+All in "Implement design 0023: how materials look" (2026-12-28).
+
+- **The cost was seven times the guess, then five.** A hidden benchmark, "Benchmark:
+  World::shown of 640x384 cells of walls, with and without relief", draws a whole world
+  of walls with rooms in them:
+
+  | `World::shown`, 640 × 384 cells | Release | Debug |
+  |---|---|---|
+  | Plain walls, no material with relief | 2.0 ms | 22 ms |
+  | Brick, each height worked out five times | 5.7 ms | 108 ms |
+  | Brick, each height once | 4.6 ms | 61 ms |
+  | Plain walls, in a table where stone has relief | 3.2 ms | 32 ms |
+
+  At first each cell's shading worked out its four neighbours' heights, each walking to
+  its faces, so every height was found five times. Now `World::shown` finds them once,
+  into a buffer of the rectangle and a cell round it. The last row is the price of
+  that: the buffer is filled whenever any material has relief, even where no cell in
+  view does. The game's view is about 320 × 190 cells, a quarter of the benchmark's, so
+  surfaces cost about 0.65 ms a frame in release. On floor 1 of the roguelike, in debug,
+  a frame took 14 ms from its start to its render being done, and a tick 5.2 ms of
+  that; with the whole floor lit and drawn (sight's `outside` "dimmed"), 49 ms, before
+  the buffer.
+- **The design's test of a ramp was wrong:** a pattern of heights 0, 0.5 and 1 has no flat
+  cell, since each cell's neighbours differ. The test checks that the steeper slope is
+  the darker.
+- **Two existing tests changed.** "Colours come from each material's palette" checked a
+  lone stone cell, which now has its top rim; it checks the middle of a block. The GPU
+  tests' scene was standard stone, which now shades its light; it is "rock", a stone
+  with no surface, since those tests are about how the composite samples.
+- **Acid eats brick,** as it eats stone, at 0.04 a tick.
+- **In the game, through Sonde,** on floor 1 revealed: the walls show their courses and
+  mortar, and the faces their rims. `render.relief` was flat there, as it should be:
+  revealed cells are remembered, and memory isn't lit. Lit, with the sight's `outside`
+  "dimmed" and a lamp, `render.relief` shows each course's mortar darker and the faces
+  near the lamp bright.
+
 ## Open questions
 
 - Should patterns be loadable from images (D1, B) once there are artists' patterns to
   load, and through which library?
 - Should Lua be able to define materials, with their surfaces? Today it can't define any.
 - Should the light's height (0.5) be a setting, per light or for the world?
+- Should the height buffer be filled only round cells with relief, so a table with one
+  such material costs nothing where none is in view?
 
 ## References
 

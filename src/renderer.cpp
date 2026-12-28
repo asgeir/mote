@@ -171,7 +171,8 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
     const std::size_t n = static_cast<std::size_t>(m_rect_w) * static_cast<std::size_t>(m_rect_h);
     m_rgba.resize(n);
     m_halves.resize(4 * n);
-    world.shown(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba, m_halves);
+    m_relief.resize(n);
+    world.shown(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba, m_halves, m_relief);
     const auto send = [&](SDL_GPUTransferBuffer *&buffer, std::uint32_t &capacity, const void *data,
                           std::uint32_t bytes, SDL_GPUTexture *texture) {
         if (bytes > capacity) {

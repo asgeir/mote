@@ -7,6 +7,25 @@
 
 namespace mote::detail {
 
+/// A pattern's character as an index into the colours: `0` to `9`, then `a` to `z`; -1
+/// for any other (design 0023, D1).
+int pattern_index(char c) noexcept;
+
+/// How a material's cells are drawn beyond their colour (design 0023).
+struct Surface
+{
+    int width = 0; ///< The pattern's, 0 for none.
+    int height = 0;
+    std::vector<std::uint8_t> pattern; ///< Row by row: indices into the colours.
+    std::vector<float> heights; ///< One a colour.
+    float relief = 0;
+    int bevel = 0;
+    Rims rim = { };
+    bool rimmed = false; ///< Any rim has a depth.
+    /// The deepest of its rims and bevel: how far from a face drawing must look.
+    int reach = 0;
+};
+
 /// A Materials, with names resolved to ids and what the tick asks precomputed.
 struct CompiledMaterials
 {
@@ -52,6 +71,13 @@ struct CompiledMaterials
     /// A gas's chance a tick to rise, and how much the breeze sways it (design 0022).
     float rise(MaterialId id) const noexcept { return m_rise[id]; }
     float drift(MaterialId id) const noexcept { return m_drift[id]; }
+    /// Its pattern, heights, relief, bevel and rims (design 0023).
+    const Surface &surface(MaterialId id) const noexcept { return m_surfaces[id]; }
+    /// Whether any material has a rim, a bevel or relief, so drawing must look round each
+    /// cell; and the deepest any looks.
+    bool surfaced() const noexcept { return m_reach > 0 || m_relief; }
+    int reach() const noexcept { return m_reach; }
+    bool relief() const noexcept { return m_relief; }
 
 private:
     std::size_t m_count = 0;
@@ -61,6 +87,9 @@ private:
     std::vector<float> m_haze;
     std::vector<float> m_rise;
     std::vector<float> m_drift;
+    std::vector<Surface> m_surfaces;
+    int m_reach = 0;
+    bool m_relief = false;
     std::vector<std::uint8_t> m_glows;
     std::vector<std::uint8_t> m_sinks;
     std::vector<std::uint8_t> m_rises;

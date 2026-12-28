@@ -285,9 +285,11 @@ public:
     /// alpha where seen (design 0021, D4); and its light, as four half floats: the light's
     /// colour, and from 0.5 to 1 for seen, by how well (design 0021, D6), 0.5 for
     /// remembered, 0 for unknown. With the sight's `outside` dimmed, a cell out of view is
-    /// shown as it is now, lit, at 0.5 (D7). With the sight off, every cell is seen.
+    /// shown as it is now, lit, at 0.5 (D7). With the sight off, every cell is seen. A
+    /// material's relief shades its light (design 0023, D4); given `relief`, a byte a cell,
+    /// it gets that shading, 128 for none and 0 to 255 for 0 to 2, and 128 where not lit.
     void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
-               std::span<std::uint16_t> light) const;
+               std::span<std::uint16_t> light, std::span<std::uint8_t> relief = { }) const;
 
     /// Writes each cell's colour, row by row from the top: width() × height() of them.
     void colour(std::span<std::uint32_t> rgba) const;

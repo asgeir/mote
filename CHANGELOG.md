@@ -195,12 +195,21 @@ What changed in each release of Mote. The design documents in
   a gas's chance a tick to rise, by default from how much lighter than air it is, and
   `MaterialDef::drift`, how much a breeze of smooth noise sways it as it rises. Fire,
   smoke and steam set their own.
+- How materials look ([design 0023](docs/design/0023-how-materials-look.md)):
+  `MaterialDef::pattern`, rows of colour indices anchored to the world where a cell is
+  made, which the cell keeps as it moves; `MaterialDef::rim`, a tint along exposed faces
+  by side and depth; and `heights`, `relief` and `bevel`, which shade a cell's light by
+  its normal and the light's direction. `World::shown` gives that shading, a byte a
+  cell, if asked, and Sonde captures it as `render.relief`.
+- The roguelike's `brick`, for the dungeon's built walls.
 - The roguelike's `coals`: they glow, never burn away, and give off fire into the air
   above them, and now and then a `spark`, which glows, wanders up and dies out. The
   first level's brazier holds a bed of them in its top.
 
 ### Changed
 
+- Stone is rough, lighter along its top and darker underneath (design 0023). The
+  roguelike's dungeon walls are brick rather than stone.
 - Fire, smoke and steam no longer rise in bands. A gas rises with a chance a tick and
   sways as it goes, and gases are updated top row first, after the rest bottom row
   first, so a mass of gas rises together rather than peeling into stripes ([design
