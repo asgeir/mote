@@ -8,6 +8,26 @@ changelog and the design documents keep it.
 
 ## Now
 
+- The production renderer is done, in the order its requirements were settled
+  (2026-12-28): the GPU renderer and the camera ([design
+  0019](design/0019-the-gpu-renderer-and-the-camera.md)); light, sight and memory
+  ([0020](design/0020-light-sight-and-memory.md)), firelight and the edges of sight
+  ([0021](design/0021-firelight-and-the-edges-of-sight.md)) and how gases rise
+  ([0022](design/0022-how-gases-rise.md)); how materials look
+  ([0023](design/0023-how-materials-look.md)) and coatings
+  ([0024](design/0024-coatings.md)); visual particles and wind
+  ([0025](design/0025-visual-particles-and-wind.md)); and post-processing
+  ([0026](design/0026-post-processing.md)).
+
+| | Requirement |
+|---|---|
+| Light | Part of the game. Light, sight and memory are separate. The player sees what is in line of sight and lit, plus a darkvision radius, and remembers the rest, dimmed, as last seen. Monsters and people see the same way, each with a darkvision radius. Effects (potions, items, spells) change anyone's darkvision. The player's sight takes extra viewpoints (farvision, clairvoyance). Light is computed on the CPU, per cell, in colour, with the direction it comes from. |
+| Camera | Zoom by scale or by a reference size; following with an offset, a dead zone, smoothing, a lead and limits; scripted pans; shake and sway; fades and flashes. Driven from Lua and Sonde. Moves by sub-cell amounts over a crisp image at one pixel a cell. |
+| Materials | Colour, light (how much it gives off and how much it blocks), motion and surfaces. Patterns anchored to the world that bodies take with them, auto-tiling from neighbours, normal maps at cell resolution. Coatings in the simulation (moss, fungus) that grow, burn and glow, drawn by splatting. See-through materials and a background layer are later. |
+| Particles | Visual only, cell-sized, touching the grid, emitted by materials and from Lua. Spawned from a stencil or from existing cells, moved by a wind field. Hidden by sight unless they glow. They light the look only; light that matters for play rides on bodies (a thrown torch or glowstick). |
+| Post-processing | Cells and distortions crisp on the grid. Glow, tone mapping and exposure, grading, vignette and the look of memory smooth, at the screen's resolution. |
+| API | SDL3's GPU API, shaders compiled when building, ImGui's SDL GPU backend. Sonde screenshots through its readback. |
+
 - Fire holds together and burns bright: a flame is drawn as one body, coloured by its
   age, lighting more when young, its sparks rising with it, and its smoke dark and apart
   ([design 0027](design/0027-fire-that-holds-together.md)). Done: "Implement design 0027:
@@ -34,54 +54,12 @@ changelog and the design documents keep it.
 
 ## Next
 
-**The production renderer,** in five design documents, in this order, each usable on its
-own. The requirements below were settled in discussion with the maintainer
-(2026-12-28); each document takes its part of them as given.
-
-1. **The GPU renderer and the camera** ([design
-   0019](design/0019-the-gpu-renderer-and-the-camera.md)): SDL3's GPU API in place of
-   OpenGL, an image of the visible cells and a composite to the window, the camera, and
-   Sonde screenshots. Done: "Implement design 0019: the GPU renderer and the camera"
-   (2026-12-28).
-2. **Light, sight and memory** ([design 0020](design/0020-light-sight-and-memory.md)):
-   light in the tick from lights and glowing materials, with flicker; the player's field
-   of view, darkvision and memory; `world.sees` for creatures; a light image in the
-   composite. Done: "Implement design 0020: light, sight and memory" (2026-12-28).
-   Then **firelight and the edges of sight** ([design
-   0021](design/0021-firelight-and-the-edges-of-sight.md)): glows that add up, fall off
-   softly and flicker as a whole flame; a tone curve and a glow in the air; walls seen
-   a few cells deep, and a lit floor dimmed out of view. Done: "Implement design 0021:
-   firelight and the edges of sight" (2026-12-28).
-   Then **how gases rise** ([design 0022](design/0022-how-gases-rise.md)): fire, smoke
-   and steam rising unevenly and swaying, gases updated top row first, and the brazier
-   fed by coals, so that rising gas no longer forms bands. Done: "Implement design 0022:
-   how gases rise" (2026-12-28).
-3. **How materials look,** with coatings. First **surfaces** ([design
-   0023](design/0023-how-materials-look.md)): patterns anchored to the world, rims along
-   exposed faces, and relief lit by the light's direction. Done: "Implement design 0023:
-   how materials look" (2026-12-28). Then **coatings** ([design
-   0024](design/0024-coatings.md)): moss and fungi as a layer on a cell, in its spare
-   flags, that grow on random picks over open faces, burn by reactions, go with the
-   cell, and are drawn patchy over its colour. Done: "Implement design 0024: coatings"
-   (2026-12-28).
-4. **Visual particles and wind** ([design 0025](design/0025-visual-particles-and-wind.md)):
-   specks only looked at, emitted by materials in view and from Lua, touching the grid,
-   moved by a coarse wind round the view, hidden by sight unless they glow, and lighting
-   the look only. Done: "Implement design 0025: visual particles and wind" (2026-12-28).
-5. **Post-processing** ([design 0026](design/0026-post-processing.md)): glow from what
-   gives off light and is seen, a tone curve that takes the brightest to white, an
-   exposure the game sets, grading and a vignette, memory's edge smooth at any zoom, and
-   heat shimmer by whole cells. Done: "Implement design 0026: post-processing"
-   (2026-12-28).
-
-| | Requirement |
-|---|---|
-| Light | Part of the game. Light, sight and memory are separate. The player sees what is in line of sight and lit, plus a darkvision radius, and remembers the rest, dimmed, as last seen. Monsters and people see the same way, each with a darkvision radius. Effects (potions, items, spells) change anyone's darkvision. The player's sight takes extra viewpoints (farvision, clairvoyance). Light is computed on the CPU, per cell, in colour, with the direction it comes from. |
-| Camera | Zoom by scale or by a reference size; following with an offset, a dead zone, smoothing, a lead and limits; scripted pans; shake and sway; fades and flashes. Driven from Lua and Sonde. Moves by sub-cell amounts over a crisp image at one pixel a cell. |
-| Materials | Colour, light (how much it gives off and how much it blocks), motion and surfaces. Patterns anchored to the world that bodies take with them, auto-tiling from neighbours, normal maps at cell resolution. Coatings in the simulation (moss, fungus) that grow, burn and glow, drawn by splatting. See-through materials and a background layer are later. |
-| Particles | Visual only, cell-sized, touching the grid, emitted by materials and from Lua. Spawned from a stencil or from existing cells, moved by a wind field. Hidden by sight unless they glow. They light the look only; light that matters for play rides on bodies (a thrown torch or glowstick). |
-| Post-processing | Cells and distortions crisp on the grid. Glow, tone mapping and exposure, grading, vignette and the look of memory smooth, at the screen's resolution. |
-| API | SDL3's GPU API, shaders compiled when building, ImGui's SDL GPU backend. Sonde screenshots through its readback. |
+- **Liquids that settle** ([design 0028](design/0028-liquids-that-settle.md), accepted):
+  water at rest jitters, and a lone droplet skitters over a floor as if on a hot
+  skillet. A liquid cell that can't fall moves sideways every tick, as far as it can, on
+  a side drawn at random (`spread`, `src/world.cpp`), so the top row of a pool that isn't
+  full, and a lone cell on a floor, never rest, and keep their chunks awake. The design
+  gives a liquid cell restlessness, kept in its `vx` byte with the way it last went.
 
 ## Later
 
@@ -91,15 +69,6 @@ Each needs a design document of its own.
   0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
-- **Liquids that settle:** water at rest jitters, flickering between states that are the
-  same but for which cell holds which colour, and a lone droplet skitters over a floor
-  as if on a hot skillet. Both come from `spread` (`src/world.cpp`): a liquid cell that
-  can't fall moves sideways each tick, as far as it can, into any lighter cell beside it,
-  on a side drawn at random, so the top row of a pool that isn't full, and a lone cell
-  on a floor, never rest, and keep their chunks awake. Wanted: a settled state, or at
-  least a slow slosh, so still water is still and a droplet comes to rest or soaks away.
-  Look first at how Noita, The Powder Toy and Sandspiel keep liquids still; the cell's
-  `vx` byte is free for a liquid's sideways speed.
 - **Faster CI:** a pull request's Linux job takes 5 to 6 minutes, nearly all in
   `check.py pre-push`: on 2026-12-28 the unit tests took 103–135 s, clang-tidy 87–123 s
   and the build 29–36 s. Installing the apt packages took 14 s once and 556 s once, when
