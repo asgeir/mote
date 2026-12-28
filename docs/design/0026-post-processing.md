@@ -6,6 +6,7 @@
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0026: post-processing" (2026-12-28) |
+| **Updated by** | [0027](0027-fire-that-holds-together.md) (D1 and D2: a flame image, kept from frame to frame, added to the scene and to the glow's source) |
 | **Updates** | [0019](0019-the-gpu-renderer-and-the-camera.md) (D3, the frame: the composite draws into an image of its own, and passes follow it), [0021](0021-firelight-and-the-edges-of-sight.md) (D3, the tone curve, and D8, the edge of the field of view) |
 | **Related** | [0020](0020-light-sight-and-memory.md) (the light image), [0025](0025-visual-particles-and-wind.md) (glowing specks, and the wind's heat), the [roadmap](../roadmap.md#next)'s renderer, of which this is the last document |
 

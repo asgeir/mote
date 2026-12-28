@@ -37,3 +37,4 @@ new one that updates or supersedes it.
 | [0024](0024-coatings.md) | Coatings | Implemented | 2026-12-28 |
 | [0025](0025-visual-particles-and-wind.md) | Visual particles and wind | Implemented | 2026-12-28 |
 | [0026](0026-post-processing.md) | Post-processing | Implemented | 2026-12-28 |
+| [0027](0027-fire-that-holds-together.md) | Fire that holds together | Accepted | |

@@ -96,7 +96,8 @@ Each needs a design document of its own.
   least a slow slosh, so still water is still and a droplet comes to rest or soaks away.
   Look first at how Noita, The Powder Toy and Sandspiel keep liquids still; the cell's
   `vx` byte is free for a liquid's sideways speed.
-- **Fire that holds together and burns bright:** in Noita's release trailer, fire is one
+- **Fire that holds together and burns bright** ([design
+  0027](design/0027-fire-that-holds-together.md), accepted): in Noita's release trailer, fire is one
   bright, solid body that glows well past its cells, and its smoke is plainly apart from
   it. Ours is a speckled column of separate cells, and its smoke is close to its
   flame's colours. Part of the difference is a glow at the screen's resolution, which
