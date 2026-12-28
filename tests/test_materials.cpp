@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
 #include <stdexcept>
 
 TEST_CASE("Materials start with air, at id 0")
@@ -69,9 +70,12 @@ TEST_CASE("A flame needs two colours or more, finite and not negative, and a lif
                             .flame = mote::Flame{ .colours = { { 2, 1, 0 }, { -1, 0, 0 } } } }),
             std::invalid_argument);
     CHECK_THROWS_AS(
-            materials.add({ .name = "fire",
-                            .lifetime = 10,
-                            .flame = mote::Flame{ .colours = { { NAN, 1, 0 }, { 0, 0, 0 } } } }),
+            materials.add(
+                    { .name = "fire",
+                      .lifetime = 10,
+                      .flame = mote::Flame{ .colours = { { std::numeric_limits<float>::quiet_NaN(),
+                                                           1, 0 },
+                                                         { 0, 0, 0 } } } }),
             std::invalid_argument);
     CHECK_THROWS_AS(materials.add({ .name = "fire", .flame = two }), std::invalid_argument);
     materials.add({ .name = "fire", .lifetime = 10, .flame = two });
