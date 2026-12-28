@@ -5,6 +5,7 @@
 | **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
+| **Updated by** | [0029](0029-faster-ci.md) (when the hosted macOS job runs) |
 | **Implemented in** | "Implement design 0004: macOS checks from the developer's Mac" (2026-12-27), and in the project-workflow plugin, "Vouch for a platform's checks from the pre-push hook" (2026-12-27) |
 | **Updates** | [0002](0002-layout-build-and-dependencies.md) (CI on macOS and Linux) |
 
