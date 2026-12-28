@@ -62,6 +62,12 @@ changelog and the design documents keep it.
 
 ## Next
 
+- **A structure for the source files** ([design
+  0030](design/0030-a-structure-for-the-source-files.md), accepted): `src/` grouped into
+  eight directories by subsystem, with one checked rule that the simulation includes
+  nothing from the renderer, Lua or the loop. The public headers, the tests and the
+  scripts stay as they are.
+
 ## Later
 
 Each needs a design document of its own.
@@ -70,15 +76,6 @@ Each needs a design document of its own.
   0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
-- **A structure for the source files:** `src/` is 44 files in one directory (grid, bodies,
-  characters, light and sight, surfaces, the renderer and the GPU, the window and loop,
-  Lua's bindings, saving, Sonde's objects), with `include/mote/` and `tests/` flat
-  beside it, and the roguelike's scripts 16 files in one. They should be grouped by
-  module or role, such as `grid/`, `bodies/`, `light/`, `render/`, `scripting/` and
-  `introspection/`, with the tests grouped to match. Design 0002 laid out `src/`, so
-  this is a design document of its own, updating it: which modules there are, what each
-  may include, whether the public headers are grouped the same way, and how the move is
-  made without losing each file's history.
 - **Animated characters:** a character is a still block of one material, its kind's,
   stamped into the cells as a body, so it slides over the floor like a mannequin on
   ice. Wanted: sprite animation, frames for standing, walking,
