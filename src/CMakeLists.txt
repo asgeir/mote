@@ -11,39 +11,39 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LUAJIT REQUIRED IMPORTED_TARGET luajit)
 
 add_library(mote_engine STATIC
-    bodies.cpp
-    camera.cpp
-    characters.cpp
-    gpu.cpp
-    introspection.cpp
-    keep.cpp
-    light.cpp
-    lua_camera.cpp
-    lua_light.cpp
-    lua_world.cpp
-    materials.cpp
-    outline.cpp
-    renderer.cpp
-    run.cpp
-    saved.cpp
-    scripts.cpp
-    simulation.cpp
-    surface.cpp
-    coatings.cpp
-    specks.cpp
-    wind.cpp
-    version.cpp
-    window.cpp
-    world.cpp
+    base/version.cpp
+    bodies/bodies.cpp
+    bodies/characters.cpp
+    bodies/outline.cpp
+    introspection/introspection.cpp
+    light/light.cpp
+    loop/run.cpp
+    loop/simulation.cpp
+    render/camera.cpp
+    render/gpu.cpp
+    render/renderer.cpp
+    render/window.cpp
+    scripting/keep.cpp
+    scripting/lua_camera.cpp
+    scripting/lua_light.cpp
+    scripting/lua_world.cpp
+    scripting/scripts.cpp
+    world/coatings.cpp
+    world/materials.cpp
+    world/saved.cpp
+    world/specks.cpp
+    world/surface.cpp
+    world/wind.cpp
+    world/world.cpp
 )
 add_library(mote::engine ALIAS mote_engine)
 mote_add_shaders(mote_engine
-    shaders/fullscreen.vert
-    shaders/composite.frag
-    shaders/glow_down.frag
-    shaders/glow_up.frag
-    shaders/post.frag
-    shaders/flame_keep.frag
+    render/shaders/fullscreen.vert
+    render/shaders/composite.frag
+    render/shaders/glow_down.frag
+    render/shaders/glow_up.frag
+    render/shaders/post.frag
+    render/shaders/flame_keep.frag
 )
 
 target_include_directories(mote_engine

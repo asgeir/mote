@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0030: a structure for the source files" (2026-12-28) |
 | **Updates** | [0002](0002-layout-build-and-dependencies.md) (the layout of `src/`) |
 
 ## Summary
@@ -196,6 +197,30 @@ was true then.
   class.
 - **Moving the GPU tests into `src/`** beside the renderer: they are a program of their
   own, which `tests/` already builds.
+
+## Implementation notes
+
+"Implement design 0030: a structure for the source files" (2026-12-28).
+
+- **The move,** as D6 said: `git mv` for each file, then the include lines of 30 files
+  and `src/CMakeLists.txt`'s lists, sorted by directory. The shaders' generated headers
+  keep their names (`composite_frag.h`), since `mote_add_shaders` names them by the
+  file alone. `tests/gpu/test_renderer.cpp` includes `"render/renderer.h"`. No other
+  tool named a path under `src/`; `reviewing.md` named `src/scripts.cpp`, and does now
+  `src/scripting/scripts.cpp`.
+- **The rule's check** is `simulation includes` in `tools/checks.toml`, at a commit that
+  stages a file under `src/` and at every push. Tried with `#include "render/gpu.h"`
+  added to `light/fov.h`: it named the line and failed.
+- **A fix to CI in the same pull request.** The push of "Design 0029: Faster CI" (#64)
+  to `main` was cancelled when the merge of #65 followed it, since every run on a ref
+  shared one concurrency group that cancelled what was in progress, and the merge commit
+  was left marked cancelled. Not cancelling isn't enough: GitHub keeps one run waiting
+  in a group and cancels an older waiting one. Now only pull requests share a group, by
+  their ref, and cancel; every other run is a group of its own.
+- **History is kept.** git sees each of the 51 files moved (the 45 sources and 6
+  shaders) as a rename, at 95% to 100% similarity, so `git log --follow
+  src/world/world.cpp` reaches back past the move to "Implement design 0003: the pixel
+  grid, its tick and the sandbox" (2026-12-27).
 
 ## Open questions
 

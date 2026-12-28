@@ -1,0 +1,534 @@
+#pragma once
+
+// The World's insides, shared by world.cpp (the grid, design 0003) and bodies.cpp (rigid
+// bodies and particles, design 0005).
+
+#include <mote/world.h>
+
+#include "world/cell.h"
+#include "world/compiled_materials.h"
+#include "base/hash.h"
+#include "light/light.h"
+#include "bodies/outline.h"
+
+#include <box2d/box2d.h>
+
+#include <algorithm>
+#include <array>
+#include <deque>
+#include <memory>
+#include <unordered_map>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+namespace mote::detail {
+
+/// Cells, corners included; empty when x0 > x1.
+struct Rect
+{
+    int x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+
+    bool empty() const noexcept { return x0 > x1; }
+    void add(int x, int y) noexcept
+    {
+        if (empty()) {
+            x0 = x1 = x;
+            y0 = y1 = y;
+            return;
+        }
+        x0 = std::min(x0, x);
+        x1 = std::max(x1, x);
+        y0 = std::min(y0, y);
+        y1 = std::max(y1, y);
+    }
+};
+
+/// A 64×64 part of the world (design 0003, D4). Its rectangles are double-buffered: a tick
+/// visits `current`, and changes grow `next`.
+struct Chunk
+{
+    Rect current;
+    Rect next;
+    /// Cells whose moved flag the tick set while visiting this chunk, to clear at its end.
+    std::vector<int> moved;
+    /// A cell became, or stopped being, terrain for bodies, since its chains were built.
+    bool terrain_changed = true;
+    /// It may hold a coated cell (design 0024, D3): set when one is coated, and found
+    /// again by a scan of a chunk a tick, so a stale true costs picks, never growth.
+    bool coated = false;
+};
+
+constexpr std::array<std::array<int, 2>, 4> neighbours = {
+    { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
+};
+
+/// Where one of a body's cells was stamped: the world cell, and the body's own.
+struct Stamp
+{
+    int world = 0;
+    int local = 0;
+};
+
+/// A cell a stamp displaced, and how fast it would be thrown.
+struct Displaced
+{
+    int x = 0;
+    int y = 0;
+    Cell cell;
+    float vx = 0;
+    float vy = 0;
+};
+
+/// What makes a body a character (design 0008): its mover's state, after Box2D's
+/// dynamic mover sample. In cells, cells a second, and y downwards.
+struct Character
+{
+    CharacterDef def;
+    b2JointId mover = b2_nullJointId;
+    b2JointId pogo = b2_nullJointId;
+    float pogo_impulse = 0;
+    float pogo_velocity = 0;
+    float throttle = 0;
+    bool jump_wanted = false;
+    bool dive_wanted = false;
+    bool on_ground = false;
+    bool walkable = false;
+    bool jumping = false;
+    int jump_ticks = 0;
+    int stroke_cooldown = 0;
+    /// What its cells touched at its last stamp (design 0009, D2).
+    std::vector<std::pair<MaterialId, std::uint32_t>> touching;
+};
+
+/// A rigid body made of cells (design 0005, D1).
+struct Body
+{
+    std::uint32_t id = 0; ///< 0 for a free slot.
+    b2BodyId b2 = b2_nullBodyId;
+    int width = 0;
+    int height = 0;
+    /// Its own grid, row by row; air where it has no cell. (0, 0)'s top left corner is the
+    /// Box2D body's origin.
+    std::vector<Cell> cells;
+    std::size_t count = 0;
+    /// Its cells in the world, while it is stamped.
+    std::vector<Stamp> stamped;
+    /// The world cells its last stamp covered, kept by the lift for the next stamp: what
+    /// it displaces goes into those it left (design 0015, D1).
+    std::vector<int> was;
+    bool in_world = false;
+    /// It lost cells, so its shapes are rebuilt.
+    bool damaged = false;
+    int shapes = 0;
+    /// The fraction of its cells beside liquid, and the densest such liquid, at its last
+    /// stamp (design 0005, D6).
+    float submerged = 0;
+    float liquid_density = 0;
+    std::unique_ptr<Character> character; ///< Null for a body that isn't one.
+    /// The speed of the impacts reported for it, in cells a second; 0 if it isn't watched
+    /// (design 0009, D3).
+    float watch = 0;
+    /// Its category bits (design 0014, D5).
+    std::uint32_t category = category::body;
+};
+
+/// A cell in flight (design 0005, D7): in cells, and cells a second.
+struct Particle
+{
+    Cell cell;
+    float x = 0;
+    float y = 0;
+    float vx = 0;
+    float vy = 0;
+};
+
+/// The wind's squares, cells a side (design 0025, D5).
+constexpr int wind_square = 4;
+
+/// A visual particle (design 0025, D1): only looked at, never saved.
+struct Speck
+{
+    float x = 0; ///< Cells.
+    float y = 0;
+    float vx = 0; ///< Cells a second.
+    float vy = 0;
+    std::uint32_t colour = 0;
+    std::uint16_t kind = 0;
+    std::uint16_t life = 0; ///< Ticks left.
+    bool resting = false; ///< It stopped against a cell (Touch::stop).
+};
+
+/// A speck the sight shows (design 0025, D7): where in the rectangle, in what colour, and
+/// whether its cell is seen.
+struct ShownSpeck
+{
+    std::size_t out = 0;
+    std::uint32_t colour = 0;
+    bool seen = false;
+    Colour glow = { }; ///< What it gives off now (design 0026, D2).
+};
+void draw_shown(std::span<const ShownSpeck> specks, std::span<const Colour> extra,
+                std::span<std::uint32_t> rgba, std::span<std::uint16_t> light) noexcept;
+
+/// A gust from Lua (design 0025, D5), applied in the next tick.
+struct Gust
+{
+    float x, y, radius, vx, vy;
+};
+
+/// A chunk's terrain for bodies (design 0005, D5): chains round its solid and powder cells.
+struct Terrain
+{
+    b2BodyId b2 = b2_nullBodyId;
+    std::vector<Ring> loops; ///< In world cells.
+};
+
+/// Cells a metre, for Box2D (design 0005, D3).
+constexpr float cells_per_metre = 10.0f;
+/// 9.8 m/s², in cells a second squared.
+constexpr float gravity = 9.8f * cells_per_metre;
+constexpr float tick_seconds = 1.0f / 60.0f;
+/// Box2D's substeps a tick.
+constexpr int substeps = 4;
+/// The most particles in flight; beyond them, displaced cells land at once.
+constexpr std::size_t max_particles = 20000;
+
+/// A body as World::save() keeps it (design 0016, D2): what Mote holds of it, and what
+/// Box2D does that a new Box2D body needs to be the same.
+struct SavedBody
+{
+    std::uint32_t slot = 0;
+    std::uint32_t id = 0;
+    int width = 0;
+    int height = 0;
+    std::vector<Cell> cells;
+    std::vector<Stamp> stamped;
+    std::vector<int> was;
+    bool in_world = false;
+    bool damaged = false;
+    float submerged = 0;
+    float liquid_density = 0;
+    float watch = 0;
+    std::uint32_t category = 0;
+    b2WorldTransform where{ };
+    b2Vec2 velocity{ };
+    float spin = 0;
+    bool awake = true;
+    /// Its character's state, joints aside; none for a body that isn't one.
+    std::optional<Character> character;
+};
+
+} // namespace mote::detail
+
+namespace mote {
+
+struct World::Saved::Data
+{
+    int width = 0;
+    int height = 0;
+    std::size_t materials = 0;
+    std::vector<detail::Cell> cells;
+    /// Each chunk's rectangles, to wake what was awake.
+    std::vector<std::pair<detail::Rect, detail::Rect>> chunks;
+    std::vector<detail::SavedBody> bodies;
+    std::vector<detail::Particle> particles;
+    // Design 0020: the lights, the ambient light, and the player's memory.
+    std::vector<detail::LightSlot> lights;
+    std::uint32_t next_light = 1;
+    Colour ambient = { 1, 1, 1 };
+    std::vector<std::uint32_t> memory;
+};
+
+struct World::Impl
+{
+    Impl(const Materials &m, int cx, int cy, std::uint64_t s);
+    ~Impl();
+    Impl(const Impl &) = delete;
+    Impl &operator=(const Impl &) = delete;
+
+    Materials materials;
+    detail::CompiledMaterials compiled;
+    /// Per material: solid or powder, so terrain for bodies when not a body's.
+    std::vector<std::uint8_t> terrain_material;
+    int chunks_x;
+    int chunks_y;
+    int width;
+    int height;
+    std::uint64_t seed;
+    std::uint64_t tick = 0;
+    std::vector<detail::Cell> cells;
+    std::vector<detail::Chunk> chunks;
+    std::size_t awake = 0;
+    std::size_t updated = 0;
+    // ---- Coatings (design 0024) ----
+    int coating_picks = 4; ///< Cells picked a tick from each chunk that may hold one.
+    std::size_t coating_scan = 0; ///< The chunk the next tick scans for coatings.
+    std::size_t coatings_picked = 0; ///< In the last tick.
+    std::size_t coatings_grown = 0;
+    // ---- Visual particles and wind (design 0025) ----
+    std::deque<detail::Speck> specks;
+    std::size_t speck_cap = 8192;
+    int emit_picks = 512;
+    std::size_t specks_emitted = 0; ///< In the last tick, and since it, by Lua.
+    std::size_t specks_dropped = 0;
+    std::uint64_t emit_serial = 0; ///< Tells apart the draws of calls within a tick.
+    /// The view, in cells, that the renderer last set; a width of 0 for the whole world.
+    int view_x = 0;
+    int view_y = 0;
+    int view_w = 0;
+    int view_h = 0;
+    /// The wind round the view, in squares of `wind_square` cells, from (wind_x, wind_y).
+    int wind_x = 0;
+    int wind_y = 0;
+    int wind_w = 0;
+    int wind_h = 0;
+    std::vector<float> wind_vx; ///< Cells a second.
+    std::vector<float> wind_vy;
+    /// Each square's cells, as of the last time its chunk changed: whether it holds
+    /// anything solid or powder, and its heat; and the breeze at its centre, a row in
+    /// eight refreshed a tick.
+    std::vector<std::uint8_t> wind_still;
+    std::vector<float> wind_heat;
+    std::vector<float> wind_breeze;
+    std::vector<float> wind_next_x; ///< The tick's new wind, kept to save allocating it.
+    std::vector<float> wind_next_y;
+    std::vector<float> wind_lift;
+    bool wind_rescan = true; ///< Every square's cells are read again in the next tick.
+    /// The tick a body last covered each square, plus 1: a body moves without waking its
+    /// chunk, so the squares it covers, and covered, are read again.
+    std::vector<std::uint64_t> wind_bodied;
+    std::vector<detail::Gust> gusts;
+
+    // ---- Bodies and particles (design 0005) ----
+    b2WorldId physics = b2_nullWorldId;
+    std::vector<detail::Body> bodies; ///< By slot; slot 0 is never used.
+    std::vector<std::uint32_t> free_slots;
+    /// Each live body's slot, by its Box2D body's index, to find the bodies in a hit.
+    std::unordered_map<std::int32_t, std::uint32_t> slot_of_b2;
+    /// The watched bodies' impacts in the last tick (design 0009, D3).
+    std::vector<Hit> hits;
+    std::uint32_t next_id = 1;
+    std::unordered_map<std::uint32_t, std::uint32_t> slot_of_id;
+    std::size_t live_bodies = 0;
+    std::size_t awake_bodies = 0;
+    std::size_t shape_count = 0;
+    /// Bodies whose cells the grid changed this tick: they are lifted even if asleep.
+    std::vector<std::uint32_t> touched;
+    std::vector<detail::Particle> particles;
+    std::vector<detail::Terrain> terrain; ///< By chunk.
+    /// The static body characters' mover joints hold to (design 0008).
+    b2BodyId anchor = b2_nullBodyId;
+    detail::Lighting lighting; ///< Design 0020.
+    Sight sight;
+
+    bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
+    int index(int x, int y) const noexcept { return y * width + x; }
+    detail::Cell &at(int x, int y) noexcept { return cells[static_cast<std::size_t>(index(x, y))]; }
+    const detail::Cell &at(int x, int y) const noexcept
+    {
+        return cells[static_cast<std::size_t>(index(x, y))];
+    }
+    detail::Chunk &chunk_of(int x, int y) noexcept
+    {
+        return chunks[static_cast<std::size_t>((y / chunk_size) * chunks_x + x / chunk_size)];
+    }
+    bool is_terrain(const detail::Cell &cell) const noexcept
+    {
+        return terrain_material[cell.material] != 0 && (cell.flags & detail::body_flag) == 0;
+    }
+
+    template <typename F>
+    void for_each_in_circle(int x, int y, int radius, const F &f) const;
+
+    std::uint64_t draw(int x, int y, detail::Purpose purpose) const noexcept
+    {
+        return detail::draw(seed, tick, x, y, purpose);
+    }
+
+    void wake(int x, int y) noexcept;
+    void changed(int x, int y) noexcept;
+    void mark_moved(int x, int y, detail::Chunk &visiting);
+    /// A cell of `material` as `make` would make it at (x, y): colour and lifetime drawn.
+    detail::Cell new_cell(int x, int y, MaterialId material) const noexcept;
+    void make(int x, int y, MaterialId material) noexcept;
+    void swap(int x, int y, int tx, int ty, detail::Chunk &visiting);
+
+    // The grid (world.cpp).
+    void step_grid();
+    void visit(detail::Chunk &chunk);
+    void update(int x, int y, detail::Chunk &chunk, bool gases);
+    bool react(int x, int y, detail::Chunk &chunk);
+    // Coatings (design 0024), in coatings.cpp.
+    void grow_coatings();
+    bool grow_at(int x, int y);
+    bool open_face(int x, int y) const noexcept;
+    bool react_coating(int x, int y, detail::Chunk &chunk);
+    bool glows(const detail::Cell &cell) const noexcept;
+    // Visual particles and wind (design 0025), in specks.cpp and wind.cpp.
+    void step_specks();
+    void move_speck(detail::Speck &s, const ParticleDef &def, bool &gone) const;
+    void emit_in_view();
+    void add_speck(float x, float y, ParticleId kind, float vx, float vy, float spread,
+                   std::optional<std::uint32_t> colour);
+    bool open_for_speck(int x, int y) const noexcept;
+    /// How fast the gas round (x, y) rises, on average, in cells a second: what a speck
+    /// emitted there starts moving with (design 0027, implementation notes).
+    float rising_round(int x, int y) const noexcept;
+    void step_wind();
+    void scan_square(int i, int j);
+    void refresh_squares();
+    bool still_square(int i, int j) const noexcept;
+    std::pair<float, float> relaxed(int i, int j) const noexcept;
+    void blow_gusts();
+    void place_wind();
+    float breeze_wind(int x, int y) const noexcept;
+    std::pair<float, float> wind_at(float x, float y) const noexcept;
+    void colour_cells(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+    /// The visual particles over a rectangle's colours, all of them (design 0025, D8).
+    void draw_specks(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+    /// A speck's colour and glow now, by its flicker.
+    std::pair<std::uint32_t, Colour> speck_look(const detail::Speck &s) const noexcept;
+    void shown_specks(int x0, int y0, int w, int h, bool on, std::vector<detail::ShownSpeck> &out,
+                      std::vector<Colour> &extra) const;
+    /// What cell i gives off now: its material's glow, flickered, and its coating's.
+    Colour own_glow(std::size_t i) const noexcept;
+    /// World::shown's glow and offsets images (design 0026, D2, D8).
+    void shown_glow(int x0, int y0, int w, int h, bool on,
+                    std::span<const detail::ShownSpeck> drawn, std::span<std::uint16_t> glow) const;
+    void shown_offsets(int x0, int y0, int w, int h, std::span<std::uint8_t> offsets) const;
+    /// World::shown's flame image (design 0027, D1, D2), and its flame cells drawn as air
+    /// (D3).
+    void shown_flames(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> flames) const;
+    void flames_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+
+    void coat(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
+    std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;
+    bool fall(int x, int y, detail::Chunk &chunk);
+    bool slide(int x, int y, detail::Chunk &chunk);
+    bool rise(int x, int y, detail::Chunk &chunk);
+    float breeze(int x, int y) const noexcept;
+    // How a surface is drawn (design 0023), in surface.cpp.
+    bool open_to_eye(int x, int y) const noexcept;
+    int face(int x, int y, int dx, int dy, int most) const noexcept;
+    std::uint32_t rimmed(int x, int y, std::uint32_t rgba) const noexcept;
+    float height_at(int x, int y) const noexcept;
+    /// The heights round a cell, for its relief.
+    struct Around
+    {
+        float left, right, up, down;
+    };
+    float shading(int x, int y, const Around &heights) const noexcept;
+    void relief_heights(int x, int y, int wide, int high, std::vector<float> &heights) const;
+    float shading_in(const std::vector<float> &heights, int x, int y, int wide, int cx,
+                     int cy) const noexcept;
+    bool spread(int x, int y, int distance, detail::Chunk &chunk);
+    bool flow(int x, int y, int distance, detail::Chunk &chunk);
+    void restless(int x, int y, int side) noexcept;
+    int heading(int x, int y) const noexcept;
+    /// What a liquid at (x, y) finds to one side (design 0028).
+    struct Reach
+    {
+        int last = 0; ///< As far as it can go this tick.
+        int drop = 0; ///< How far it goes towards the nearest place it can fall, or 0.
+    };
+    Reach reach(int x, int y, int side, int distance) const noexcept;
+    void left_by_liquid(int x, int y) noexcept;
+
+    // Bodies and particles (bodies.cpp).
+    void step();
+    void lift_bodies();
+    void lift(std::uint32_t slot, bool read_back);
+    void rebuild(std::uint32_t slot);
+    void update_terrain();
+    void step_particles();
+    void stamp_bodies();
+    void stamp(std::uint32_t slot);
+    void buoy(std::uint32_t slot, int x0, int y0, int x1, int y1);
+    void touch(std::uint32_t slot);
+    void collect_hits();
+
+    // Light, sight and memory (design 0020): light.cpp.
+    void light_step();
+    void glow_fill();
+    bool find_glow(std::size_t i);
+    int seed_glow(std::size_t i);
+    int seed_glows();
+    void spread_glow(int i, int bucket);
+    void add_glows();
+    void see_from_eye();
+    void see_cell(int i, float visibility);
+    void see_into_wall(const detail::Face &face);
+    void shine(const detail::LightSlot &slot, float lx, float ly);
+    void see();
+    float passes(int x, int y, std::uint32_t mask, std::uint32_t through) const noexcept;
+    std::uint32_t next_generation(std::uint32_t step) noexcept;
+    bool light_position(const detail::LightSlot &slot, float &x, float &y) const;
+    std::uint32_t remember(const detail::Cell &cell) const noexcept;
+    template <typename Visit>
+    void spread_light(int ox, int oy, std::uint32_t visible, std::uint32_t mask,
+                      std::uint32_t through, const Visit &visit);
+    void watch(std::uint32_t slot, float speed);
+    /// A body from its own cells (each island of 4 or more of them), its origin's place
+    /// and its velocity. Returns its slot.
+    std::uint32_t create_body(std::uint32_t id, int piece_width, int piece_height,
+                              std::vector<detail::Cell> local, b2WorldTransform where,
+                              b2Vec2 velocity, float spin, std::uint32_t wanted = 0);
+    /// A free slot for a body: `wanted`, if it isn't 0, or the lowest free one.
+    std::uint32_t take_slot(std::uint32_t wanted);
+    /// Makes the body in `slot` a character: its capsule and its mover joint (design 0008).
+    void make_character(std::uint32_t slot, const CharacterDef &def);
+    // Characters (characters.cpp, design 0008).
+    BodyId spawn_character(int x, int y, const CharacterDef &def);
+    void steer_characters();
+    void steer(detail::Body &body, detail::Character &character);
+    void jump(detail::Body &body, detail::Character &character);
+    void dive(detail::Body &body, detail::Character &character);
+    detail::Body *character_body(BodyId id);
+    void destroy_body(std::uint32_t slot);
+    void destroy_all_bodies();
+    /// Puts a cell displaced from (x, y) back into the world: as a particle with this
+    /// velocity, or at the first free cell above: a gas, a slow liquid or powder, or any
+    /// cell with too many particles in flight. Lost when there is none.
+    void displace(int x, int y, const detail::Cell &cell, float vx, float vy,
+                  std::uint32_t from = 0);
+    void place(int x, int y, const detail::Cell &cell, std::uint32_t from = 0);
+    std::optional<std::pair<int, int>> free_spot(int x, int y, std::uint32_t from, float vx = 0,
+                                                 float vy = 0) const;
+    void put(int x, int y, const detail::Cell &cell);
+    bool fluid(const detail::Cell &cell) const;
+    std::vector<std::pair<int, int>> left_behind(const detail::Body &body, b2Vec2 u) const;
+    void pair_round(std::vector<std::pair<int, int>> &left, std::vector<std::size_t> &flowing,
+                    const std::vector<detail::Displaced> &displaced, b2Vec2 u,
+                    std::vector<std::uint8_t> &gone);
+    void flow_round(detail::Body &body, b2Vec2 v, std::vector<detail::Displaced> &displaced);
+    BodyId spawn(int x, int y, int piece_width, int piece_height,
+                 std::span<const MaterialId> materials_);
+    b2AABB bounds(const detail::Body &body) const;
+};
+
+template <typename F>
+void World::Impl::for_each_in_circle(int x, int y, int radius, const F &f) const
+{
+    if (radius < 0)
+        return;
+    const std::int64_t r = radius;
+    const auto clamp = [](std::int64_t v, int hi) {
+        return static_cast<int>(std::clamp<std::int64_t>(v, 0, hi));
+    };
+    const int y0 = clamp(std::int64_t{ y } - r, height - 1);
+    const int y1 = clamp(std::int64_t{ y } + r, height - 1);
+    const int x0 = clamp(std::int64_t{ x } - r, width - 1);
+    const int x1 = clamp(std::int64_t{ x } + r, width - 1);
+    for (int cy = y0; cy <= y1; ++cy) {
+        for (int cx = x0; cx <= x1; ++cx) {
+            const std::int64_t dx = cx - std::int64_t{ x };
+            const std::int64_t dy = cy - std::int64_t{ y };
+            if (dx * dx + dy * dy <= r * r)
+                f(cx, cy);
+        }
+    }
+}
+
+} // namespace mote

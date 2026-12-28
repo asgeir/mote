@@ -1,0 +1,727 @@
+#include "scripting/lua_world.h"
+
+#include <mote/world.h>
+
+#include <imgui.h>
+#include <sol/sol.hpp>
+
+#include <algorithm>
+
+#include <cmath>
+#include <cstdint>
+#include <exception>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+namespace mote {
+
+namespace {
+
+/// A bound function's arguments, checked one by one. A mistake raises a Lua error that
+/// names the function and the argument (design 0006, D7).
+class Arguments
+{
+public:
+    Arguments(sol::this_state state, const char *function, const sol::variadic_args &args)
+        : m_state(state), m_function(function), m_args(args)
+    {
+    }
+
+    [[noreturn]] void fail(const std::string &problem) const
+    {
+        // luaL_error unwinds through this frame: LuaJIT's unwinding runs the destructors
+        // (design 0006, "Prior art", the spike).
+        luaL_error(m_state, "%s: %s", m_function, problem.c_str());
+        std::terminate(); // not reached
+    }
+
+    double number(int i, const char *name, double limit) const
+    {
+        const sol::object value = m_args[i];
+        if (value.get_type() != sol::type::number)
+            fail(std::string(name) + " must be a number, not " + type_name(value));
+        const double n = value.as<double>();
+        if (!std::isfinite(n) || n < -limit || n > limit)
+            fail(std::string(name) + " must be a finite number within ±" + whole(limit));
+        return n;
+    }
+
+    /// A whole number within ±1,000,000: far beyond any world, and safe to add and square
+    /// as an int.
+    int integer(int i, const char *name) const
+    {
+        const double n = number(i, name, 1'000'000);
+        if (std::floor(n) != n)
+            fail(std::string(name) + " must be a whole number");
+        return static_cast<int>(n);
+    }
+
+    BodyId body(int i, const char *name) const
+    {
+        const double n = number(i, name, 4'294'967'295.0);
+        if (std::floor(n) != n || n < 0)
+            fail(std::string(name) + " must be a body's id: a whole number, 0 for none");
+        return BodyId{ static_cast<std::uint32_t>(n) };
+    }
+
+    bool boolean(int i, const char *name) const
+    {
+        const sol::object value = m_args[i];
+        if (value.get_type() != sol::type::boolean)
+            fail(std::string(name) + " must be a boolean, not " + type_name(value));
+        return value.as<bool>();
+    }
+
+    /// A table's field: a number within ±limit, or `fallback` if the field is nil.
+    double field(const sol::table &table, const char *name, double limit, double fallback) const
+    {
+        const sol::object value = table[name];
+        if (value.get_type() == sol::type::lua_nil)
+            return fallback;
+        if (value.get_type() != sol::type::number)
+            fail(std::string(name) + " must be a number, not " + type_name(value));
+        const double n = value.as<double>();
+        if (!std::isfinite(n) || n < -limit || n > limit)
+            fail(std::string(name) + " must be a finite number within ±" + whole(limit));
+        return n;
+    }
+
+    int whole_field(const sol::table &table, const char *name, int fallback) const
+    {
+        const double n = field(table, name, 1'000'000, fallback);
+        if (std::floor(n) != n)
+            fail(std::string(name) + " must be a whole number");
+        return static_cast<int>(n);
+    }
+
+    std::string string(int i, const char *name) const
+    {
+        const sol::object value = m_args[i];
+        if (value.get_type() != sol::type::string)
+            fail(std::string(name) + " must be a string, not " + type_name(value));
+        return value.as<std::string>();
+    }
+
+    sol::table table(int i, const char *name) const
+    {
+        const sol::object value = m_args[i];
+        if (value.get_type() != sol::type::table)
+            fail(std::string(name) + " must be a table, not " + type_name(value));
+        return value.as<sol::table>();
+    }
+
+    MaterialId material(const World &world, int i) const
+    {
+        return material(world, string(i, "material"));
+    }
+
+    CoatingId coating(const World &world, int i) const
+    {
+        const std::string name = string(i, "coating");
+        if (!world.materials().contains_coating(name))
+            fail("no coating \"" + name + "\"");
+        return world.materials().coating(name);
+    }
+
+    ParticleId particle(const World &world, int i) const
+    {
+        const std::string name = string(i, "particle");
+        if (!world.materials().contains_particle(name))
+            fail("no particle \"" + name + "\"");
+        return world.materials().particle(name);
+    }
+
+    /// A chance, from 0 to 1.
+    float chance(int i) const
+    {
+        const double n = number(i, "chance", 1);
+        if (n < 0)
+            fail("chance must be from 0 to 1");
+        return static_cast<float>(n);
+    }
+
+    /// The optional speed table, { vx, vy, spread }, at i if given (design 0025, D9).
+    EmitSpeed speed(int i, int count) const
+    {
+        if (i >= count)
+            return { };
+        const sol::table t = table(i, "speed");
+        constexpr double fastest = 1'000'000;
+        const double spread = field(t, "spread", fastest, 0);
+        if (spread < 0)
+            fail("spread must be 0 or more");
+        return { .vx = static_cast<float>(field(t, "vx", fastest, 0)),
+                 .vy = static_cast<float>(field(t, "vy", fastest, 0)),
+                 .spread = static_cast<float>(spread) };
+    }
+
+    MaterialId material(const World &world, const std::string &name) const
+    {
+        if (!world.materials().contains(name))
+            fail("no material \"" + name + "\"");
+        return world.materials().id(name);
+    }
+
+    /// Runs `f`, and turns a C++ exception into a Lua error with its message: one that
+    /// crosses LuaJIT reaches Lua only as "C++ exception" (design 0006, the spike).
+    template <typename F>
+    auto guard(F &&f) const -> decltype(f())
+    {
+        std::string problem;
+        try {
+            return std::forward<F>(f)();
+        } catch (const std::exception &error) {
+            problem = error.what();
+        }
+        // Outside the catch block: luaL_error must not unwind past a live exception.
+        fail(problem);
+    }
+
+private:
+    static std::string type_name(const sol::object &value)
+    {
+        return sol::type_name(value.lua_state(), value.get_type());
+    }
+
+    static std::string whole(double n) { return std::to_string(static_cast<long long>(n)); }
+
+    sol::this_state m_state;
+    const char *m_function;
+    const sol::variadic_args &m_args;
+};
+
+/// Checks the count of arguments, then calls `f` with them.
+template <typename F>
+auto bound(const char *function, int count, F f)
+{
+    return [function, count, f](sol::this_state state, const sol::variadic_args &args) {
+        const Arguments a(state, function, args);
+        if (std::cmp_not_equal(args.size(), count)) {
+            a.fail("takes " + std::to_string(count) + " argument" + (count == 1 ? "" : "s")
+                   + ", not " + std::to_string(args.size()));
+        }
+        return f(a, state);
+    };
+}
+
+/// As bound(), for a function whose last arguments may be left out: from `least` to
+/// `most` of them. `f` gets the count too.
+template <typename F>
+auto bound_between(const char *function, int least, int most, F f)
+{
+    return [function, least, most, f](sol::this_state state, const sol::variadic_args &args) {
+        const Arguments a(state, function, args);
+        const auto count = static_cast<int>(args.size());
+        if (count < least || count > most) {
+            a.fail("takes " + std::to_string(least) + " to " + std::to_string(most)
+                   + " arguments, not " + std::to_string(count));
+        }
+        return f(a, state, count);
+    };
+}
+
+/// Category bits from Lua: a whole number that fits 32 bits, unsigned or, as LuaJIT's
+/// `bit` library gives them, signed (design 0014, D5).
+std::uint32_t category_bits(const Arguments &a, double n, const char *name)
+{
+    if (std::floor(n) != n || n < -2'147'483'648.0 || n > 4'294'967'295.0)
+        a.fail(std::string(name) + " must be a whole number of 32 bits");
+    return n < 0 ? static_cast<std::uint32_t>(static_cast<std::int32_t>(n))
+                 : static_cast<std::uint32_t>(n);
+}
+
+/// world.spawn_body's rows and legend: the cells, row by row, 0 for air.
+std::vector<MaterialId> body_cells(const World &world, const Arguments &a, const sol::table &rows,
+                                   const sol::table &legend, int &width, int &height)
+{
+    std::vector<std::string> lines;
+    for (std::size_t i = 1; i <= rows.size(); ++i) {
+        const sol::object row = rows[i];
+        if (row.get_type() != sol::type::string)
+            a.fail("rows[" + std::to_string(i) + "] must be a string");
+        lines.push_back(row.as<std::string>());
+    }
+    if (lines.empty())
+        a.fail("rows must have at least one row");
+    width = 0;
+    for (const std::string &line : lines)
+        width = std::max(width, static_cast<int>(line.size()));
+    height = static_cast<int>(lines.size());
+    if (width > 1024 || height > 1024)
+        a.fail("a body is at most 1024 cells each way");
+    std::vector<MaterialId> cells(static_cast<std::size_t>(width) * lines.size(), 0);
+    for (std::size_t y = 0; y < lines.size(); ++y) {
+        for (std::size_t x = 0; x < lines[y].size(); ++x) {
+            const char c = lines[y][x];
+            if (c == ' ')
+                continue;
+            const sol::object name = legend[std::string(1, c)];
+            if (name.get_type() != sol::type::string) {
+                a.fail("rows[" + std::to_string(y + 1) + "] has \"" + std::string(1, c)
+                       + "\", which the legend doesn't name");
+            }
+            cells[y * static_cast<std::size_t>(width) + x] =
+                    a.material(world, name.as<std::string>());
+        }
+    }
+    return cells;
+}
+
+sol::object body_table(sol::this_state state, const BodyState &b)
+{
+    sol::state_view lua(state);
+    sol::table t = lua.create_table();
+    t["x"] = b.x;
+    t["y"] = b.y;
+    t["angle"] = b.angle;
+    t["vx"] = b.vx;
+    t["vy"] = b.vy;
+    t["spin"] = b.spin;
+    t["cells"] = b.cells;
+    t["mass"] = b.mass;
+    t["awake"] = b.awake;
+    t["character"] = b.character;
+    t["category"] = b.category;
+    return t;
+}
+
+sol::object character_table(sol::this_state state, const World &world, const CharacterState &c)
+{
+    sol::state_view lua(state);
+    sol::table t = lua.create_table();
+    sol::table touching = lua.create_table();
+    for (const auto &[material, count] : c.touching)
+        touching[world.materials()[material].name] = count;
+    t["touching"] = touching;
+    t["x"] = c.x;
+    t["y"] = c.y;
+    t["vx"] = c.vx;
+    t["vy"] = c.vy;
+    t["throttle"] = c.throttle;
+    t["on_ground"] = c.on_ground;
+    t["submerged"] = c.submerged;
+    return t;
+}
+
+/// world.spawn_character's table: the material by name, and the rest as CharacterDef's
+/// defaults where left out.
+CharacterDef character_def(const World &world, const Arguments &a, const sol::table &t)
+{
+    CharacterDef def;
+    const sol::object material = t["material"];
+    if (material.get_type() != sol::type::string)
+        a.fail("def.material must be a material's name");
+    def.material = a.material(world, material.as<std::string>());
+    def.width = a.whole_field(t, "width", def.width);
+    def.height = a.whole_field(t, "height", def.height);
+    def.step = a.whole_field(t, "step", def.step);
+    def.max_speed = static_cast<float>(a.field(t, "max_speed", 1e6, def.max_speed));
+    def.jump_speed = static_cast<float>(a.field(t, "jump_speed", 1e6, def.jump_speed));
+    def.air_steer = static_cast<float>(a.field(t, "air_steer", 1, def.air_steer));
+    return def;
+}
+
+double id_number(BodyId id)
+{
+    return static_cast<double>(static_cast<std::uint32_t>(id));
+}
+
+void bind_tools(sol::table &t, World *w);
+void bind_saves(sol::table &t, World *w, SavedWorlds &saves);
+void bind_coatings(sol::table &t, World *w);
+void bind_particles(sol::table &t, World *w);
+void bind_sight(sol::table &t, World *w);
+
+} // namespace
+
+void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
+{
+    World *const w = &world;
+    sol::table t = lua.create_named_table("world");
+    using A = const Arguments &;
+    using S = sol::this_state;
+
+    t.set_function("width", bound("world.width", 0, [w](A, S) { return w->width(); }));
+    t.set_function("height", bound("world.height", 0, [w](A, S) { return w->height(); }));
+    t.set_function("tick",
+                   bound("world.tick", 0, [w](A, S) { return static_cast<double>(w->tick()); }));
+    t.set_function("seed",
+                   bound("world.seed", 0, [w](A, S) { return static_cast<double>(w->seed()); }));
+
+    t.set_function(
+            "material_at", bound("world.material_at", 2, [w](A a, S) {
+                return w->materials()[w->material_at(a.integer(0, "x"), a.integer(1, "y"))].name;
+            }));
+    t.set_function("count", bound("world.count", 4, [w](A a, S) {
+                       return static_cast<double>(w->count(a.integer(0, "x"), a.integer(1, "y"),
+                                                           a.integer(2, "radius"),
+                                                           a.material(*w, 3)));
+                   }));
+    t.set_function("spawn_circle", bound("world.spawn_circle", 4, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int radius = a.integer(2, "radius");
+                       const MaterialId material = a.material(*w, 3);
+                       a.guard([&] { w->spawn_circle(x, y, radius, material); });
+                   }));
+    t.set_function("carve_circle", bound("world.carve_circle", 3, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int radius = a.integer(2, "radius");
+                       a.guard([&] { w->carve_circle(x, y, radius); });
+                   }));
+    t.set_function("fill_rect", bound("world.fill_rect", 5, [w](A a, S) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       const MaterialId material = a.material(*w, 4);
+                       a.guard([&] { w->fill_rect(x0, y0, x1, y1, material); });
+                   }));
+    bind_coatings(t, w);
+    bind_particles(t, w);
+    // A new floor starts from an empty world (design 0011, implementation notes).
+    t.set_function("clear", bound("world.clear", 0, [w](A, S) { w->clear(); }));
+    bind_saves(t, w, saves);
+
+    t.set_function("spawn_box", bound("world.spawn_box", 5, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int width = a.integer(2, "width");
+                       const int height = a.integer(3, "height");
+                       const MaterialId material = a.material(*w, 4);
+                       return id_number(a.guard(
+                               [&] { return w->spawn_box(x, y, width, height, material); }));
+                   }));
+    t.set_function("spawn_ball", bound("world.spawn_ball", 4, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int radius = a.integer(2, "radius");
+                       const MaterialId material = a.material(*w, 3);
+                       return id_number(
+                               a.guard([&] { return w->spawn_ball(x, y, radius, material); }));
+                   }));
+    t.set_function("spawn_body", bound("world.spawn_body", 4, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       int width = 0;
+                       int height = 0;
+                       const std::vector<MaterialId> cells = body_cells(
+                               *w, a, a.table(2, "rows"), a.table(3, "legend"), width, height);
+                       return id_number(
+                               a.guard([&] { return w->spawn_body(x, y, width, height, cells); }));
+                   }));
+    t.set_function("body_at", bound("world.body_at", 2, [w](A a, S) {
+                       return id_number(w->body_at(a.integer(0, "x"), a.integer(1, "y")));
+                   }));
+    t.set_function("body", bound("world.body", 1, [w](A a, S state) -> sol::object {
+                       const std::optional<BodyState> b = w->body(a.body(0, "id"));
+                       if (!b)
+                           return sol::lua_nil;
+                       return body_table(state, *b);
+                   }));
+    t.set_function("push_body", bound("world.push_body", 3, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const auto ix = static_cast<float>(a.number(1, "ix", 1e9));
+                       const auto iy = static_cast<float>(a.number(2, "iy", 1e9));
+                       return w->push_body(id, ix, iy);
+                   }));
+
+    // Characters (design 0008, D5).
+    t.set_function("spawn_character", bound("world.spawn_character", 3, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const CharacterDef def = character_def(*w, a, a.table(2, "def"));
+                       return id_number(a.guard([&] { return w->spawn_character(x, y, def); }));
+                   }));
+    t.set_function("steer", bound("world.steer", 4, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const auto throttle = static_cast<float>(a.number(1, "throttle", 1));
+                       return w->steer(id, throttle, a.boolean(2, "jump"), a.boolean(3, "dive"));
+                   }));
+    t.set_function("character", bound("world.character", 1, [w](A a, S state) -> sol::object {
+                       const std::optional<CharacterState> c = w->character(a.body(0, "id"));
+                       if (!c)
+                           return sol::lua_nil;
+                       return character_table(state, *w, *c);
+                   }));
+    bind_tools(t, w);
+    bind_sight(t, w);
+}
+
+namespace {
+
+/// world's functions for impacts, breaking and cutting (design 0009, D3 to D5).
+void bind_tools(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("watch_hits", bound("world.watch_hits", 2, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const auto speed = static_cast<float>(a.number(1, "speed", 1e6));
+                       return a.guard([&] { return w->watch_hits(id, speed); });
+                   }));
+    t.set_function("shatter_body", bound("world.shatter_body", 1, [w](A a, S) {
+                       return w->shatter_body(a.body(0, "id"));
+                   }));
+    t.set_function("remove_body", bound("world.remove_body", 1, [w](A a, S) {
+                       return w->remove_body(a.body(0, "id"));
+                   }));
+    t.set_function("bodies_in", bound("world.bodies_in", 3, [w](A a, S state) {
+                       const std::vector<BodyId> found = w->bodies_in(
+                               a.integer(0, "x"), a.integer(1, "y"), a.integer(2, "radius"));
+                       sol::table ids = sol::state_view(state).create_table(
+                               static_cast<int>(found.size()), 0);
+                       for (std::size_t i = 0; i < found.size(); ++i)
+                           ids[i + 1] = id_number(found[i]);
+                       return ids;
+                   }));
+    t.set_function("cut_circle", bound("world.cut_circle", 3, [w](A a, S) {
+                       w->cut_circle(a.integer(0, "x"), a.integer(1, "y"), a.integer(2, "radius"));
+                   }));
+}
+
+/// Lines of sight (design 0013, D3).
+void bind_sight(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("cast", bound_between("world.cast", 4, 5, [w](A a, S state, int count) {
+                       CastFilter filter;
+                       if (count == 5) {
+                           const sol::table f = a.table(4, "filter");
+                           filter.mask = category_bits(
+                                   a, a.field(f, "mask", 4'294'967'295.0, 4'294'967'295.0), "mask");
+                           const double through = a.field(f, "through", 4'294'967'295.0, 0);
+                           if (std::floor(through) != through || through < 0)
+                               a.fail("through must be a body's id: a whole number, 0 for none");
+                           filter.through = BodyId{ static_cast<std::uint32_t>(through) };
+                       }
+                       const std::optional<CastHit> h =
+                               w->cast(a.integer(0, "x0"), a.integer(1, "y0"), a.integer(2, "x1"),
+                                       a.integer(3, "y1"), filter);
+                       sol::variadic_results out;
+                       if (h) {
+                           out.push_back(sol::make_object(state, h->x));
+                           out.push_back(sol::make_object(state, h->y));
+                           out.push_back(sol::make_object(state, w->materials()[h->material].name));
+                           out.push_back(sol::make_object(state, id_number(h->body)));
+                       } else {
+                           out.push_back(sol::make_object(state, sol::lua_nil));
+                       }
+                       return out;
+                   }));
+    t.set_function("set_category", bound("world.set_category", 2, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       return w->set_category(
+                               id, category_bits(a, a.number(1, "bits", 4'294'967'295.0), "bits"));
+                   }));
+}
+
+} // namespace
+
+void bind_ui(sol::state_view lua, UiFrame &frame)
+{
+    UiFrame *const f = &frame;
+    sol::table t = lua.create_named_table("ui");
+    using A = const Arguments &;
+    using S = sol::this_state;
+    // A game's panels don't take the focus, or the keys, from the world (design 0009, D6).
+    // ImGui's flags are a signed int, by its design.
+    // NOLINTNEXTLINE(bugprone-signed-bitwise)
+    constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize
+            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav
+            | ImGuiWindowFlags_NoSavedSettings;
+    const auto in_window = [f](A a) {
+        if (!f->active)
+            a.fail("works only in on_ui");
+        if (!f->window_open)
+            a.fail("call ui.window first");
+    };
+
+    t.set_function("window", bound("ui.window", 3, [f](A a, S) {
+                       const std::string title = a.string(0, "title");
+                       const auto x = static_cast<float>(a.number(1, "x", 100'000));
+                       const auto y = static_cast<float>(a.number(2, "y", 100'000));
+                       if (!f->active)
+                           a.fail("works only in on_ui");
+                       if (f->window_open)
+                           ImGui::End();
+                       ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_FirstUseEver);
+                       ImGui::Begin(title.c_str(), nullptr, flags);
+                       f->window_open = true;
+                   }));
+    t.set_function("text", bound("ui.text", 1, [in_window](A a, S) {
+                       const std::string text = a.string(0, "text");
+                       in_window(a);
+                       ImGui::TextUnformatted(text.c_str());
+                   }));
+    t.set_function("bar", bound("ui.bar", 2, [in_window](A a, S) {
+                       const std::string label = a.string(0, "label");
+                       const auto fraction = static_cast<float>(a.number(1, "fraction", 1e6));
+                       in_window(a);
+                       ImGui::TextUnformatted(label.c_str());
+                       ImGui::SameLine();
+                       ImGui::ProgressBar(std::clamp(fraction, 0.0f, 1.0f), ImVec2(120, 0));
+                   }));
+    t.set_function("button", bound("ui.button", 1, [in_window](A a, S) {
+                       const std::string label = a.string(0, "label");
+                       in_window(a);
+                       return ImGui::Button(label.c_str());
+                   }));
+}
+
+namespace {
+
+/// Kept floors (design 0016, D2): the whole world, by name.
+/// Coatings (design 0024, D8).
+void bind_coatings(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("coat", bound("world.coat", 4, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const CoatingId coating = a.coating(*w, 2);
+                       const int amount = a.integer(3, "amount");
+                       bool done = false;
+                       a.guard([&] { done = w->coat(x, y, coating, amount); });
+                       return done;
+                   }));
+    t.set_function("coat_rect", bound("world.coat_rect", 6, [w](A a, S) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       const CoatingId coating = a.coating(*w, 4);
+                       const int amount = a.integer(5, "amount");
+                       std::size_t n = 0;
+                       a.guard([&] { n = w->coat_rect(x0, y0, x1, y1, coating, amount); });
+                       return static_cast<double>(n);
+                   }));
+    t.set_function("coating", bound("world.coating", 2, [w](A a, S s) {
+                       const World::CoatingAt c =
+                               w->coating_at(a.integer(0, "x"), a.integer(1, "y"));
+                       const sol::state_view state(s);
+                       sol::variadic_results out;
+                       if (c.coating == 0) {
+                           out.push_back(sol::make_object(state, sol::lua_nil));
+                           return out;
+                       }
+                       out.push_back(sol::make_object(
+                               state, w->materials().coatings()[c.coating - 1U].name));
+                       out.push_back(sol::make_object(state, c.amount));
+                       return out;
+                   }));
+}
+
+/// Visual particles and the wind (design 0025, D9).
+void bind_particles(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("emit", bound_between("world.emit", 4, 5, [w](A a, S, int count) {
+                       const auto x = static_cast<float>(a.number(0, "x", 1'000'000));
+                       const auto y = static_cast<float>(a.number(1, "y", 1'000'000));
+                       const ParticleId particle = a.particle(*w, 2);
+                       const int n = a.integer(3, "n");
+                       if (n < 0 || n > 65536)
+                           a.fail("n must be from 0 to 65536");
+                       const EmitSpeed speed = a.speed(4, count);
+                       return static_cast<double>(w->emit(x, y, particle, n, speed));
+                   }));
+    t.set_function("emit_rect", bound_between("world.emit_rect", 6, 7, [w](A a, S, int count) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       const ParticleId particle = a.particle(*w, 4);
+                       const float chance = a.chance(5);
+                       const EmitSpeed speed = a.speed(6, count);
+                       return static_cast<double>(
+                               w->emit_rect(x0, y0, x1, y1, particle, chance, speed));
+                   }));
+    t.set_function("emit_circle", bound_between("world.emit_circle", 5, 6, [w](A a, S, int count) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int radius = a.integer(2, "radius");
+                       const ParticleId particle = a.particle(*w, 3);
+                       const float chance = a.chance(4);
+                       const EmitSpeed speed = a.speed(5, count);
+                       return static_cast<double>(
+                               w->emit_circle(x, y, radius, particle, chance, speed));
+                   }));
+    t.set_function("emit_stencil",
+                   bound_between("world.emit_stencil", 4, 5, [w](A a, S, int count) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const sol::table rows = a.table(2, "rows");
+                       const ParticleId particle = a.particle(*w, 3);
+                       const EmitSpeed speed = a.speed(4, count);
+                       std::vector<std::string> kept;
+                       for (std::size_t i = 1; i <= rows.size(); ++i) {
+                           const sol::object row = rows[i];
+                           if (row.get_type() != sol::type::string)
+                               a.fail("rows[" + std::to_string(i) + "] must be a string");
+                           kept.push_back(row.as<std::string>());
+                       }
+                       const std::vector<std::string_view> views(kept.begin(), kept.end());
+                       return static_cast<double>(w->emit_stencil(x, y, views, particle, speed));
+                   }));
+    t.set_function("emit_from", bound_between("world.emit_from", 7, 8, [w](A a, S, int count) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       const MaterialId material = a.material(*w, 4);
+                       const ParticleId particle = a.particle(*w, 5);
+                       const float chance = a.chance(6);
+                       const EmitSpeed speed = a.speed(7, count);
+                       return static_cast<double>(
+                               w->emit_from(x0, y0, x1, y1, material, particle, chance, speed));
+                   }));
+    t.set_function("push_wind", bound("world.push_wind", 5, [w](A a, S) {
+                       constexpr double far = 1'000'000;
+                       const double radius = a.number(2, "radius", far);
+                       if (radius < 0)
+                           a.fail("radius must be 0 or more");
+                       w->push_wind(static_cast<float>(a.number(0, "x", far)),
+                                    static_cast<float>(a.number(1, "y", far)),
+                                    static_cast<float>(radius),
+                                    static_cast<float>(a.number(3, "vx", far)),
+                                    static_cast<float>(a.number(4, "vy", far)));
+                   }));
+    t.set_function("wind_at", bound("world.wind_at", 2, [w](A a, S) {
+                       const auto [vx, vy] =
+                               w->wind_at(static_cast<float>(a.number(0, "x", 1'000'000)),
+                                          static_cast<float>(a.number(1, "y", 1'000'000)));
+                       return std::make_tuple(static_cast<double>(vx), static_cast<double>(vy));
+                   }));
+}
+
+void bind_saves(sol::table &t, World *w, SavedWorlds &saves)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    SavedWorlds *const kept = &saves;
+    t.set_function("save", bound("world.save", 1, [w, kept](A a, S) {
+                       (*kept)[a.string(0, "name")] = w->save();
+                   }));
+    t.set_function("load", bound("world.load", 1, [w, kept](A a, S) {
+                       const auto it = kept->find(a.string(0, "name"));
+                       if (it == kept->end())
+                           return false;
+                       a.guard([&] { w->load(it->second); });
+                       return true;
+                   }));
+    t.set_function("forget", bound("world.forget", 1, [kept](A a, S) {
+                       return kept->erase(a.string(0, "name")) > 0;
+                   }));
+}
+
+} // namespace
+
+} // namespace mote

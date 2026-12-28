@@ -1,0 +1,636 @@
+#include <mote/materials.h>
+
+#include "world/compiled_materials.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace mote {
+
+namespace detail {
+
+int pattern_index(char c) noexcept
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'z')
+        return c - 'a' + 10;
+    return -1;
+}
+
+Colour flame_colour(const Flame &flame, float t) noexcept
+{
+    const std::vector<Colour> &c = flame.colours;
+    if (c.empty())
+        return { };
+    const float at = std::clamp(t, 0.0f, 1.0f) * static_cast<float>(c.size() - 1);
+    const auto i = std::min(static_cast<std::size_t>(at), c.size() - 1);
+    const std::size_t j = std::min(i + 1, c.size() - 1);
+    const float f = at - static_cast<float>(i);
+    return { c[i].r + (c[j].r - c[i].r) * f, c[i].g + (c[j].g - c[i].g) * f,
+             c[i].b + (c[j].b - c[i].b) * f };
+}
+
+float flame_mean(const Flame &flame) noexcept
+{
+    // Sampled finely along the colours, so it is the mean over a cell's life (D4).
+    constexpr int samples = 64;
+    float sum = 0;
+    for (int k = 0; k < samples; ++k)
+        sum += luminance(flame_colour(flame, (static_cast<float>(k) + 0.5f) / samples));
+    return sum / samples;
+}
+
+} // namespace detail
+
+namespace {
+
+/// Design 0023's fields: the pattern's rows of one length, its indices among the colours,
+/// and the numbers in their ranges.
+void check_surface(const MaterialDef &material)
+{
+    // Written so that NaN fails: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name + "\"'s " + what);
+    };
+    for (const std::string &row : material.pattern) {
+        if (row.empty() || row.size() != material.pattern.front().size())
+            fail("pattern needs rows of one length, none empty");
+        for (const char c : row) {
+            const int i = detail::pattern_index(c);
+            if (i < 0 || static_cast<std::size_t>(i) >= material.colours.size())
+                fail("pattern names a colour it doesn't have: '" + std::string(1, c) + "'");
+        }
+    }
+    if (!material.heights.empty() && material.heights.size() != material.colours.size())
+        fail("heights need one for each colour");
+    for (const float h : material.heights) {
+        if (!within(h, 0, 1))
+            fail("heights must be from 0 to 1");
+    }
+    if (!within(material.relief, 0, 1))
+        fail("relief must be from 0 to 1");
+    constexpr int deepest = 4;
+    if (material.bevel > deepest || material.rim.top.depth > deepest
+        || material.rim.side.depth > deepest || material.rim.bottom.depth > deepest) {
+        fail("bevel and rims must be at most 4 cells deep");
+    }
+    for (const Rim *rim : { &material.rim.top, &material.rim.side, &material.rim.bottom }) {
+        const Colour &t = rim->tint;
+        if (!(t.r >= 0 && t.g >= 0 && t.b >= 0 && std::isfinite(t.r) && std::isfinite(t.g)
+              && std::isfinite(t.b))) {
+            fail("rims' tints must be finite and 0 or more");
+        }
+    }
+}
+
+/// Design 0027, D6: a flame's colours, two or more, finite and not negative, and a lifetime
+/// to go along them by.
+void check_flame(const MaterialDef &material)
+{
+    if (!material.flame)
+        return;
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name + "\"'s flame " + what);
+    };
+    if (material.flame->colours.size() < 2)
+        fail("needs two colours or more");
+    for (const Colour &c : material.flame->colours) {
+        if (!(c.r >= 0 && c.g >= 0 && c.b >= 0 && std::isfinite(c.r) && std::isfinite(c.g)
+              && std::isfinite(c.b))) {
+            fail("colours must be finite and 0 or more");
+        }
+    }
+    if (material.lifetime == 0)
+        fail("needs a lifetime");
+}
+
+} // namespace
+
+Materials::Materials()
+{
+    m_materials.push_back({ .name = "air",
+                            .state = State::gas,
+                            .density = 0.001f,
+                            .colours = { rgb(18, 18, 24) } });
+}
+
+MaterialId Materials::add(MaterialDef material)
+{
+    if (contains(material.name)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\" is already a material");
+    }
+    if (material.colours.empty())
+        throw std::invalid_argument("mote::Materials: \"" + material.name + "\" has no colours");
+    const auto finite_non_negative = [](float v) { return std::isfinite(v) && v >= 0; };
+    const Colour &glow = material.glow;
+    if (!finite_non_negative(glow.r) || !finite_non_negative(glow.g)
+        || !finite_non_negative(glow.b)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s glow must be finite and 0 or more");
+    }
+    // Written so that NaN fails each: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    if (material.clarity && !within(*material.clarity, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s clarity must be from 0 to 1");
+    }
+    if ((material.rise && !within(*material.rise, 0, 1))
+        || (material.drift && !within(*material.drift, 0, 1))) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s rise and drift must be from 0 to 1");
+    }
+    if (material.haze && !within(*material.haze, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s haze must be from 0 to 1");
+    }
+    const Flicker &f = material.flicker;
+    if (!within(f.amount, 0, 1) || !finite_non_negative(f.rate)
+        || !within(f.size, 1, std::numeric_limits<float>::max())) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s flicker needs an amount from 0 to 1, a rate of 0 "
+                                      "or more and a size of 1 or more");
+    }
+    check_surface(material);
+    if (material.emits
+        && (!within(material.emits->chance, 0, 1) || !std::isfinite(material.emits->vx)
+            || !std::isfinite(material.emits->vy) || !within(material.emits->spread, 0, 1e6f))) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s emits needs a chance from 0 to 1, and finite speeds");
+    }
+    if (!std::isfinite(material.heat)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s heat must be finite");
+    }
+    check_flame(material);
+    if (m_materials.size() >= 0xffff)
+        throw std::length_error("mote::Materials: too many materials");
+    m_materials.push_back(std::move(material));
+    return static_cast<MaterialId>(m_materials.size() - 1);
+}
+
+void Materials::add(Reaction reaction)
+{
+    m_reactions.push_back(std::move(reaction));
+}
+
+CoatingId Materials::add_coating(CoatingDef coating)
+{
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: coating \"" + coating.name + "\" " + what);
+    };
+    if (coating.name.empty() || coating.name == "none" || contains_coating(coating.name))
+        fail("needs a name of its own, not \"none\"");
+    if (coating.colours.empty())
+        fail("has no colours");
+    if (coating.most < 1 || coating.most > 7)
+        fail("needs a most from 1 to 7");
+    // Written so that NaN fails: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    if (!within(coating.growth, 0, 1))
+        fail("needs a growth from 0 to 1");
+    const auto finite_non_negative = [](float v) { return std::isfinite(v) && v >= 0; };
+    const Colour &g = coating.glow;
+    if (!finite_non_negative(g.r) || !finite_non_negative(g.g) || !finite_non_negative(g.b))
+        fail("needs a glow finite and 0 or more");
+    if (m_coatings.size() >= max_coatings)
+        throw std::length_error("mote::Materials: at most 7 coatings");
+    m_coatings.push_back(std::move(coating));
+    return static_cast<CoatingId>(m_coatings.size());
+}
+
+void Materials::add(CoatingReaction reaction)
+{
+    m_coating_reactions.push_back(std::move(reaction));
+}
+
+ParticleId Materials::add_particle(ParticleDef particle)
+{
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: particle \"" + particle.name + "\" " + what);
+    };
+    if (particle.name.empty() || contains_particle(particle.name))
+        fail("needs a name of its own");
+    if (particle.colours.empty())
+        fail("has no colours");
+    // Written so that NaN fails: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    if (!within(particle.drag, 0, 1) || !within(particle.wind, 0, 1)
+        || !within(particle.bounce, 0, 1) || !within(particle.friction, 0, 1)
+        || !std::isfinite(particle.gravity)) {
+        fail("needs a drag, wind, bounce and friction from 0 to 1, and a finite gravity");
+    }
+    const Colour &g = particle.glow;
+    if (!within(g.r, 0, std::numeric_limits<float>::max())
+        || !within(g.g, 0, std::numeric_limits<float>::max())
+        || !within(g.b, 0, std::numeric_limits<float>::max())) {
+        fail("needs a glow finite and 0 or more");
+    }
+    if (m_particles.size() >= 0xffff)
+        throw std::length_error("mote::Materials: too many particles");
+    m_particles.push_back(std::move(particle));
+    return static_cast<ParticleId>(m_particles.size() - 1);
+}
+
+ParticleId Materials::particle(std::string_view name) const
+{
+    for (std::size_t i = 0; i < m_particles.size(); ++i) {
+        if (m_particles[i].name == name)
+            return static_cast<ParticleId>(i);
+    }
+    throw std::out_of_range("mote::Materials: no particle \"" + std::string(name) + "\"");
+}
+
+bool Materials::contains_particle(std::string_view name) const noexcept
+{
+    return std::ranges::any_of(
+            m_particles, [name](const ParticleDef &particle) { return particle.name == name; });
+}
+
+CoatingId Materials::coating(std::string_view name) const
+{
+    for (std::size_t i = 0; i < m_coatings.size(); ++i) {
+        if (m_coatings[i].name == name)
+            return static_cast<CoatingId>(i + 1);
+    }
+    throw std::out_of_range("mote::Materials: no coating \"" + std::string(name) + "\"");
+}
+
+bool Materials::contains_coating(std::string_view name) const noexcept
+{
+    return std::ranges::any_of(m_coatings,
+                               [name](const CoatingDef &coating) { return coating.name == name; });
+}
+
+bool Materials::contains(std::string_view name) const noexcept
+{
+    return std::ranges::any_of(
+            m_materials, [name](const MaterialDef &material) { return material.name == name; });
+}
+
+MaterialId Materials::id(std::string_view name) const
+{
+    for (std::size_t i = 0; i < m_materials.size(); ++i) {
+        if (m_materials[i].name == name)
+            return static_cast<MaterialId>(i);
+    }
+    throw std::out_of_range("mote::Materials: no material \"" + std::string(name) + "\"");
+}
+
+const MaterialDef &Materials::operator[](MaterialId id) const
+{
+    if (id >= m_materials.size())
+        throw std::out_of_range("mote::Materials: no material " + std::to_string(id));
+    return m_materials[id];
+}
+
+namespace detail {
+
+namespace {
+
+/// The fraction of light a cell passes on (design 0020, D4): by default, light passes
+/// through gases and liquids.
+float clarity_of(const MaterialDef &def) noexcept
+{
+    if (def.clarity)
+        return *def.clarity;
+    if (def.state == State::gas)
+        return 1;
+    if (def.state == State::liquid)
+        return 0.9f;
+    return 0;
+}
+
+/// How much light a cell scatters back (design 0021, D4): the air a little, and smoke
+/// and steam, which dim light, more.
+float haze_of(const MaterialDef &def, float clarity) noexcept
+{
+    if (def.haze)
+        return *def.haze;
+    if (def.state == State::gas)
+        return clarity < 1 ? 0.3f : 0.08f;
+    if (def.state == State::liquid)
+        return 0.1f;
+    return 0;
+}
+
+/// The chance a tick a gas rises (design 0022, D4): the lighter than air, the more
+/// readily.
+float rise_of(const MaterialDef &def, float air) noexcept
+{
+    if (def.rise)
+        return *def.rise;
+    if (def.state != State::gas || !(air > 0))
+        return 1;
+    return std::clamp(1 - def.density / air, 0.2f, 1.0f);
+}
+
+Surface surface_of(const MaterialDef &def)
+{
+    Surface s;
+    if (!def.pattern.empty()) {
+        s.width = static_cast<int>(def.pattern.front().size());
+        s.height = static_cast<int>(def.pattern.size());
+        for (const std::string &row : def.pattern) {
+            for (const char c : row)
+                s.pattern.push_back(static_cast<std::uint8_t>(pattern_index(c)));
+        }
+    }
+    s.heights = def.heights.empty() ? std::vector<float>(def.colours.size(), 1.0f) : def.heights;
+    s.relief = def.relief;
+    s.bevel = def.bevel;
+    s.rim = def.rim;
+    s.rimmed = def.rim.top.depth > 0 || def.rim.side.depth > 0 || def.rim.bottom.depth > 0;
+    s.reach = std::max({ s.bevel, static_cast<int>(def.rim.top.depth),
+                         static_cast<int>(def.rim.side.depth),
+                         static_cast<int>(def.rim.bottom.depth) });
+    return s;
+}
+
+} // namespace
+
+CompiledMaterials::CompiledMaterials(const Materials &materials)
+    : m_count(materials.size()),
+      m_defs(materials.all()),
+      m_sinks(m_count * m_count),
+      m_rises(m_count * m_count),
+      m_spreads(m_count * m_count),
+      m_rules(m_count)
+{
+    for (const MaterialDef &def : m_defs) {
+        m_becomes.push_back(materials.id(def.becomes));
+        const float clarity = clarity_of(def);
+        m_clarity.push_back(clarity);
+        m_glows.push_back(def.glow.r > 0 || def.glow.g > 0 || def.glow.b > 0 ? 1 : 0);
+        m_haze.push_back(haze_of(def, clarity));
+        m_rise.push_back(rise_of(def, m_defs.front().density));
+        m_drift.push_back(def.drift.value_or(0.3f));
+        m_surfaces.push_back(surface_of(def));
+        m_reach = std::max(m_reach, m_surfaces.back().reach);
+        m_relief = m_relief || def.relief > 0;
+        m_flame_mean.push_back(def.flame ? detail::flame_mean(*def.flame) : 0.0f);
+        m_flaming = m_flaming || def.flame.has_value();
+    }
+    for (std::size_t m = 0; m < m_count; ++m) {
+        for (std::size_t t = 0; t < m_count; ++t) {
+            if (m == t || m_defs[t].state == State::solid)
+                continue;
+            const float mine = m_defs[m].density;
+            const float theirs = m_defs[t].density;
+            m_sinks[m * m_count + t] = mine > theirs;
+            m_rises[m * m_count + t] = mine < theirs;
+            // A liquid spreads into lighter gases; a gas into heavier ones, air included.
+            m_spreads[m * m_count + t] = m_defs[t].state == State::gas
+                    && (m_defs[m].state == State::gas ? mine < theirs : mine > theirs);
+        }
+    }
+    const auto resolve = [&](const std::string &name) {
+        return name.empty() ? unchanged : materials.id(name);
+    };
+    for (const Reaction &reaction : materials.reactions()) {
+        m_rules[materials.id(reaction.material)].push_back(
+                { materials.id(reaction.neighbour), resolve(reaction.material_becomes),
+                  resolve(reaction.neighbour_becomes), reaction.probability });
+    }
+    compile_coatings(materials);
+    compile_particles(materials);
+}
+
+/// Visual particles (design 0025): what each material emits, by id, and its heat.
+void CompiledMaterials::compile_particles(const Materials &materials)
+{
+    for (const MaterialDef &def : m_defs) {
+        m_heat.push_back(def.heat);
+        m_blocks_wind.push_back(def.state == State::solid || def.state == State::powder ? 1 : 0);
+        Emitting e;
+        if (def.emits) {
+            e = { .particle = materials.particle(def.emits->particle),
+                  .chance = def.emits->chance,
+                  .open = def.emits->open,
+                  .vx = def.emits->vx,
+                  .vy = def.emits->vy,
+                  .spread = def.emits->spread };
+            m_emitting = true;
+        }
+        m_emits.push_back(e);
+        m_hot = m_hot || def.heat != 0;
+    }
+    m_particles = materials.particles();
+}
+
+/// The coatings and their reactions, with names resolved (design 0024).
+void CompiledMaterials::compile_coatings(const Materials &materials)
+{
+    const auto resolve = [&](const std::string &name) {
+        return name.empty() ? unchanged : materials.id(name);
+    };
+    const auto becomes = [&](const std::string &name) -> std::uint8_t {
+        if (name.empty())
+            return Coating::kept;
+        if (name == "none")
+            return 0;
+        return materials.coating(name);
+    };
+    for (const CoatingDef &def : materials.coatings()) {
+        Coating c{ .colours = def.colours,
+                   .grows_on = std::vector<std::uint8_t>(m_count),
+                   .growth = def.growth,
+                   .most = def.most,
+                   .glow = def.glow,
+                   .glows = def.glow.r > 0 || def.glow.g > 0 || def.glow.b > 0,
+                   .rules = { } };
+        for (const std::string &name : def.grows_on)
+            c.grows_on[materials.id(name)] = 1;
+        m_coating_glows = m_coating_glows || c.glows;
+        m_coatings.push_back(std::move(c));
+    }
+    for (const CoatingReaction &reaction : materials.coating_reactions()) {
+        m_coatings[materials.coating(reaction.coating) - 1U].rules.push_back(
+                { materials.id(reaction.neighbour), becomes(reaction.coating_becomes),
+                  resolve(reaction.neighbour_becomes), reaction.probability });
+    }
+}
+
+} // namespace detail
+
+namespace {
+
+/// Design 0027, D2: fire is drawn as one body, pale yellow when young, through orange and
+/// red to nothing as it dies.
+Flame fire_flame()
+{
+    return { .colours = { { 3, 2.6f, 1.6f },
+                          { 2.4f, 1.3f, 0.35f },
+                          { 1.6f, 0.5f, 0.1f },
+                          { 0.7f, 0.12f, 0.03f },
+                          { 0.15f, 0.02f, 0.01f } } };
+}
+
+/// The standard materials' reactions: what burns, what puts fire out, and what acid eats.
+void add_reactions(Materials &m)
+{
+    // Fire spreads into what burns, and leaves smoke (its lifetime). Wood smoulders as
+    // embers, which spread through it and give off flames.
+    m.add({ .material = "wood",
+            .neighbour = "fire",
+            .material_becomes = "embers",
+            .probability = 0.05f });
+    m.add({ .material = "wood",
+            .neighbour = "embers",
+            .material_becomes = "embers",
+            .probability = 0.02f });
+    m.add({ .material = "embers",
+            .neighbour = "air",
+            .neighbour_becomes = "fire",
+            .probability = 0.05f });
+    m.add({ .material = "embers",
+            .neighbour = "water",
+            .material_becomes = "smoke",
+            .probability = 0.3f });
+    m.add({ .material = "oil",
+            .neighbour = "fire",
+            .material_becomes = "fire",
+            .probability = 0.12f });
+    // Water puts fire out.
+    m.add({ .material = "fire",
+            .neighbour = "water",
+            .material_becomes = "steam",
+            .probability = 0.5f });
+    // Acid eats stone and wood, and is used up doing it.
+    m.add({ .material = "acid",
+            .neighbour = "stone",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.03f });
+    m.add({ .material = "acid",
+            .neighbour = "wood",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.06f });
+}
+
+} // namespace
+
+Materials standard_materials()
+{
+    Materials m;
+    // Design 0025, D10: sparks, thrown up by fire and embers. They glow, rise on the heat,
+    // swirl in the wind and bounce off what they meet.
+    m.add_particle({ .name = "spark",
+                     .colours = { rgb(255, 200, 90), rgb(255, 150, 50), rgb(255, 230, 140) },
+                     .life = 30,
+                     .life_variation = 40,
+                     .gravity = -0.15f,
+                     .drag = 0.03f,
+                     .wind = 1,
+                     .touch = Touch::bounce,
+                     .bounce = 0.3f,
+                     .friction = 0.5f,
+                     .glow = { 0.5f, 0.25f, 0.06f },
+                     .flicker = { .amount = 0.5f, .rate = 8, .size = 1 } });
+    m.add({ .name = "sand",
+            .state = State::powder,
+            .density = 1.6f,
+            .colours = { rgb(214, 184, 112), rgb(201, 170, 99), rgb(224, 196, 128),
+                         rgb(190, 160, 95) } });
+    m.add({ .name = "water",
+            .state = State::liquid,
+            .density = 1.0f,
+            .colours = { rgb(46, 104, 196), rgb(52, 112, 204), rgb(42, 98, 188) },
+            .spread = 5,
+            .clarity = 0.95f });
+    m.add({ .name = "oil",
+            .state = State::liquid,
+            .density = 0.8f,
+            .colours = { rgb(70, 52, 30), rgb(78, 58, 34), rgb(64, 48, 28) },
+            .spread = 3,
+            .clarity = 0.5f });
+    m.add({ .name = "stone",
+            .state = State::solid,
+            .density = 2.5f,
+            .colours = { rgb(110, 110, 116), rgb(100, 100, 106), rgb(120, 118, 124),
+                         rgb(94, 94, 100) },
+            // Design 0023, D7: rough, worn lighter along its top and darker underneath.
+            .heights = { 0.8f, 0.65f, 1, 0.55f },
+            .relief = 0.3f,
+            .rim = { .top = { .tint = { 1.15f, 1.15f, 1.12f }, .depth = 1 },
+                     .bottom = { .tint = { 0.8f, 0.8f, 0.82f }, .depth = 1 } } });
+    m.add({ .name = "wood",
+            .state = State::solid,
+            .density = 0.7f,
+            .colours = { rgb(112, 76, 42), rgb(122, 84, 46), rgb(102, 70, 38) } });
+    m.add({ .name = "acid",
+            .state = State::liquid,
+            .density = 1.1f,
+            .colours = { rgb(110, 230, 70), rgb(96, 214, 60), rgb(124, 240, 84) },
+            .spread = 4 });
+    m.add({ .name = "fire",
+            .state = State::gas,
+            .density = 0.0004f,
+            .colours = { rgb(255, 120, 20), rgb(255, 170, 40), rgb(240, 80, 20),
+                         rgb(255, 210, 90) },
+            .lifetime = 16,
+            .lifetime_variation = 16,
+            .becomes = "smoke",
+            // Design 0020: it lights what is round it, and wavers, dipping towards red;
+            // design 0021, D5: in patches the size of a crowd's tile, so a flame wavers
+            // as a whole. Design 0027, D4: more, and by its age.
+            .glow = { 2.2f, 1.1f, 0.3f },
+            .flicker = { .amount = 0.6f,
+                         .colour = Colour{ 1.2f, 0.35f, 0.08f },
+                         .rate = 6,
+                         .size = 8 },
+            // Design 0022, D4: a flame rises by chance, so it doesn't rise in step, and
+            // doesn't spread sideways as it waits, so it stays a body of flame rather than
+            // fraying into specks; it sways a little.
+            .rise = 0.8f,
+            .drift = 0.25f,
+            // Design 0025: it throws sparks, and lifts the wind above it.
+            .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -6, .spread = 4 },
+            .heat = 1,
+            .flame = fire_flame() });
+    // Wood that has caught: it stays put and burns down, giving off flames, where fire,
+    // a gas, would rise off the wood before the fire could spread into it.
+    m.add({ .name = "embers",
+            .state = State::solid,
+            .density = 0.7f,
+            .colours = { rgb(220, 90, 30), rgb(250, 140, 40), rgb(180, 60, 20) },
+            .lifetime = 90,
+            .lifetime_variation = 90,
+            .becomes = "smoke",
+            .glow = { 0.7f, 0.28f, 0.06f },
+            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
+            .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -4, .spread = 3 },
+            .heat = 0.5f });
+    m.add({ .name = "smoke",
+            .state = State::gas,
+            .density = 0.0006f,
+            // Design 0027, D5: dark and neutral, apart from the flame.
+            .colours = { rgb(40, 40, 40), rgb(48, 48, 48), rgb(34, 34, 34) },
+            .spread = 2,
+            .lifetime = 120,
+            .lifetime_variation = 60,
+            .clarity = 0.85f,
+            .rise = 0.5f, // it billows (design 0022, D4)
+            .drift = 0.6f });
+    m.add({ .name = "steam",
+            .state = State::gas,
+            .density = 0.0005f,
+            .colours = { rgb(200, 206, 214), rgb(186, 194, 204) },
+            .spread = 2,
+            .lifetime = 180,
+            .lifetime_variation = 60,
+            .becomes = "water",
+            .clarity = 0.85f,
+            .rise = 0.6f,
+            .drift = 0.4f });
+
+    add_reactions(m);
+    return m;
+}
+
+} // namespace mote

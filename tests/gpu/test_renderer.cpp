@@ -2,7 +2,7 @@
 // Vulkan on Linux, which in CI is Mesa's lavapipe, on the CPU. It reaches past the public
 // API, into the engine's renderer, so it is a test program of its own.
 
-#include "renderer.h"
+#include "render/renderer.h"
 
 #include <mote/camera.h>
 #include <mote/world.h>
