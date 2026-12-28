@@ -27,6 +27,14 @@ constexpr std::uint8_t moved_flag = 1 << 0;
 /// cell, so its velocity bytes hold the body's slot instead: see slot_of().
 constexpr std::uint8_t body_flag = 1 << 1;
 
+/// A liquid cell's `vx` is its restlessness (design 0028, D1 and D2): the sideways moves it
+/// has left, `|vx|`, and the side it last went, its sign, + to the right. A fall or a slide
+/// fills it to this many.
+constexpr int restless_moves = 120;
+/// How far a liquid looks for a place to fall: past its `spread`, only along a surface of
+/// its own liquid, so a gentle slope runs down too (design 0028, implementation notes).
+constexpr int liquid_search = 64;
+
 /// Bits 2 to 4 are the cell's coating, 1 to 7, and bits 5 to 7 its amount, 1 to 7; 0 for
 /// none (design 0024, D2). They travel with the cell, as its material does.
 constexpr std::uint8_t coating_shift = 2;

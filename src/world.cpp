@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
@@ -237,7 +238,7 @@ void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
         fall(x, y, chunk) || slide(x, y, chunk);
         return;
     case State::liquid:
-        fall(x, y, chunk) || slide(x, y, chunk) || spread(x, y, def.spread, chunk);
+        fall(x, y, chunk) || slide(x, y, chunk) || flow(x, y, def.spread, chunk);
         return;
     case State::gas:
         rise(x, y, chunk) || spread(x, y, def.spread, chunk);
@@ -306,6 +307,8 @@ bool World::Impl::fall(int x, int y, detail::Chunk &chunk)
     const auto speed = static_cast<std::int8_t>(std::min(max_fall, cell.vy + 1));
     swap(x, y, x, y + last, chunk);
     at(x, y + last).vy = speed;
+    restless(x, y + last, 0);
+    left_by_liquid(x, y);
     return true;
 }
 
@@ -318,6 +321,8 @@ bool World::Impl::slide(int x, int y, detail::Chunk &chunk)
         if (inside(x + side, y + 1)
             && compiled.sinks_into(material, at(x + side, y + 1).material)) {
             swap(x, y, x + side, y + 1, chunk);
+            restless(x + side, y + 1, side);
+            left_by_liquid(x, y);
             return true;
         }
     }
@@ -370,7 +375,113 @@ float World::Impl::breeze(int x, int y) const noexcept
             - 1;
 }
 
-/// Sideways, up to `distance` cells, into gases it may displace.
+/// A liquid that has fallen or slid is restless again (design 0028, D1): its moves are
+/// filled, heading `side`, or the way it went last for 0, or a side from its hash if it
+/// has none.
+void World::Impl::restless(int x, int y, int side) noexcept
+{
+    detail::Cell &cell = at(x, y);
+    if (compiled.def(cell.material).state != State::liquid)
+        return;
+    // Only on landing on a liquid, so a drop that lands on a floor rests at once, and a
+    // stream poured on one spreads over its own first cells (design 0028, implementation
+    // notes).
+    if (!inside(x, y + 1) || compiled.def(at(x, y + 1).material).state != State::liquid)
+        return;
+    if (side == 0) {
+        side = heading(x, y);
+    }
+    cell.vx = static_cast<std::int8_t>(side * detail::restless_moves);
+}
+
+/// The side a liquid at (x, y) goes first: the way it last went, or one from its hash.
+int World::Impl::heading(int x, int y) const noexcept
+{
+    const std::int8_t vx = at(x, y).vx;
+    if (vx != 0)
+        return vx > 0 ? 1 : -1;
+    return (draw(x, y, Purpose::spread_side) & 1U) != 0 ? 1 : -1;
+}
+
+/// Looking one way from (x, y), through gases it may displace: how far a liquid can go
+/// this tick, and the nearest place it can then fall, up to `liquid_search` cells off,
+/// past `distance` only along a surface of its own liquid (design 0028, D4 and
+/// implementation notes).
+World::Impl::Reach World::Impl::reach(int x, int y, int side, int distance) const noexcept
+{
+    const MaterialId material = at(x, y).material;
+    Reach r;
+    for (int k = 1; k <= detail::liquid_search; ++k) {
+        const int tx = x + side * k;
+        if (!inside(tx, y) || !compiled.spreads_into(material, at(tx, y).material))
+            break;
+        if (k <= distance)
+            r.last = k;
+        if (inside(tx, y + 1) && compiled.sinks_into(material, at(tx, y + 1).material)) {
+            r.drop = std::min(k, distance);
+            break;
+        }
+        if (k > distance && (!inside(tx, y + 1) || at(tx, y + 1).material != material))
+            break;
+    }
+    return r;
+}
+
+/// A liquid left (x, y), which a resting liquid in the row above, as far off as a liquid
+/// looks, may now reach to fall through (design 0028, D4 and implementation notes): those
+/// cells are visited next tick. The 3 × 3 round it are already.
+void World::Impl::left_by_liquid(int x, int y) noexcept
+{
+    if (y < 1 || compiled.def(at(x, y).material).state == State::liquid)
+        return;
+    for (int k = 2; k <= detail::liquid_search; ++k) {
+        for (const int side : { -1, 1 }) {
+            if (inside(x + side * k, y - 1))
+                chunk_of(x + side * k, y - 1).next.add(x + side * k, y - 1);
+        }
+    }
+}
+
+/// A liquid's sideways move (design 0028): up to `distance` cells, into gases it may
+/// displace. Towards the nearest place on either side where it can then fall (reach()),
+/// the side it last went looked at first (D4); else, while it is restless, as far as it
+/// can the way it last went, turning only where that side is blocked, which spends one of
+/// its moves (D1, D2); else not at all, so it rests.
+bool World::Impl::flow(int x, int y, int distance, detail::Chunk &chunk)
+{
+    distance = std::min(distance, detail::max_move);
+    if (distance <= 0)
+        return false;
+    detail::Cell &cell = at(x, y);
+    const int moves = std::abs(static_cast<int>(cell.vx));
+    const int first = heading(x, y);
+    const std::array<int, 2> sides = { first, -first };
+    const std::array<Reach, 2> found = { reach(x, y, first, distance),
+                                         reach(x, y, -first, distance) };
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (found.at(i).drop > 0) {
+            const int side = sides.at(i);
+            cell.vx = static_cast<std::int8_t>(side * moves);
+            swap(x, y, x + side * found.at(i).drop, y, chunk);
+            left_by_liquid(x, y);
+            return true;
+        }
+    }
+    if (moves == 0)
+        return false;
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (found.at(i).last > 0) {
+            const int side = sides.at(i);
+            cell.vx = static_cast<std::int8_t>(side * (moves - 1));
+            swap(x, y, x + side * found.at(i).last, y, chunk);
+            left_by_liquid(x, y);
+            return true;
+        }
+    }
+    return false;
+}
+
+/// A gas's sideways move: up to `distance` cells, into gases it may displace.
 bool World::Impl::spread(int x, int y, int distance, detail::Chunk &chunk)
 {
     distance = std::min(distance, detail::max_move);

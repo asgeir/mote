@@ -79,8 +79,11 @@ TEST_CASE("a loaded world has the cells, bodies and ids it was saved with", "[sa
     for (const auto &[body, was] : bodies) {
         const auto now = world.body(body);
         REQUIRE(now.has_value());
-        CHECK(now->x == was.x);
-        CHECK(now->y == was.y);
+        // Box2D 3.2 moves a body's centre and derives its origin from it (solver.c); a
+        // body made at its saved origin works its centre out again, which can come out a
+        // rounding step away (design 0016, implementation notes). Within 1e-4 of a cell.
+        CHECK(std::fabs(now->x - was.x) <= 1e-4f);
+        CHECK(std::fabs(now->y - was.y) <= 1e-4f);
         CHECK(now->angle == was.angle);
         CHECK(now->cells == was.cells);
         CHECK(now->mass == was.mass);

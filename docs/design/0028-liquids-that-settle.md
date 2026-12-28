@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0028: liquids that settle" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (how a liquid moves sideways, and the cell's `vx` for a liquid) |
 | **Related** | [0015](0015-water-flows-round-bodies.md) (liquid a body displaces), [0022](0022-how-gases-rise.md) (gases, which keep their rule) |
 
@@ -253,6 +254,49 @@ plus the cell below.
   again.
 - **Changing liquids' `spread`** to 1. The flip and the skitter remain, slower, and a
   pool levels more slowly.
+
+## Implementation notes
+
+"Implement design 0028: liquids that settle" (2026-12-28). With the maintainer's
+agreement, two corrections make the design do what D5 and D6 said; the decisions stand
+as decided.
+
+- **The spike's level was the lucky case.** Built as designed, water poured into the
+  test basin rested with its tops within 6 for a pour at the basin's left, 2 in the
+  middle and 1 at the right. The spike's 2 came from a pour at the left with two
+  accidents in its favour: a cell with no direction went right, towards the open basin,
+  and it walked on the first side that let it before looking for a place to fall on the
+  other. With both put back, the left pour still rested within 4.
+- **A surface rested on a gentle slope.** D4 looked `spread` cells for a place to fall,
+  so a surface could rest with steps one cell high and `spread` or more wide: a pool on
+  a ledge rested as a slope with its top 6 cells higher at one end. Now a liquid looks up
+  to 64 cells (`liquid_search`), past its `spread` only along a surface of its own
+  liquid, as The Powder Toy's search goes through its own liquid, and still moves at most
+  its `spread` a tick towards what it found. The three pours then rest within 2, 1 and
+  1.
+- **A wider wake.** When a liquid leaves a cell, the cells within 64 of it in the row
+  above are visited next tick (`left_by_liquid`). Without it, the ledge's pool rested as
+  a slope of 45°: a cell given a place to fall by a move two columns off was never
+  visited again, its chunk asleep. The spike tried a wake as wide as `spread` and found
+  it no better, which hid this. It costs only while a liquid moves.
+- **Restless only on landing on a liquid.** A fall or a slide made a cell restless
+  wherever it landed, so a drop falling onto a floor wandered up to 120 moves, about
+  2 s, before it rested; the spike's drop had been put on the floor, not dropped, so D6's
+  "3 ticks" didn't apply to one that falls. Now a cell is made restless only when it lands
+  on a liquid: a drop on stone rests at once, and a stream poured on a floor spreads over
+  its own first cells.
+- **The numbers, in the test basin,** as built: the pours at the left, middle and right
+  sleep after 1156, 533 and 1331 ticks, with their tops within 2, 1 and 1.
+- **A save test passed by luck.** With liquids settling differently, the floating box
+  of "a loaded world has the cells, bodies and ids it was saved with" came to rest at x
+  55.999996, and loaded at 56.0: Box2D works a body's centre out again from its saved
+  origin. The test now allows 1e-4 of a cell (design 0016, implementation notes).
+- **In the roguelike,** through Sonde: the oil's top row rests as one run of 56 cells
+  against the pool's left wall, and, paused and stepped, doesn't change from tick to
+  tick. The chunks awake went from 5 to 3, and the cells updated a tick from about 480 to
+  about 360. A drop let fall from (440, 300) onto the dry stone came to rest at
+  (440, 340), and 36 cells of oil poured beside it spread into a film one cell deep, in
+  runs of 20 and 11 cells with a few lone cells beyond, and stayed so.
 
 ## Open questions
 

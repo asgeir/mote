@@ -4,6 +4,7 @@
 #include <catch2/benchmark/catch_benchmark.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
@@ -151,7 +152,9 @@ TEST_CASE("Water finds its level")
         highest = std::min(highest, top);
         lowest = std::max(lowest, top);
     }
-    CHECK(lowest - highest <= 1);
+    // Within 2 across the basin's 248 columns, and at rest (design 0028, D5).
+    CHECK(lowest - highest <= 2);
+    CHECK(world.awake_chunks() == 0);
 }
 
 TEST_CASE("Oil poured under water ends above it")
@@ -315,6 +318,78 @@ TEST_CASE("A tick is deterministic: the same seed gives the same world")
     };
     CHECK(scenario(7) == scenario(7));
     CHECK(scenario(7) != scenario(8));
+}
+
+TEST_CASE("Poured water and oil come to rest, and sleep")
+{
+    // Design 0028: a liquid's restlessness runs out, and it rests.
+    for (const char *liquid : { "water", "oil" }) {
+        INFO(liquid);
+        mote::World world = basin();
+        world.fill_rect(10, 20, 40, 120, id(liquid));
+        run(world, 2400);
+        CHECK(world.awake_chunks() == 0);
+        CHECK(world.updated_cells() == 0);
+    }
+}
+
+TEST_CASE("A drop on a floor comes to rest near where it lands")
+{
+    mote::World world = basin();
+    const int floor = world.height() - 4;
+    world.fill_rect(100, floor - 20, 100, floor - 20, id("water"));
+    run(world, 40); // falls, lands, and rests
+    int at = -1;
+    for (int x = 4; x < world.width() - 4; ++x) {
+        if (world.material_at(x, floor - 1) == id("water"))
+            at = x;
+    }
+    REQUIRE(at >= 0);
+    run(world, 5);
+    CHECK(world.awake_chunks() == 0);
+    run(world, 600);
+    CHECK(world.material_at(at, floor - 1) == id("water"));
+}
+
+TEST_CASE("A pool at rest runs into a hole opened beside it")
+{
+    // Design 0028, D4: a resting liquid still moves to where it can fall.
+    mote::World world = basin();
+    const int floor = world.height() - 4;
+    world.fill_rect(4, floor - 20, 120, floor - 1, id("stone"));
+    world.fill_rect(20, floor - 30, 60, floor - 21, id("water")); // a pool on a ledge
+    world.fill_rect(61, floor - 30, 64, floor - 21, id("stone")); // its wall
+    run(world, 2400);
+    REQUIRE(world.awake_chunks() == 0);
+    const int before = top_of(world, 40, id("water"));
+    world.fill_rect(61, floor - 30, 64, floor - 21, id("air")); // the wall goes
+    run(world, 2400);
+    CHECK(top_of(world, 40, id("water")) > before + 3); // the pool ran out over the edge
+    bool below = false;
+    for (int x = 121; x < world.width() - 4; ++x)
+        below = below || world.material_at(x, floor - 1) == id("water");
+    CHECK(below);
+    CHECK(world.awake_chunks() == 0);
+}
+
+TEST_CASE("A pool's part-filled top row, once at rest, stays as it is")
+{
+    // The flip of design 0028's motivation: every cell of the row moved every tick.
+    mote::World world = basin();
+    const int floor = world.height() - 4;
+    world.fill_rect(4, floor - 9, world.width() - 5, floor - 1, id("oil"));
+    world.fill_rect(30, floor - 30, 140, floor - 30, id("oil")); // a part row, poured on
+    run(world, 2400);
+    std::vector<mote::MaterialId> row;
+    for (int x = 4; x < world.width() - 4; ++x)
+        row.push_back(world.material_at(x, floor - 10));
+    REQUIRE(std::ranges::count(row, id("oil")) > 0);
+    REQUIRE(std::ranges::count(row, mote::MaterialId{ 0 }) > 0);
+    for (int t = 0; t < 10; ++t) {
+        world.step();
+        for (int x = 4; x < world.width() - 4; ++x)
+            CHECK(world.material_at(x, floor - 10) == row[static_cast<std::size_t>(x - 4)]);
+    }
 }
 
 TEST_CASE("A settled world sleeps")

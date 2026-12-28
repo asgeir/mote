@@ -8,6 +8,10 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Liquids settle: a pool levels and sleeps, a drop rests where it lands, and a
+  part-filled surface no longer flips every tick ([design
+  0028](design/0028-liquids-that-settle.md)). Done: "Implement design 0028: liquids that
+  settle" (2026-12-28).
 - The production renderer is done, in the order its requirements were settled
   (2026-12-28): the GPU renderer and the camera ([design
   0019](design/0019-the-gpu-renderer-and-the-camera.md)); light, sight and memory
@@ -53,13 +57,6 @@ changelog and the design documents keep it.
   0009](design/0009-stains-weapons-and-potions.md)).
 
 ## Next
-
-- **Liquids that settle** ([design 0028](design/0028-liquids-that-settle.md), accepted):
-  water at rest jitters, and a lone droplet skitters over a floor as if on a hot
-  skillet. A liquid cell that can't fall moves sideways every tick, as far as it can, on
-  a side drawn at random (`spread`, `src/world.cpp`), so the top row of a pool that isn't
-  full, and a lone cell on a floor, never rest, and keep their chunks awake. The design
-  gives a liquid cell restlessness, kept in its `vx` byte with the way it last went.
 
 ## Later
 

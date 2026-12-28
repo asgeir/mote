@@ -253,6 +253,17 @@ In "Implement design 0016: the game loop" (2026-12-27):
 - **The tests put the player at the stairs** with Lua, as design 0011's tests moved the
   stairs to the player: walking a floor is the monsters' and the floor checks' work.
 
+In "Implement design 0028: liquids that settle" (2026-12-28):
+
+- **A load gives a body back to within a rounding step, not exactly.** Box2D 3.2 moves a
+  body's centre of mass and derives its origin from it (`solver.c`); the save keeps the
+  origin, and a body made there works its centre out again (`body.c`), which can come
+  out a rounding step away: a floating box saved at x 55.999996 loaded at 56.0. Box2D has
+  no public call to set a centre, so a loaded world can drift, by that much, from one
+  that wasn't saved. The test "a loaded world has the cells, bodies and ids it was saved
+  with" had compared the centres exactly and passed by luck; it now allows 1e-4 of a
+  cell, and still checks the cells, angle and mass exactly.
+
 ## Open questions
 
 - Should monsters near the stairs follow the player, as in NetHack? A later design,
