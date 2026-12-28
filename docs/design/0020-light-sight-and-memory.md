@@ -7,7 +7,7 @@
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0020: light, sight and memory" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the material table, the tick), [0013](0013-monsters.md) (D3, what a monster sees), [0019](0019-the-gpu-renderer-and-the-camera.md) (the composite) |
-| **Updated by** | [0021](0021-firelight-and-the-edges-of-sight.md) (D3, D4, D5 and D8), [0023](0023-how-materials-look.md) (D8: relief shades the light) |
+| **Updated by** | [0021](0021-firelight-and-the-edges-of-sight.md) (D3, D4, D5 and D8), [0023](0023-how-materials-look.md) (D8: relief shades the light), [0025](0025-visual-particles-and-wind.md) (D5 and D8: the sight keeps what its view reached, and particles' glow is in the look only) |
 | **Related** | The [roadmap](../roadmap.md#next)'s requirements for the production renderer |
 
 ## Summary

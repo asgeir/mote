@@ -60,7 +60,10 @@ own. The requirements below were settled in discussion with the maintainer
    flags, that grow on random picks over open faces, burn by reactions, go with the
    cell, and are drawn patchy over its colour. Done: "Implement design 0024: coatings"
    (2026-12-28).
-4. **Visual particles and wind.**
+4. **Visual particles and wind** ([design 0025](design/0025-visual-particles-and-wind.md),
+   accepted): specks only looked at, emitted by materials in view and from Lua, touching the
+   grid, moved by a coarse wind round the view, hidden by sight unless they glow, and
+   lighting the look only.
 5. **Post-processing.**
 
 | | Requirement |
