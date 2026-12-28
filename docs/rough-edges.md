@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: A material's reactions with one neighbour share one random draw, so
+  their order matters.** Giving the roguelike's coals a rare spark (0.01) beside their
+  fire (0.6): written after the fire's rule, the spark's never fired, since
+  `World::Impl::react` (`src/world.cpp`) tests every rule for a neighbour against the
+  same `unit(mix(base + i))`, and any draw under 0.01 is under 0.6 too. Workaround in
+  `examples/roguelike/materials.cpp`: the rare rule first, and the likely one's chance
+  less the rare one's. A fix: a draw for each rule (mix in the rule's index), so each
+  rule's probability means what it says; it changes which reactions fire for a seed,
+  so the determinism tests' worlds change too.
 - **2026-12-28: Sonde: a command with no `--app` doesn't say which app it tried.** With
   the roguelike running and the sandbox not, `sonde describe input_keys` failed with
   "sonde: nothing is listening at http://127.0.0.1:29447/mcp", where

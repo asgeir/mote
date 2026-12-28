@@ -2,6 +2,7 @@
 
 #include "world_access.h"
 #include "world_impl.h"
+#include "noise.h"
 
 #include <mote/marks.h>
 
@@ -180,25 +181,34 @@ void World::Impl::step_grid()
 void World::Impl::visit(detail::Chunk &chunk)
 {
     const detail::Rect r = chunk.current;
-    // Bottom row first (D3); the direction along a row alternates by row and tick.
-    for (int y = r.y1; y >= r.y0; --y) {
+    // The direction along a row alternates by row and tick (design 0003, D3).
+    const auto row = [&](int y, bool gases) {
         if (((static_cast<std::uint64_t>(y) + tick) & 1U) == 0) {
             for (int x = r.x0; x <= r.x1; ++x)
-                update(x, y, chunk);
+                update(x, y, chunk, gases);
         } else {
             for (int x = r.x1; x >= r.x0; --x)
-                update(x, y, chunk);
+                update(x, y, chunk, gases);
         }
-    }
+    };
+    // What falls goes bottom row first, so it moves into space already settled; then the
+    // gases top row first, so a gas finds the cell above it already gone (design 0022,
+    // D3).
+    for (int y = r.y1; y >= r.y0; --y)
+        row(y, false);
+    for (int y = r.y0; y <= r.y1; ++y)
+        row(y, true);
 }
 
-void World::Impl::update(int x, int y, detail::Chunk &chunk)
+void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
 {
     detail::Cell &cell = at(x, y);
     if (cell.material == 0 || (cell.flags & detail::moved_flag) != 0)
         return;
     const MaterialId material = cell.material;
     const MaterialDef &def = compiled.def(material);
+    if ((def.state == State::gas) != gases)
+        return;
 
     if (def.lifetime > 0) {
         if (cell.life <= 1) {
@@ -307,22 +317,49 @@ bool World::Impl::slide(int x, int y, detail::Chunk &chunk)
 }
 
 /// Up, then up and to one side, through what is heavier.
+/// A gas rises with a chance a tick, its material's `rise` (design 0022, D1), and the
+/// breeze sways it to one side, as much as its `drift` (D2): straight up, or a diagonal,
+/// into what it may displace.
 bool World::Impl::rise(int x, int y, detail::Chunk &chunk)
 {
     const MaterialId material = at(x, y).material;
-    if (inside(x, y - 1) && compiled.rises_into(material, at(x, y - 1).material)) {
-        swap(x, y, x, y - 1, chunk);
+    const auto open = [&](int dx) {
+        return inside(x + dx, y - 1) && compiled.rises_into(material, at(x + dx, y - 1).material);
+    };
+    const auto into = [&](int dx) {
+        if (!open(dx))
+            return false;
+        swap(x, y, x + dx, y - 1, chunk);
         return true;
+    };
+    const float chance = compiled.rise(material);
+    if (chance < 1 && detail::unit(draw(x, y, Purpose::rise)) >= chance) {
+        // It waits this tick; while it has room to rise, its chunk mustn't sleep.
+        if (open(0) || open(-1) || open(1))
+            wake(x, y);
+        return false;
+    }
+    const float lean = breeze(x, y);
+    const float sway = compiled.drift(material) * std::fabs(lean);
+    if (sway > 0 && detail::unit(draw(x, y, Purpose::drift)) < sway) {
+        const int side = lean < 0 ? -1 : 1;
+        return into(side) || into(0) || into(-side);
     }
     const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
-    for (const int side : { first, -first }) {
-        if (inside(x + side, y - 1)
-            && compiled.rises_into(material, at(x + side, y - 1).material)) {
-            swap(x, y, x + side, y - 1, chunk);
-            return true;
-        }
-    }
-    return false;
+    return into(0) || into(first) || into(-first);
+}
+
+/// The breeze at (x, y) this tick, from −1 (to the left) to 1 (design 0022, D2): smooth
+/// noise in patches of 16 cells, changing about once a second.
+float World::Impl::breeze(int x, int y) const noexcept
+{
+    constexpr std::uint64_t salt = 0x627265657a65ULL;
+    constexpr float patch = 16;
+    constexpr float rate = 1;
+    return 2
+            * detail::noise(seed ^ salt, tick, static_cast<float>(x), static_cast<float>(y), patch,
+                            rate)
+            - 1;
 }
 
 /// Sideways, up to `distance` cells, into gases it may displace.

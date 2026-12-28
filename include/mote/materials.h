@@ -70,6 +70,13 @@ struct MaterialDef
     /// that the air round a fire glows (design 0021, D4). By default, by its state: solids
     /// and powders 0, liquids 0.1, gases 0.08, and gases that dim light (smoke, steam) 0.3.
     std::optional<float> haze = { };
+    /// For a gas, the chance a tick that a cell rises, from 0 to 1 (design 0022, D1). By
+    /// default, the lighter it is than air the more readily: 1 − its density ÷ air's, at
+    /// least 0.2.
+    std::optional<float> rise = { };
+    /// For a gas, how much the breeze sways it as it rises, from 0 to 1 (design 0022,
+    /// D2): 0.3 by default.
+    std::optional<float> drift = { };
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

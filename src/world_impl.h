@@ -280,11 +280,12 @@ struct World::Impl
     // The grid (world.cpp).
     void step_grid();
     void visit(detail::Chunk &chunk);
-    void update(int x, int y, detail::Chunk &chunk);
+    void update(int x, int y, detail::Chunk &chunk, bool gases);
     bool react(int x, int y, detail::Chunk &chunk);
     bool fall(int x, int y, detail::Chunk &chunk);
     bool slide(int x, int y, detail::Chunk &chunk);
     bool rise(int x, int y, detail::Chunk &chunk);
+    float breeze(int x, int y) const noexcept;
     bool spread(int x, int y, int distance, detail::Chunk &chunk);
 
     // Bodies and particles (bodies.cpp).

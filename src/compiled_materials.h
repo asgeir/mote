@@ -49,6 +49,9 @@ struct CompiledMaterials
     bool glows(MaterialId id) const noexcept { return m_glows[id] != 0; }
     /// How much light a cell scatters back to the eye (design 0021, D4).
     float haze(MaterialId id) const noexcept { return m_haze[id]; }
+    /// A gas's chance a tick to rise, and how much the breeze sways it (design 0022).
+    float rise(MaterialId id) const noexcept { return m_rise[id]; }
+    float drift(MaterialId id) const noexcept { return m_drift[id]; }
 
 private:
     std::size_t m_count = 0;
@@ -56,6 +59,8 @@ private:
     std::vector<MaterialId> m_becomes;
     std::vector<float> m_clarity;
     std::vector<float> m_haze;
+    std::vector<float> m_rise;
+    std::vector<float> m_drift;
     std::vector<std::uint8_t> m_glows;
     std::vector<std::uint8_t> m_sinks;
     std::vector<std::uint8_t> m_rises;

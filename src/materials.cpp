@@ -38,6 +38,11 @@ MaterialId Materials::add(MaterialDef material)
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s clarity must be from 0 to 1");
     }
+    if ((material.rise && !within(*material.rise, 0, 1))
+        || (material.drift && !within(*material.drift, 0, 1))) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s rise and drift must be from 0 to 1");
+    }
     if (material.haze && !within(*material.haze, 0, 1)) {
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s haze must be from 0 to 1");
@@ -112,6 +117,17 @@ float haze_of(const MaterialDef &def, float clarity) noexcept
     return 0;
 }
 
+/// The chance a tick a gas rises (design 0022, D4): the lighter than air, the more
+/// readily.
+float rise_of(const MaterialDef &def, float air) noexcept
+{
+    if (def.rise)
+        return *def.rise;
+    if (def.state != State::gas || !(air > 0))
+        return 1;
+    return std::clamp(1 - def.density / air, 0.2f, 1.0f);
+}
+
 } // namespace
 
 CompiledMaterials::CompiledMaterials(const Materials &materials)
@@ -128,6 +144,8 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
         m_clarity.push_back(clarity);
         m_glows.push_back(def.glow.r > 0 || def.glow.g > 0 || def.glow.b > 0 ? 1 : 0);
         m_haze.push_back(haze_of(def, clarity));
+        m_rise.push_back(rise_of(def, m_defs.front().density));
+        m_drift.push_back(def.drift.value_or(0.3f));
     }
     for (std::size_t m = 0; m < m_count; ++m) {
         for (std::size_t t = 0; t < m_count; ++t) {
@@ -153,6 +171,53 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
 }
 
 } // namespace detail
+
+namespace {
+
+/// The standard materials' reactions: what burns, what puts fire out, and what acid eats.
+void add_reactions(Materials &m)
+{
+    // Fire spreads into what burns, and leaves smoke (its lifetime). Wood smoulders as
+    // embers, which spread through it and give off flames.
+    m.add({ .material = "wood",
+            .neighbour = "fire",
+            .material_becomes = "embers",
+            .probability = 0.05f });
+    m.add({ .material = "wood",
+            .neighbour = "embers",
+            .material_becomes = "embers",
+            .probability = 0.02f });
+    m.add({ .material = "embers",
+            .neighbour = "air",
+            .neighbour_becomes = "fire",
+            .probability = 0.05f });
+    m.add({ .material = "embers",
+            .neighbour = "water",
+            .material_becomes = "smoke",
+            .probability = 0.3f });
+    m.add({ .material = "oil",
+            .neighbour = "fire",
+            .material_becomes = "fire",
+            .probability = 0.12f });
+    // Water puts fire out.
+    m.add({ .material = "fire",
+            .neighbour = "water",
+            .material_becomes = "steam",
+            .probability = 0.5f });
+    // Acid eats stone and wood, and is used up doing it.
+    m.add({ .material = "acid",
+            .neighbour = "stone",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.03f });
+    m.add({ .material = "acid",
+            .neighbour = "wood",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.06f });
+}
+
+} // namespace
 
 Materials standard_materials()
 {
@@ -193,9 +258,8 @@ Materials standard_materials()
             .density = 0.0004f,
             .colours = { rgb(255, 120, 20), rgb(255, 170, 40), rgb(240, 80, 20),
                          rgb(255, 210, 90) },
-            .spread = 1,
-            .lifetime = 30,
-            .lifetime_variation = 30,
+            .lifetime = 16,
+            .lifetime_variation = 16,
             .becomes = "smoke",
             // Design 0020: it lights what is round it, and wavers, dipping towards red;
             // design 0021, D5: in patches the size of a crowd's tile, so a flame wavers
@@ -204,7 +268,12 @@ Materials standard_materials()
             .flicker = { .amount = 0.6f,
                          .colour = Colour{ 1.2f, 0.35f, 0.08f },
                          .rate = 6,
-                         .size = 8 } });
+                         .size = 8 },
+            // Design 0022, D4: a flame rises by chance, so it doesn't rise in step, and
+            // doesn't spread sideways as it waits, so it stays a body of flame rather than
+            // fraying into specks; it sways a little.
+            .rise = 0.8f,
+            .drift = 0.25f });
     // Wood that has caught: it stays put and burns down, giving off flames, where fire,
     // a gas, would rise off the wood before the fire could spread into it.
     m.add({ .name = "embers",
@@ -223,7 +292,9 @@ Materials standard_materials()
             .spread = 2,
             .lifetime = 120,
             .lifetime_variation = 60,
-            .clarity = 0.85f });
+            .clarity = 0.85f,
+            .rise = 0.5f, // it billows (design 0022, D4)
+            .drift = 0.6f });
     m.add({ .name = "steam",
             .state = State::gas,
             .density = 0.0005f,
@@ -232,46 +303,11 @@ Materials standard_materials()
             .lifetime = 180,
             .lifetime_variation = 60,
             .becomes = "water",
-            .clarity = 0.85f });
+            .clarity = 0.85f,
+            .rise = 0.6f,
+            .drift = 0.4f });
 
-    // Fire spreads into what burns, and leaves smoke (its lifetime). Wood smoulders as
-    // embers, which spread through it and give off flames.
-    m.add({ .material = "wood",
-            .neighbour = "fire",
-            .material_becomes = "embers",
-            .probability = 0.05f });
-    m.add({ .material = "wood",
-            .neighbour = "embers",
-            .material_becomes = "embers",
-            .probability = 0.02f });
-    m.add({ .material = "embers",
-            .neighbour = "air",
-            .neighbour_becomes = "fire",
-            .probability = 0.05f });
-    m.add({ .material = "embers",
-            .neighbour = "water",
-            .material_becomes = "smoke",
-            .probability = 0.3f });
-    m.add({ .material = "oil",
-            .neighbour = "fire",
-            .material_becomes = "fire",
-            .probability = 0.12f });
-    // Water puts fire out.
-    m.add({ .material = "fire",
-            .neighbour = "water",
-            .material_becomes = "steam",
-            .probability = 0.5f });
-    // Acid eats stone and wood, and is used up doing it.
-    m.add({ .material = "acid",
-            .neighbour = "stone",
-            .material_becomes = "air",
-            .neighbour_becomes = "air",
-            .probability = 0.03f });
-    m.add({ .material = "acid",
-            .neighbour = "wood",
-            .material_becomes = "air",
-            .neighbour_becomes = "air",
-            .probability = 0.06f });
+    add_reactions(m);
     return m;
 }
 

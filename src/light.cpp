@@ -4,6 +4,7 @@
 #include "light.h"
 
 #include "fov.h"
+#include "noise.h"
 #include "world_impl.h"
 
 #include <algorithm>
@@ -19,23 +20,8 @@ namespace mote::detail {
 
 namespace {
 
-float smooth(float t) noexcept
-{
-    return t * t * (3 - 2 * t);
-}
-
-float lerp(float a, float b, float t) noexcept
-{
-    return a + (b - a) * t;
-}
-
-/// A value in [0, 1) at a lattice point of space and time.
-float lattice(std::uint64_t seed, std::int64_t x, std::int64_t y, std::int64_t t) noexcept
-{
-    const std::uint64_t position = static_cast<std::uint64_t>(static_cast<std::uint32_t>(x))
-            | static_cast<std::uint64_t>(static_cast<std::uint32_t>(y)) << 32;
-    return unit(mix(mix(mix(seed ^ 0x6c69676874ULL) ^ static_cast<std::uint64_t>(t)) ^ position));
-}
+/// The flicker's own noise, apart from the breeze's (design 0022, D2).
+constexpr std::uint64_t light_salt = 0x6c69676874ULL;
 
 // Design 0021, D2: a glow keeps this fraction a cell, and loses `glow_step` more, so that
 // it ends: fire's own glow reaches about 23 cells, and a tile full of fire about 36.
@@ -56,32 +42,6 @@ constexpr std::array<std::array<int, 2>, 8> around = {
 
 } // namespace
 
-namespace {
-
-/// Smooth noise in [0, 1), at `size` cells across and `rate` changes a second.
-float noise(std::uint64_t seed, std::uint64_t tick, float x, float y, float size,
-            float rate) noexcept
-{
-    const double t = static_cast<double>(tick) * static_cast<double>(rate) / 60.0;
-    const auto t0 = static_cast<std::int64_t>(std::floor(t));
-    const float ft = smooth(static_cast<float>(t - static_cast<double>(t0)));
-    const float sx = x / size;
-    const float sy = y / size;
-    const auto x0 = static_cast<std::int64_t>(std::floor(sx));
-    const auto y0 = static_cast<std::int64_t>(std::floor(sy));
-    const float fx = smooth(sx - static_cast<float>(x0));
-    const float fy = smooth(sy - static_cast<float>(y0));
-    const auto at = [&](std::int64_t when) {
-        const float top = lerp(lattice(seed, x0, y0, when), lattice(seed, x0 + 1, y0, when), fx);
-        const float bottom =
-                lerp(lattice(seed, x0, y0 + 1, when), lattice(seed, x0 + 1, y0 + 1, when), fx);
-        return lerp(top, bottom, fy);
-    };
-    return lerp(at(t0), at(t0 + 1), ft);
-}
-
-} // namespace
-
 /// Two layers of noise (design 0021, D5): one at the flicker's size and rate, and one at
 /// half the size and twice the rate, at half the strength, so a flame both sways and
 /// flutters.
@@ -90,9 +50,9 @@ float flicker_dip(std::uint64_t seed, std::uint64_t tick, float x, float y,
 {
     if (flicker.amount <= 0)
         return 0;
-    const float broad = noise(seed, tick, x, y, flicker.size, flicker.rate);
-    const float fine = noise(seed ^ 0x666c757474ULL, tick, x, y, std::max(1.0f, flicker.size / 2),
-                             flicker.rate * 2);
+    const float broad = noise(seed ^ light_salt, tick, x, y, flicker.size, flicker.rate);
+    const float fine = noise(seed ^ 0x666c757474ULL ^ light_salt, tick, x, y,
+                             std::max(1.0f, flicker.size / 2), flicker.rate * 2);
     return (broad + 0.5f * fine) / 1.5f;
 }
 

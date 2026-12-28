@@ -12,7 +12,9 @@ enum class Purpose : std::uint8_t {
     lifetime,
     variant,
     neighbour,
-    scatter
+    scatter,
+    rise, ///< Whether a gas rises this tick (design 0022, D1).
+    drift ///< Whether the breeze sways it (D2).
 };
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.

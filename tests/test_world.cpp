@@ -210,6 +210,97 @@ TEST_CASE("Water puts fire out, as steam")
     CHECK(world.count(id("steam")) > 0);
 }
 
+namespace {
+
+/// The standard materials and a still gas, "vapour", that doesn't spread sideways and
+/// lasts: what design 0022's tests release and count.
+const mote::Materials &with_vapour()
+{
+    static const mote::Materials materials = [] {
+        mote::Materials m = mote::standard_materials();
+        m.add({ .name = "vapour", .state = mote::State::gas, .density = 0.0005f, .drift = 0 });
+        m.add({ .name = "quick_vapour",
+                .state = mote::State::gas,
+                .density = 0.0005f,
+                .rise = 1,
+                .drift = 0 });
+        return m;
+    }();
+    return materials;
+}
+
+/// How many cells of `material` each row from y0 to y1 holds, across the world.
+std::vector<int> rows(const mote::World &world, mote::MaterialId material, int y0, int y1)
+{
+    std::vector<int> counts;
+    for (int y = y0; y <= y1; ++y) {
+        int n = 0;
+        for (int x = 0; x < world.width(); ++x)
+            n += world.material_at(x, y) == material ? 1 : 0;
+        counts.push_back(n);
+    }
+    return counts;
+}
+
+} // namespace
+
+TEST_CASE("A block of gas rises as a block, without striping")
+{
+    // Design 0022, D3: gases go top row first, so a cell finds the one above it gone.
+    mote::World world(with_vapour(), 2, 2, 1);
+    const mote::MaterialId vapour = with_vapour().id("quick_vapour");
+    world.fill_rect(60, 100, 65, 105, vapour);
+    run(world, 20);
+    CHECK(rows(world, vapour, 70, 95) == std::vector<int>{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 6, 6,
+                                                           6, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+}
+
+TEST_CASE("A gas rises at its rise's rate on average, straight up when it doesn't drift")
+{
+    // Design 0022, D1 and D4: with no rise of its own, vapour, at half air's density,
+    // rises half a row a tick on average; with no drift, it stays in its column.
+    mote::World world(with_vapour(), 4, 3, 1);
+    const mote::MaterialId vapour = with_vapour().id("vapour");
+    constexpr int cells = 60;
+    constexpr int start = 180;
+    for (int i = 0; i < cells; ++i)
+        world.spawn_circle(10 + 4 * i, start, 0, vapour);
+    run(world, 100);
+    int risen = 0;
+    int found = 0;
+    for (int i = 0; i < cells; ++i) {
+        for (int y = 0; y <= start; ++y) {
+            if (world.material_at(10 + 4 * i, y) == vapour) {
+                risen += start - y;
+                ++found;
+            }
+        }
+    }
+    REQUIRE(found == cells);
+    const double mean = static_cast<double>(risen) / cells;
+    CHECK(mean > 45);
+    CHECK(mean < 55);
+}
+
+TEST_CASE("Gas let off in rows breaks up as it rises")
+{
+    // Design 0022, D1: a row every third tick, as the brazier was, rose in bands three
+    // cells apart; rising by chance, the rows run into each other.
+    mote::World world(with_vapour(), 2, 4, 1);
+    const mote::MaterialId vapour = with_vapour().id("vapour");
+    constexpr int source = 240;
+    for (int tick = 0; tick < 180; ++tick) {
+        if (tick % 3 == 0)
+            world.fill_rect(60, source, 64, source, vapour);
+        world.step();
+    }
+    const std::vector<int> counts = rows(world, vapour, source - 60, source - 20);
+    int empty = 0;
+    for (const int n : counts)
+        empty += n == 0 ? 1 : 0;
+    CHECK(empty <= 2); // in bands, two rows in three would be empty
+}
+
 TEST_CASE("A tick is deterministic: the same seed gives the same world")
 {
     const auto scenario = [](std::uint64_t seed) {
@@ -263,6 +354,20 @@ TEST_CASE("Benchmark: one tick of a busy 640x384 world", "[.][benchmark]")
     BENCHMARK("World::step")
     {
         world.step();
+        return world.tick();
+    };
+}
+
+TEST_CASE("Benchmark: 300 ticks of a 640x384 room half full of smoke", "[.][benchmark]")
+{
+    // Design 0022's cost: each gas cell draws whether it rises and samples the breeze,
+    // and gases get a sweep of their own. The smoke rises and thins as it goes, so each
+    // run starts from the same room.
+    BENCHMARK("World::step x 300")
+    {
+        mote::World world = basin(10, 6, 1);
+        world.fill_rect(4, 190, 635, 379, id("smoke"));
+        run(world, 300);
         return world.tick();
     };
 }
