@@ -90,7 +90,7 @@ TEST_CASE("a pattern is anchored to the world where its cells are made", "[surfa
         const std::string &row = surfaces()[id("tiles")].pattern[static_cast<std::size_t>(y % 2)];
         return palette[static_cast<std::size_t>(row[static_cast<std::size_t>(x % 4)] - '0')];
     };
-    for (const auto [x, y] :
+    for (const auto &[x, y] :
          { std::pair{ 3, 5 }, { 4, 5 }, { 10, 6 }, { 20, 12 }, { 70, 90 }, { 83, 97 } }) {
         INFO("cell " << x << ", " << y);
         CHECK(at(world, rgba, x, y) == expected(x, y));

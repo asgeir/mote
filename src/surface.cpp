@@ -78,7 +78,7 @@ float World::Impl::height_at(int x, int y) const noexcept
     if (s.bevel == 0)
         return h;
     int nearest = s.bevel + 1;
-    for (const auto [dx, dy] : { std::pair{ 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }) {
+    for (const auto &[dx, dy] : { std::pair{ 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }) {
         const int k = face(x, y, dx, dy, s.bevel);
         if (k > 0)
             nearest = std::min(nearest, k);
