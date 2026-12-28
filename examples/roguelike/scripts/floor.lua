@@ -7,10 +7,12 @@
 -- with the moves the player can always make: walk, step up one tile, and fall.
 -- The rooms off the path are any template, their holes in the floor filled in.
 -- floor.check() searches the whole floor: the stairs can be reached from where the
--- player starts, and from everywhere the player can get to.
+-- player starts, and from everywhere the player can get to. Some floors have a shop
+-- (design 0018, D7), in place of a room off the path.
 
 local random = require("random")
 local rooms = require("rooms")
+local amulet = require("amulet")
 
 local floor = {}
 
@@ -243,6 +245,11 @@ local function lay_out(r)
     return grid, path
 end
 
+-- A room's tiles: a shop's, or its template's.
+local function template_of(room)
+    return room.shop and rooms.shops[room.shop].tiles or rooms[room.template]
+end
+
 -- The tile at (c, r) of the whole floor, 80 by 48 tiles.
 local function floor_get(grid)
     local w, h = floor.cols * floor.across, floor.rows * floor.down
@@ -255,7 +262,7 @@ local function floor_get(grid)
         end
         local rx, ry = math.floor((c - 1) / floor.cols) + 1, math.floor((r - 1) / floor.rows) + 1
         local room = grid[ry][rx]
-        return room_get(rooms[room.template], room.closed)(c - (rx - 1) * floor.cols,
+        return room_get(template_of(room), room.closed)(c - (rx - 1) * floor.cols,
             r - (ry - 1) * floor.rows)
     end
 end
@@ -281,10 +288,20 @@ function floor.layout(seed, depth)
             stairs = { c = (last.rx - 1) * floor.cols + s.c, r = (last.ry - 1) * floor.rows + s.r },
         }
         if floor.check(layout) then
+            floor.place_shop(layout)
             return layout
         end
     end
     error("no floor for seed " .. seed .. " at depth " .. depth)
+end
+
+-- How likely a floor is to have a shop (design 0018, D7): more, deeper; never the first
+-- level or the last floor.
+function floor.shop_chance(depth)
+    if depth < 1 or depth >= amulet.depth then
+        return 0
+    end
+    return math.min(0.8, 0.2 + 0.15 * depth)
 end
 
 -- The tiles the player can get to from the start, and those the stairs can be reached
@@ -315,6 +332,47 @@ local function reach(layout)
         end
     end
     return seen, leads, stairs
+end
+
+-- Perhaps a shop, by its own random numbers, so that a floor without one is as it was:
+-- in place of a room off the path, opening on a room beside it, where the whole floor
+-- still checks and the shopkeeper's place can be reached. Sets layout.shop to
+-- { rx, ry, side }.
+function floor.place_shop(layout)
+    local r = random.new(layout.seed, layout.depth + 0x50000)
+    if r:next() >= floor.shop_chance(layout.depth) then
+        return
+    end
+    local grid, spots = layout.grid, {}
+    for ry = 1, floor.down do
+        for rx = 1, floor.across do
+            if not grid[ry][rx].from then
+                if rx > 1 then
+                    spots[#spots + 1] = { rx = rx, ry = ry, side = "left" }
+                end
+                if rx < floor.across then
+                    spots[#spots + 1] = { rx = rx, ry = ry, side = "right" }
+                end
+            end
+        end
+    end
+    for i = #spots, 2, -1 do
+        local j = r:int(1, i)
+        spots[i], spots[j] = spots[j], spots[i]
+    end
+    for _, spot in ipairs(spots) do
+        local room = grid[spot.ry][spot.rx]
+        room.shop = spot.side
+        local tiles = rooms.shops[spot.side].tiles
+        local kc = tiles[floor.rows - 3]:find("k", 1, true)
+        local seen = reach(layout)
+        local keeper = key((spot.rx - 1) * floor.cols + kc, (spot.ry - 1) * floor.rows + floor.rows - 3)
+        if seen[keeper] and floor.check(layout) then
+            layout.shop = spot
+            return
+        end
+        room.shop = nil
+    end
 end
 
 -- Whether the stairs can be reached from the start, and from every tile the player can
@@ -423,6 +481,18 @@ function floor.make(depth, seed, last)
     local get, t = layout.get, floor.tile
     local w, h = floor.cols * floor.across, floor.rows * floor.down
     local info = { depth = depth, fountains = {}, items = {}, monsters = {}, doors = {} }
+    if layout.shop then
+        -- The shop's floor, in cells, and where its keeper stands to block the door.
+        local shop = rooms.shops[layout.shop.side]
+        local c0 = (layout.shop.rx - 1) * floor.cols
+        local r0 = (layout.shop.ry - 1) * floor.rows
+        info.shop = {
+            x0 = (c0 + shop.inside.c0 - 1) * t, x1 = (c0 + shop.inside.c1) * t - 1,
+            y0 = (r0 + shop.inside.r0 - 1) * t, y1 = (r0 + shop.inside.r1) * t - 1,
+            door = { x = (c0 + shop.door - 1) * t + t / 2 },
+            goods = {},
+        }
+    end
     info.liquid = r:pick(floor.liquids)
 
     -- The tiles, a run of the same tile at a time.
@@ -478,6 +548,10 @@ function floor.make(depth, seed, last)
                 info.items[#info.items + 1] = { x = x, y = y }
             elseif tile == "m" then
                 info.monsters[#info.monsters + 1] = { x = x, y = y }
+            elseif tile == "k" then
+                info.shop.post = { x = x, y = y }
+            elseif tile == "s" then
+                info.shop.goods[#info.shop.goods + 1] = { x = x, y = y }
             end
         end
     end

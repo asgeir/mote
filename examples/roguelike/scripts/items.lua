@@ -1,10 +1,13 @@
 -- Items (design 0012): potions and scrolls, which lie on the floors as bodies, are
 -- carried in a pack of nine, and are unknown until what they do is seen. The amulet
--- (design 0016, D5) is an item too, always known.
+-- (design 0016, D5) is an item too, always known. Gold coins (design 0018, D6) are an
+-- item that goes into the purse, `game.gold`, not the pack.
 --
 -- An item is plain data, to keep (design 0010): { class = "potion", kind = "oil" },
 -- with `labelled = true` for one whose label names it, as the first level's potions do
--- (D7): it is known itself, but tells nothing of other items of its kind.
+-- (D7): it is known itself, but tells nothing of other items of its kind. An item of a
+-- shop has `owner`, its shopkeeper's id, and `price`; in the pack, it is unpaid for
+-- (design 0018, D7). Coins are { class = "gold", amount = 12 }.
 
 local random = require("random")
 local potions = require("potions")
@@ -15,6 +18,21 @@ local items = {}
 
 items.slots = 9
 items.reach = 14 -- how near an item must be to pick up, in cells
+
+-- What an item costs in a shop, by its kind, not how it looks (design 0018, D6): so a
+-- price says something of an item not yet known. A shop buys for half.
+items.prices = {
+    potion = { water = 5, oil = 20, poison = 25, acid = 30 },
+    scroll = { identify = 20, fire = 30, teleportation = 60 },
+}
+
+function items.price(item)
+    local p = items.prices[item.class]
+    return p and p[item.kind]
+end
+
+items.coins = { "gg", "gg" }
+local gold = { g = "gold" }
 
 local looks = { "murky", "fizzy", "milky", "smoky", "bubbling", "cloudy", "golden",
     "dark", "sparkling", "oily-looking" }
@@ -90,7 +108,13 @@ end
 
 -- The item's body, lying with its foot's middle at (x, y). Returns its id, or 0.
 function items.spawn(game, item, x, y)
-    if item.class == "potion" then
+    if item.class == "gold" then
+        local id = world.spawn_body(math.floor(x) - 1, math.floor(y) - #items.coins, items.coins, gold)
+        if id ~= 0 then
+            game.coins[id] = item
+        end
+        return id
+    elseif item.class == "potion" then
         return potions.spawn(game.bottles, item, x, y)
     elseif item.class == "amulet" then
         return amulet.spawn(game.amulets, item, x, y)
@@ -118,7 +142,7 @@ function items.nearest(game, self)
     local me = world.character(self)
     local best, best_d
     for _, id in ipairs(world.bodies_in(math.floor(me.x), math.floor(me.y), items.reach)) do
-        if game.bottles[id] or game.scrolls[id] or game.amulets[id] then
+        if game.bottles[id] or game.scrolls[id] or game.amulets[id] or game.coins[id] then
             local b = world.body(id)
             local d = (b.x - me.x) ^ 2 + (b.y - me.y) ^ 2
             if not best_d or d < best_d then
@@ -127,7 +151,7 @@ function items.nearest(game, self)
         end
     end
     if best then
-        return best, game.bottles[best] or game.scrolls[best] or game.amulets[best]
+        return best, game.bottles[best] or game.scrolls[best] or game.amulets[best] or game.coins[best]
     end
     return nil
 end
@@ -139,13 +163,23 @@ function items.pick_up(game, self)
     if not id then
         return "There is nothing here to pick up."
     end
+    if item.class == "gold" then
+        game.coins[id] = nil
+        world.remove_body(id)
+        game.gold = game.gold + item.amount
+        return "You pick up " .. item.amount .. " gold."
+    end
     for slot = 1, items.slots do
         if not game.pack[slot] then
             game.bottles[id], game.scrolls[id], game.amulets[id] = nil, nil, nil
             world.remove_body(id)
-            item.cells = nil
+            item.cells, item.by = nil, nil
             game.pack[slot] = item
-            return "You pick up " .. items.name(game, item) .. " (" .. slot .. ")."
+            local name = "You pick up " .. items.name(game, item) .. " (" .. slot .. ")."
+            if item.owner then
+                return name .. " For you, " .. item.price .. " gold."
+            end
+            return name
         end
     end
     return "Your pack is full."
@@ -155,7 +189,7 @@ end
 -- cells, cut by a sword, breaks. Returns the items of the bottles that broke, with where.
 function items.tidy(game)
     local broke = {}
-    for _, lying in ipairs({ game.scrolls, game.amulets }) do
+    for _, lying in ipairs({ game.scrolls, game.amulets, game.coins }) do
         for id in pairs(lying) do
             if not world.body(id) then
                 lying[id] = nil

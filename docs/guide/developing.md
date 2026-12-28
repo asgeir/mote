@@ -89,6 +89,9 @@ The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example gam
   acid slimes. Seeing the player, they come after them and bite, but don't walk off a
   drop they couldn't climb back up unless the player is below; the sword, fire, acid
   and poison kill them.
+  Some floors have a shop, and some a lost adventurer: T talks to them. An adventurer
+  asked comes along and fights beside the player; a shopkeeper sells for gold, buys
+  what is put down in its shop, and turns on a thief. M lists every creature's mind.
 
 The game is its Lua scripts, in `examples/roguelike/scripts/`; it takes the sandbox's
 options.

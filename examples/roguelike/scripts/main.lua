@@ -4,6 +4,7 @@
 -- and monsters (design 0013) there. They dive, and the fountains have drains (design
 -- 0014). The amulet lies on floor 5: carried back up to the first level, it wins the
 -- run. The floors are kept as the player left them, and the stairs go up (design 0016).
+-- There are people too (design 0018): a lost adventurer who follows, and shops.
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up
@@ -13,7 +14,9 @@
 --   Down or S, at the stairs: go down; elsewhere, in liquid, dive (design 0014)
 --   Up or W, at the archway where a floor starts: go up
 --   R, once dead or once the run is won: start the next run, a new dungeon
---   M: show or hide the monsters' minds: each one's goal and plan (design 0017)
+--   T: talk to the person nearest: ask an adventurer to follow or wait, pay a
+--      shopkeeper, or sell it what you put down in its shop (design 0018)
+--   M: show or hide the creatures' minds: each one's goal and plan (design 0017)
 --
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
 
@@ -24,7 +27,9 @@ local potions = require("potions")
 local floor = require("floor")
 local items = require("items")
 local scrolls = require("scrolls")
+local creatures = require("creatures")
 local monsters = require("monsters")
+local people = require("people")
 local amulet = require("amulet")
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
@@ -40,6 +45,7 @@ local player = {
     height = 16,
     step = 4,
 }
+creatures.player = player
 
 local left = { A = true, Left = true }
 local right = { D = true, Right = true }
@@ -67,7 +73,9 @@ local function fresh()
     game.bottles = {} -- the bottles in the world, lying or flying, by id
     game.scrolls = {} -- the scrolls in the world, by id
     game.amulets = {} -- the amulet, while it lies in the world, by id
-    game.monsters = {} -- the monsters, by their characters' ids
+    game.creatures = {} -- monsters and people, by their characters' ids (design 0018)
+    game.coins = {} -- the gold lying in the world, by id
+    game.gold = 50
     game.facing = 1
     game.pointer = nil
     game.swing = nil
@@ -120,7 +128,8 @@ local function alive()
 end
 
 -- What of the floor in play lives in Lua: kept with its world when the player leaves it.
-local held_with_floor = { "floor", "stairs", "up", "door", "bottles", "scrolls", "amulets", "monsters" }
+local held_with_floor = { "floor", "stairs", "up", "door", "bottles", "scrolls", "amulets", "coins",
+    "creatures" }
 
 -- A floor not seen before in this run, made in the cleared world (design 0011, D4).
 local function make_floor(depth)
@@ -129,7 +138,7 @@ local function make_floor(depth)
     game.stairs = game.floor.stairs
     game.up = game.floor.start
     game.door = nil
-    game.bottles, game.scrolls, game.amulets, game.monsters = {}, {}, {}, {}
+    game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
     items.place(game, game.floor.items, game.seed, depth)
     if game.floor.amulet then
         local item = {}
@@ -138,11 +147,37 @@ local function make_floor(depth)
         end
         amulet.spawn(game.amulets, item, game.floor.amulet.x, game.floor.amulet.y)
     end
-    monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start)
+    local taken = people.place(game, game.floor, game.seed, depth)
+    monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start, taken)
 end
 
 local function spawn_player(x, y)
     game.player = world.spawn_character(x, y, player)
+end
+
+creatures.stairs = 24 -- how near a follower must be to take the stairs too, in cells
+
+-- The followers near the player, out of the world, to come with them (design 0018, D8):
+-- their records, with nothing of this floor's in them.
+local function followers_near()
+    local me = world.character(game.player)
+    local out, ids = {}, {}
+    for id in pairs(game.creatures) do
+        ids[#ids + 1] = id
+    end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        local c, you = game.creatures[id], world.character(id)
+        if c.leader == "player" and not c.waiting and you
+            and (you.x - me.x) ^ 2 + (you.y - me.y) ^ 2 <= creatures.stairs ^ 2 then
+            game.creatures[id] = nil
+            world.remove_body(id)
+            c.foe, c.seen, c.target, c.plan, c.path, c.goal = nil, nil, nil, nil, nil, nil
+            c.grudges = { player = c.grudges.player }
+            out[#out + 1] = c
+        end
+    end
+    return out
 end
 
 -- To the floor at `depth`, up or down the stairs (design 0016, D2, D3). The floor left is
@@ -151,6 +186,7 @@ end
 -- up; up, at its stairs down.
 local function go(depth)
     local from = game.depth
+    local coming = followers_near()
     world.remove_body(game.player)
     local kept = {}
     for _, k in ipairs(held_with_floor) do
@@ -168,6 +204,11 @@ local function go(depth)
     end
     local at = depth > from and game.up or game.stairs
     spawn_player(at.x, at.y)
+    for i, c in ipairs(coming) do
+        local id = world.spawn_character(at.x + (i % 2 == 1 and -1 or 1) * (6 + 4 * i), at.y,
+            creatures.kinds[c.kind].def)
+        game.creatures[id] = c
+    end
     game.swing = nil
     game.broken = nil
     local name = depth == 0 and "the first level" or ("floor " .. depth)
@@ -182,6 +223,9 @@ end
 -- A bottle broke at (x, y): seeing what it spilled identifies its kind (D4).
 local function broke(item, x, y)
     game.broken = { x = x, y = y, potion = item.kind }
+    if item.owner and item.by == game.player then
+        people.charge(game, item) -- the shop's, thrown by the player (design 0018, D7)
+    end
     local was = items.name(game, item)
     if items.learn(game, item) then
         game.message = capital(was) .. " was " .. item.kind .. "."
@@ -202,6 +246,9 @@ local function use()
         return
     end
     game.pack[game.chosen] = nil
+    if item.owner then
+        people.charge(game, item) -- used up, unpaid for (design 0018, D7)
+    end
     local was = items.name(game, item)
     if item.class == "potion" then
         game.health = game.health - potions.drink(potions.kind(item.kind), game.stains)
@@ -255,6 +302,8 @@ function on_event(e)
         end
         if e.key == "M" then
             game.show_minds = not game.show_minds
+        elseif e.key == "T" then
+            game.message = people.talk(game)
         elseif e.key == "F" then
             game.swing = sword.start(game.swing, aim())
         elseif picks[e.key] then
@@ -281,6 +330,8 @@ function on_hit(e)
     local item = potions.on_hit(game.bottles, e)
     if item then
         broke(item, e.x, e.y)
+        -- A bottle that hits a creature: a grudge against who threw it (design 0018, D9).
+        creatures.wrong(game, e.other, item.by)
     end
 end
 
@@ -304,7 +355,7 @@ function on_tick()
             broke(b.item, b.x, b.y)
         end
     end
-    monsters.tick(game, player)
+    creatures.tick(game)
     local me = world.character(game.player)
     if not me then
         return
@@ -334,30 +385,38 @@ function on_tick()
     end
     -- Down dives, held, away from the stairs (design 0014, D2); in the air it does nothing.
     world.steer(game.player, throttle, any(up), any(down) and not at_stairs())
-    -- The sword hurts a monster once a swing (design 0013, D5).
+    -- The sword hurts a creature once a swing (design 0013, D5), and it holds a grudge
+    -- (design 0018, D9).
     for _, id in ipairs(sword.update(game.swing, game.player)) do
         game.swing.hurt = game.swing.hurt or {}
         if not game.swing.hurt[id] then
             game.swing.hurt[id] = true
-            monsters.hurt(game, id, monsters.sword)
+            monsters.hurt(game, id, monsters.sword, game.player)
         end
     end
 end
 
--- The monsters' minds (design 0017, D8): each one's kind, goal, plan and running state.
+-- The creatures' minds (design 0017, D8): each one's kind, side, goal, plan and running
+-- state, its foe and its leader (design 0018).
 local function show_minds()
     ui.window("Minds", 10, 300)
     local ids = {}
-    for id in pairs(game.monsters) do
+    for id in pairs(game.creatures) do
         ids[#ids + 1] = id
     end
     table.sort(ids)
     if #ids == 0 then
-        ui.text("No monsters on this floor.")
+        ui.text("No one on this floor.")
     end
     for _, id in ipairs(ids) do
-        local m = game.monsters[id]
-        local line = id .. " " .. m.kind .. ": " .. m.state
+        local m = game.creatures[id]
+        local line = id .. " " .. m.kind .. " (" .. m.side .. "): " .. m.state
+        if m.foe then
+            line = line .. ", after " .. tostring(m.foe)
+        end
+        if m.leader then
+            line = line .. (m.waiting and ", waiting for " or ", following ") .. tostring(m.leader)
+        end
         if m.state == "awake" then
             line = line .. ", " .. (m.goal or "no goal") .. " by " .. table.concat(m.plan or {}, ", ")
                 .. " (" .. table.concat(m.path or {}, "/") .. ")"
@@ -380,14 +439,17 @@ function on_ui()
     ui.bar("Health", game.health / 100)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
+    local owed = game.floor and game.floor.shop and people.owed(game, game.floor.shop.keeper) or 0
+    ui.text("Gold: " .. game.gold .. (owed > 0 and (", owing " .. owed) or ""))
     for slot = 1, items.slots do
         local item = game.pack[slot]
         if item or slot == game.chosen then
             ui.text((slot == game.chosen and "> " or "  ") .. slot .. " "
-                .. (item and items.name(game, item) or "(empty)"))
+                .. (item and items.name(game, item) or "(empty)")
+                .. (item and item.owner and (", unpaid, " .. item.price .. " gold") or ""))
         end
     end
-    ui.text("1-9 choose, G picks up, E uses, Q throws")
+    ui.text("1-9 choose, G picks up, E uses, Q throws, T talks")
     if game.message then
         ui.text(game.message)
     end
