@@ -402,6 +402,27 @@ struct World::Impl
     /// (D3).
     void shown_flames(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> flames) const;
     void flames_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+    /// What covers each cell from (x0, y0), w × h, for World::shown's medium image (design
+    /// 0031): the medium's material, or `no_medium`; whether the cell is at a liquid's
+    /// surface, with no medium of its own above it; and the x of the cell of the medium on
+    /// its row whose light it takes, its own or, for a body's, the one beside the body.
+    struct Medium
+    {
+        MaterialId material;
+        bool surface;
+        int lit_from;
+    };
+    static constexpr MaterialId no_medium = 0xffff;
+    void media(int x0, int y0, int w, int h, std::vector<Medium> &out) const;
+    /// One row of media() from x0, w cells: each cell's medium, or `no_medium`, and the x
+    /// it takes its light from.
+    void media_row(int x0, int w, int y, std::vector<MaterialId> &row,
+                   std::vector<int> &from) const;
+    /// The medium, and the x it is lit from, of a run of body cells from x `a` to `b` on
+    /// row `y`: `no_medium` unless the run is inside one (D2).
+    std::pair<MaterialId, int> run_medium(int a, int b, int y) const;
+    /// World::shown's medium image, where the sight shows it (design 0031).
+    void shown_medium(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> medium) const;
 
     void coat(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
     std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;

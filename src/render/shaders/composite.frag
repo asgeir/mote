@@ -2,7 +2,8 @@
 // camera's scale, offset and turn, through sharp bilinear filtering, so cells stay crisp at
 // any scale and offset. It draws into the scene, lit and not yet toned, and the cells' own
 // glow into a second target, for the glow's passes (design 0026, D1, D2), and the kept
-// flame image over both, smoothly, as one body (design 0027, D1). SDL's GPU API
+// flame image over both, smoothly, as one body (design 0027, D1), with the medium the cells
+// are in mixed over them before (design 0031). SDL's GPU API
 // puts a fragment shader's samplers in set 2 and its uniform buffers in set 3.
 #version 450
 
@@ -17,6 +18,8 @@ layout(set = 2, binding = 2) uniform sampler2D glow;
 layout(set = 2, binding = 3) uniform sampler2D offsets;
 // The flames, kept from frame to frame and fading, in light's units (design 0027, D1, D2).
 layout(set = 2, binding = 4) uniform sampler2D flames;
+// What covers each cell (design 0031): its colour, lit, times its covering, and its covering.
+layout(set = 2, binding = 5) uniform sampler2D medium;
 
 layout(set = 3, binding = 0, std140) uniform Composite
 {
@@ -101,12 +104,19 @@ void main()
     const float a = smooth_at(light, place).a;
     const float seen = clamp(a * 2.0 - 1.0, 0.0, 1.0);
     const float known = clamp(a * 2.0, 0.0, 1.0);
+    // The medium over the cells and the bodies in it, smoothly, already lit, and
+    // remembered as the cells are (design 0031, D3).
+    const vec4 m = smooth_at(medium, place);
+    const float m_grey = dot(m.rgb, vec3(0.2126, 0.7152, 0.0722));
+    const vec3 m_remembered =
+            mix(m.rgb, vec3(m_grey), u.memory.y) * u.memory.x * u.memory_tint.rgb;
+    const vec3 base = mix(remembered, lit, seen) * (1.0 - m.a) + mix(m_remembered, m.rgb, seen);
     // The flames are drawn over what is there, hiding it where they cover it, so smoke in
     // a flame doesn't show through (design 0027, D1, D5); and added to the glow's source,
     // so the halo follows their body (D4). A lone flame cell's B-spline covers less than
     // half its cell: twice that is whole.
     const vec4 flame = smooth_at(flames, place);
     const float covered = clamp(flame.a * 2.0, 0.0, 1.0);
-    scene = vec4(mix(remembered, lit, seen) * known * (1.0 - covered) + flame.rgb, 1.0);
+    scene = vec4(base * known * (1.0 - covered) + flame.rgb, 1.0);
     given = vec4(texture(glow, uv).rgb + flame.rgb, 1.0);
 }

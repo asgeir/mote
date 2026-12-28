@@ -198,7 +198,9 @@ resolution, `render.scene`, the picture before its last pass, untoned and clippe
 1, and `render.glow`, the glow added to it, at half the resolution ([design
 0026](../design/0026-post-processing.md)); and `render.flames`, the flames' image as the
 renderer keeps it, at a pixel a cell, clipped at 1 ([design
-0027](../design/0027-fire-that-holds-together.md)). Sonde saves each in
+0027](../design/0027-fire-that-holds-together.md)); and `render.medium`, what covers each
+cell, its colour lit and times its covering, at a pixel a cell ([design
+0031](../design/0031-liquids-and-gases-drawn-as-a-medium.md)). Sonde saves each in
 `.sonde/state/<app>/images/`. The `camera` object shows the view and moves it, and
 `renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux), how many levels
 the glow has and the first that adds at this zoom, and the camera's look, whose fields

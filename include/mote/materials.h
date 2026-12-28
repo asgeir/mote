@@ -135,6 +135,10 @@ struct MaterialDef
     /// that the air round a fire glows (design 0021, D4). By default, by its state: solids
     /// and powders 0, liquids 0.1, gases 0.08, and gases that dim light (smoke, steam) 0.3.
     std::optional<float> haze = { };
+    /// How much a liquid or a gas covers what is in it, from 0 (not at all, the default) to
+    /// 1 (hides it): drawn over its own cells and over the cells of a body inside it, in its
+    /// mean colour, so the body looks in it (design 0031, D3, D6).
+    float covering = 0;
     /// For a gas, the chance a tick that a cell rises, from 0 to 1 (design 0022, D1). By
     /// default, the lighter it is than air the more readily: 1 − its density ÷ air's, at
     /// least 0.2.

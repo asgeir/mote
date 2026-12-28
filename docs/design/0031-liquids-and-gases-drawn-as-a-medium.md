@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0031: liquids and gases drawn as a medium" (2026-12-28) |
 | **Updates** | [0023](0023-how-materials-look.md) (a material's look gains a covering) |
 | **Related** | [0015](0015-water-flows-round-bodies.md) (what a body displaces), [0026](0026-post-processing.md) (the composite and its passes), [0027](0027-fire-that-holds-together.md) (fire drawn as one body) |
 
@@ -201,6 +202,40 @@ body in a medium. The GPU does four more bilinear samples a pixel in the composi
   by default, if water still looks too still.
 - **A character's eyes under water:** whether sight should change when its head is in a
   medium is for a design about sight.
+
+## Implementation notes
+
+"Implement design 0031: liquids and gases drawn as a medium" (2026-12-28):
+
+- **The coverings are set in the standard materials,** in the engine's
+  `src/world/materials.cpp`, not the roguelike's: water, oil, smoke and steam are the
+  engine's, and the roguelike starts from them. The values are D6's.
+- **A body's covered cell is lit as the medium's cell beside it,** not as itself. As
+  first built, the covering was multiplied by the cell's own light, as the Design
+  section says. In the roguelike's pool, through Sonde, a stone box sunk to the bottom
+  then drew as a dark hole: a stone body passes no light, so its cells' light is near 0,
+  and the water in front of it was as dark. Now the CPU lights the covering by the light
+  of the medium cell it found along the row, and the composite uses it as it comes.
+- **The image is premultiplied:** its colour is times its covering, so the B-spline fades
+  it to nothing at its edge rather than towards black.
+- **The wall case is simpler than D2 said.** A run of body cells is covered when the
+  medium is on both sides, or on one side with a solid, a powder or the world's edge on
+  the other. The check of the cell above the body's edge isn't needed: above the
+  surface, the row has air on the other side, so it isn't covered. There is no 64-cell
+  limit; the look along a row stops at the run's end.
+- **Only a liquid has a surface line,** 1.35 times as bright, on a cell whose cell above
+  isn't the same medium. A gas has no surface.
+- **Where remembered, a cell is covered by the remembered material alone,** at the
+  remembered light, so a body that was in a pool isn't remembered in it.
+- **Smoke still reads as specks.** Its cells show through its covering (D3), and its
+  colour, 40, is close to the air's, 18, so the covering barely shows over the dark and
+  the specks dominate. Drawing a covering gas's own cells as air, as flames are (design
+  0027, D3), was tried and left out: the smoke then almost vanished. A gas that reads
+  as a cloud needs its colour and covering tuned by eye, and perhaps its haze; that is
+  for the maintainer to settle.
+- **Sight still hides a sunk body's inside.** Sight treats a body as a wall, so a box
+  under water shows its faces and is black within, covering and all. That is design
+  0020's rule, unchanged here.
 
 ## References
 

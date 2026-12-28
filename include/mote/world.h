@@ -378,11 +378,18 @@ public:
     /// for none: the air over heat wavers sideways (D8). A flame's cells are shown as air
     /// (design 0027, D3); given `flames`, four half floats a cell, it gets each flame cell's
     /// colour by its age, flickered, where it shows as glow does, and black elsewhere (D1,
-    /// D2), for the renderer to draw as one body.
+    /// D2), for the renderer to draw as one body. Given `medium`, four half floats a cell,
+    /// it gets what covers each cell (design 0031): the covering material's mean colour,
+    /// lit, brighter at a liquid's surface, times its covering, and its covering in alpha.
+    /// A body's cell is lit as the medium's cell beside it on its row. A material that covers
+    /// covers its own cells, and a body's cells along a row where it is on both sides of
+    /// the body, or on one side with a solid on the other. Where a cell is seen, or with
+    /// the sight off or dimmed outside, as it is now; where remembered, by the remembered
+    /// material alone; 0 where unknown.
     void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                std::span<std::uint16_t> light, std::span<std::uint8_t> relief = { },
                std::span<std::uint16_t> glow = { }, std::span<std::uint8_t> offsets = { },
-               std::span<std::uint16_t> flames = { }) const;
+               std::span<std::uint16_t> flames = { }, std::span<std::uint16_t> medium = { }) const;
 
     /// Writes each cell's colour, row by row from the top: width() × height() of them.
     void colour(std::span<std::uint32_t> rgba) const;

@@ -179,11 +179,12 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
       m_light_readback(std::make_unique<Readback>(device)),
       m_scene_readback(std::make_unique<Readback>(device)),
       m_glow_readback(std::make_unique<Readback>(device)),
-      m_flames_readback(std::make_unique<Readback>(device))
+      m_flames_readback(std::make_unique<Readback>(device)),
+      m_medium_readback(std::make_unique<Readback>(device))
 {
     const std::array<SDL_GPUTextureFormat, 2> two{ hdr, hdr };
     m_composite =
-            pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl, 5, two);
+            pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl, 6, two);
     m_down_pipeline = pipeline(device, shaders::glow_down_frag_spv, shaders::glow_down_frag_msl, 1,
                                std::span(two).first(1));
     m_up_pipeline = pipeline(device, shaders::glow_up_frag_spv, shaders::glow_up_frag_msl, 2,
@@ -215,14 +216,15 @@ WorldRenderer::~WorldRenderer()
     m_scene_readback.reset();
     m_glow_readback.reset();
     m_flames_readback.reset();
-    for (SDL_GPUTransferBuffer *b :
-         { m_upload, m_light_upload, m_glow_upload, m_offsets_upload, m_flame_upload }) {
+    m_medium_readback.reset();
+    for (SDL_GPUTransferBuffer *b : { m_upload, m_light_upload, m_glow_upload, m_offsets_upload,
+                                      m_flame_upload, m_medium_upload }) {
         if (b != nullptr)
             SDL_ReleaseGPUTransferBuffer(m_device, b);
     }
     release_targets();
     for (SDL_GPUTexture **t : { &m_texture, &m_light, &m_glow_cells, &m_offsets, &m_flame_cells,
-                                m_kept.data(), &m_kept[1], &m_black }) {
+                                &m_medium, m_kept.data(), &m_kept[1], &m_black }) {
         release(m_device, *t);
     }
     if (m_sampler != nullptr)
@@ -244,7 +246,7 @@ void WorldRenderer::grow(int width, int height)
     const int w = std::max(m_capacity_w, round_up(width));
     const int h = std::max(m_capacity_h, round_up(height));
     for (SDL_GPUTexture **t : { &m_texture, &m_light, &m_glow_cells, &m_offsets, &m_flame_cells,
-                                m_kept.data(), &m_kept[1] }) {
+                                &m_medium, m_kept.data(), &m_kept[1] }) {
         release(m_device, *t);
     }
     m_texture = texture(m_device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
@@ -254,6 +256,7 @@ void WorldRenderer::grow(int width, int height)
     m_offsets =
             texture(m_device, SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
     m_flame_cells = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+    m_medium = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
     for (SDL_GPUTexture *&t : m_kept) {
         t = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
                     w, h);
@@ -344,8 +347,9 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
     m_glow_halves.resize(4 * n);
     m_offset_codes.resize(n);
     m_flame_halves.resize(4 * n);
+    m_medium_halves.resize(4 * n);
     world.shown(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba, m_halves, m_relief, m_glow_halves,
-                m_offset_codes, m_flame_halves);
+                m_offset_codes, m_flame_halves, m_medium_halves);
     const auto send = [&](SDL_GPUTransferBuffer *&buffer, std::uint32_t &capacity, const void *data,
                           std::uint32_t bytes, SDL_GPUTexture *texture) {
         if (bytes > capacity) {
@@ -384,6 +388,8 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
          static_cast<std::uint32_t>(m_offset_codes.size()), m_offsets);
     send(m_flame_upload, m_flame_upload_bytes, m_flame_halves.data(),
          static_cast<std::uint32_t>(m_flame_halves.size() * sizeof(std::uint16_t)), m_flame_cells);
+    send(m_medium_upload, m_medium_upload_bytes, m_medium_halves.data(),
+         static_cast<std::uint32_t>(m_medium_halves.size() * sizeof(std::uint16_t)), m_medium);
 }
 
 /// This frame's flame cells added to what was kept, faded by the frame's time, read at the
@@ -456,12 +462,13 @@ void WorldRenderer::render(SDL_GPUCommandBuffer *commands, const World &world, c
     }
     SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, targets.data(), 2, nullptr);
     SDL_BindGPUGraphicsPipeline(pass, m_composite);
-    const std::array<SDL_GPUTextureSamplerBinding, 5> bindings{ { { m_texture, m_sampler },
+    const std::array<SDL_GPUTextureSamplerBinding, 6> bindings{ { { m_texture, m_sampler },
                                                                   { m_light, m_sampler },
                                                                   { m_glow_cells, m_sampler },
                                                                   { m_offsets, m_sampler },
-                                                                  { flames, m_sampler } } };
-    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 5);
+                                                                  { flames, m_sampler },
+                                                                  { m_medium, m_sampler } } };
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 6);
     SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
@@ -559,6 +566,10 @@ void WorldRenderer::capture(SDL_GPUCopyPass *copy)
     if (m_kept_valid && m_flames_readback->asked()) {
         region.texture = m_kept.at(static_cast<std::size_t>(m_kept_now));
         m_flames_readback->download(copy, region, hdr);
+    }
+    if (m_medium_readback->asked()) {
+        region.texture = m_medium;
+        m_medium_readback->download(copy, region, hdr);
     }
 }
 

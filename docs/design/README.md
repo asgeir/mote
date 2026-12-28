@@ -41,4 +41,4 @@ new one that updates or supersedes it.
 | [0028](0028-liquids-that-settle.md) | Liquids that settle | Implemented | 2026-12-28 |
 | [0029](0029-faster-ci.md) | Faster CI | Implemented | 2026-12-28 |
 | [0030](0030-a-structure-for-the-source-files.md) | A structure for the source files | Implemented | 2026-12-28 |
-| [0031](0031-liquids-and-gases-drawn-as-a-medium.md) | Liquids and gases drawn as a medium | Accepted | |
+| [0031](0031-liquids-and-gases-drawn-as-a-medium.md) | Liquids and gases drawn as a medium | Implemented | 2026-12-28 |

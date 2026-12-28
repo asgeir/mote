@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
+  design 0031 in the roguelike, the pool was out of the player's view, so it was drawn
+  dimmed and couldn't be judged. `sonde --app roguelike call object_set
+  '{"object":"sight","property":"following","value":8}'` answered "couldn't set
+  'following'", though Lua's `sight.follow` can be set; and no Lua call moves a body, so
+  the player couldn't be put in the pool either. The workaround was a viewpoint from Lua,
+  `sight:viewpoint{x=300, y=345, radius=80}`. A fix: make the `sight` object's
+  `following` writable, as `sight.follow` is, and bind a `world.move_body(id, x, y)`
+  for tests and debugging; the second changes the Lua API, so it needs a design.
 - **2026-12-28: Neither Lua nor Sonde can list the specks, only count them.** Checking
   design 0027's sparks, whether they start with the flame's speed and whether they gather
   under the roguelike's lintel, `world.specks()` in Lua failed: `World::specks()` is in
@@ -33,7 +42,10 @@ the entry links to it.
   `Materials` can only add: there is no way to give the standard water an `emits`. So
   the standard fire and embers throw sparks for every game, and no game's water mists. A
   fix: `Materials::edit(name)`, returning the `MaterialDef` to change before a World is
-  made from it; it changes the C++ API, so it needs a design.
+  made from it; it changes the C++ API, so it needs a design. A second case, design 0031: its
+  coverings were meant for the roguelike's `materials.cpp`, but water, oil, smoke and
+  steam are the standard ones, so they went into `standard_materials()` and every game
+  gets them.
 
 - **2026-12-28: Sonde: `sonde marks` names the app differently from every other
   command.** Timing the roguelike's frame, `sonde marks roguelike` failed with "APP is

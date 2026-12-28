@@ -723,7 +723,7 @@ Sonde::PortObject renderer_object(const std::string &backend, const WorldRendere
                                      { "passes",
                                        std::string("render.cells, render.light, render.relief, "
                                                    "render.wind, render.scene, render.glow, "
-                                                   "render.flames") },
+                                                   "render.flames, render.medium") },
                                      { "cells_wide", renderer.cells_wide() },
                                      { "cells_high", renderer.cells_high() },
                                      { "glow_levels", renderer.glow_levels() },
@@ -1048,6 +1048,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
     }));
     // The flame image as kept, at a texel a cell, clipped to 1 (design 0027, D1).
     d->port.addSurface(pass("render.flames", renderer.flames(), in_cells));
+    // What covers each cell, premultiplied by its covering (design 0031).
+    d->port.addSurface(pass("render.medium", renderer.medium(), in_cells));
     // Relief's shading, grey, from the CPU's copy (design 0023, D6).
     d->port.addSurface(Sonde::Surface{
             .name = "render.relief",
@@ -1129,6 +1131,7 @@ void Introspection::hide_surfaces()
     d->port.removeSurface("render.scene");
     d->port.removeSurface("render.glow");
     d->port.removeSurface("render.flames");
+    d->port.removeSurface("render.medium");
     if (d->camera)
         d->port.removeObject(*d->camera);
     if (d->renderer)

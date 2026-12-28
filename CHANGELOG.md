@@ -242,6 +242,16 @@ What changed in each release of Mote. The design documents in
   remembered in blue-grey, and the potion of darkvision brightens the picture in green.
 
 ### Changed
+
+- Liquids and gases are drawn as a medium ([design
+  0031](docs/design/0031-liquids-and-gases-drawn-as-a-medium.md)): `MaterialDef::covering`,
+  from 0 to 1, draws a translucent layer of the material's mean colour, smoothed, over its
+  own cells and over the cells of a body inside it, so a box or a character in water
+  looks in it rather than cut out of it. A body's cell is inside where the medium is on
+  both sides of it along its row, or on one side with a solid on the other; the covering
+  there is lit as the medium beside it. A liquid's top is drawn brighter. Water covers by
+  0.45, oil 0.7, smoke 0.35 and steam 0.25. `World::shown` gives the image, and Sonde's
+  `render.medium` shows it.
 - The engine's sources are in eight directories by subsystem: `src/world/`, `bodies/`,
   `light/`, `render/`, `scripting/`, `loop/`, `introspection/` and `base/` ([design
   0030](docs/design/0030-a-structure-for-the-source-files.md)). A check keeps the

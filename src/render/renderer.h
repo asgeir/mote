@@ -56,6 +56,8 @@ public:
     Readback &glow() noexcept { return *m_glow_readback; }
     /// The kept flame image, at a texel a cell, for Sonde's "render.flames" (design 0027).
     Readback &flames() noexcept { return *m_flames_readback; }
+    /// The medium image, at a texel a cell, for Sonde's "render.medium" (design 0031).
+    Readback &medium() noexcept { return *m_medium_readback; }
     /// The scene's size, in pixels, and the glow's, half that.
     int scene_wide() const noexcept { return m_target_w; }
     int scene_high() const noexcept { return m_target_h; }
@@ -94,6 +96,7 @@ private:
     SDL_GPUTexture *m_glow_cells = nullptr; ///< Four half floats a cell (design 0026, D2).
     SDL_GPUTexture *m_offsets = nullptr; ///< A byte a cell (design 0026, D8).
     SDL_GPUTexture *m_flame_cells = nullptr; ///< Four half floats a cell (design 0027, D1).
+    SDL_GPUTexture *m_medium = nullptr; ///< Four half floats a cell (design 0031).
     /// The kept flame image, two to swap: `m_kept_now` is this frame's. `m_kept_valid` is
     /// false until one is drawn, and after they are made anew; the previous image's origin
     /// and size, in cells.
@@ -132,6 +135,9 @@ private:
     SDL_GPUTransferBuffer *m_flame_upload = nullptr;
     std::uint32_t m_flame_upload_bytes = 0;
     std::vector<std::uint16_t> m_flame_halves;
+    SDL_GPUTransferBuffer *m_medium_upload = nullptr;
+    std::uint32_t m_medium_upload_bytes = 0;
+    std::vector<std::uint16_t> m_medium_halves;
     std::vector<std::uint8_t> m_relief;
     int m_rect_x = 0; ///< The cell image's origin in the world.
     int m_rect_y = 0;
@@ -142,6 +148,7 @@ private:
     std::unique_ptr<Readback> m_scene_readback;
     std::unique_ptr<Readback> m_glow_readback;
     std::unique_ptr<Readback> m_flames_readback;
+    std::unique_ptr<Readback> m_medium_readback;
 };
 
 } // namespace mote

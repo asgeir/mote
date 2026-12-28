@@ -168,8 +168,9 @@ bool near(std::uint32_t a, std::uint32_t b, int by = 1)
 }
 
 /// A world of one chunk, 64 × 64 cells: stone below row 40, sand on it, water beside.
-/// The standard materials and "rock", a stone with no relief or rims (design 0023), so
-/// that what the composite draws is the cell image's colour, unshaded.
+/// The standard materials and "rock", a stone with no relief or rims (design 0023), and
+/// "clear", water with no covering (design 0031), so that what the composite draws is the
+/// cell image's colour, unshaded.
 const mote::Materials &flat_materials()
 {
     static const mote::Materials materials = [] {
@@ -178,6 +179,10 @@ const mote::Materials &flat_materials()
                 .state = mote::State::solid,
                 .density = 2.5f,
                 .colours = { mote::rgb(110, 110, 116), mote::rgb(100, 100, 106) } });
+        m.add({ .name = "clear",
+                .state = mote::State::liquid,
+                .colours = { mote::rgb(46, 104, 196), mote::rgb(52, 112, 204) },
+                .spread = 5 });
         // A lamp: a solid that glows, for the glow's tests (design 0026, D2).
         m.add({ .name = "lamp",
                 .state = mote::State::solid,
@@ -202,7 +207,7 @@ World scene()
     const auto id = [&world](const char *name) { return world.materials().id(name); };
     world.fill_rect(0, 40, 63, 63, id("rock"));
     world.fill_rect(10, 30, 30, 39, id("sand"));
-    world.fill_rect(40, 30, 60, 39, id("water"));
+    world.fill_rect(40, 30, 60, 39, id("clear"));
     return world;
 }
 
@@ -607,4 +612,61 @@ TEST_CASE("a flame draws only where it is seen, and fades after it goes", "[rend
     world.step();
     REQUIRE_FALSE(world.sight().seen(32, 20));
     CHECK(red(whole(gpu, renderer, world, 4, 10)) <= 1);
+}
+
+TEST_CASE("a body in water is drawn in it, its cells under the water's colour, and one out "
+          "of it isn't",
+          "[renderer][medium]")
+{
+    // Design 0031, D1 to D3: a pool of water between the world's edges, a box of rock in
+    // it and one on the floor beyond, all lit at 1.
+    World world(flat_materials(), 1, 1, 7);
+    const auto id = [&world](const char *name) { return world.materials().id(name); };
+    world.fill_rect(0, 50, 63, 63, id("rock"));
+    world.fill_rect(0, 10, 40, 49, id("rock"));
+    world.fill_rect(41, 10, 63, 49, id("water"));
+    world.spawn_box(48, 30, 8, 8, id("rock"));
+    world.fill_rect(0, 0, 40, 9, id("air"));
+    world.spawn_box(10, 2, 6, 6, id("rock"));
+    world.step();
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    const Image frame = whole(gpu, renderer, world, 4);
+    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(64 * 64));
+    world.colour(rgba);
+    const auto cell = [&](int x, int y) { return rgba[static_cast<std::size_t>(y * 64 + x)]; };
+    const auto at = [&](int x, int y) { return pixel(frame, x * 4 + 2, y * 4 + 2); };
+    // The water's mean colour (design 0031, D6), and a colour covered by it by 0.45.
+    const std::array<float, 3> mean{ (46 + 52 + 42) / 3.0f, (104 + 112 + 98) / 3.0f,
+                                     (196 + 204 + 188) / 3.0f };
+    const auto under = [&](std::uint32_t c) {
+        std::uint32_t out = 0xff000000U;
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto own = static_cast<float>(c >> (8 * i) & 0xffU);
+            const float mixed = own * 0.55f + mean.at(i) * 0.45f;
+            out |= static_cast<std::uint32_t>(std::lround(mixed)) << (8 * i);
+        }
+        return out;
+    };
+    // Find the box in the water: the first rock cell along row 34 past the terrain.
+    int box = -1;
+    for (int x = 42; x < 64 && box < 0; ++x) {
+        if (world.material_at(x, 34) == id("rock"))
+            box = x;
+    }
+    REQUIRE(box > 0);
+    CHECK(near(at(box + 3, 34), toned(under(cell(box + 3, 34))), 2));
+    CHECK_FALSE(near(at(box + 3, 34), toned(cell(box + 3, 34)), 4));
+    // The water itself, deep in it, is covered by its own colour.
+    CHECK(near(at(60, 45), toned(under(cell(60, 45))), 2));
+    // The terrain beside and under it, and the box in the air, are not.
+    CHECK(near(at(30, 30), toned(cell(30, 30)), 1));
+    CHECK(near(at(52, 58), toned(cell(52, 58)), 1));
+    int dry = -1;
+    for (int y = 0; y < 10 && dry < 0; ++y) {
+        if (world.material_at(12, y) == id("rock"))
+            dry = y;
+    }
+    REQUIRE(dry >= 0);
+    CHECK(near(at(12, dry + 2), toned(cell(12, dry + 2)), 1));
 }
