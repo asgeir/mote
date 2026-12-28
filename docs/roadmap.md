@@ -30,8 +30,27 @@ changelog and the design documents keep it.
 
 ## Next
 
-A choice, still to be made: the production renderer's discussion ("Later"), or more of
-the dungeon's life.
+**The production renderer,** in five design documents, in this order, each usable on its
+own. The requirements below were settled in discussion with the maintainer
+(2026-12-28); each document takes its part of them as given.
+
+1. **The GPU renderer and the camera** ([design
+   0019](design/0019-the-gpu-renderer-and-the-camera.md)): SDL3's GPU API in place of
+   OpenGL, an image of the visible cells and a composite to the window, the camera, and
+   Sonde screenshots.
+2. **Light, sight and memory.**
+3. **How materials look,** with coatings.
+4. **Visual particles and wind.**
+5. **Post-processing.**
+
+| | Requirement |
+|---|---|
+| Light | Part of the game. Light, sight and memory are separate. The player sees what is in line of sight and lit, plus a darkvision radius, and remembers the rest, dimmed, as last seen. Monsters and people see the same way, each with a darkvision radius. Effects (potions, items, spells) change anyone's darkvision. The player's sight takes extra viewpoints (farvision, clairvoyance). Light is computed on the CPU, per cell, in colour, with the direction it comes from. |
+| Camera | Zoom by scale or by a reference size; following with an offset, a dead zone, smoothing, a lead and limits; scripted pans; shake and sway; fades and flashes. Driven from Lua and Sonde. Moves by sub-cell amounts over a crisp image at one pixel a cell. |
+| Materials | Colour, light (how much it gives off and how much it blocks), motion and surfaces. Patterns anchored to the world that bodies take with them, auto-tiling from neighbours, normal maps at cell resolution. Coatings in the simulation (moss, fungus) that grow, burn and glow, drawn by splatting. See-through materials and a background layer are later. |
+| Particles | Visual only, cell-sized, touching the grid, emitted by materials and from Lua. Spawned from a stencil or from existing cells, moved by a wind field. Hidden by sight unless they glow. They light the look only; light that matters for play rides on bodies (a thrown torch or glowstick). |
+| Post-processing | Cells and distortions crisp on the grid. Glow, tone mapping and exposure, grading, vignette and the look of memory smooth, at the screen's resolution. |
+| API | SDL3's GPU API, shaders compiled when building, ImGui's SDL GPU backend. Sonde screenshots through its readback. |
 
 ## Later
 
@@ -41,12 +60,10 @@ Each needs a design document of its own.
   0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
-- **A production renderer:** today the world is one texture, a colour per cell. A
-  renderer for the game proper would add a material system (how each material looks:
-  shading, glow, variation, transparency), visual particles (sparks, smoke, splashes
-  that are only drawn, unlike the grid's particles of [design
-  0005](design/0005-rigid-bodies.md), D7), and lighting and post-processing. Starts with
-  a discussion of the requirements, before its design document.
+- **Sound:** sound as part of the game, as light is: noise that spreads through the grid
+  and round corners, which monsters hear (footsteps, a breaking potion, an explosion),
+  and the sound the player hears. Starts with a discussion of the requirements, after
+  the renderer's documents.
 
 ## Waiting
 
