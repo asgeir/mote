@@ -417,6 +417,40 @@ TEST_CASE("shown takes how well a cell is seen, its haze, and what is out of vie
     CHECK(light[0] == 0x38cd); // 0.6, the ambient light
 }
 
+TEST_CASE("shown gives what a seen cell gives off, and black where the eye doesn't reach",
+          "[light][sight][glow]")
+{
+    // Design 0026, D2.
+    mote::World world = dark();
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(80, 150, 81, 199, id("stone")); // a wall
+    world.fill_rect(40, 199, 41, 199, id("lamp"));
+    world.fill_rect(100, 199, 101, 199, id("lamp")); // behind the wall
+    world.step();
+    std::vector<std::uint32_t> rgba(1);
+    std::vector<std::uint16_t> light(4);
+    std::vector<std::uint16_t> glow(4);
+    // The red half float's bits: 0 for none, more for more.
+    const auto glow_red = [&](int x, int y) {
+        world.shown(x, y, 1, 1, rgba, light, { }, glow);
+        return glow[0];
+    };
+    // With the sight off, every cell is seen: the lamp glows, air and stone don't.
+    CHECK(glow_red(40, 199) == 0x3c00); // 1
+    CHECK(glow[3] == 0x3c00);
+    CHECK(glow_red(50, 199) == 0);
+    CHECK(glow_red(40, 200) == 0);
+    // With the eye on the left of the wall, the lamp behind it gives nothing.
+    const mote::BodyId box = world.spawn_box(30, 192, 4, 4, id("stone"));
+    world.sight().follow = box;
+    world.step();
+    REQUIRE(world.sight().seen(40, 199));
+    REQUIRE_FALSE(world.sight().seen(100, 199));
+    CHECK(glow_red(40, 199) == 0x3c00);
+    CHECK(glow_red(100, 199) == 0);
+    CHECK(glow[3] == 0);
+}
+
 TEST_CASE("lights, the ambient light and the memory are saved with the world", "[light][saved]")
 {
     mote::World world = dark();

@@ -10,6 +10,8 @@
 #include <SDL3/SDL.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -77,12 +79,13 @@ public:
         SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
         renderer.upload(copy, world, view, width, height);
         SDL_EndGPUCopyPass(copy);
+        renderer.render(commands, world, view, width, height);
         SDL_GPUColorTargetInfo colour{ };
         colour.texture = target;
         colour.load_op = SDL_GPU_LOADOP_CLEAR;
         colour.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &colour, 1, nullptr);
-        renderer.draw(commands, pass, world, view, width, height);
+        renderer.draw(commands, pass, view);
         SDL_EndGPURenderPass(pass);
 
         Readback frame_back(device);
@@ -123,6 +126,47 @@ std::uint32_t pixel(const Image &image, int x, int y)
     return p | 0xff000000U; // the composite's alpha is 1; the cells' too
 }
 
+/// Khronos PBR Neutral as the last pass applies it, without its toe (design 0026, D4).
+std::array<float, 3> neutral(std::array<float, 3> c)
+{
+    constexpr float start = 0.76f;
+    constexpr float desaturation = 0.15f;
+    const float peak = std::max({ c[0], c[1], c[2] });
+    if (peak < start)
+        return c;
+    constexpr float d = 1 - start;
+    const float top = 1 - d * d / (peak + d - start);
+    const float g = 1 - 1 / (desaturation * (peak - top) + 1);
+    for (float &v : c)
+        v = v * top / peak * (1 - g) + top * g;
+    return c;
+}
+
+/// A cell's colour as the last pass shows it, lit at 1: toned.
+std::uint32_t toned(std::uint32_t rgba)
+{
+    std::array<float, 3> c{ };
+    for (std::size_t i = 0; i < 3; ++i)
+        c.at(i) = static_cast<float>(rgba >> (8 * i) & 0xffU) / 255;
+    c = neutral(c);
+    std::uint32_t out = 0xff000000U;
+    for (std::size_t i = 0; i < 3; ++i)
+        out |= static_cast<std::uint32_t>(std::lround(c.at(i) * 255)) << (8 * i);
+    return out;
+}
+
+/// Whether two colours are within `by` in each channel.
+bool near(std::uint32_t a, std::uint32_t b, int by = 1)
+{
+    for (unsigned i = 0; i < 3; ++i) {
+        const int ca = static_cast<int>(a >> (8 * i) & 0xffU);
+        const int cb = static_cast<int>(b >> (8 * i) & 0xffU);
+        if (std::abs(ca - cb) > by)
+            return false;
+    }
+    return true;
+}
+
 /// A world of one chunk, 64 × 64 cells: stone below row 40, sand on it, water beside.
 /// The standard materials and "rock", a stone with no relief or rims (design 0023), so
 /// that what the composite draws is the cell image's colour, unshaded.
@@ -134,6 +178,12 @@ const mote::Materials &flat_materials()
                 .state = mote::State::solid,
                 .density = 2.5f,
                 .colours = { mote::rgb(110, 110, 116), mote::rgb(100, 100, 106) } });
+        // A lamp: a solid that glows, for the glow's tests (design 0026, D2).
+        m.add({ .name = "lamp",
+                .state = mote::State::solid,
+                .density = 2.5f,
+                .colours = { mote::rgb(255, 230, 160) },
+                .glow = { 4, 3, 1 } });
         return m;
     }();
     return materials;
@@ -184,7 +234,8 @@ TEST_CASE("the cell image holds the visible cells' colours exactly", "[renderer]
     }
 }
 
-TEST_CASE("the composite draws each cell at the view's scale, crisp at its middle", "[renderer]")
+TEST_CASE("the composite draws each cell at the view's scale, crisp at its middle, toned",
+          "[renderer]")
 {
     Gpu gpu;
     WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
@@ -215,7 +266,8 @@ TEST_CASE("the composite draws each cell at the view's scale, crisp at its middl
                 const int cx = static_cast<int>(std::floor(cell.x));
                 const int cy = static_cast<int>(std::floor(cell.y));
                 INFO("scale " << scale << ", pixel " << px << ", " << py);
-                REQUIRE(pixel(frame, px, py) == expected[static_cast<std::size_t>(cy * 64 + cx)]);
+                REQUIRE(near(pixel(frame, px, py),
+                             toned(expected[static_cast<std::size_t>(cy * 64 + cx)])));
                 ++checked;
             }
         }
@@ -293,10 +345,10 @@ TEST_CASE("the composite lights seen cells, dims remembered ones, and hides the 
     CHECK((pixel(light, 30, 5) & 0xffffff) == 0);
 }
 
-TEST_CASE("the composite tones bright light down, keeping its hue, and haze glows in it",
+TEST_CASE("the last pass tones bright light down, towards white, and haze glows in it",
           "[renderer][light]")
 {
-    // Design 0021, D3 and D4, with the sight off: every cell seen.
+    // Design 0026, D4, and design 0021, D4, with the sight off: every cell seen.
     Gpu gpu;
     WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
     World world = scene();
@@ -312,15 +364,26 @@ TEST_CASE("the composite tones bright light down, keeping its hue, and haze glow
     const auto channel = [](std::uint32_t p, int c) {
         return static_cast<int>(p >> (8U * static_cast<unsigned>(c)) & 0xffU);
     };
-    // Sand at three times its colour: bright, but not white, and as yellow as it was.
+    // Sand at three times its colour: bright, not yet white, its channels in the same order,
+    // and paler, on its way to white.
     const std::uint32_t sand = pixel(frame, 20, 35);
     const std::uint32_t sand_was = unlit[35 * 64 + 20];
     CHECK(channel(sand, 0) > channel(sand_was, 0));
     CHECK(channel(sand, 2) < 250);
+    CHECK(channel(sand, 0) >= channel(sand, 1));
+    CHECK(channel(sand, 1) >= channel(sand, 2));
     const float was =
             static_cast<float>(channel(sand_was, 2)) / static_cast<float>(channel(sand_was, 0));
     const float now = static_cast<float>(channel(sand, 2)) / static_cast<float>(channel(sand, 0));
-    CHECK(std::abs(now - was) <= 0.05f);
+    CHECK(now > was);
+    // Far above 1, a hundred times: near white.
+    world.set_ambient({ 100, 100, 100 });
+    world.step();
+    gpu.draw(renderer, world, view, 64, 64, frame, cells);
+    for (int c = 0; c < 3; ++c)
+        CHECK(channel(pixel(frame, 20, 35), c) >= 240);
+    world.set_ambient({ 3, 3, 3 });
+    world.step();
     // Air by a light, in the dark: its colour lit, and its haze (0.08) glowing with the
     // light above the ambient.
     world.set_ambient({ 0, 0, 0 });
@@ -333,6 +396,87 @@ TEST_CASE("the composite tones bright light down, keeping its hue, and haze glow
     const std::uint32_t air_was = colours(world)[15 * 64 + 36];
     const float expected = static_cast<float>(channel(air_was, 0)) * l + 0.08f * l * 255;
     CHECK(std::abs(static_cast<float>(channel(air, 0)) - expected) <= 3);
+}
+
+namespace {
+
+/// The world with a lamp at (32, 15), in the air, its light worked out.
+World lamp_scene()
+{
+    World world = scene();
+    world.fill_rect(32, 15, 32, 15, world.materials().id("lamp"));
+    world.set_ambient({ 0.5f, 0.5f, 0.5f });
+    world.step();
+    return world;
+}
+
+/// The red channel at (x, y), in pixels.
+int red_at(const Image &image, int x, int y)
+{
+    return static_cast<int>(pixel(image, x, y) & 0xffU);
+}
+
+} // namespace
+
+TEST_CASE("what gives off light glows round it, less further out, and only where it is seen",
+          "[renderer][glow]")
+{
+    // Design 0026, D2 and D3: the same frame with the glow on and off.
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    World world = lamp_scene();
+    const auto frames = [&](Image &on, Image &off) {
+        Image cells;
+        for (const float glow : { 1.0f, 0.0f }) {
+            Camera camera;
+            camera.set_scale(4); // the whole world, 256 × 256 pixels
+            mote::Look look;
+            look.glow = glow;
+            camera.look(look, 0);
+            const View view = camera.update(0, world, 256, 256);
+            gpu.draw(renderer, world, view, 256, 256, glow > 0 ? on : off, cells);
+        }
+    };
+    Image on;
+    Image off;
+    frames(on, off);
+    // The lamp's cell is at pixels 128 to 131 across, 60 to 63 down.
+    const int near = red_at(on, 129, 62 - 8) - red_at(off, 129, 62 - 8); // 2 cells above
+    const int further = red_at(on, 129, 62 - 32) - red_at(off, 129, 62 - 32); // 8 cells
+    const int far = red_at(on, 10, 250) - red_at(off, 10, 250); // across the world
+    CHECK(near > 20);
+    CHECK(further > 0);
+    CHECK(further < near);
+    CHECK(far <= 1);
+    // Unseen, and the field of view not reaching it: no glow.
+    world.sight().viewpoints.push_back({ .x = 10, .y = 50, .radius = 5, .through_walls = true });
+    world.step();
+    REQUIRE_FALSE(world.sight().seen(32, 15));
+    frames(on, off);
+    CHECK(red_at(on, 129, 62 - 8) == red_at(off, 129, 62 - 8));
+}
+
+TEST_CASE("the look's vignette darkens the corners, and leaves the middle", "[renderer][look]")
+{
+    // Design 0026, D6.
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    World world = scene();
+    world.set_ambient({ 1, 1, 1 });
+    world.step();
+    Camera camera;
+    camera.set_scale(1);
+    Image plain;
+    Image cells;
+    gpu.draw(renderer, world, camera.update(0, world, 64, 64), 64, 64, plain, cells);
+    mote::Look look;
+    look.vignette = { .strength = 1, .from = 0.5f, .softness = 0.2f };
+    camera.look(look, 0);
+    Image framed;
+    gpu.draw(renderer, world, camera.update(0, world, 64, 64), 64, 64, framed, cells);
+    CHECK((pixel(framed, 0, 63) & 0xffffffU) == 0);
+    CHECK(pixel(framed, 32, 32) == pixel(plain, 32, 32));
+    CHECK(pixel(plain, 0, 63) != pixel(framed, 0, 63));
 }
 
 TEST_CASE("the composite softens the edge of what is seen", "[renderer][light]")

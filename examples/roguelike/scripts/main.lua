@@ -119,6 +119,27 @@ local function light_floor(depth)
     sight.outside = depth == 0 and "dimmed" or "remembered"
 end
 
+-- How each floor looks (design 0026, D10): the first level overcast, a little grey, with a
+-- soft vignette; each floor down darker and colder, and remembered in blue-grey. The
+-- potion of darkvision raises the exposure while it lasts, in green.
+local function look_of(depth, darkvision)
+    local deep = depth / amulet.depth
+    local look = {
+        exposure = (1 - 0.15 * deep) * (1 + 0.8 * darkvision),
+        saturation = 0.9 - 0.15 * deep,
+        tint = { r = 1 - 0.1 * deep, g = 1 - 0.04 * deep, b = 1 + 0.06 * deep },
+        vignette = { strength = 0.35 + 0.25 * deep, from = 0.55, softness = 0.5 },
+        memory = { grey = 0.6 + 0.2 * deep,
+                   tint = { r = 1 - 0.25 * deep, g = 1 - 0.15 * deep, b = 1 } },
+    }
+    if darkvision > 0 then
+        local t = look.tint
+        look.tint = { r = t.r * (1 - 0.2 * darkvision), g = t.g * (1 + 0.15 * darkvision),
+                      b = t.b * (1 - 0.2 * darkvision) }
+    end
+    return look
+end
+
 local function see_as_player()
     sight.follow = game.player
     sight.eye_x, sight.eye_y = 0, -player.height / 2 + 3
@@ -417,6 +438,7 @@ function on_tick()
         return
     end
     sight.darkvision = sight_of_player.darkvision + sight_of_player.potion * game.stains.darkvision
+    camera:look(look_of(game.depth, game.stains.darkvision))
     -- Back on the first level with the amulet, the run is won (design 0016, D1).
     if game.depth == 0 and not game.won and alive() and amulet.carried(game.pack) then
         game.won = world.tick() - game.started

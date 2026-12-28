@@ -11,7 +11,7 @@ namespace mote {
 
 namespace {
 
-constexpr int square = 4; ///< Cells a side.
+constexpr int square = detail::wind_square;
 constexpr float half_square = 0.5f * square;
 constexpr int chunk_size = World::chunk_size;
 static_assert(chunk_size % square == 0, "a square is in one chunk");

@@ -199,6 +199,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     WorldRenderer renderer(window.device(), window.format());
     window.watch(renderer.cells());
     window.watch(renderer.light());
+    window.watch(renderer.scene());
+    window.watch(renderer.glow());
     Camera &camera = simulation.camera();
     PointToCell mapping;
     std::uint64_t laid_out = SDL_GetTicksNS();
@@ -284,8 +286,11 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
                     renderer.upload(copy, world, view, static_cast<int>(mapping.pixels_wide),
                                     static_cast<int>(mapping.pixels_high));
                 },
-                [&](SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, Size size) {
-                    renderer.draw(commands, pass, world, view, size.width, size.height);
+                [&](SDL_GPUCommandBuffer *commands, Size size) {
+                    renderer.render(commands, world, view, size.width, size.height);
+                },
+                [&](SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, Size) {
+                    renderer.draw(commands, pass, view);
                 },
                 [&](SDL_GPUCopyPass *copy) { renderer.capture(copy); });
         // Where materials emit visual particles and the wind is worked out (design 0025,

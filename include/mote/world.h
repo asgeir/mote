@@ -371,8 +371,14 @@ public:
     /// shown as it is now, lit, at 0.5 (D7). With the sight off, every cell is seen. A
     /// material's relief shades its light (design 0023, D4); given `relief`, a byte a cell,
     /// it gets that shading, 128 for none and 0 to 255 for 0 to 2, and 128 where not lit.
+    /// Given `glow`, four half floats a cell, it gets what each cell gives off, flickered,
+    /// with its coating's and its glowing specks', where it is seen or the field of view
+    /// reached it, and black elsewhere (design 0026, D2). Given `offsets`, a byte a cell,
+    /// it gets where the composite looks the cell up instead, (dx + 1) + 3 × (dy + 1), 4
+    /// for none: the air over heat wavers sideways (D8).
     void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
-               std::span<std::uint16_t> light, std::span<std::uint8_t> relief = { }) const;
+               std::span<std::uint16_t> light, std::span<std::uint8_t> relief = { },
+               std::span<std::uint16_t> glow = { }, std::span<std::uint8_t> offsets = { }) const;
 
     /// Writes each cell's colour, row by row from the top: width() × height() of them.
     void colour(std::span<std::uint32_t> rgba) const;

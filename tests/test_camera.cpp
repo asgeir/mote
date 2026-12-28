@@ -237,6 +237,29 @@ TEST_CASE("a fade moves to its alpha and holds; a flash fades out", "[camera]")
     CHECK(camera.view().overlay.a == 0);
 }
 
+TEST_CASE("a look eases to the one given, and a look of no seconds is at once", "[camera]")
+{
+    // Design 0026, D9.
+    const World w = world();
+    Camera camera;
+    CHECK(camera.view().look.exposure == 1);
+    mote::Look look;
+    look.exposure = 3;
+    look.vignette.strength = 1;
+    look.memory.tint = { 0, 0, 1 };
+    camera.look(look, 1);
+    run(camera, w, 0.5f);
+    CHECK(camera.view().look.exposure == Approx(2).margin(0.05));
+    CHECK(camera.view().look.vignette.strength == Approx(0.5).margin(0.03));
+    CHECK(camera.look_to().exposure == 3);
+    run(camera, w, 1.0f);
+    CHECK(camera.view().look.exposure == 3);
+    CHECK(camera.view().look.memory.tint.r == 0);
+    look.exposure = 0.5f;
+    camera.look(look, 0);
+    CHECK(camera.look().exposure == 0.5f);
+}
+
 TEST_CASE("a view maps pixels to cells and back, through its shake and turn", "[camera]")
 {
     View view;

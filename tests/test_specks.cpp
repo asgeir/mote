@@ -237,6 +237,43 @@ TEST_CASE("the wind is still in walls, rises over heat, and is the breeze in the
     CHECK(world.specks()[0].x > 201);
 }
 
+TEST_CASE("the air over heat shimmers by whole cells, and nowhere else", "[specks][shimmer]")
+{
+    // Design 0026, D8: offsets are (dx + 1) + 3 × (dy + 1), 4 for none.
+    mote::World world(specked(), 4, 4, 5);
+    world.fill_rect(100, 100, 115, 115, id("rock"));
+    world.fill_rect(20, 200, 75, 215, id("hot"));
+    world.set_view(0, 0, 256, 256);
+    for (int i = 0; i < 120; ++i)
+        world.step();
+    REQUIRE(world.wind_at(48, 197).second < -3); // just over the heat
+    constexpr int w = 256;
+    constexpr int h = 256;
+    constexpr std::size_t n = std::size_t{ w } * h;
+    std::vector<std::uint32_t> rgba(n);
+    std::vector<std::uint16_t> light(4 * n);
+    std::vector<std::uint8_t> offsets(n);
+    int wavered = 0;
+    for (int i = 0; i < 30; ++i) {
+        world.step();
+        world.shown(0, 0, w, h, rgba, light, { }, { }, offsets);
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const std::uint8_t o = offsets[static_cast<std::size_t>(y * w + x)];
+                if (o == 4)
+                    continue;
+                INFO("cell " << x << ", " << y << ": " << int{ o });
+                // Sideways only, by a cell, and only where the wind rises faster than 1.5
+                // cells a second.
+                REQUIRE((o == 3 || o == 5));
+                REQUIRE(world.wind_at(static_cast<float>(x), static_cast<float>(y)).second < -1.5f);
+                ++wavered;
+            }
+        }
+    }
+    CHECK(wavered > 0);
+}
+
 TEST_CASE("a speck shows where its cell is seen, and a glowing one where the eye's view "
           "reaches; its glow lights the look and not the world",
           "[specks]")

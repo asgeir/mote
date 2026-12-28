@@ -222,6 +222,74 @@ void bind_effects(sol::usertype<Camera> &type)
     };
 }
 
+/// A colour as { r = , g = , b = }; a field left out keeps `was`'s.
+Colour colour(sol::this_state s, const sol::object &value, const char *name, Colour was)
+{
+    if (value.get_type() == sol::type::lua_nil)
+        return was;
+    const sol::table t = table(s, value, name);
+    return { number(s, t["r"], "r", was.r), number(s, t["g"], "g", was.g),
+             number(s, t["b"], "b", was.b) };
+}
+
+sol::table colour_table(sol::state_view lua, const Colour &c)
+{
+    return lua.create_table_with("r", c.r, "g", c.g, "b", c.b);
+}
+
+/// `look`, with the fields `t` gives changed.
+Look changed(sol::this_state s, const sol::table &t, Look look)
+{
+    look.exposure = number(s, t["exposure"], "exposure", look.exposure);
+    look.glow = number(s, t["glow"], "glow", look.glow);
+    look.saturation = number(s, t["saturation"], "saturation", look.saturation);
+    look.contrast = number(s, t["contrast"], "contrast", look.contrast);
+    look.tint = colour(s, t["tint"], "tint", look.tint);
+    if (const sol::object v = t["vignette"]; v.get_type() != sol::type::lua_nil) {
+        const sol::table w = table(s, v, "vignette");
+        Vignette &out = look.vignette;
+        out.strength = number(s, w["strength"], "vignette's strength", out.strength);
+        out.from = number(s, w["from"], "vignette's from", out.from);
+        out.softness = number(s, w["softness"], "vignette's softness", out.softness);
+        out.colour = colour(s, w["colour"], "vignette's colour", out.colour);
+    }
+    if (const sol::object v = t["memory"]; v.get_type() != sol::type::lua_nil) {
+        const sol::table m = table(s, v, "memory");
+        Memory &out = look.memory;
+        out.dim = number(s, m["dim"], "memory's dim", out.dim);
+        out.grey = number(s, m["grey"], "memory's grey", out.grey);
+        out.tint = colour(s, m["tint"], "memory's tint", out.tint);
+    }
+    return look;
+}
+
+sol::table look_table(sol::state_view lua, const Look &l)
+{
+    return lua.create_table_with(
+            "exposure", l.exposure, "glow", l.glow, "saturation", l.saturation, "contrast",
+            l.contrast, "tint", colour_table(lua, l.tint), "vignette",
+            lua.create_table_with("strength", l.vignette.strength, "from", l.vignette.from,
+                                  "softness", l.vignette.softness, "colour",
+                                  colour_table(lua, l.vignette.colour)),
+            "memory",
+            lua.create_table_with("dim", l.memory.dim, "grey", l.memory.grey, "tint",
+                                  colour_table(lua, l.memory.tint)));
+}
+
+/// The look (design 0026, D9): `camera:look(fields, seconds)` eases the fields given from
+/// the look it is easing to, the rest kept; `camera:look()` gives the look now.
+void bind_look(sol::usertype<Camera> &type)
+{
+    type["look"] = [](Camera &c, sol::this_state s, const sol::object &fields,
+                      const sol::object &seconds) -> sol::object {
+        if (fields.get_type() == sol::type::lua_nil)
+            return look_table(sol::state_view(s), c.look());
+        c.look(changed(s, table(s, fields, "a look"), c.look_to()),
+               number(s, seconds, "look's seconds", 0));
+        return sol::nil;
+    };
+}
+
 } // namespace
 
 void bind_camera(sol::state_view lua, Camera &camera)
@@ -253,6 +321,7 @@ void bind_camera(sol::state_view lua, Camera &camera)
     bind_following(type);
     bind_moves(type);
     bind_effects(type);
+    bind_look(type);
     // What it shows: the view's centre, size and scale, in cells.
     type["view"] = sol::readonly_property([](const Camera &c, sol::this_state s) {
         const View &v = c.view();

@@ -230,8 +230,24 @@ What changed in each release of Mote. The design documents in
 - The standard `spark` particle: fire and embers throw sparks and lift the wind. In the
   roguelike, the brazier's coals throw them, dust motes drift off brick into the light,
   wet ceilings drip, and a broken bottle throws glass.
+- Post-processing ([design 0026](docs/design/0026-post-processing.md)): what gives off
+  light, and is seen, glows, a halo a few cells wide and a faint haze beyond, at any
+  zoom; the brightest light is toned towards white, by Khronos PBR Neutral; and the
+  camera's look grades the picture: `exposure`, `glow`, `saturation`, `contrast`, `tint`,
+  a `vignette`, and how `memory` is drawn, eased by `Camera::look` and `camera:look` in
+  Lua. The air over heat shimmers, by whole cells. `World::shown` gives what each cell
+  gives off and the shimmer's offsets. Sonde's `renderer` object shows the look and sets
+  it, and the surfaces `render.scene` and `render.glow` show the picture before its last
+  pass and its glow. In the roguelike, each floor down is darker and colder, and
+  remembered in blue-grey, and the potion of darkvision brightens the picture in green.
 
 ### Changed
+- The composite draws into an image of its own, the window's size, in half floats, and
+  passes follow it (design 0026, D1): `Window::end_frame` takes a step for them. The
+  tone curve is Khronos PBR Neutral, after the glow, in place of design 0021's; the edge
+  of what is seen is filtered at the screen's resolution, smooth at any zoom.
+- Metal shaders keep their textures' bindings (`--msl-decoration-binding`): SPIRV-Cross
+  numbered them in the order the shader first used them.
 
 - Stone is rough, lighter along its top and darker underneath (design 0023). The
   roguelike's dungeon walls are brick rather than stone.

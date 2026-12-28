@@ -198,6 +198,7 @@ void Window::begin_frame()
 
 void Window::end_frame(
         const std::function<void(SDL_GPUCopyPass *)> &copy,
+        const std::function<void(SDL_GPUCommandBuffer *, Size)> &render,
         const std::function<void(SDL_GPUCommandBuffer *, SDL_GPURenderPass *, Size)> &draw,
         const std::function<void(SDL_GPUCopyPass *)> &capture)
 {
@@ -220,6 +221,7 @@ void Window::end_frame(
     SDL_GPUCopyPass *uploads = SDL_BeginGPUCopyPass(commands);
     copy(uploads);
     SDL_EndGPUCopyPass(uploads);
+    render(commands, size);
     ImGui_ImplSDLGPU3_PrepareDrawData(imgui, commands);
 
     // A screenshot draws the frame into a texture of its own, which then goes to the

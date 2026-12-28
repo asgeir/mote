@@ -40,6 +40,9 @@ add_library(mote::engine ALIAS mote_engine)
 mote_add_shaders(mote_engine
     shaders/fullscreen.vert
     shaders/composite.frag
+    shaders/glow_down.frag
+    shaders/glow_up.frag
+    shaders/post.frag
 )
 
 target_include_directories(mote_engine

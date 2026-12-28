@@ -20,6 +20,7 @@
 #  include <cmath>
 #  include <cstdio>
 #  include <cstring>
+#  include <functional>
 #  include <numbers>
 #  include <optional>
 #  include <stdexcept>
@@ -684,6 +685,79 @@ Sonde::PortObject sight_object(World &world)
     return object;
 }
 
+/// The look's fields, by the names Sonde shows them under (design 0026, D9).
+std::vector<std::pair<std::string, float Look::*>> look_numbers()
+{
+    return { { "exposure", &Look::exposure },
+             { "glow", &Look::glow },
+             { "saturation", &Look::saturation },
+             { "contrast", &Look::contrast } };
+}
+
+std::vector<std::pair<std::string, float *>> look_fields(Look &l)
+{
+    std::vector<std::pair<std::string, float *>> out;
+    for (const auto &[name, field] : look_numbers())
+        out.emplace_back(name, &(l.*field));
+    out.insert(out.end(),
+               { { "tint_r", &l.tint.r },
+                 { "tint_g", &l.tint.g },
+                 { "tint_b", &l.tint.b },
+                 { "vignette_strength", &l.vignette.strength },
+                 { "vignette_from", &l.vignette.from },
+                 { "vignette_softness", &l.vignette.softness },
+                 { "memory_dim", &l.memory.dim },
+                 { "memory_grey", &l.memory.grey },
+                 { "memory_tint_r", &l.memory.tint.r },
+                 { "memory_tint_g", &l.memory.tint.g },
+                 { "memory_tint_b", &l.memory.tint.b } });
+    return out;
+}
+
+Sonde::PortObject renderer_object(const std::string &backend, const WorldRenderer &renderer,
+                                  Camera &camera)
+{
+    Sonde::PortObject object{ "mote::Renderer", "renderer", [backend, &renderer, &camera] {
+                                 Sonde::Values v{
+                                     { "backend", backend },
+                                     { "passes",
+                                       std::string("render.cells, render.light, render.relief, "
+                                                   "render.wind, render.scene, render.glow") },
+                                     { "cells_wide", renderer.cells_wide() },
+                                     { "cells_high", renderer.cells_high() },
+                                     { "glow_levels", renderer.glow_levels() },
+                                     { "glow_first", renderer.glow_first() },
+                                 };
+                                 Look look = camera.look();
+                                 for (const auto &[name, field] : look_fields(look))
+                                     v.emplace(name, static_cast<double>(*field));
+                                 return v;
+                             } };
+    // A field written takes the look there at once, from where it is easing to.
+    object.write = [&camera](const std::string &name, const Sonde::Value &value) {
+        const auto &v = value.variant();
+        double number = 0;
+        if (const auto *i = std::get_if<std::int64_t>(&v))
+            number = static_cast<double>(*i);
+        else if (const auto *d = std::get_if<double>(&v))
+            number = *d;
+        else
+            return false;
+        if (!std::isfinite(number))
+            return false;
+        Look look = camera.look_to();
+        for (const auto &[field, at] : look_fields(look)) {
+            if (field == name) {
+                *at = static_cast<float>(number);
+                camera.look(look, 0);
+                return true;
+            }
+        }
+        return false;
+    };
+    return object;
+}
+
 Sonde::PortObject camera_object(Camera &camera)
 {
     Sonde::PortObject object{ "mote::Camera", "camera", [&camera] {
@@ -935,29 +1009,42 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                     } });
     // The renderer's passes, for screenshots only (D9; design 0020, D8): with no input
     // function, Sonde's input tools refuse them.
-    const auto pass = [&renderer](std::string name, Readback &readback) {
-        return Sonde::Surface{ .name = name,
-                               .size =
-                                       [&renderer] {
-                                           return Sonde::SurfaceSize{
-                                               .width = static_cast<double>(renderer.cells_wide()),
-                                               .height = static_cast<double>(renderer.cells_high()),
-                                               .devicePixelRatio = 1
-                                           };
-                                       },
-                               .frame =
-                                       [&readback](Sonde::SurfaceFrame &frame) {
-                                           Image image;
-                                           if (readback.take(image)) {
-                                               frame = frame_of(std::move(image));
-                                               return true;
-                                           }
-                                           readback.ask();
-                                           return false;
-                                       } };
+    using Sized = std::function<std::pair<int, int>()>;
+    const Sized in_cells = [&renderer] {
+        return std::pair{ renderer.cells_wide(), renderer.cells_high() };
     };
-    d->port.addSurface(pass("render.cells", renderer.cells()));
-    d->port.addSurface(pass("render.light", renderer.light()));
+    const auto pass = [](std::string name, Readback &readback, Sized sized) {
+        return Sonde::Surface{
+            .name = name,
+            .size =
+                    [sized] {
+                        const auto [w, h] = sized();
+                        return Sonde::SurfaceSize{ .width = static_cast<double>(w),
+                                                   .height = static_cast<double>(h),
+                                                   .devicePixelRatio = 1 };
+                    },
+            .frame =
+                    [&readback](Sonde::SurfaceFrame &frame) {
+                        Image image;
+                        if (readback.take(image)) {
+                            frame = frame_of(std::move(image));
+                            return true;
+                        }
+                        readback.ask();
+                        return false;
+                    }
+        };
+    };
+    d->port.addSurface(pass("render.cells", renderer.cells(), in_cells));
+    d->port.addSurface(pass("render.light", renderer.light(), in_cells));
+    // The scene before the last pass, and the glow added to it, at the window's
+    // resolution and half it, untoned, shown clipped to 1 (design 0026, D9).
+    d->port.addSurface(pass("render.scene", renderer.scene(), [&renderer] {
+        return std::pair{ renderer.scene_wide(), renderer.scene_high() };
+    }));
+    d->port.addSurface(pass("render.glow", renderer.glow(), [&renderer] {
+        return std::pair{ renderer.glow_wide(), renderer.glow_high() };
+    }));
     // Relief's shading, grey, from the CPU's copy (design 0023, D6).
     d->port.addSurface(Sonde::Surface{
             .name = "render.relief",
@@ -1025,16 +1112,7 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                     } });
     d->camera = d->port.addObject(camera_object(camera));
     const std::string backend(window.backend());
-    d->renderer = d->port.addObject(Sonde::PortObject{
-            "mote::Renderer", "renderer", [backend, &renderer] {
-                return Sonde::Values{
-                    { "backend", backend },
-                    { "passes",
-                      std::string("render.cells, render.light, render.relief, render.wind") },
-                    { "cells_wide", renderer.cells_wide() },
-                    { "cells_high", renderer.cells_high() },
-                };
-            } });
+    d->renderer = d->port.addObject(renderer_object(backend, renderer, camera));
 }
 
 void Introspection::hide_surfaces()
@@ -1045,6 +1123,8 @@ void Introspection::hide_surfaces()
     d->port.removeSurface("render.light");
     d->port.removeSurface("render.relief");
     d->port.removeSurface("render.wind");
+    d->port.removeSurface("render.scene");
+    d->port.removeSurface("render.glow");
     if (d->camera)
         d->port.removeObject(*d->camera);
     if (d->renderer)

@@ -1,6 +1,8 @@
 # Shaders (design 0019, D1): GLSL, compiled when building to SPIR-V with glslang and to
 # MSL with SPIRV-Cross, both host tools from vcpkg, and built into the engine as arrays in
 # a header for each shader. A shader that doesn't compile fails the build.
+# For Metal, SPIRV-Cross keeps each texture's binding (--msl-decoration-binding): by
+# default it numbers them in the order the shader first uses them.
 
 set(_mote_tools "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools")
 if(DEFINED VCPKG_HOST_TRIPLET AND NOT VCPKG_HOST_TRIPLET STREQUAL "")
@@ -29,7 +31,7 @@ function(mote_add_shaders target)
             OUTPUT "${header}"
             COMMAND "${MOTE_GLSLANG}" -V --quiet --target-env vulkan1.0 -o "${spv}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/${source}"
-            COMMAND "${MOTE_SPIRV_CROSS}" --msl --msl-version 20100 --output "${msl}" "${spv}"
+            COMMAND "${MOTE_SPIRV_CROSS}" --msl --msl-version 20100 --msl-decoration-binding --output "${msl}" "${spv}"
             COMMAND "${CMAKE_COMMAND}" "-DSPV=${spv}" "-DMSL=${msl}" "-DID=${id}"
                     "-DOUT=${header}" -P "${MOTE_EMBED_SHADER}"
             DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${source}" "${MOTE_EMBED_SHADER}"

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0026: post-processing" (2026-12-28) |
 | **Updates** | [0019](0019-the-gpu-renderer-and-the-camera.md) (D3, the frame: the composite draws into an image of its own, and passes follow it), [0021](0021-firelight-and-the-edges-of-sight.md) (D3, the tone curve, and D8, the edge of the field of view) |
 | **Related** | [0020](0020-light-sight-and-memory.md) (the light image), [0025](0025-visual-particles-and-wind.md) (glowing specks, and the wind's heat), the [roadmap](../roadmap.md#next)'s renderer, of which this is the last document |
 
@@ -392,6 +393,51 @@ what it costs.
   Noita's spills too.
 - Should exposure adapt, within bounds, as an option for games whose darkness isn't part
   of play (D5, C)?
+
+## Implementation notes
+
+"Implement design 0026: post-processing" (2026-12-28):
+
+- **PBR Neutral without its toe.** Khronos's curve first takes up to 0.04 off every
+  colour, a toe for a specular highlight's floor. Mote leaves it out, so a colour whose
+  channels are all below 0.76 comes out as it went in, as D4 said.
+- **The way to white is slow.** Sand at three times its colour is paler, not white; at
+  twenty times it is still pale yellow; at a hundred, near white. In the roguelike, the
+  brazier's core goes pale yellow with the potion of darkvision's exposure, and stays
+  orange without it.
+- **Metal's textures were bound in the wrong order.** SPIRV-Cross numbers a shader's
+  textures in the order its code first uses them, not by their `binding`, so the
+  composite's four samplers were swapped and its scene came out black. The shaders are
+  now built with `--msl-decoration-binding`. The composite had used its samplers in the
+  order it declared them until now, which hid it.
+- **The shimmer starts at 1.5 cells a second, not 3,** and is at its most at 6. The wind
+  rises about 5 cells a second in the square just over heat, and half as fast each
+  square higher: at 3, the air would shimmer only in the square just over it.
+- **The offsets look the wind up once for each square,** not each cell: the wind is the
+  same over a square of 4 × 4.
+- **The glow goes up through images of its own,** one for each level beside its
+  downsample, rather than blending back into the downsamples; the smallest takes a black
+  texel from below. There are up to 10 levels, none smaller than 2 pixels across. The
+  first that adds is `round(log2(2 × scale))`: at the roguelike's 8 pixels a cell on a
+  Retina display, level 4 of 9.
+- **The weights are as designed,** 1, 0.8, 0.6, 0.4, 0.3 and 0.2: not tuned against the
+  trailer. The halo round the brazier shows, and is fainter than Noita's; `glow` in the
+  look scales it.
+- **A cell's glow in the glow image doesn't take its tile's crowd** (design 0021, D1):
+  only its material's and its coating's, flickered, and its specks'. Many cells' halos add
+  up anyway.
+- **`camera:look`'s seconds are 0 by default,** at once, unlike a fade's 0.5: a floor's
+  look is set as the floor comes up out of black.
+- **Sonde shows the look's colours as fields of their own,** `tint_r`, `memory_tint_b`
+  and so on, since an object's property is a number; `render.scene` is clipped at 1, not
+  toned.
+- **What it costs,** in a debug build, on the roguelike's first level at 2560 × 1536:
+  `World::shown` takes 11 ms, against 9.7 ms without the new images, nearly all of it the
+  glow image's; recording the GPU's passes takes 0.1 ms. The GPU's own time wasn't
+  measured.
+- **Not seen in the game:** the shimmer, which a screenshot can't show and the unit test
+  checks; and memory's edge at a high zoom, since the camera stops at 8 pixels a cell and
+  floor 1's cave was too dark there to judge. The GPU test of the edge passes.
 
 ## References
 

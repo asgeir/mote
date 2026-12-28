@@ -748,6 +748,20 @@ TEST_CASE("the camera table sets the camera, and its mistakes say what is wrong"
     CHECK(run(simulation, "return camera.busy, camera.trauma") == "false, 0.5");
     run(simulation, "camera.follow = nil");
     CHECK_FALSE(camera.following());
+    // The look (design 0026, D9): the fields given, from where it is going; the rest kept.
+    run(simulation,
+        "camera:look({ exposure = 2, vignette = { strength = 0.5 }, memory = { tint = { b = "
+        "0.5 } } })");
+    CHECK(camera.look().exposure == 2);
+    CHECK(camera.look().vignette.strength == 0.5f);
+    CHECK(camera.look().vignette.from == 0.6f);
+    CHECK(camera.look().memory.tint.b == 0.5f);
+    CHECK(camera.look().memory.tint.r == 1);
+    run(simulation, "camera:look({ saturation = 0 }, 2)");
+    CHECK(camera.look_to().saturation == 0);
+    CHECK(camera.look_to().exposure == 2);
+    CHECK(run(simulation, "local l = camera:look() return l.exposure, l.vignette.strength")
+          == "2, 0.5");
 
     const auto error = [&](const std::string &code) {
         const Result result = attempt(simulation, code);
@@ -762,6 +776,9 @@ TEST_CASE("the camera table sets the camera, and its mistakes say what is wrong"
                ContainsSubstring("camera: an ease must be"));
     CHECK_THAT(error("camera:fade('black', 1, 1)"),
                ContainsSubstring("camera: a colour must be a table"));
+    CHECK_THAT(error("camera:look('dark')"), ContainsSubstring("camera: a look must be a table"));
+    CHECK_THAT(error("camera:look({ exposure = 'high' })"),
+               ContainsSubstring("camera: exposure must be a finite number"));
 }
 
 TEST_CASE("light and sight from Lua, and their mistakes say what is wrong", "[light]")
