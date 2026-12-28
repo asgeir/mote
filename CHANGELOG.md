@@ -178,6 +178,10 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A character no longer wedges in a notch of rough floor narrower than itself, or stays
+  on another character's shoulder: besides the ray down from its middle, the controller
+  casts one from the side it walks toward, and holds to the higher walkable ground of
+  the two.
 - The roguelike's monsters never jumped a wall: they took a number, the fraction of them
   in liquid, as true when it was 0, so they always swam. And a short monster took a
   taller player as above it, and jumped toward them, over gaps: heights are now
