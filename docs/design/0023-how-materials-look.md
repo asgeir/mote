@@ -7,7 +7,7 @@
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0023: how materials look" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D2, the material table: a cell's variant), [0020](0020-light-sight-and-memory.md) (D8, how light is drawn) |
-| **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the cell image and the composite), the [roadmap](../roadmap.md#next)'s renderer, of which this is the third document; coatings, the second half of its "Materials" requirement, are the next document |
+| **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the cell image and the composite), the [roadmap](../roadmap.md#next)'s renderer, of which this is the third document; coatings, the second half of its "Materials" requirement, are [0024](0024-coatings.md) |
 
 ## Summary
 
