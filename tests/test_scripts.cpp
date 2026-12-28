@@ -744,6 +744,12 @@ TEST_CASE("light and sight from Lua, and their mistakes say what is wrong", "[li
     CHECK(world.sight().follow == box);
     CHECK(world.sight().darkvision == 12);
     CHECK(world.sight().eye_y == -2);
+    // Design 0021, D6 and D7.
+    CHECK(run(simulation, "return math.abs(sight.wall_clarity - 0.7) < 1e-6, sight.outside")
+          == "true, remembered");
+    run(simulation, "sight.wall_clarity = 0.5 sight.outside = 'dimmed'");
+    CHECK(world.sight().wall_clarity == 0.5f);
+    CHECK(world.sight().outside == mote::Outside::dimmed);
     run(simulation,
         "sight:viewpoint{ x = 150, y = 150, radius = 5, seconds = 0.5, "
         "through_walls = true }");
@@ -776,4 +782,7 @@ TEST_CASE("light and sight from Lua, and their mistakes say what is wrong", "[li
     CHECK_THAT(error("sight.darkvision = 'far'"),
                ContainsSubstring("sight.darkvision must be a number"));
     CHECK_THAT(error("sight:viewpoint{ x = 1 }"), ContainsSubstring("needs x and y"));
+    CHECK_THAT(error("sight.wall_clarity = 2"), ContainsSubstring("sight.wall_clarity"));
+    CHECK_THAT(error("sight.outside = 'grey'"),
+               ContainsSubstring("sight.outside must be \"remembered\" or \"dimmed\""));
 }

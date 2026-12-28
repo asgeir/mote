@@ -195,6 +195,32 @@ void bind_lights(sol::table &t, World *w)
                    });
 }
 
+/// How the sight sees into walls and draws what is out of view (design 0021, D6, D7).
+void bind_sight_settings(sol::usertype<Sight> &type)
+{
+    type["wall_clarity"] = sol::property([](const Sight &v) { return v.wall_clarity; },
+                                         [](Sight &v, sol::this_state s, const sol::object &n) {
+                                             if (n.get_type() == sol::type::lua_nil)
+                                                 fail(s, "sight.wall_clarity must be a number");
+                                             v.wall_clarity =
+                                                     number(s, n, "sight.wall_clarity", 0, 1, 0);
+                                         });
+    type["outside"] = sol::property(
+            [](const Sight &v) {
+                return std::string(v.outside == Outside::dimmed ? "dimmed" : "remembered");
+            },
+            [](Sight &v, sol::this_state s, const sol::object &o) {
+                const sol::optional<std::string> name = o.as<sol::optional<std::string>>();
+                if (name && *name == "remembered") {
+                    v.outside = Outside::remembered;
+                } else if (name && *name == "dimmed") {
+                    v.outside = Outside::dimmed;
+                } else {
+                    fail(s, R"(sight.outside must be "remembered" or "dimmed")");
+                }
+            });
+}
+
 /// The player's sight (design 0020, D5, D7), as the global `sight`.
 void bind_sight_type(sol::state_view lua, World *w)
 {
@@ -226,6 +252,7 @@ void bind_sight_type(sol::state_view lua, World *w)
                                  v.*member = number(s, n, name, -1e6, 1e6, 0);
                              });
     };
+    bind_sight_settings(type);
     type["eye_x"] = offset(&Sight::eye_x, "sight.eye_x");
     type["eye_y"] = offset(&Sight::eye_y, "sight.eye_y");
     type["on"] = sol::readonly_property(&Sight::on);

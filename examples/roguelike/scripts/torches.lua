@@ -11,7 +11,8 @@ local parts = { p = "pitch", w = "wood" }
 torches.light = {
     colour = { r = 1.0, g = 0.72, b = 0.4 },
     radius = 56,
-    flicker = { amount = 0.25, colour = { r = 1.0, g = 0.5, b = 0.2 }, rate = 7, size = 6 },
+    -- Design 0021, D5: as strong and as slow as fire.
+    flicker = { amount = 0.4, colour = { r = 1.0, g = 0.5, b = 0.2 }, rate = 6, size = 8 },
 }
 
 local function light_on(body, y)

@@ -100,7 +100,11 @@ void Readback::done()
             m_image.rgba[i] = i % 4 == 3 ? 255 : static_cast<std::uint8_t>(std::lround(v * 255));
         }
     } else {
+        // Opaque: the cell image keeps each cell's haze in alpha (design 0021, D4), which a
+        // screenshot isn't for.
         m_image.rgba.assign(bytes, bytes + n * 4);
+        for (std::size_t i = 0; i < n; ++i)
+            m_image.rgba[i * 4 + 3] = 255;
     }
     SDL_UnmapGPUTransferBuffer(m_device, m_buffer);
     if (m_bgra) {

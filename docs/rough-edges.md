@@ -12,6 +12,13 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: Sonde: a command with no `--app` doesn't say which app it tried.** With
+  the roguelike running and the sandbox not, `sonde describe input_keys` failed with
+  "sonde: nothing is listening at http://127.0.0.1:29447/mcp", where
+  `sonde --app roguelike describe input_keys` worked. `.sonde/config.json` names two
+  apps, `sandbox` and `roguelike`, so the command picked one without saying which, or
+  that `--app` chooses. Fix: name the app in the message, and list the others that are
+  running.
 - **2026-12-28: Sonde: `sonde log` with no `--app` reads a stale log.** With two apps in
   `.sonde/config.json` and only the roguelike running, `sonde log -n 2` printed the
   sandbox's "lua: sandbox script started" from `.sonde/state/app.log`, a file of the
@@ -32,15 +39,6 @@ the entry links to it.
   is required, so Mote gives one that throws "render.cells is for screenshots only",
   and `window_list` still offers the surface to the input tools. Fix: let `input` be
   empty, and have the input tools refuse such a surface with Sonde's own message.
-- **2026-12-27: Sonde: `input_keys` can't hold one key while it presses another.** To
-  check designs 0011 and 0012 through Sonde, the player had to cross floor 0's pools and
-  jump its wall: hold D, and press Space on the way. `input_keys` takes a key sequence
-  (`"Down Down Return"`) and holds each key for `frames`, one at a time, so D is up by the
-  time Space goes down. `lua.run` put the player by the stairs and the items instead,
-  which checks less than walking there. Fix: a way to hold keys down across calls
-  (`input_key_down`, `input_key_up`), or chords held together (`"D+Space"` held for
-  `frames`).
-
 - **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
   "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
   for a window you draw") and its message to this project say the key names suit
@@ -62,26 +60,6 @@ the entry links to it.
   do.
   Sonde 1.28.0 adds `PortMethod::callForValues`, which returns `Values`; what
   is left is for Mote's `lua.reload` to use it.
-- **2026-12-27: Sonde: `sonde marks` names the application differently from the other
-  commands.** `sonde marks --legs tick.start,tick.grid_done --local
-  mote-sandbox-<instance>` failed with "unrecognized arguments: --local"; it takes
-  `local:mote-sandbox-<instance>` as a positional argument, where `sonde call` and
-  `sonde tools` take `--local NAME`. Fix: accept both forms in every command.
-- **2026-12-27: Sonde: the mark buffer overflows within seconds in a game.** With the
-  sandbox busy, `sonde marks --legs tick.start,tick.grid_done --for 3
-  local:mote-sandbox-<instance>` reported "lost 13136 marks before they were read: raise
-  Sonde::setMarkCapacity()": two marks a tick and two a frame at 120 Hz. Fix: a default
-  sized for a game loop, or a capacity in `.sonde/config.json`; and say in `sonde marks
-  --help` that without `--for` it sees only what is still in the buffer.
-- **2026-12-27: Sonde: Qt shows through in an application without Qt.** `sonde call
-  object_inspect '{"object":"sim_stats"}'` on a `PortObject` lists `objectName: QString`,
-  and the port's own values as "(dynamic)" properties. Mote has no Qt in its API, so this
-  is noise to an agent. Fix: list a port object's values as its values.
-- **2026-12-27: Sonde: `object_invoke` takes its arguments only by position.** A port
-  method has argument names (`spawn_circle(x, y, radius, material)`), but `sonde describe
-  object_invoke` gives `args` as an array, and `object_inspect` shows the names only for
-  a method with none (`step_once()`). An agent has to know the order from elsewhere.
-  Fix: show the names in `object_inspect`, and accept an object of named arguments.
 - **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
   brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
   ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
@@ -89,6 +67,48 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-27: Sonde: `input_keys` can't hold one key while it presses another.** To
+  check designs 0011 and 0012 through Sonde, the player had to cross floor 0's pools and
+  jump its wall: hold D, and press Space on the way. `input_keys` takes a key sequence
+  (`"Down Down Return"`) and holds each key for `frames`, one at a time, so D is up by the
+  time Space goes down. `lua.run` put the player by the stairs and the items instead,
+  which checks less than walking there. Fix: a way to hold keys down across calls
+  (`input_key_down`, `input_key_up`), or chords held together (`"D+Space"` held for
+  `frames`).
+  Fixed in Sonde 1.29.0: `input_keys` takes `"hold": true`, and a later call lets go
+  with `"release": true`. Checking design 0021, `sonde --app roguelike call input_keys
+  '{"window":"world","keys":"D","hold":true}'`, then Space, then a release, walked the
+  player from x 30 to x 117.
+- **2026-12-27: Sonde: `sonde marks` names the application differently from the other
+  commands.** `sonde marks --legs tick.start,tick.grid_done --local
+  mote-sandbox-<instance>` failed with "unrecognized arguments: --local"; it takes
+  `local:mote-sandbox-<instance>` as a positional argument, where `sonde call` and
+  `sonde tools` take `--local NAME`. Fix: accept both forms in every command.
+  Fixed in Sonde 1.29.0: `sonde marks --legs tick.stamp_done,tick.light_done --for 3
+  --local mote-roguelike-<instance>` timed 180 ticks of the light pass.
+- **2026-12-27: Sonde: the mark buffer overflows within seconds in a game.** With the
+  sandbox busy, `sonde marks --legs tick.start,tick.grid_done --for 3
+  local:mote-sandbox-<instance>` reported "lost 13136 marks before they were read: raise
+  Sonde::setMarkCapacity()": two marks a tick and two a frame at 120 Hz. Fix: a default
+  sized for a game loop, or a capacity in `.sonde/config.json`; and say in `sonde marks
+  --help` that without `--for` it sees only what is still in the buffer.
+  Fixed in Sonde 1.29.0: marks from before reading began no longer count as lost, and
+  `SONDE_MARK_CAPACITY` sets the capacity. The same three seconds of the roguelike
+  reported nothing lost.
+- **2026-12-27: Sonde: Qt shows through in an application without Qt.** `sonde call
+  object_inspect '{"object":"sim_stats"}'` on a `PortObject` lists `objectName: QString`,
+  and the port's own values as "(dynamic)" properties. Mote has no Qt in its API, so this
+  is noise to an agent. Fix: list a port object's values as its values.
+  Fixed in Sonde 1.29.0: `sonde --app roguelike call object_inspect
+  '{"object":"sight"}'` lists `darkvision = 12`, `outside = "dimmed"` and the rest, with
+  no `objectName`.
+- **2026-12-27: Sonde: `object_invoke` takes its arguments only by position.** A port
+  method has argument names (`spawn_circle(x, y, radius, material)`), but `sonde describe
+  object_invoke` gives `args` as an array, and `object_inspect` shows the names only for
+  a method with none (`step_once()`). An agent has to know the order from elsewhere.
+  Fix: show the names in `object_inspect`, and accept an object of named arguments.
+  Fixed in Sonde 1.29.0: `object_inspect` lists `pan(x, y, seconds)`, and
+  `'{"object":"camera","method":"pan","args":{"x":40,"y":300,"seconds":0}}'` works.
 - **2026-12-28: Sonde's key presses to the `world` surface were refused when cell 0, 0
   was out of the camera's view.** Checking design 0020, `sonde --app roguelike call
   input_keys '{"window":"world","keys":"Down"}'` at the stairs did nothing, and the same

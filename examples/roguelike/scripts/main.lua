@@ -110,6 +110,15 @@ end
 -- head; in the dark, as far as their darkvision, which a potion widens; and no farther
 -- than the camera shows, half its width and height each way, to the corner.
 local sight_of_player = { darkvision = 12, potion = 48, range = math.ceil(math.sqrt(160 ^ 2 + 96 ^ 2)) + 4 }
+-- The first level is outdoors on an overcast day (design 0021, D3): lit, but not so
+-- brightly that the brazier's fire can't light it more, and what is out of the player's
+-- view there is drawn dimmed, not hidden (D7). The dungeon is dark, and out of view is
+-- as remembered.
+local daylight = { r = 0.6, g = 0.6, b = 0.6 }
+local function light_floor(depth)
+    sight.outside = depth == 0 and "dimmed" or "remembered"
+end
+
 local function see_as_player()
     sight.follow = game.player
     sight.eye_x, sight.eye_y = 0, -player.height / 2 + 3
@@ -128,7 +137,8 @@ function on_start()
     game.started = world.tick()
     game.won = nil -- the ticks the run took, once won
     level.build()
-    world.set_ambient({ r = 1, g = 1, b = 1 }) -- the first level is outdoors, and lit
+    world.set_ambient(daylight)
+    light_floor(0)
     sight:forget()
     sight:clear_viewpoints()
     game.player = world.spawn_character(level.start.x, level.start.y, player)
@@ -242,6 +252,7 @@ local function go(depth)
     else
         make_floor(depth)
     end
+    light_floor(depth)
     local at = depth > from and game.up or game.stairs
     spawn_player(at.x, at.y)
     for i, c in ipairs(coming) do

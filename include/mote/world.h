@@ -281,9 +281,11 @@ public:
     void remember_all();
 
     /// What the player is shown, from (x, y), `width` × `height` cells (design 0020, D8):
-    /// each cell's colour as seen, or as remembered, or 0 where unknown; and its light, as
-    /// four half floats: the light's colour, and 1 for seen, 0.5 for remembered, 0 for
-    /// unknown. With the sight off, every cell is seen.
+    /// each cell's colour as seen, or as remembered, or 0 where unknown, with its haze in
+    /// alpha where seen (design 0021, D4); and its light, as four half floats: the light's
+    /// colour, and from 0.5 to 1 for seen, by how well (design 0021, D6), 0.5 for
+    /// remembered, 0 for unknown. With the sight's `outside` dimmed, a cell out of view is
+    /// shown as it is now, lit, at 0.5 (D7). With the sight off, every cell is seen.
     void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                std::span<std::uint16_t> light) const;
 

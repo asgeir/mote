@@ -38,6 +38,10 @@ MaterialId Materials::add(MaterialDef material)
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s clarity must be from 0 to 1");
     }
+    if (material.haze && !within(*material.haze, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s haze must be from 0 to 1");
+    }
     const Flicker &f = material.flicker;
     if (!within(f.amount, 0, 1) || !finite_non_negative(f.rate)
         || !within(f.size, 1, std::numeric_limits<float>::max())) {
@@ -80,6 +84,36 @@ const MaterialDef &Materials::operator[](MaterialId id) const
 
 namespace detail {
 
+namespace {
+
+/// The fraction of light a cell passes on (design 0020, D4): by default, light passes
+/// through gases and liquids.
+float clarity_of(const MaterialDef &def) noexcept
+{
+    if (def.clarity)
+        return *def.clarity;
+    if (def.state == State::gas)
+        return 1;
+    if (def.state == State::liquid)
+        return 0.9f;
+    return 0;
+}
+
+/// How much light a cell scatters back (design 0021, D4): the air a little, and smoke
+/// and steam, which dim light, more.
+float haze_of(const MaterialDef &def, float clarity) noexcept
+{
+    if (def.haze)
+        return *def.haze;
+    if (def.state == State::gas)
+        return clarity < 1 ? 0.3f : 0.08f;
+    if (def.state == State::liquid)
+        return 0.1f;
+    return 0;
+}
+
+} // namespace
+
 CompiledMaterials::CompiledMaterials(const Materials &materials)
     : m_count(materials.size()),
       m_defs(materials.all()),
@@ -90,17 +124,10 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
 {
     for (const MaterialDef &def : m_defs) {
         m_becomes.push_back(materials.id(def.becomes));
-        // Design 0020, D4: by default, light passes through gases and liquids.
-        float clarity = 0;
-        if (def.clarity) {
-            clarity = *def.clarity;
-        } else if (def.state == State::gas) {
-            clarity = 1;
-        } else if (def.state == State::liquid) {
-            clarity = 0.9f;
-        }
+        const float clarity = clarity_of(def);
         m_clarity.push_back(clarity);
         m_glows.push_back(def.glow.r > 0 || def.glow.g > 0 || def.glow.b > 0 ? 1 : 0);
+        m_haze.push_back(haze_of(def, clarity));
     }
     for (std::size_t m = 0; m < m_count; ++m) {
         for (std::size_t t = 0; t < m_count; ++t) {
@@ -170,12 +197,14 @@ Materials standard_materials()
             .lifetime = 30,
             .lifetime_variation = 30,
             .becomes = "smoke",
-            // Design 0020: it lights what is round it, and wavers, dipping towards red.
+            // Design 0020: it lights what is round it, and wavers, dipping towards red;
+            // design 0021, D5: in patches the size of a crowd's tile, so a flame wavers
+            // as a whole.
             .glow = { 1.6f, 0.8f, 0.25f },
-            .flicker = { .amount = 0.45f,
+            .flicker = { .amount = 0.6f,
                          .colour = Colour{ 1.2f, 0.35f, 0.08f },
-                         .rate = 9,
-                         .size = 3 } });
+                         .rate = 6,
+                         .size = 8 } });
     // Wood that has caught: it stays put and burns down, giving off flames, where fire,
     // a gas, would rise off the wood before the fire could spread into it.
     m.add({ .name = "embers",

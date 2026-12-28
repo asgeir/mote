@@ -15,6 +15,8 @@ struct SightAccess
     static std::vector<std::uint32_t> &memory(Sight &s) noexcept { return s.m_memory; }
     static const std::vector<std::uint32_t> &memory(const Sight &s) noexcept { return s.m_memory; }
     static std::vector<std::uint32_t> &now(Sight &s) noexcept { return s.m_now; }
+    static std::vector<std::uint8_t> &clear(Sight &s) noexcept { return s.m_clear; }
+    static const std::vector<std::uint8_t> &clear(const Sight &s) noexcept { return s.m_clear; }
     static std::uint32_t &mark(Sight &s) noexcept { return s.m_mark; }
     /// Whether the sight saw cell `i` in the last tick.
     static bool seen(const Sight &s, std::size_t i) noexcept
@@ -64,6 +66,9 @@ struct Lighting
     std::vector<std::uint8_t> queued;
     std::vector<std::vector<int>> buckets; ///< The glow fill's, by what is left.
     std::vector<int> glowed; ///< The cells the glow fill reached.
+    std::vector<int> found; ///< The glowing cells found this tick.
+    std::vector<std::uint8_t> crowd; ///< Glowing cells found, a tile (design 0021, D1).
+    int crowd_width = 0; ///< Tiles across.
 
     std::size_t glowing = 0;
     double seconds = 0;
@@ -95,6 +100,21 @@ struct Lighting
         }
         return &glow[3 * i];
     }
+};
+
+/// A face of a wall the eye sees (design 0021, D6): where, which way from the eye, and the
+/// light on it.
+struct Face
+{
+    int i = 0;
+    float ux = 0; ///< From the eye, a unit vector.
+    float uy = 0;
+    Colour colour = { };
+    float light = 0; ///< Its luminance, through what lies between.
+    float distance = 0; ///< From the eye.
+    bool dark = false; ///< Within darkvision.
+    std::uint32_t mask = 0;
+    std::uint32_t through = 0;
 };
 
 /// How far a flicker dips at (x, y) in tick `tick`, from 0 to 1 (design 0020, D4).

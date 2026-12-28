@@ -303,12 +303,14 @@ struct World::Impl
     // Light, sight and memory (design 0020): light.cpp.
     void light_step();
     void glow_fill();
-    bool seed_glow(std::size_t i, int &top);
+    bool find_glow(std::size_t i);
+    int seed_glow(std::size_t i);
     int seed_glows();
     void spread_glow(int i, int bucket);
     void add_glows();
     void see_from_eye();
-    void see_cell(int i);
+    void see_cell(int i, float visibility);
+    void see_into_wall(const detail::Face &face);
     void shine(const detail::LightSlot &slot, float lx, float ly);
     void see();
     float passes(int x, int y, std::uint32_t mask, std::uint32_t through) const noexcept;

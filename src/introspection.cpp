@@ -525,6 +525,10 @@ Sonde::PortObject sight_object(World &world)
                                      { "following", static_cast<std::int64_t>(s.follow) },
                                      { "darkvision", static_cast<double>(s.darkvision) },
                                      { "range", static_cast<double>(s.range) },
+                                     { "wall_clarity", static_cast<double>(s.wall_clarity) },
+                                     { "outside",
+                                       s.outside == Outside::dimmed ? std::string("dimmed")
+                                                                    : std::string("remembered") },
                                      { "viewpoints", s.viewpoints.size() },
                                      { "seen_cells", s.seen_count() },
                                      { "remembered_cells", s.remembered_count() },
@@ -532,6 +536,13 @@ Sonde::PortObject sight_object(World &world)
                              } };
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
+        if (name == "outside") {
+            const auto *text = std::get_if<std::string>(&v);
+            if (text == nullptr || (*text != "remembered" && *text != "dimmed"))
+                return false;
+            world.sight().outside = *text == "dimmed" ? Outside::dimmed : Outside::remembered;
+            return true;
+        }
         double number = 0;
         if (const auto *i = std::get_if<std::int64_t>(&v))
             number = static_cast<double>(*i);
@@ -546,6 +557,8 @@ Sonde::PortObject sight_object(World &world)
             s.darkvision = static_cast<float>(number);
         else if (name == "range")
             s.range = static_cast<float>(number);
+        else if (name == "wall_clarity" && number <= 1)
+            s.wall_clarity = static_cast<float>(number);
         else
             return false;
         return true;
@@ -715,7 +728,8 @@ Introspection::Introspection(std::string name, std::string version)
             "its light there (unseen cells black). light shows the ambient light (ambient_r, "
             "_g, _b, writable), how many lights and glowing cells there are, and the light "
             "pass's time; light_at(x, y) gives a cell's light and where it comes from. sight "
-            "is what the player sees: what it follows, darkvision and range (writable), how "
+            "is what the player sees: what it follows, darkvision, range, wall_clarity and "
+            "outside (\"remembered\" or \"dimmed\"; writable), how "
             "many cells are seen now and remembered; reveal() fills the memory, as a scroll "
             "of magic mapping does, and forget() empties it. camera shows the view (its centre x "
             "and y in cells, width, height and "

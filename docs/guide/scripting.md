@@ -253,8 +253,14 @@ there.
 | `flicker` | none | `{ amount, colour, rate, size }`: how far it dims (0 to 1), a colour it leans toward as it dims, how fast (about that many changes a second) and, for a material, the size of the patches that flicker together |
 
 **Materials** that glow light their surroundings, round corners too, and are set in
-C++: `MaterialDef::glow`, `clarity` (how much light passes: 0 for a wall, 1 for air) and
-`flicker`. Fire and embers glow; water, oil, smoke and steam let some light through.
+C++: `MaterialDef::glow`, `clarity` (how much light passes: 0 for a wall, 1 for air),
+`flicker`, and `haze` (how much of the light on it a cell gives back to the eye, so the
+air round a fire glows: 0.08 for air, 0.3 for smoke and steam, 0 for solids). Fire and
+embers glow; water, oil, smoke and steam let some light through. A glow fades by a
+fraction a cell, so it stays warm to its edge, and glowing cells crowded together shine
+brighter and farther, up to four times, as a whole fire does ([design
+0021](../design/0021-firelight-and-the-edges-of-sight.md)). Light above 1 brightens what
+it falls on without washing it out to white.
 
 `world.light_at(x, y)` gives a cell's light: `r`, `g`, `b`, its `luminance`, and `dx`,
 `dy`, toward where it comes from.
@@ -268,9 +274,13 @@ looker's.
 
 **The player's sight.** The global `sight` is what the screen shows. Off, as it is until
 a script sets it, everything is drawn, lit. Once it follows a body, the screen shows
-what the body sees: its field of view, where lit or within its darkvision. What it has
-seen is remembered, drawn dimmed and grey, and the rest is black. The memory is saved
-with the world, and `world.clear()` forgets it.
+what the body sees: its field of view, where lit or within its darkvision. It sees into
+walls as far as the light on their faces allows: a few cells by a candle, more in a lit
+hall. What it sees fades into the dark as the light gets too dim, and over the last 16
+cells of its range. What it has seen is remembered, drawn dimmed and grey, and the rest
+is black; with `sight.outside = "dimmed"`, as on a lit floor, what is out of view is
+drawn as it is now, dimmed, rather than as remembered. The memory is saved with the
+world, and `world.clear()` forgets it.
 
 | | |
 |---|---|
@@ -278,6 +288,8 @@ with the world, and `world.clear()` forgets it.
 | `sight.eye_x`, `sight.eye_y` | The eye, from the body's centre (0, -4) |
 | `sight.darkvision` | Cells seen in the dark (0) |
 | `sight.range` | Cells; nothing farther is seen (256) |
+| `sight.wall_clarity` | To the eye, how much light a wall cell passes on, so how deep it sees into walls: 0 for faces only (0.7) |
+| `sight.outside` | How what is out of view is drawn: `"remembered"`, or `"dimmed"`, as it is now (`"remembered"`) |
 | `sight:viewpoint{ x, y, radius, seconds, through_walls }` | Another place seen from, for a while (nil `seconds`: for good); with `through_walls`, all within its radius |
 | `sight:seen(x, y)`, `sight:remembered(x, y)` | Whether the cell was seen in the last tick, or ever |
 | `sight:forget()`, `sight:reveal()` | Forget everything, or remember the whole world as it is |
@@ -288,7 +300,7 @@ world.set_ambient({ r = 0, g = 0, b = 0 })
 sight.follow = game.player
 sight.darkvision = 12
 local torch = world.add_light({ body = game.player, y = -6, radius = 56,
-    colour = { r = 1, g = 0.72, b = 0.4 }, flicker = { amount = 0.25, rate = 7 } })
+    colour = { r = 1, g = 0.72, b = 0.4 }, flicker = { amount = 0.4, rate = 6 } })
 ```
 
 ## What scripts can use
@@ -425,14 +437,15 @@ stack traceback:
 ```
 
 The `light` and `sight` objects show the light and the player's sight, and answer
-questions about them; on the first level, lit by the ambient light:
+questions about them; on the first level, lit by the ambient light and, faintly, by the
+brazier's fire to the left:
 
 ```bash
 sonde --app roguelike call object_invoke '{"object":"light","method":"light_at","args":[40, 300]}'
 ```
 
 ```text
-Invoked light_at -> "1 1 1 from 0.00 0.00"
+Invoked light_at -> "0.663 0.6 0.6 from -0.02 0.00"
 ```
 
 `sight`'s `reveal()` remembers the whole world, as a scroll of magic mapping does, and

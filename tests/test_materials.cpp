@@ -30,6 +30,18 @@ TEST_CASE("A material needs a colour")
     CHECK_THROWS_AS(materials.add({ .name = "glass", .colours = { } }), std::invalid_argument);
 }
 
+TEST_CASE("A material's haze is from 0 to 1")
+{
+    // Design 0021, D4.
+    mote::Materials materials;
+    CHECK_THROWS_AS(materials.add({ .name = "fog", .state = mote::State::gas, .haze = -0.1f }),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(materials.add({ .name = "fog", .state = mote::State::gas, .haze = 1.5f }),
+                    std::invalid_argument);
+    materials.add({ .name = "fog", .state = mote::State::gas, .haze = 0.6f });
+    CHECK(materials.contains("fog"));
+}
+
 TEST_CASE("A world refuses names that aren't materials")
 {
     mote::Materials materials;

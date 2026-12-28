@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0021: firelight and the edges of sight" (2026-12-28) |
 | **Updates** | [0020](0020-light-sight-and-memory.md) (D3, D4, D5 and D8) |
 | **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the composite) |
 
@@ -328,7 +329,51 @@ notes, on the first level and on a dungeon floor with a torch.
   per tile gives hard shadows from a fire, which look wrong for a flame tens of cells
   tall, and costs a field of view per tile.
 
+## Implementation notes
+
+All in "Implement design 0021: firelight and the edges of sight" (2026-12-28).
+
+- **What it did, measured through Sonde** on the first level, with Sonde 1.29.0:
+  - Next to the brazier's column the light's luminance was 1.25 to 1.84 over an ambient
+    light of 0.6, so the fire adds 0.65 to 1.24. Before, it added 0.25 to 0.5.
+  - Ten cells away the fire added 0.15 to 0.48; before, 0.06 to 0.12. Its red reaches
+    x 40, 30 cells off: `light_at(40, 300)` gave "0.663 0.6 0.6 from -0.02 0.00".
+  - It wavers by about ±19% next to the column and ±18% ten cells away, against ±10% and
+    ±3%.
+  - The column shows, dimmed, behind the door's lintel, with an orange glow in the air
+    round it, and the ground is seen about 4 cells deep.
+  - On floor 1, a carried torch lights its chamber warmly, with a glow in the air round
+    it, walls a few cells deep, and soft edges.
+- **Cost.** In release, the roguelike's fountain test, 4,200 ticks of the first level,
+  took 3.1 s with and without this change. In debug, run alone, it took 37.5 s against
+  35.3 s, about 0.5 ms more a tick. In debug, the light pass on floor 1 with a torch took
+  6.1 ms a tick at the median (`sonde marks --legs tick.stamp_done,tick.light_done`),
+  against about 6 ms before.
+- **Cells behind a face take the face's light** in the light buffer, where nothing lights
+  them more, so `world.light_at` shows it too. The light buffer is the only place the
+  renderer reads light from; without this, a wall would be seen into but drawn black.
+- **The tone curve keeps the hue exactly.** Scaling by luminance alone still left a
+  channel above 1 for bright sand, and clipping it alone shifted the hue, which the GPU
+  test caught. So when a channel is still above 1, all three are scaled down together.
+- **The haze is the cell image's alpha,** so `World::shown` now gives unknown cells a
+  colour of 0, not opaque black, and the readback for screenshots makes every image
+  opaque.
+- **Haze is C++ only.** The roguelike's materials are C++ (`examples/roguelike/
+  materials.cpp`), and there are no Lua material tables, so "Lua's material tables take
+  it too" had nothing to change.
+- **A cell seen at just the threshold** has a visibility of 0, so it is drawn as
+  remembered, though it is seen for the game's rules. A cell barely lit fades in.
+- **The tile's flicker** is the glowing cell's material's flicker at the tile's centre.
+- **Retuned by eye:** pitch's flicker to amount 0.5, rate 6, size 4; the torch's light
+  to amount 0.4, rate 6, size 8.
+- **Out of view, dimmed, is dark.** "Dimmed as memory is" multiplies by 0.35 after
+  greying, so the first level reads as dusk rather than an overcast day. Dimming less
+  for `outside = dimmed` is a matter of tuning, left open below.
+
 ## Open questions
+
+- Should "dimmed" dim less than memory, or not grey, so a lit floor out of view reads as
+  daylight in shadow rather than dusk?
 
 - Should a glowing cell be seen when out of view, if its light reaches a seen cell?
   With D7 "dimmed" the first level doesn't need it. In the dungeon, a fire round a

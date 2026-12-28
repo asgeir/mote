@@ -47,12 +47,15 @@ struct CompiledMaterials
     /// The fraction of light a cell passes on (design 0020, D4).
     float clarity(MaterialId id) const noexcept { return m_clarity[id]; }
     bool glows(MaterialId id) const noexcept { return m_glows[id] != 0; }
+    /// How much light a cell scatters back to the eye (design 0021, D4).
+    float haze(MaterialId id) const noexcept { return m_haze[id]; }
 
 private:
     std::size_t m_count = 0;
     std::vector<MaterialDef> m_defs;
     std::vector<MaterialId> m_becomes;
     std::vector<float> m_clarity;
+    std::vector<float> m_haze;
     std::vector<std::uint8_t> m_glows;
     std::vector<std::uint8_t> m_sinks;
     std::vector<std::uint8_t> m_rises;

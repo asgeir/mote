@@ -42,12 +42,17 @@ TEST_CASE("the first level is lit, the floors below are dark, and the player see
 {
     Game game;
     game.run(10);
-    CHECK(game.lua("local a = world.ambient() return a.r, a.g, a.b") == "1, 1, 1");
+    // Overcast daylight (design 0021, D3), and out of view dimmed, not hidden (D7).
+    CHECK(game.lua("local a = world.ambient() "
+                   "return math.abs(a.r - 0.6) < 1e-6 and a.r == a.g and a.g == a.b")
+          == "true");
+    CHECK(game.lua("sight.outside") == "dimmed");
     CHECK(game.lua("sight.follow == game.player, sight.darkvision") == "true, 12");
     CHECK(game.number("sight.seen_count") > 1000);
     descend(game);
     game.run(5);
     CHECK(game.lua("local a = world.ambient() return a.r, a.g, a.b") == "0, 0, 0");
+    CHECK(game.lua("sight.outside") == "remembered");
     CHECK(game.lua("sight.follow == game.player") == "true");
     // In the dark: what is near, by darkvision; not what is far.
     CHECK(game.lua("local me = world.character(game.player) "
