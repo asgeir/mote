@@ -242,6 +242,17 @@ What changed in each release of Mote. The design documents in
   remembered in blue-grey, and the potion of darkvision brightens the picture in green.
 
 ### Changed
+- Fire is drawn as one body, not as cells ([design
+  0027](docs/design/0027-fire-that-holds-together.md)): `MaterialDef::flame` gives a
+  flame's colours by its age, above 1 when young, and the renderer keeps the flames'
+  image from frame to frame, fading, draws it smoothly over the cells it covers, and
+  glows round it. `World::shown` gives the image, and Sonde's `render.flames` shows it.
+  A flame lights the world by its age; the standard fire is brighter, pale yellow when
+  young and red when old, and smoke is a dark, neutral grey. `WorldRenderer::render`
+  takes the frame's time.
+- A glowing speck is drawn as its own colour, not lit by the light where it is, and a
+  speck a material emits starts with the rise of the gas round it, so a spark leaves a
+  flame as fast as it rises (design 0027).
 - The composite draws into an image of its own, the window's size, in half floats, and
   passes follow it (design 0026, D1): `Window::end_frame` takes a step for them. The
   tone curve is Khronos PBR Neutral, after the glow, in place of design 0021's; the edge

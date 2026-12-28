@@ -8,6 +8,10 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Fire holds together and burns bright: a flame is drawn as one body, coloured by its
+  age, lighting more when young, its sparks rising with it, and its smoke dark and apart
+  ([design 0027](design/0027-fire-that-holds-together.md)). Done: "Implement design 0027:
+  fire that holds together" (2026-12-28).
 - People are done: a lost adventurer who follows, and shops, with sides, grudges and
   gold, on the minds of design 0017 ([design 0018](design/0018-people-in-the-dungeon.md)).
 - Minds are done: goals, a planner and hierarchical states for monsters, shared with
@@ -96,16 +100,6 @@ Each needs a design document of its own.
   least a slow slosh, so still water is still and a droplet comes to rest or soaks away.
   Look first at how Noita, The Powder Toy and Sandspiel keep liquids still; the cell's
   `vx` byte is free for a liquid's sideways speed.
-- **Fire that holds together and burns bright** ([design
-  0027](design/0027-fire-that-holds-together.md), accepted): in Noita's release trailer, fire is one
-  bright, solid body that glows well past its cells, and its smoke is plainly apart from
-  it. Ours is a speckled column of separate cells, and its smoke is close to its
-  flame's colours. Part of the difference is a glow at the screen's resolution, which
-  post-processing will add. The rest is how fire moves and looks in the simulation
-  ([design 0022](design/0022-how-gases-rise.md)): flames that stay together as a body
-  rather than scattering, colours from hot white to red by age, smoke darker and apart,
-  and fire that gives off more light. It needs a design that updates 0022, after
-  post-processing, so the glow is there to judge it by.
 - **Faster CI:** a pull request's Linux job takes 5 to 6 minutes, nearly all in
   `check.py pre-push`: on 2026-12-28 the unit tests took 103–135 s, clang-tidy 87–123 s
   and the build 29–36 s. Installing the apt packages took 14 s once and 556 s once, when

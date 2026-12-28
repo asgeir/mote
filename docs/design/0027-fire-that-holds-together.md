@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0027: fire that holds together" (2026-12-28) |
 | **Updates** | [0022](0022-how-gases-rise.md) (how fire looks: its colours, and its smoke's), [0026](0026-post-processing.md) (D1, the composite, and D2, the glow's source) |
 | **Related** | [0020](0020-light-sight-and-memory.md) and [0021](0021-firelight-and-the-edges-of-sight.md) (the light fire gives), [0025](0025-visual-particles-and-wind.md) (sparks) |
 
@@ -312,6 +313,66 @@ build.
   reactions, and isn't needed for how fire looks.
 - **A temperature,** as The Powder Toy simulates: colour by heat, ignition by heat. A
   field the grid doesn't have, and much more than this needs.
+
+## Implementation notes
+
+"Implement design 0027: fire that holds together" (2026-12-28):
+
+- **The flame hides what it covers.** As first built, the kept image was only added over
+  the cells, so smoke inside the flame still showed: the maintainer saw white specks
+  hanging in it. Smoke scatters back 0.3 of the light above the ambient (design 0021,
+  D4), and beside the brazier that light is now up to 7, so a smoke cell in the flame
+  drew at 1 to 1.8 in every channel: 3 to 8 of the 23 to 27 smoke cells in and over the
+  flame, in three reads. Now the kept image's alpha is how much flame covers a cell,
+  kept the same way and at most 1, and the composite draws that share of the flame in
+  place of what is under it, twice the B-spline's cover, since a lone cell's covers less
+  than half its cell. D5 said this; the first build didn't do it.
+- **A flame cell is drawn as air with air's haze,** not its own.
+- **A flame out of view is still drawn, at full strength.** As first built, the flame
+  image had flame only where the cell was seen or the eye's view reached it, as a speck's
+  glow does (design 0025). Out of view on a lit floor (design 0020, D7) the cells are
+  drawn, dimmed, so behind the roguelike's door the walls were lit orange by a fire that
+  wasn't there: the maintainer saw the door's sight shadow look wrong. Drawn at half, as
+  the cells there are, the flame read as blobs: its glow round it was too weak to join
+  its old cells together. The maintainer suggested that a light shouldn't be dimmed as
+  the surfaces round it are, so it is drawn as bright as in view. Where out of view is
+  black, it isn't drawn.
+- **A still flame adds up.** The kept image is the new flame plus 0.79 of the last at 60
+  frames a second, so a flame that stays put is drawn at about 4.8 times its colour, and
+  takes about 35 frames to fade to black once it goes, not the 20 the testing plan said.
+  Noita's feedback adds up the same way, to about 3.5 times. In the game the cells rise,
+  so a cell's place adds up less.
+- **Sparks were lit like cells.** The specks that still showed, rarely, at the flame's
+  thin top by the lintel, were sparks (design 0025): their pale yellow times a light of
+  about 6 toned to white. With the maintainer's agreement, a glowing speck is now drawn
+  as its own colour, at a light of 1 and with no haze: a spark is a light, not a lit
+  surface. Specks that don't glow are lit as before.
+- **A spark leaves a flame as fast as it rises.** Fire rises 0.8 rows a tick, about 48
+  cells a second; its sparks started at 6, so they seemed to hang as the flame went past.
+  At the maintainer's suggestion, a speck a material emits now starts with the mean rise
+  of the gases in the 3 × 3 cells round it, air not counted, added to its own speed; the
+  wind's pull slows it after. Specks emitted from Lua keep the speed given. This changes
+  design 0025's D4.
+- **The light by age is strong where the walls are.** The young end of fire's gradient
+  is 2.8 times its mean luminance, and the cells nearest the walls are the young ones,
+  low in the flame: the light beside the brazier, at (14, 325), read 3.3 to 7.4 in red in
+  four reads, against 1.59 to 2.72 before. The maintainer watched it and didn't ask
+  for it to be toned down; fire's glow, or a flatter gradient, would.
+- **`WorldRenderer::render` takes the frame's time,** for the fade; the loop passes the
+  time the camera moves by.
+- **The brazier is unchanged** (D7): watching it, the maintainer found it "starting to
+  look really nice", and asked for no more fire.
+  The door didn't stay whole for 90 s, as D7 asked: in three runs left alone it caught
+  between 60 and 90 s, at its top. The lintel overhangs the door by two cells on the
+  brazier's side; fire that sways out there can't rise, lingers by the door's top corner,
+  and sets it smouldering. Fire moves as it did before this design, which changes only how
+  it is drawn and lights, so the door was likely at the same risk before; that wasn't
+  checked. The maintainer watched it burn and judged it convincing: the flame is tall and
+  the door close. So the level is unchanged.
+- **What it costs,** in a debug build, on the roguelike's first level:a frame, from its start to the
+  renderer's end, took 34 ms at the median and 46 ms at the 95th percentile, over 4 s
+  with the fire in view, against about 30 ms at the median before. `World::shown`'s
+  share wasn't measured apart.
 
 ## Open questions
 

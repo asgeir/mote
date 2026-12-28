@@ -20,6 +20,29 @@ int pattern_index(char c) noexcept
     return -1;
 }
 
+Colour flame_colour(const Flame &flame, float t) noexcept
+{
+    const std::vector<Colour> &c = flame.colours;
+    if (c.empty())
+        return { };
+    const float at = std::clamp(t, 0.0f, 1.0f) * static_cast<float>(c.size() - 1);
+    const auto i = std::min(static_cast<std::size_t>(at), c.size() - 1);
+    const std::size_t j = std::min(i + 1, c.size() - 1);
+    const float f = at - static_cast<float>(i);
+    return { c[i].r + (c[j].r - c[i].r) * f, c[i].g + (c[j].g - c[i].g) * f,
+             c[i].b + (c[j].b - c[i].b) * f };
+}
+
+float flame_mean(const Flame &flame) noexcept
+{
+    // Sampled finely along the colours, so it is the mean over a cell's life (D4).
+    constexpr int samples = 64;
+    float sum = 0;
+    for (int k = 0; k < samples; ++k)
+        sum += luminance(flame_colour(flame, (static_cast<float>(k) + 0.5f) / samples));
+    return sum / samples;
+}
+
 } // namespace detail
 
 namespace {
@@ -62,6 +85,27 @@ void check_surface(const MaterialDef &material)
             fail("rims' tints must be finite and 0 or more");
         }
     }
+}
+
+/// Design 0027, D6: a flame's colours, two or more, finite and not negative, and a lifetime
+/// to go along them by.
+void check_flame(const MaterialDef &material)
+{
+    if (!material.flame)
+        return;
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name + "\"'s flame " + what);
+    };
+    if (material.flame->colours.size() < 2)
+        fail("needs two colours or more");
+    for (const Colour &c : material.flame->colours) {
+        if (!(c.r >= 0 && c.g >= 0 && c.b >= 0 && std::isfinite(c.r) && std::isfinite(c.g)
+              && std::isfinite(c.b))) {
+            fail("colours must be finite and 0 or more");
+        }
+    }
+    if (material.lifetime == 0)
+        fail("needs a lifetime");
 }
 
 } // namespace
@@ -122,6 +166,7 @@ MaterialId Materials::add(MaterialDef material)
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s heat must be finite");
     }
+    check_flame(material);
     if (m_materials.size() >= 0xffff)
         throw std::length_error("mote::Materials: too many materials");
     m_materials.push_back(std::move(material));
@@ -327,6 +372,8 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
         m_surfaces.push_back(surface_of(def));
         m_reach = std::max(m_reach, m_surfaces.back().reach);
         m_relief = m_relief || def.relief > 0;
+        m_flame_mean.push_back(def.flame ? detail::flame_mean(*def.flame) : 0.0f);
+        m_flaming = m_flaming || def.flame.has_value();
     }
     for (std::size_t m = 0; m < m_count; ++m) {
         for (std::size_t t = 0; t < m_count; ++t) {
@@ -411,6 +458,17 @@ void CompiledMaterials::compile_coatings(const Materials &materials)
 } // namespace detail
 
 namespace {
+
+/// Design 0027, D2: fire is drawn as one body, pale yellow when young, through orange and
+/// red to nothing as it dies.
+Flame fire_flame()
+{
+    return { .colours = { { 3, 2.6f, 1.6f },
+                          { 2.4f, 1.3f, 0.35f },
+                          { 1.6f, 0.5f, 0.1f },
+                          { 0.7f, 0.12f, 0.03f },
+                          { 0.15f, 0.02f, 0.01f } } };
+}
 
 /// The standard materials' reactions: what burns, what puts fire out, and what acid eats.
 void add_reactions(Materials &m)
@@ -520,8 +578,8 @@ Materials standard_materials()
             .becomes = "smoke",
             // Design 0020: it lights what is round it, and wavers, dipping towards red;
             // design 0021, D5: in patches the size of a crowd's tile, so a flame wavers
-            // as a whole.
-            .glow = { 1.6f, 0.8f, 0.25f },
+            // as a whole. Design 0027, D4: more, and by its age.
+            .glow = { 2.2f, 1.1f, 0.3f },
             .flicker = { .amount = 0.6f,
                          .colour = Colour{ 1.2f, 0.35f, 0.08f },
                          .rate = 6,
@@ -533,7 +591,8 @@ Materials standard_materials()
             .drift = 0.25f,
             // Design 0025: it throws sparks, and lifts the wind above it.
             .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -6, .spread = 4 },
-            .heat = 1 });
+            .heat = 1,
+            .flame = fire_flame() });
     // Wood that has caught: it stays put and burns down, giving off flames, where fire,
     // a gas, would rise off the wood before the fire could spread into it.
     m.add({ .name = "embers",
@@ -550,7 +609,8 @@ Materials standard_materials()
     m.add({ .name = "smoke",
             .state = State::gas,
             .density = 0.0006f,
-            .colours = { rgb(70, 70, 74), rgb(84, 84, 88), rgb(60, 60, 64) },
+            // Design 0027, D5: dark and neutral, apart from the flame.
+            .colours = { rgb(40, 40, 40), rgb(48, 48, 48), rgb(34, 34, 34) },
             .spread = 2,
             .lifetime = 120,
             .lifetime_variation = 60,

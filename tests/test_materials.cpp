@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
 #include <stdexcept>
 
 TEST_CASE("Materials start with air, at id 0")
@@ -52,6 +53,33 @@ TEST_CASE("A gas's rise and drift are from 0 to 1")
                     std::invalid_argument);
     materials.add({ .name = "fog", .state = mote::State::gas, .rise = 0.5f, .drift = 0 });
     CHECK(materials.contains("fog"));
+}
+
+TEST_CASE("A flame needs two colours or more, finite and not negative, and a lifetime")
+{
+    // Design 0027, D6.
+    mote::Materials materials;
+    const mote::Flame two{ .colours = { { 2, 1, 0 }, { 0, 0, 0 } } };
+    CHECK_THROWS_AS(materials.add({ .name = "fire",
+                                    .lifetime = 10,
+                                    .flame = mote::Flame{ .colours = { { 2, 1, 0 } } } }),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(
+            materials.add({ .name = "fire",
+                            .lifetime = 10,
+                            .flame = mote::Flame{ .colours = { { 2, 1, 0 }, { -1, 0, 0 } } } }),
+            std::invalid_argument);
+    CHECK_THROWS_AS(
+            materials.add(
+                    { .name = "fire",
+                      .lifetime = 10,
+                      .flame = mote::Flame{ .colours = { { std::numeric_limits<float>::quiet_NaN(),
+                                                           1, 0 },
+                                                         { 0, 0, 0 } } } }),
+            std::invalid_argument);
+    CHECK_THROWS_AS(materials.add({ .name = "fire", .flame = two }), std::invalid_argument);
+    materials.add({ .name = "fire", .lifetime = 10, .flame = two });
+    CHECK(materials.contains("fire"));
 }
 
 TEST_CASE("A world refuses names that aren't materials")

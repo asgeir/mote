@@ -31,6 +31,12 @@ const mote::Materials &still()
                 .state = mote::State::solid,
                 .glow = { 1.0f, 1.0f, 1.0f },
                 .flicker = { .amount = 0.5f, .rate = 8, .size = 2 } });
+        // A flame that stays put, red from 4 to nothing over its 100 ticks (design 0027).
+        m.add({ .name = "torch",
+                .state = mote::State::solid,
+                .lifetime = 100,
+                .glow = { 1.0f, 0, 0 },
+                .flame = mote::Flame{ .colours = { { 4, 0, 0 }, { 0, 0, 0 } } } });
         return m;
     }();
     return materials;
@@ -47,6 +53,17 @@ mote::World dark(std::uint64_t seed = 1)
     mote::World world(still(), 4, 4, seed);
     world.set_ambient({ 0, 0, 0 });
     return world;
+}
+
+/// A half float's bits as a float, for the images World::shown gives.
+float from_half(std::uint16_t bits)
+{
+    const unsigned b = bits;
+    const auto exponent = static_cast<int>((b >> 10U) & 0x1fU);
+    const auto mantissa = static_cast<float>(b & 0x3ffU);
+    const float value =
+            exponent == 0 ? std::ldexp(mantissa, -24) : std::ldexp(1024 + mantissa, exponent - 25);
+    return (b & 0x8000U) != 0 ? -value : value;
 }
 
 float lum(const mote::World &world, int x, int y)
@@ -449,6 +466,59 @@ TEST_CASE("shown gives what a seen cell gives off, and black where the eye doesn
     CHECK(glow_red(40, 199) == 0x3c00);
     CHECK(glow_red(100, 199) == 0);
     CHECK(glow[3] == 0);
+}
+
+TEST_CASE("shown gives a flame by its age, where it is seen, out of view on a lit "
+          "floor too, and its cell as air",
+          "[light][sight][flame]")
+{
+    // Design 0027, D1 to D4.
+    mote::World world = dark();
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(80, 150, 81, 199, id("stone")); // a wall
+    world.fill_rect(40, 199, 40, 199, id("torch"));
+    world.fill_rect(100, 199, 100, 199, id("torch")); // behind the wall
+    std::vector<std::uint32_t> rgba(1);
+    std::vector<std::uint16_t> light(4);
+    std::vector<std::uint16_t> glow(4);
+    std::vector<std::uint16_t> flames(4);
+    const auto shown = [&](int x, int y) {
+        world.shown(x, y, 1, 1, rgba, light, { }, glow, { }, flames);
+    };
+    // Young: the first colour, 4, and light by it: twice the mean, so twice its glow.
+    world.step();
+    shown(40, 199);
+    CHECK(from_half(flames[0]) == Approx(3.96).margin(0.01)); // 4, less a tick's age
+    CHECK(from_half(flames[3]) == 1);
+    CHECK(from_half(glow[0]) == Approx(1.98).margin(0.01));
+    const std::uint32_t as_flame = rgba[0];
+    shown(50, 199);
+    CHECK(as_flame == rgba[0]); // drawn as the air beside it
+    CHECK(flames[0] == 0);
+    // Half way: 2, and as much light as its glow.
+    for (int i = 0; i < 49; ++i)
+        world.step();
+    shown(40, 199);
+    CHECK(from_half(flames[0]) == Approx(2).margin(0.01));
+    CHECK(from_half(glow[0]) == Approx(1).margin(0.01));
+    // With the eye on the left of the wall, the flame behind it gives nothing.
+    const mote::BodyId box = world.spawn_box(30, 192, 4, 4, id("stone"));
+    world.sight().follow = box;
+    world.step();
+    REQUIRE(world.sight().seen(40, 199));
+    REQUIRE_FALSE(world.sight().seen(100, 199));
+    shown(40, 199);
+    CHECK(flames[0] != 0);
+    shown(100, 199);
+    CHECK(flames[0] == 0);
+    CHECK(flames[3] == 0);
+    // Out of view on a lit floor, as bright: a flame is a light (design 0020, D7).
+    world.sight().outside = mote::Outside::dimmed;
+    shown(40, 199);
+    const float seen_red = from_half(flames[0]);
+    shown(100, 199);
+    CHECK(from_half(flames[0]) == Approx(seen_red).margin(0.01));
+    CHECK(from_half(flames[3]) == 1);
 }
 
 TEST_CASE("lights, the ambient light and the memory are saved with the world", "[light][saved]")

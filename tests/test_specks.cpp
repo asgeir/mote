@@ -35,6 +35,14 @@ const mote::Materials &specked()
                 .colours = { mote::rgb(40, 40, 40) },
                 .emits = mote::Emits{ .particle = "still", .chance = 1 } });
         m.add({ .name = "hot", .colours = { mote::rgb(200, 0, 0) }, .heat = 1 });
+        // A gas that rises a row every tick and emits a speck where it is.
+        m.add({ .name = "flare",
+                .state = mote::State::gas,
+                .density = 0.0005f,
+                .colours = { mote::rgb(250, 120, 20) },
+                .rise = 1,
+                .drift = 0,
+                .emits = mote::Emits{ .particle = "still", .chance = 1 } });
         // None of them move in the wind, so a test sees only what it is about.
         m.add_particle({ .name = "falls",
                          .life = 1000,
@@ -312,6 +320,51 @@ TEST_CASE("a speck shows where its cell is seen, and a glowing one where the eye
     world.step();
     CHECK(!world.sight().reached(110, floor - 7));
     CHECK(shown(110, floor - 7) == 0);
+}
+
+TEST_CASE("a speck a material emits starts with the rise of the gas round it", "[specks]")
+{
+    // Design 0027's implementation notes: a spark rises with the flame it leaves.
+    mote::World world(specked(), 2, 2, 3);
+    world.fill_rect(20, 40, 40, 60, id("flare")); // rises a row a tick: 60 cells a second
+    world.fill_rect(0, 100, 127, 127, id("coal")); // in still air
+    world.step();
+    const auto specks = world.specks();
+    REQUIRE(!specks.empty());
+    bool in_flare = false;
+    bool in_air = false;
+    for (const mote::World::SpeckAt &s : specks) {
+        if (s.y < 80) { // from the gas
+            CHECK(s.vy < -15); // at least a quarter round it rose
+            CHECK(s.vy >= -60.01f);
+            in_flare = in_flare || s.vy < -59.99f; // all round it rose
+        } else { // from the coal, into air
+            CHECK(s.vy == 0);
+            in_air = true;
+        }
+    }
+    CHECK(in_flare);
+    CHECK(in_air);
+}
+
+TEST_CASE("a glowing speck is drawn as its own colour, whatever the light where it is", "[specks]")
+{
+    // Design 0027's implementation notes: a spark is a light, not a lit surface.
+    mote::World world(specked(), 2, 2, 1);
+    world.set_ambient({ 5, 5, 5 });
+    world.emit(20.5f, 20.5f, particle("spark"), 1);
+    world.emit(30.5f, 20.5f, particle("still"), 1);
+    world.step();
+    std::vector<std::uint32_t> rgba(1);
+    std::vector<std::uint16_t> light(4);
+    world.shown(20, 20, 1, 1, rgba, light);
+    CHECK(rgba[0] == (mote::rgb(255, 200, 100) & 0x00ffffffU)); // its colour, and no haze
+    CHECK(light[0] == 0x3c00); // at a light of 1
+    CHECK(light[1] == 0x3c00);
+    CHECK(light[2] == 0x3c00);
+    world.shown(30, 20, 1, 1, rgba, light);
+    CHECK((rgba[0] & 0x00ffffffU) == (mote::rgb(10, 20, 30) & 0x00ffffffU));
+    CHECK(light[0] == 0x4500); // lit, at 5, as any cell
 }
 
 TEST_CASE("specks change nothing in the simulation, and aren't saved", "[specks]")

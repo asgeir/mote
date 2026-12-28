@@ -4,6 +4,7 @@
 
 #include <mote/camera.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -22,6 +23,8 @@ class World;
 /// player is shown them (World::shown), and so do the light image beside it, which the
 /// composite multiplies in, and which says which cells are seen, remembered or unknown
 /// (design 0020, D8), the glow image and the offsets for heat shimmer (design 0026, D8).
+/// A flame image, of the flames' colours (design 0027, D1), is kept from frame to frame,
+/// fading, and the composite adds it over the scene, smoothly, as one body.
 class WorldRenderer
 {
 public:
@@ -35,10 +38,11 @@ public:
     /// round them, into the cell image, in `copy`.
     void upload(SDL_GPUCopyPass *copy, const World &world, const View &view, int pixels_wide,
                 int pixels_high);
-    /// The composite and the glow's passes, in passes of their own in `commands`, for a
-    /// target that size. Outside any pass.
+    /// The flame image's keeping, the composite and the glow's passes, in passes of their
+    /// own in `commands`, for a target that size, `seconds` after the last frame. Outside
+    /// any pass.
     void render(SDL_GPUCommandBuffer *commands, const World &world, const View &view,
-                int pixels_wide, int pixels_high);
+                int pixels_wide, int pixels_high, float seconds);
     /// The last pass, in `pass` of `commands`, to the target render() was for.
     void draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const View &view);
 
@@ -50,6 +54,8 @@ public:
     /// "render.scene" and "render.glow" (design 0026, D9).
     Readback &scene() noexcept { return *m_scene_readback; }
     Readback &glow() noexcept { return *m_glow_readback; }
+    /// The kept flame image, at a texel a cell, for Sonde's "render.flames" (design 0027).
+    Readback &flames() noexcept { return *m_flames_readback; }
     /// The scene's size, in pixels, and the glow's, half that.
     int scene_wide() const noexcept { return m_target_w; }
     int scene_high() const noexcept { return m_target_h; }
@@ -74,17 +80,30 @@ private:
     void size_targets(int width, int height);
     void release_targets();
     void glow_passes(SDL_GPUCommandBuffer *commands, float scale);
+    void keep_flames(SDL_GPUCommandBuffer *commands, float seconds);
 
     SDL_GPUDevice *m_device;
     SDL_GPUGraphicsPipeline *m_composite = nullptr;
     SDL_GPUGraphicsPipeline *m_down_pipeline = nullptr;
     SDL_GPUGraphicsPipeline *m_up_pipeline = nullptr;
     SDL_GPUGraphicsPipeline *m_post = nullptr;
+    SDL_GPUGraphicsPipeline *m_keep = nullptr;
     SDL_GPUSampler *m_sampler = nullptr;
     SDL_GPUTexture *m_texture = nullptr;
     SDL_GPUTexture *m_light = nullptr; ///< Four half floats a cell (design 0020, D8).
     SDL_GPUTexture *m_glow_cells = nullptr; ///< Four half floats a cell (design 0026, D2).
     SDL_GPUTexture *m_offsets = nullptr; ///< A byte a cell (design 0026, D8).
+    SDL_GPUTexture *m_flame_cells = nullptr; ///< Four half floats a cell (design 0027, D1).
+    /// The kept flame image, two to swap: `m_kept_now` is this frame's. `m_kept_valid` is
+    /// false until one is drawn, and after they are made anew; the previous image's origin
+    /// and size, in cells.
+    std::array<SDL_GPUTexture *, 2> m_kept{ };
+    int m_kept_now = 0;
+    bool m_kept_valid = false;
+    int m_kept_x = 0;
+    int m_kept_y = 0;
+    int m_kept_w = 0;
+    int m_kept_h = 0;
     // The targets, the window's size: the scene, the cells' glow, and the glow's levels,
     // each half the last, down and back up; and a black texel above the smallest.
     SDL_GPUTexture *m_scene = nullptr;
@@ -110,6 +129,9 @@ private:
     SDL_GPUTransferBuffer *m_offsets_upload = nullptr;
     std::uint32_t m_offsets_upload_bytes = 0;
     std::vector<std::uint8_t> m_offset_codes;
+    SDL_GPUTransferBuffer *m_flame_upload = nullptr;
+    std::uint32_t m_flame_upload_bytes = 0;
+    std::vector<std::uint16_t> m_flame_halves;
     std::vector<std::uint8_t> m_relief;
     int m_rect_x = 0; ///< The cell image's origin in the world.
     int m_rect_y = 0;
@@ -119,6 +141,7 @@ private:
     std::unique_ptr<Readback> m_light_readback;
     std::unique_ptr<Readback> m_scene_readback;
     std::unique_ptr<Readback> m_glow_readback;
+    std::unique_ptr<Readback> m_flames_readback;
 };
 
 } // namespace mote

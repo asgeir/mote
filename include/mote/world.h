@@ -375,10 +375,14 @@ public:
     /// with its coating's and its glowing specks', where it is seen or the field of view
     /// reached it, and black elsewhere (design 0026, D2). Given `offsets`, a byte a cell,
     /// it gets where the composite looks the cell up instead, (dx + 1) + 3 × (dy + 1), 4
-    /// for none: the air over heat wavers sideways (D8).
+    /// for none: the air over heat wavers sideways (D8). A flame's cells are shown as air
+    /// (design 0027, D3); given `flames`, four half floats a cell, it gets each flame cell's
+    /// colour by its age, flickered, where it shows as glow does, and black elsewhere (D1,
+    /// D2), for the renderer to draw as one body.
     void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                std::span<std::uint16_t> light, std::span<std::uint8_t> relief = { },
-               std::span<std::uint16_t> glow = { }, std::span<std::uint8_t> offsets = { }) const;
+               std::span<std::uint16_t> glow = { }, std::span<std::uint8_t> offsets = { },
+               std::span<std::uint16_t> flames = { }) const;
 
     /// Writes each cell's colour, row by row from the top: width() × height() of them.
     void colour(std::span<std::uint32_t> rgba) const;

@@ -286,6 +286,16 @@ Colour World::Impl::own_glow(std::size_t i) const noexcept
     const float dip = detail::flicker_dip(seed, tick, static_cast<float>(x), static_cast<float>(y),
                                           def.flicker);
     Colour c = detail::flickered(def.glow, def.flicker, dip);
+    // A flame lights by its age, as much on average as its glow says (design 0027, D4).
+    if (def.flame) {
+        const float mean = compiled.flame_mean(cells[i].material);
+        const float k = mean > 0
+                ? detail::luminance(detail::flame_colour(
+                          *def.flame, detail::flame_age(cells[i].life, def.lifetime)))
+                        / mean
+                : 1.0f;
+        c = { c.r * k, c.g * k, c.b * k };
+    }
     // A coating's glow, by how thick it is, and steady (design 0024, D7).
     if (const std::uint8_t coating = detail::coating_of(cells[i]); coating != 0) {
         const detail::Coating &on = compiled.coating(coating);
@@ -935,10 +945,10 @@ namespace detail {
 /// Throws if one of World::shown's buffers, by their sizes, is too small for `n` cells:
 /// the colours, the light (four a cell), and, if given, the relief, the glow (four a
 /// cell) and the offsets.
-void check_shown(std::size_t n, const std::array<std::size_t, 5> &sizes)
+void check_shown(std::size_t n, const std::array<std::size_t, 6> &sizes)
 {
-    constexpr std::array<std::size_t, 5> each{ 1, 4, 1, 4, 1 };
-    constexpr std::array<bool, 5> optional{ false, false, true, true, true };
+    constexpr std::array<std::size_t, 6> each{ 1, 4, 1, 4, 1, 4 };
+    constexpr std::array<bool, 6> optional{ false, false, true, true, true, true };
     for (std::size_t i = 0; i < sizes.size(); ++i) {
         if ((!optional.at(i) || sizes.at(i) != 0) && sizes.at(i) < each.at(i) * n) {
             throw std::invalid_argument(
@@ -951,7 +961,8 @@ void check_shown(std::size_t n, const std::array<std::size_t, 5> &sizes)
 
 void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                   std::span<std::uint16_t> light, std::span<std::uint8_t> relief,
-                  std::span<std::uint16_t> glow, std::span<std::uint8_t> offsets) const
+                  std::span<std::uint16_t> glow, std::span<std::uint8_t> offsets,
+                  std::span<std::uint16_t> flames) const
 {
     if (width < 0 || height < 0 || x < 0 || y < 0 || x + width > d->width
         || y + height > d->height) {
@@ -959,7 +970,8 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     }
     const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     detail::check_shown(n,
-                        { rgba.size(), light.size(), relief.size(), glow.size(), offsets.size() });
+                        { rgba.size(), light.size(), relief.size(), glow.size(), offsets.size(),
+                          flames.size() });
     if (!relief.empty())
         std::fill_n(relief.begin(), n, std::uint8_t{ 128 });
     const bool shaded = d->compiled.relief();
@@ -968,6 +980,7 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     if (shaded)
         d->relief_heights(x, y, width + 2, height + 2, heights);
     d->colour_cells(x, y, width, height, rgba);
+    d->flames_as_air(x, y, width, height, rgba);
     const detail::Lighting &l = d->lighting;
     const Sight &s = d->sight;
     const auto &memory = SightAccess::memory(s);
@@ -982,7 +995,9 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     constexpr std::uint16_t half = 0x3800;
     // The cell's haze in its colour's alpha, for the composite (design 0021, D4).
     const auto hazed = [&](std::uint32_t colour, std::size_t at) {
-        const float haze = d->compiled.haze(d->cells[at].material);
+        // A flame's cell is drawn as air, haze and all (design 0027, D3).
+        const MaterialId material = d->cells[at].material;
+        const float haze = d->compiled.haze(d->compiled.def(material).flame ? 0 : material);
         return (colour & 0x00ffffffU) | static_cast<std::uint32_t>(std::lround(haze * 255)) << 24;
     };
     // The cell's light, shaded by its relief (design 0023, D4).
@@ -1042,6 +1057,57 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     detail::draw_shown(specks, extra, rgba, light);
     d->shown_glow(x, y, width, height, on, specks, glow);
     d->shown_offsets(x, y, width, height, offsets);
+    d->shown_flames(x, y, width, height, on, flames);
+}
+
+void World::Impl::flames_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const
+{
+    if (!compiled.flaming())
+        return;
+    const std::uint32_t air = compiled.def(0).colours.front();
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            if (compiled.def(cells[static_cast<std::size_t>(index(x0 + i, y0 + j))].material).flame)
+                rgba[static_cast<std::size_t>(j * w + i)] = air;
+        }
+    }
+}
+
+void World::Impl::shown_flames(int x0, int y0, int w, int h, bool on,
+                               std::span<std::uint16_t> flames) const
+{
+    if (flames.empty())
+        return;
+    const std::size_t n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    std::fill_n(flames.begin(), 4 * n, std::uint16_t{ 0 });
+    if (!compiled.flaming())
+        return;
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            const auto at = static_cast<std::size_t>(index(x0 + i, y0 + j));
+            const detail::Cell &cell = cells[at];
+            const MaterialDef &def = compiled.def(cell.material);
+            if (!def.flame)
+                continue;
+            const auto out = static_cast<std::size_t>(j * w + i);
+            // Where seen, where the eye's view reaches, as glow is, and out of view on a lit
+            // floor (design 0020, D7), so the walls it lights aren't lit by a fire that
+            // isn't there. A flame is a light, so it isn't dimmed there as the cells are.
+            if (on && !SightAccess::seen(sight, at) && !SightAccess::reached(sight, at)
+                && sight.outside != Outside::dimmed)
+                continue;
+            const float dip = detail::flicker_dip(seed, tick, static_cast<float>(x0 + i),
+                                                  static_cast<float>(y0 + j), def.flicker);
+            const Colour c = detail::flickered(
+                    detail::flame_colour(*def.flame, detail::flame_age(cell.life, def.lifetime)),
+                    def.flicker, dip);
+            std::uint16_t *px = &flames[4 * out];
+            px[0] = detail::to_half(c.r);
+            px[1] = detail::to_half(c.g);
+            px[2] = detail::to_half(c.b);
+            px[3] = detail::to_half(1);
+        }
+    }
 }
 
 void World::Impl::shown_glow(int x0, int y0, int w, int h, bool on,
@@ -1133,10 +1199,17 @@ void draw_shown(std::span<const ShownSpeck> specks, std::span<const Colour> extr
                 std::span<std::uint32_t> rgba, std::span<std::uint16_t> light) noexcept
 {
     for (const ShownSpeck &sp : specks) {
+        std::uint16_t *px = &light[4 * sp.out];
+        // A speck that glows is a light, not a surface: drawn as its own colour, whatever
+        // the light where it is, and with no haze (design 0027, implementation notes).
+        if (sp.seen && (sp.glow.r > 0 || sp.glow.g > 0 || sp.glow.b > 0)) {
+            rgba[sp.out] = sp.colour & 0x00ffffffU;
+            px[0] = px[1] = px[2] = 0x3c00; // 1
+            continue;
+        }
         rgba[sp.out] = (rgba[sp.out] & 0xff000000U) | (sp.colour & 0x00ffffffU);
         if (sp.seen)
             continue;
-        std::uint16_t *px = &light[4 * sp.out];
         const Colour &e = extra[sp.out];
         px[0] = to_half(e.r);
         px[1] = to_half(e.g);

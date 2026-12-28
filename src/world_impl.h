@@ -373,6 +373,9 @@ struct World::Impl
     void add_speck(float x, float y, ParticleId kind, float vx, float vy, float spread,
                    std::optional<std::uint32_t> colour);
     bool open_for_speck(int x, int y) const noexcept;
+    /// How fast the gas round (x, y) rises, on average, in cells a second: what a speck
+    /// emitted there starts moving with (design 0027, implementation notes).
+    float rising_round(int x, int y) const noexcept;
     void step_wind();
     void scan_square(int i, int j);
     void refresh_squares();
@@ -395,6 +398,10 @@ struct World::Impl
     void shown_glow(int x0, int y0, int w, int h, bool on,
                     std::span<const detail::ShownSpeck> drawn, std::span<std::uint16_t> glow) const;
     void shown_offsets(int x0, int y0, int w, int h, std::span<std::uint8_t> offsets) const;
+    /// World::shown's flame image (design 0027, D1, D2), and its flame cells drawn as air
+    /// (D3).
+    void shown_flames(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> flames) const;
+    void flames_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
 
     void coat(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
     std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;

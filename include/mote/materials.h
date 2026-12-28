@@ -95,6 +95,17 @@ struct Emits
     float spread = 0; ///< Cells a second, at random in each direction.
 };
 
+/// A material drawn as flame (design 0027, D6): as one body, through the renderer's flame
+/// image, rather than as cells (D1, D3), coloured by its age (D2), and lighting the world by
+/// it (D4).
+struct Flame
+{
+    /// Young to old, in light's units: above 1 is brighter than the world's light, and
+    /// the tone curve takes it towards white. A cell is at the first while it has more than
+    /// its material's `lifetime` left, and goes along them over its last `lifetime` ticks.
+    std::vector<Colour> colours = { };
+};
+
 /// One row of the material table.
 // Every member has a default, so designated initializers may leave any out (GCC's
 // -Wmissing-field-initializers).
@@ -149,6 +160,8 @@ struct MaterialDef
     std::optional<Emits> emits = { };
     /// How much it lifts the wind above it (design 0025, D5): about 1 for a fire.
     float heat = 0;
+    /// Drawn as flame (design 0027); a material with one needs a `lifetime`.
+    std::optional<Flame> flame = { };
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

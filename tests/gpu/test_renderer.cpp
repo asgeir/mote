@@ -79,7 +79,7 @@ public:
         SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
         renderer.upload(copy, world, view, width, height);
         SDL_EndGPUCopyPass(copy);
-        renderer.render(commands, world, view, width, height);
+        renderer.render(commands, world, view, width, height, 1.0f / 60);
         SDL_GPUColorTargetInfo colour{ };
         colour.texture = target;
         colour.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -184,6 +184,13 @@ const mote::Materials &flat_materials()
                 .density = 2.5f,
                 .colours = { mote::rgb(255, 230, 160) },
                 .glow = { 4, 3, 1 } });
+        // A flame that stays put, for the flame's tests (design 0027): pale and bright
+        // young, dark red old, over 200 ticks.
+        m.add({ .name = "torch",
+                .state = mote::State::solid,
+                .density = 2.5f,
+                .lifetime = 200,
+                .flame = mote::Flame{ .colours = { { 3, 2.4f, 1.2f }, { 0.8f, 0.15f, 0.04f } } } });
         return m;
     }();
     return materials;
@@ -504,4 +511,100 @@ TEST_CASE("the composite softens the edge of what is seen", "[renderer][light]")
     const int edge = red(pixel(frame, 40, 50));
     CHECK(edge > 0);
     CHECK(static_cast<float>(edge) < 0.85f * static_cast<float>(red(unlit[50 * 64 + 40])) / 2);
+}
+
+namespace {
+
+/// A dark world, its rock and nothing else lit: what the flames add stands out.
+World dark_scene()
+{
+    World world = scene();
+    world.set_ambient({ 0, 0, 0 });
+    return world;
+}
+
+/// The whole world at `scale` pixels a cell, `frames` frames of 1/60 s.
+Image whole(Gpu &gpu, WorldRenderer &renderer, const World &world, float scale, int frames = 1)
+{
+    Camera camera;
+    camera.set_scale(scale);
+    const int size = static_cast<int>(64 * scale);
+    const View view = camera.update(0, world, size, size);
+    Image frame;
+    Image cells;
+    for (int i = 0; i < frames; ++i)
+        gpu.draw(renderer, world, view, size, size, frame, cells);
+    return frame;
+}
+
+} // namespace
+
+TEST_CASE("a flame's cells, two apart, draw as one body at any zoom", "[renderer][flame]")
+{
+    // Design 0027, D1 and D3: a column of flame cells with a cell of air between each.
+    World world = dark_scene();
+    for (int y = 10; y <= 30; y += 2)
+        world.fill_rect(32, y, 32, y, world.materials().id("torch"));
+    world.step();
+    for (const float scale : { 4.0f, 16.0f }) {
+        Gpu gpu;
+        WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+        const Image frame = whole(gpu, renderer, world, scale);
+        const auto at = [&](float x, float y) {
+            return red_at(frame, static_cast<int>(x * scale), static_cast<int>(y * scale));
+        };
+        INFO("scale " << scale);
+        // The middle of each cell of air between two flames is lit by them: no dark gap.
+        for (int y = 13; y <= 27; y += 2)
+            CHECK(at(32.5f, static_cast<float>(y) + 0.5f) > 40);
+        // The flame's own cells are brighter than the gaps; far off is dark.
+        CHECK(at(32.5f, 20.5f) > at(32.5f, 21.5f));
+        // Far off, only the glow's faint haze (design 0026, D3).
+        CHECK(at(10.5f, 20.5f) < 10);
+    }
+}
+
+TEST_CASE("a young flame is paler and brighter than an old one", "[renderer][flame]")
+{
+    // Design 0027, D2: two flame cells, one 150 ticks older than the other.
+    World world = dark_scene();
+    world.fill_rect(20, 20, 20, 20, world.materials().id("torch"));
+    for (int i = 0; i < 150; ++i)
+        world.step();
+    world.fill_rect(44, 20, 44, 20, world.materials().id("torch"));
+    world.step();
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    const Image frame = whole(gpu, renderer, world, 8);
+    const std::uint32_t old_one = pixel(frame, 20 * 8 + 4, 20 * 8 + 4);
+    const std::uint32_t young = pixel(frame, 44 * 8 + 4, 20 * 8 + 4);
+    const auto channel = [](std::uint32_t p, unsigned i) {
+        return static_cast<float>(p >> (8 * i) & 0xffU);
+    };
+    CHECK(channel(young, 0) > channel(old_one, 0));
+    CHECK(channel(young, 1) / channel(young, 0) > channel(old_one, 1) / channel(old_one, 0) + 0.2f);
+}
+
+TEST_CASE("a flame draws only where it is seen, and fades after it goes", "[renderer][flame]")
+{
+    // Design 0027, D1: the kept image fades, half of what was there in 50 ms.
+    World world = dark_scene();
+    world.fill_rect(32, 20, 33, 21, world.materials().id("torch"));
+    world.step();
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    const auto red = [](const Image &frame) { return red_at(frame, 33 * 4, 21 * 4); };
+    CHECK(red(whole(gpu, renderer, world, 4, 10)) > 100);
+    // Gone: it lingers a frame, and is black within 40: a flame that stayed put adds up
+    // to about 4.8 times its colour (1 / (1 - 0.79), at 60 frames a second).
+    world.fill_rect(32, 20, 33, 21, mote::MaterialId{ 0 });
+    world.step();
+    CHECK(red(whole(gpu, renderer, world, 4)) > 20);
+    CHECK(red(whole(gpu, renderer, world, 4, 39)) <= 1);
+    // Back, and not seen: nothing.
+    world.fill_rect(32, 20, 33, 21, world.materials().id("torch"));
+    world.sight().viewpoints.push_back({ .x = 10, .y = 50, .radius = 5, .through_walls = true });
+    world.step();
+    REQUIRE_FALSE(world.sight().seen(32, 20));
+    CHECK(red(whole(gpu, renderer, world, 4, 10)) <= 1);
 }

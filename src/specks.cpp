@@ -204,9 +204,31 @@ void World::Impl::emit_in_view()
             if (!faces)
                 continue;
         }
+        // A speck starts with what it is in: a spark off a flame rises with it, rather than
+        // hanging in it as the flame races past, and slows later as the wind takes it.
         add_speck(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, e.particle, e.vx,
-                  e.vy, e.spread, std::nullopt);
+                  e.vy - rising_round(x, y), e.spread, std::nullopt);
     }
+}
+
+float World::Impl::rising_round(int x, int y) const noexcept
+{
+    // A gas cell rises a row a tick with its `rise` chance (design 0022, D1); air doesn't
+    // move.
+    float sum = 0;
+    int gases = 0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (!inside(x + dx, y + dy))
+                continue;
+            const MaterialId m = at(x + dx, y + dy).material;
+            if (m == 0 || compiled.def(m).state != State::gas)
+                continue;
+            sum += compiled.rise(m);
+            ++gases;
+        }
+    }
+    return gases > 0 ? sum / static_cast<float>(gases) / detail::tick_seconds : 0.0f;
 }
 
 // ---- The public API (D9) ----

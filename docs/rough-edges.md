@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: Neither Lua nor Sonde can list the specks, only count them.** Checking
+  design 0027's sparks, whether they start with the flame's speed and whether they gather
+  under the roguelike's lintel, `world.specks()` in Lua failed: `World::specks()` is in
+  the C++ API only, and the `world` object in Sonde gives `specks`, `specks_emitted` and
+  `specks_dropped` as counts. The workaround was to grab `render.cells` 80 times and find
+  the pixels of a spark's exact colours, which works only because a glowing speck is now
+  drawn as its own colour, and gives no speeds. A fix: bind `world.specks(x0, y0, x1,
+  y1)` in Lua, giving each speck's place, speed, kind and life, as `World::specks` does,
+  so `lua.run` reaches it from Sonde too.
 - **2026-12-28: Sonde: `sonde marks` gives negative times when a mark's id repeats,
   and doesn't say why.** Timing `World::shown` for design 0026, temporary marks all used
   the id 0; `sonde --app roguelike marks --legs extra.start,extra.glow,extra.done --for 2`
