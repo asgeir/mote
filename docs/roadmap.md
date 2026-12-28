@@ -37,7 +37,8 @@ own. The requirements below were settled in discussion with the maintainer
 1. **The GPU renderer and the camera** ([design
    0019](design/0019-the-gpu-renderer-and-the-camera.md)): SDL3's GPU API in place of
    OpenGL, an image of the visible cells and a composite to the window, the camera, and
-   Sonde screenshots.
+   Sonde screenshots. Done: "Implement design 0019: the GPU renderer and the camera"
+   (2026-12-28).
 2. **Light, sight and memory.**
 3. **How materials look,** with coatings.
 4. **Visual particles and wind.**

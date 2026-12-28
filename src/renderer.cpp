@@ -1,9 +1,16 @@
 #include "renderer.h"
 
-#include <glad/glad.h>
+#include "composite_frag.h"
+#include "fullscreen_vert.h"
+
+#include <mote/world.h>
+
+#include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
@@ -11,108 +18,206 @@ namespace mote {
 
 namespace {
 
-// A quad from four vertices with no buffer: the vertex's index gives the corner.
-constexpr const char *vertex_source = R"(#version 330 core
-out vec2 uv;
-void main()
+[[noreturn]] void fail(const std::string &what)
 {
-    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-    uv = vec2(corner.x, 1.0 - corner.y); // the texture's first row is the world's top
-    gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+    throw std::runtime_error(what + ": " + SDL_GetError());
 }
-)";
 
-constexpr const char *fragment_source = R"(#version 330 core
-in vec2 uv;
-out vec4 colour;
-uniform sampler2D world;
-void main()
+/// The composite's uniforms, as std140 lays out composite.frag's block.
+struct Composite
 {
-    colour = texture(world, uv);
-}
-)";
+    std::array<float, 4> screen;
+    std::array<float, 4> view;
+    std::array<float, 4> turn;
+    std::array<float, 4> image;
+    std::array<float, 4> overlay;
+    std::array<float, 4> outside;
+};
 
-unsigned compile(GLenum type, const char *source)
-{
-    const GLuint shader = glCreateShader(type);
-    glShaderSource(shader, 1, &source, nullptr);
-    glCompileShader(shader);
-    GLint ok = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        std::array<char, 1024> log{ };
-        glGetShaderInfoLog(shader, static_cast<GLsizei>(log.size()), nullptr, log.data());
-        glDeleteShader(shader);
-        throw std::runtime_error(std::string("the world's shader didn't compile: ") + log.data());
-    }
-    return shader;
-}
+/// The colour beyond the world's edges: the window's clear colour.
+constexpr std::array<float, 4> outside{ 0.04f, 0.04f, 0.05f, 1.0f };
+
+/// Textures grow in steps of this many texels, so a view that changes size by a cell
+/// doesn't make a new one each frame.
+constexpr int texture_step = 64;
 
 } // namespace
 
-WorldRenderer::WorldRenderer(int width, int height) : m_width(width), m_height(height)
+WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
+    : m_device(device), m_cells_readback(std::make_unique<Readback>(device))
 {
-    glGenTextures(1, &m_texture);
-    glBindTexture(GL_TEXTURE_2D, m_texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    SDL_GPUShader *vertex =
+            make_shader(device, SDL_GPU_SHADERSTAGE_VERTEX, shaders::fullscreen_vert_spv,
+                        shaders::fullscreen_vert_msl, 0, 0);
+    SDL_GPUShader *fragment = nullptr;
+    try {
+        fragment = make_shader(device, SDL_GPU_SHADERSTAGE_FRAGMENT, shaders::composite_frag_spv,
+                               shaders::composite_frag_msl, 1, 1);
+    } catch (...) {
+        SDL_ReleaseGPUShader(device, vertex);
+        throw;
+    }
+    SDL_GPUColorTargetDescription target{ };
+    target.format = format;
+    SDL_GPUGraphicsPipelineCreateInfo info{ };
+    info.vertex_shader = vertex;
+    info.fragment_shader = fragment;
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.target_info.color_target_descriptions = &target;
+    info.target_info.num_color_targets = 1;
+    m_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    SDL_ReleaseGPUShader(device, vertex);
+    SDL_ReleaseGPUShader(device, fragment);
+    if (m_pipeline == nullptr)
+        fail("SDL_CreateGPUGraphicsPipeline");
 
-    glGenVertexArrays(1, &m_vao);
-
-    const unsigned vertex = compile(GL_VERTEX_SHADER, vertex_source);
-    const unsigned fragment = compile(GL_FRAGMENT_SHADER, fragment_source);
-    // Made in the order of the GL calls, after the shaders it links.
-    m_program = glCreateProgram(); // NOLINT(cppcoreguidelines-prefer-member-initializer)
-    glAttachShader(m_program, vertex);
-    glAttachShader(m_program, fragment);
-    glLinkProgram(m_program);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
-    GLint ok = 0;
-    glGetProgramiv(m_program, GL_LINK_STATUS, &ok);
-    if (!ok)
-        throw std::runtime_error("the world's shader didn't link");
+    SDL_GPUSamplerCreateInfo sampler{ };
+    sampler.min_filter = SDL_GPU_FILTER_LINEAR; // sharp bilinear's blend, at the edges
+    sampler.mag_filter = SDL_GPU_FILTER_LINEAR;
+    sampler.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    sampler.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sampler.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sampler.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    m_sampler = SDL_CreateGPUSampler(device, &sampler);
+    if (m_sampler == nullptr)
+        fail("SDL_CreateGPUSampler");
+    grow(texture_step, texture_step);
 }
 
 WorldRenderer::~WorldRenderer()
 {
-    glDeleteProgram(m_program);
-    glDeleteVertexArrays(1, &m_vao);
-    glDeleteTextures(1, &m_texture);
+    m_cells_readback.reset();
+    if (m_upload != nullptr)
+        SDL_ReleaseGPUTransferBuffer(m_device, m_upload);
+    if (m_texture != nullptr)
+        SDL_ReleaseGPUTexture(m_device, m_texture);
+    if (m_sampler != nullptr)
+        SDL_ReleaseGPUSampler(m_device, m_sampler);
+    if (m_pipeline != nullptr)
+        SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
 }
 
-WorldView WorldRenderer::layout(int pixels_wide, int pixels_high) const noexcept
+void WorldRenderer::grow(int width, int height)
 {
-    WorldView view;
-    view.scale = std::max(1, std::min(pixels_wide / m_width, pixels_high / m_height));
-    view.x = (pixels_wide - m_width * view.scale) / 2;
-    view.y = (pixels_high - m_height * view.scale) / 2;
-    return view;
+    if (width <= m_capacity_w && height <= m_capacity_h)
+        return;
+    const auto round_up = [](int n) {
+        return (n + texture_step - 1) / texture_step * texture_step;
+    };
+    const int w = std::max(m_capacity_w, round_up(width));
+    const int h = std::max(m_capacity_h, round_up(height));
+    if (m_texture != nullptr)
+        SDL_ReleaseGPUTexture(m_device, m_texture);
+    SDL_GPUTextureCreateInfo info{ };
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    info.width = static_cast<Uint32>(w);
+    info.height = static_cast<Uint32>(h);
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    m_texture = SDL_CreateGPUTexture(m_device, &info);
+    if (m_texture == nullptr)
+        fail("SDL_CreateGPUTexture");
+    m_capacity_w = w;
+    m_capacity_h = h;
 }
 
-// Not const: it changes the texture's contents, through GL.
-// NOLINTNEXTLINE(readability-make-member-function-const)
-void WorldRenderer::draw(std::span<const std::uint32_t> rgba, int pixels_wide, int pixels_high)
+void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View &view,
+                           int pixels_wide, int pixels_high)
 {
-    glBindTexture(GL_TEXTURE_2D, m_texture);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_width, m_height, GL_RGBA, GL_UNSIGNED_BYTE,
-                    rgba.data());
+    // The cells under the target's corners, through the view's shake and turn, and one
+    // more all round: what the composite may sample (D3, D8).
+    const auto w = static_cast<float>(pixels_wide);
+    const auto h = static_cast<float>(pixels_high);
+    float x0 = INFINITY;
+    float y0 = INFINITY;
+    float x1 = -INFINITY;
+    float y1 = -INFINITY;
+    for (const Vec corner : { view.cell_at(0, 0, w, h), view.cell_at(w, 0, w, h),
+                              view.cell_at(0, h, w, h), view.cell_at(w, h, w, h) }) {
+        x0 = std::fmin(x0, corner.x);
+        y0 = std::fmin(y0, corner.y);
+        x1 = std::fmax(x1, corner.x);
+        y1 = std::fmax(y1, corner.y);
+    }
+    const int left = std::max(0, static_cast<int>(std::floor(x0)) - 1);
+    const int top = std::max(0, static_cast<int>(std::floor(y0)) - 1);
+    const int right = std::min(world.width(), static_cast<int>(std::ceil(x1)) + 1);
+    const int bottom = std::min(world.height(), static_cast<int>(std::ceil(y1)) + 1);
+    m_rect_x = left;
+    m_rect_y = top;
+    m_rect_w = std::max(0, right - left);
+    m_rect_h = std::max(0, bottom - top);
+    if (m_rect_w == 0 || m_rect_h == 0)
+        return;
 
-    const WorldView view = layout(pixels_wide, pixels_high);
-    // GL's viewport counts from the bottom.
-    glViewport(view.x, pixels_high - view.y - m_height * view.scale, m_width * view.scale,
-               m_height * view.scale);
-    glUseProgram(m_program);
-    glActiveTexture(GL_TEXTURE0);
-    glUniform1i(glGetUniformLocation(m_program, "world"), 0);
-    glBindVertexArray(m_vao);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glBindVertexArray(0);
-    glUseProgram(0);
+    grow(m_rect_w, m_rect_h);
+    m_rgba.resize(static_cast<std::size_t>(m_rect_w) * static_cast<std::size_t>(m_rect_h));
+    world.colour(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba);
+    const auto bytes = static_cast<std::uint32_t>(m_rgba.size() * sizeof(std::uint32_t));
+    if (bytes > m_upload_bytes) {
+        if (m_upload != nullptr)
+            SDL_ReleaseGPUTransferBuffer(m_device, m_upload);
+        SDL_GPUTransferBufferCreateInfo info{ };
+        info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        info.size = bytes;
+        m_upload = SDL_CreateGPUTransferBuffer(m_device, &info);
+        if (m_upload == nullptr)
+            fail("SDL_CreateGPUTransferBuffer");
+        m_upload_bytes = bytes;
+    }
+    void *mapped = SDL_MapGPUTransferBuffer(m_device, m_upload, true);
+    if (mapped == nullptr)
+        fail("SDL_MapGPUTransferBuffer");
+    std::memcpy(mapped, m_rgba.data(), bytes);
+    SDL_UnmapGPUTransferBuffer(m_device, m_upload);
+    SDL_GPUTextureTransferInfo from{ };
+    from.transfer_buffer = m_upload;
+    from.pixels_per_row = static_cast<Uint32>(m_rect_w);
+    SDL_GPUTextureRegion to{ };
+    to.texture = m_texture;
+    to.w = static_cast<Uint32>(m_rect_w);
+    to.h = static_cast<Uint32>(m_rect_h);
+    to.d = 1;
+    SDL_UploadToGPUTexture(copy, &from, &to, false);
+}
+
+void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass,
+                         const World &world, const View &view, int pixels_wide, int pixels_high)
+{
+    const float scale = std::fmax(view.scale, 1e-3f);
+    Composite u{ };
+    u.screen = { static_cast<float>(pixels_wide), static_cast<float>(pixels_high), 1.0f / scale,
+                 scale };
+    u.view = { static_cast<float>(m_rect_x), static_cast<float>(m_rect_y),
+               view.centre.x + view.shake.x, view.centre.y + view.shake.y };
+    u.turn = { std::cos(view.angle), std::sin(view.angle), static_cast<float>(world.width()),
+               static_cast<float>(world.height()) };
+    u.image = { static_cast<float>(m_capacity_w), static_cast<float>(m_capacity_h),
+                static_cast<float>(m_rect_w), static_cast<float>(m_rect_h) };
+    u.overlay = { view.overlay.r, view.overlay.g, view.overlay.b, view.overlay.a };
+    u.outside = outside;
+    if (m_rect_w == 0 || m_rect_h == 0) // nothing of the world in view
+        u.turn[2] = u.turn[3] = 0;
+
+    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
+    const SDL_GPUTextureSamplerBinding binding{ m_texture, m_sampler };
+    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+}
+
+void WorldRenderer::capture(SDL_GPUCopyPass *copy)
+{
+    if (!m_cells_readback->asked() || m_rect_w == 0 || m_rect_h == 0)
+        return;
+    SDL_GPUTextureRegion region{ };
+    region.texture = m_texture;
+    region.w = static_cast<Uint32>(m_rect_w);
+    region.h = static_cast<Uint32>(m_rect_h);
+    region.d = 1;
+    m_cells_readback->download(copy, region, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
 }
 
 } // namespace mote

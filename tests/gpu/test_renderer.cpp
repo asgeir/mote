@@ -1,0 +1,227 @@
+// The renderer (design 0019, D3, D10), on a GPU device with no window: Metal on macOS,
+// Vulkan on Linux, which in CI is Mesa's lavapipe, on the CPU. It reaches past the public
+// API, into the engine's renderer, so it is a test program of its own.
+
+#include "renderer.h"
+
+#include <mote/camera.h>
+#include <mote/world.h>
+
+#include <SDL3/SDL.h>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using mote::Camera;
+using mote::Image;
+using mote::Readback;
+using mote::View;
+using mote::World;
+using mote::WorldRenderer;
+
+namespace {
+
+/// A GPU device with no window, and a texture to draw into.
+class Gpu
+{
+public:
+    Gpu()
+    {
+        // SDL's video subsystem must be up for a GPU device. On Linux there may be no
+        // display, as in CI: SDL's offscreen driver serves Vulkan without one. SDL's Metal
+        // backend wants macOS's own driver, which needs no window.
+#ifdef __linux__
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+#endif
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+            throw std::runtime_error(std::string("SDL_InitSubSystem: ") + SDL_GetError());
+        device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL, true,
+                                     nullptr);
+        if (device == nullptr)
+            throw std::runtime_error(std::string("SDL_CreateGPUDevice: ") + SDL_GetError());
+    }
+    ~Gpu()
+    {
+        if (target != nullptr)
+            SDL_ReleaseGPUTexture(device, target);
+        SDL_DestroyGPUDevice(device);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+    Gpu(const Gpu &) = delete;
+    Gpu &operator=(const Gpu &) = delete;
+
+    /// Draws `world` through `view` into a target `width` × `height`, and reads back the
+    /// target and the cell image.
+    void draw(WorldRenderer &renderer, const World &world, const View &view, int width, int height,
+              Image &frame, Image &cells)
+    {
+        if (target != nullptr)
+            SDL_ReleaseGPUTexture(device, target);
+        SDL_GPUTextureCreateInfo info{ };
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        info.width = static_cast<Uint32>(width);
+        info.height = static_cast<Uint32>(height);
+        info.layer_count_or_depth = 1;
+        info.num_levels = 1;
+        target = SDL_CreateGPUTexture(device, &info);
+        REQUIRE(target != nullptr);
+
+        SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(device);
+        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
+        renderer.upload(copy, world, view, width, height);
+        SDL_EndGPUCopyPass(copy);
+        SDL_GPUColorTargetInfo colour{ };
+        colour.texture = target;
+        colour.load_op = SDL_GPU_LOADOP_CLEAR;
+        colour.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &colour, 1, nullptr);
+        renderer.draw(commands, pass, world, view, width, height);
+        SDL_EndGPURenderPass(pass);
+
+        Readback frame_back(device);
+        frame_back.ask();
+        renderer.cells().ask();
+        copy = SDL_BeginGPUCopyPass(commands);
+        SDL_GPUTextureRegion region{ };
+        region.texture = target;
+        region.w = info.width;
+        region.h = info.height;
+        region.d = 1;
+        frame_back.download(copy, region, info.format);
+        renderer.capture(copy);
+        SDL_EndGPUCopyPass(copy);
+        SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+        REQUIRE(fence != nullptr);
+        REQUIRE(SDL_WaitForGPUFences(device, true, &fence, 1));
+        SDL_ReleaseGPUFence(device, fence);
+        frame_back.done();
+        renderer.cells().done();
+        REQUIRE(frame_back.take(frame));
+        REQUIRE(renderer.cells().take(cells));
+    }
+
+    SDL_GPUDevice *device = nullptr;
+    SDL_GPUTexture *target = nullptr;
+};
+
+std::uint32_t pixel(const Image &image, int x, int y)
+{
+    std::uint32_t p = 0;
+    std::memcpy(&p, &image.rgba[static_cast<std::size_t>((y * image.width + x) * 4)], 4);
+    return p | 0xff000000U; // the composite's alpha is 1; the cells' too
+}
+
+/// A world of one chunk, 64 × 64 cells: stone below row 40, sand on it, water beside.
+World scene()
+{
+    World world(mote::standard_materials(), 1, 1, 7);
+    const auto id = [&world](const char *name) { return world.materials().id(name); };
+    world.fill_rect(0, 40, 63, 63, id("stone"));
+    world.fill_rect(10, 30, 30, 39, id("sand"));
+    world.fill_rect(40, 30, 60, 39, id("water"));
+    return world;
+}
+
+std::vector<std::uint32_t> colours(const World &world)
+{
+    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(world.width() * world.height()));
+    world.colour(rgba);
+    return rgba;
+}
+
+} // namespace
+
+TEST_CASE("the cell image holds the visible cells' colours exactly", "[renderer]")
+{
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    const World world = scene();
+    const auto expected = colours(world);
+    Camera camera;
+    camera.set_scale(4);
+    camera.follow({ mote::BodyId::none, { 32, 32 } });
+    camera.snap();
+    const View view = camera.update(0, world, 128, 96); // 32 × 24 cells, from (16, 20)
+    Image frame;
+    Image cells;
+    gpu.draw(renderer, world, view, 128, 96, frame, cells);
+    // The view's cells and one more all round: 34 × 26, from (15, 19).
+    REQUIRE(cells.width == 34);
+    REQUIRE(cells.height == 26);
+    for (int y = 0; y < cells.height; ++y) {
+        for (int x = 0; x < cells.width; ++x) {
+            INFO("cell " << 15 + x << ", " << 19 + y);
+            REQUIRE(pixel(cells, x, y)
+                    == expected[static_cast<std::size_t>((19 + y) * 64 + 15 + x)]);
+        }
+    }
+}
+
+TEST_CASE("the composite draws each cell at the view's scale, crisp at its middle", "[renderer]")
+{
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    const World world = scene();
+    const auto expected = colours(world);
+    for (const float scale : { 4.0f, 2.5f }) {
+        Camera camera;
+        camera.whole = false;
+        camera.set_scale(scale);
+        // A centre off the cells' grid, by a fraction, as a smooth pan leaves it.
+        camera.follow({ mote::BodyId::none, { 32.3f, 31.6f } });
+        camera.snap();
+        const View view = camera.update(0, world, 160, 120);
+        Image frame;
+        Image cells;
+        gpu.draw(renderer, world, view, 160, 120, frame, cells);
+        int checked = 0;
+        for (int py = 0; py < frame.height; ++py) {
+            for (int px = 0; px < frame.width; ++px) {
+                // Away from the cells' edges, sharp bilinear gives the cell's own colour.
+                const mote::Vec cell = view.cell_at(static_cast<float>(px) + 0.5f,
+                                                    static_cast<float>(py) + 0.5f, 160, 120);
+                const float fx = cell.x - std::floor(cell.x);
+                const float fy = cell.y - std::floor(cell.y);
+                const float flat = 0.5f - 0.5f / scale - 0.02f;
+                if (std::fabs(fx - 0.5f) > flat || std::fabs(fy - 0.5f) > flat)
+                    continue;
+                const int cx = static_cast<int>(std::floor(cell.x));
+                const int cy = static_cast<int>(std::floor(cell.y));
+                INFO("scale " << scale << ", pixel " << px << ", " << py);
+                REQUIRE(pixel(frame, px, py) == expected[static_cast<std::size_t>(cy * 64 + cx)]);
+                ++checked;
+            }
+        }
+        // At 2.5 pixels a cell, about a pixel of each cell sits wholly inside it.
+        CHECK(checked > frame.width * frame.height / 8);
+    }
+}
+
+TEST_CASE("the composite draws bars beyond the world, and the overlay over all", "[renderer]")
+{
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    const World world = scene();
+    Camera camera;
+    camera.set_scale(1); // 64 cells in 128 pixels: centred, with bars of 32 each side
+    camera.flash({ 1, 0, 0, 0.5f }, 10);
+    const View view = camera.update(0, world, 128, 64);
+    Image frame;
+    Image cells;
+    gpu.draw(renderer, world, view, 128, 64, frame, cells);
+    // Beyond the world: the clear colour (0.04, 0.04, 0.05), half way to red.
+    const std::uint32_t bar = pixel(frame, 5, 32);
+    CHECK((bar & 0xff) >= 0x84);
+    CHECK((bar & 0xff) <= 0x8a);
+    CHECK(((bar >> 8) & 0xff) <= 6);
+    // In the world, a stone cell, half way to red too.
+    const std::uint32_t stone = pixel(frame, 64, 60);
+    CHECK((stone & 0xff) > ((stone >> 8) & 0xff) + 40);
+}

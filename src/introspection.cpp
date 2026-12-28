@@ -1,9 +1,11 @@
 #include "introspection.h"
 
 #include "point_to_cell.h"
+#include "renderer.h"
 #include "scripts.h"
 #include "window.h"
 
+#include <mote/camera.h>
 #include <mote/world.h>
 
 #if MOTE_WITH_SONDE
@@ -14,6 +16,8 @@
 
 #  include <cmath>
 #  include <cstdio>
+#  include <cstring>
+#  include <optional>
 #  include <stdexcept>
 #endif
 
@@ -429,6 +433,124 @@ bool push(std::uint32_t window, const Sonde::InputEvent &event, float x, float y
     return SDL_PushEvent(&in);
 }
 
+/// A frame for Sonde's window_screenshot (design 0019, D9), from an image read back.
+Sonde::SurfaceFrame frame_of(Image &&image)
+{
+    Sonde::SurfaceFrame frame;
+    frame.width = image.width;
+    frame.height = image.height;
+    frame.rgba = std::move(image.rgba);
+    return frame;
+}
+
+/// What the camera follows, as text: "body 7", "point 120, 40", or "".
+std::string following(const Camera &camera)
+{
+    const auto target = camera.following();
+    if (!target)
+        return "";
+    if (target->body != BodyId::none)
+        return "body " + std::to_string(static_cast<std::uint32_t>(target->body));
+    return "point " + std::to_string(target->point.x) + ", " + std::to_string(target->point.y);
+}
+
+Sonde::PortObject camera_object(Camera &camera)
+{
+    Sonde::PortObject object{ "mote::Camera", "camera", [&camera] {
+                                 const View &v = camera.view();
+                                 return Sonde::Values{
+                                     { "x", static_cast<double>(v.centre.x) },
+                                     { "y", static_cast<double>(v.centre.y) },
+                                     { "width", static_cast<double>(v.size.x) },
+                                     { "height", static_cast<double>(v.size.y) },
+                                     { "scale", static_cast<double>(v.scale) },
+                                     { "whole", camera.whole },
+                                     { "following", following(camera) },
+                                     { "lead", static_cast<double>(camera.lead) },
+                                     { "smoothing", static_cast<double>(camera.smoothing) },
+                                     { "busy", camera.busy() },
+                                     { "trauma", static_cast<double>(camera.trauma()) },
+                                     { "overlay_alpha", static_cast<double>(v.overlay.a) },
+                                 };
+                             } };
+    object.write = [&camera](const std::string &name, const Sonde::Value &value) {
+        const auto &v = value.variant();
+        double number = 0;
+        if (const auto *i = std::get_if<std::int64_t>(&v))
+            number = static_cast<double>(*i);
+        else if (const auto *d = std::get_if<double>(&v))
+            number = *d;
+        else if (const auto *b = std::get_if<bool>(&v); b && name == "whole")
+            return camera.whole = *b, true;
+        else
+            return false;
+        if (!std::isfinite(number))
+            return false;
+        const auto f = static_cast<float>(number);
+        if (name == "scale")
+            camera.set_scale(f);
+        else if (name == "lead")
+            camera.lead = f;
+        else if (name == "smoothing")
+            camera.smoothing = f;
+        else if (name == "trauma")
+            camera.set_trauma(f);
+        else
+            return false;
+        return true;
+    };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "pan",
+          { "x", "y", "seconds" },
+          [&camera](Args a) {
+              Shot shot;
+              shot.pan = Target{ BodyId::none, { float_argument(a, "x"), float_argument(a, "y") } };
+              shot.seconds = float_argument(a, "seconds");
+              camera.add(shot);
+              return Sonde::Value(true);
+          } },
+        { "zoom",
+          { "scale", "seconds" },
+          [&camera](Args a) {
+              Shot shot;
+              shot.zoom = float_argument(a, "scale");
+              shot.seconds = float_argument(a, "seconds");
+              camera.add(shot);
+              return Sonde::Value(true);
+          } },
+        { "follow",
+          { "body" },
+          [&camera](Args a) {
+              const int id = int_argument(a, "body");
+              if (id <= 0)
+                  camera.stop_following();
+              else
+                  camera.follow({ BodyId{ static_cast<std::uint32_t>(id) }, { } });
+              return Sonde::Value(true);
+          } },
+        { "fit",
+          { },
+          [&camera](Args) {
+              camera.fit(0, 0);
+              return Sonde::Value(true);
+          } },
+        { "snap",
+          { },
+          [&camera](Args) {
+              camera.snap();
+              return Sonde::Value(true);
+          } },
+        { "shake",
+          { "amount" },
+          [&camera](Args a) {
+              camera.shake(float_argument(a, "amount"));
+              return Sonde::Value(static_cast<double>(camera.trauma()));
+          } },
+    };
+    return object;
+}
+
 } // namespace
 
 struct Introspection::Private
@@ -441,6 +563,8 @@ struct Introspection::Private
     Sonde::EmbeddedServer server;
     Sonde::ThreadPort port;
     bool running = false;
+    std::optional<Sonde::PortObjectId> camera; ///< Design 0019, D9.
+    std::optional<Sonde::PortObjectId> renderer;
 };
 
 Introspection::Introspection(std::string name, std::string version)
@@ -470,7 +594,14 @@ Introspection::Introspection(std::string name, std::string version)
             "(input_click, input_drag, input_keys...) reach the game as real input does, "
             "through two surfaces: \"world\", whose x and y are cells, for the world and "
             "the sandbox's tools, and \"window\", in points, for the panel. Text input "
-            "isn't taken.");
+            "isn't taken. A click on a cell out of the camera's view is refused. "
+            "window_screenshot takes the window as shown, \"world\" as the whole world at "
+            "a pixel a cell, and \"render.cells\" as the renderer's image of the cells in "
+            "view. camera shows the view (its centre x and y in cells, width, height and "
+            "scale in pixels a cell), what it follows, and its trauma; set scale, lead, "
+            "smoothing or trauma; pan(x, y, seconds) and zoom(scale, seconds) queue moves, "
+            "busy while they run; follow(body), fit(), snap() and shake(amount). renderer "
+            "names the GPU backend and lists its passes.");
     d->running = d->server.start();
 }
 
@@ -490,7 +621,8 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(lua(scripts));
 }
 
-void Introspection::show(const Window &window, const World &world, const PointToCell &mapping)
+void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera,
+                         const World &world, const PointToCell &mapping)
 {
     const std::uint32_t id = window.id();
     d->port.addSurface(Sonde::Surface{
@@ -506,9 +638,20 @@ void Introspection::show(const Window &window, const World &world, const PointTo
                     [id](const Sonde::InputEvent &event) {
                         return push(id, event, static_cast<float>(event.x),
                                     static_cast<float>(event.y));
+                    },
+            .frame =
+                    [&window](Sonde::SurfaceFrame &frame) {
+                        Image image;
+                        if (window.screenshot().take(image)) {
+                            frame = frame_of(std::move(image));
+                            return true;
+                        }
+                        window.screenshot().ask();
+                        return false;
                     } });
     // Cells: (x, y) is the point at the middle of the cell there, so a click at a cell's
-    // number lands in it (design 0007, D1).
+    // number lands in it (design 0007, D1). Through the camera: a cell out of view is
+    // refused, rather than landing elsewhere (design 0019, D9).
     d->port.addSurface(Sonde::Surface{
             .name = "world",
             .size =
@@ -520,18 +663,78 @@ void Introspection::show(const Window &window, const World &world, const PointTo
                     },
             .input =
                     [id, &mapping](const Sonde::InputEvent &event) {
+                        const float cx = static_cast<float>(event.x) + 0.5f;
+                        const float cy = static_cast<float>(event.y) + 0.5f;
+                        if (!mapping.shows(cx, cy)) {
+                            throw std::invalid_argument(
+                                    "the cell isn't in the camera's view: move the camera "
+                                    "(the object camera) first");
+                        }
                         float x = 0;
                         float y = 0;
-                        mapping.unmap(static_cast<float>(event.x) + 0.5f,
-                                      static_cast<float>(event.y) + 0.5f, x, y);
+                        mapping.unmap(cx, cy, x, y);
                         return push(id, event, x, y);
+                    },
+            // The whole world, at a pixel a cell: an agent's map (D9).
+            .frame =
+                    [&world](Sonde::SurfaceFrame &frame) {
+                        std::vector<std::uint32_t> rgba(static_cast<std::size_t>(world.width())
+                                                        * static_cast<std::size_t>(world.height()));
+                        world.colour(rgba);
+                        frame.width = world.width();
+                        frame.height = world.height();
+                        frame.rgba.resize(rgba.size() * 4);
+                        std::memcpy(frame.rgba.data(), rgba.data(), frame.rgba.size());
+                        return true;
                     } });
+    // The renderer's passes, for screenshots only (D9).
+    d->port.addSurface(
+            Sonde::Surface{ .name = "render.cells",
+                            .size =
+                                    [&renderer] {
+                                        return Sonde::SurfaceSize{
+                                            .width = static_cast<double>(renderer.cells_wide()),
+                                            .height = static_cast<double>(renderer.cells_high()),
+                                            .devicePixelRatio = 1
+                                        };
+                                    },
+                            .input = [](const Sonde::InputEvent &) -> bool {
+                                throw std::invalid_argument("render.cells is for screenshots only");
+                            },
+                            .frame =
+                                    [&renderer](Sonde::SurfaceFrame &frame) {
+                                        Image image;
+                                        if (renderer.cells().take(image)) {
+                                            frame = frame_of(std::move(image));
+                                            return true;
+                                        }
+                                        renderer.cells().ask();
+                                        return false;
+                                    } });
+    d->camera = d->port.addObject(camera_object(camera));
+    const std::string backend(window.backend());
+    d->renderer = d->port.addObject(
+            Sonde::PortObject{ "mote::Renderer", "renderer", [backend, &renderer] {
+                                  return Sonde::Values{
+                                      { "backend", backend },
+                                      { "passes", std::string("render.cells") },
+                                      { "cells_wide", renderer.cells_wide() },
+                                      { "cells_high", renderer.cells_high() },
+                                  };
+                              } });
 }
 
 void Introspection::hide_surfaces()
 {
     d->port.removeSurface("window");
     d->port.removeSurface("world");
+    d->port.removeSurface("render.cells");
+    if (d->camera)
+        d->port.removeObject(*d->camera);
+    if (d->renderer)
+        d->port.removeObject(*d->renderer);
+    d->camera.reset();
+    d->renderer.reset();
 }
 
 void Introspection::pump()
@@ -558,8 +761,8 @@ bool Introspection::running() const noexcept
 
 void Introspection::show(World & /*world*/, LoopState & /*state*/, Scripts & /*scripts*/) { }
 
-void Introspection::show(const Window & /*window*/, const World & /*world*/,
-                         const PointToCell & /*mapping*/)
+void Introspection::show(Window & /*window*/, WorldRenderer & /*renderer*/, Camera & /*camera*/,
+                         const World & /*world*/, const PointToCell & /*mapping*/)
 {
 }
 

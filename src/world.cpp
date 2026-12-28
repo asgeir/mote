@@ -485,6 +485,35 @@ void World::colour(std::span<std::uint32_t> rgba) const
     }
 }
 
+void World::colour(int x, int y, int width, int height, std::span<std::uint32_t> rgba) const
+{
+    if (width < 0 || height < 0 || x < 0 || y < 0 || x + width > d->width
+        || y + height > d->height) {
+        throw std::out_of_range("mote::World::colour: the rectangle isn't inside the world");
+    }
+    const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    if (rgba.size() < n) {
+        throw std::invalid_argument(
+                "mote::World::colour: the buffer is smaller than the rectangle");
+    }
+    for (int j = 0; j < height; ++j) {
+        for (int i = 0; i < width; ++i) {
+            const Cell &cell = d->cells[static_cast<std::size_t>(d->index(x + i, y + j))];
+            const auto &colours = d->compiled.def(cell.material).colours;
+            rgba[static_cast<std::size_t>(j * width + i)] = colours[cell.variant % colours.size()];
+        }
+    }
+    for (const detail::Particle &p : d->particles) {
+        const int px = static_cast<int>(std::floor(p.x)) - x;
+        const int py = static_cast<int>(std::floor(p.y)) - y;
+        if (px >= 0 && py >= 0 && px < width && py < height) {
+            const auto &colours = d->compiled.def(p.cell.material).colours;
+            rgba[static_cast<std::size_t>(py * width + px)] =
+                    colours[p.cell.variant % colours.size()];
+        }
+    }
+}
+
 void WorldAccess::for_each_dirty_rect(const World &world,
                                       const std::function<void(int, int, int, int)> &f)
 {

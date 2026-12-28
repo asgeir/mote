@@ -49,6 +49,7 @@ function read.fire(game)
             world.spawn_circle(x, y, 1, "fire")
         end
     end
+    camera:shake(0.6)
     return "Flames burst out around you!"
 end
 

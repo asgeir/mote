@@ -1,6 +1,7 @@
 #include "scripts.h"
 
 #include "keep.h"
+#include "lua_camera.h"
 #include "lua_world.h"
 
 #include <mote/game.h>
@@ -244,8 +245,11 @@ struct Scripts::State
     sol::state lua;
 };
 
-Scripts::Scripts(World &world, std::filesystem::path folder)
-    : m_world(world), m_folder(std::move(folder)), m_ui(std::make_unique<UiFrame>())
+Scripts::Scripts(World &world, Camera &camera, std::filesystem::path folder)
+    : m_world(world),
+      m_camera(camera),
+      m_folder(std::move(folder)),
+      m_ui(std::make_unique<UiFrame>())
 {
 }
 
@@ -276,6 +280,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     lua_State *L = lua.lua_state();
     bind_world(sol::state_view(L), m_world, m_saves);
     bind_ui(sol::state_view(L), *m_ui);
+    bind_camera(sol::state_view(L), m_camera);
     // What the old state kept, before main.lua runs (design 0010, D3).
     if (!copy_keep(old != nullptr ? old->lua.lua_state() : nullptr, L, error)) {
         error = "copying keep: " + error;

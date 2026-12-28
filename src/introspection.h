@@ -7,9 +7,11 @@
 
 namespace mote {
 
+class Camera;
 class Scripts;
 class Window;
 class World;
+class WorldRenderer;
 struct PointToCell;
 
 /// Sonde in the engine (design 0002, D4): its server, and the game loop's port with the
@@ -30,9 +32,13 @@ public:
     void show(World &world, LoopState &state, Scripts &scripts);
     /// Gives Sonde's input tools the window (design 0007): the surface "window", in
     /// points, and "world", in cells through `mapping`. Their events go onto SDL's queue.
-    /// All three must outlive the surfaces: call hide_surfaces() before the window goes.
-    void show(const Window &window, const World &world, const PointToCell &mapping);
-    /// Removes the surfaces show(Window...) added.
+    /// Their screenshots are the window as shown and the whole world at a pixel a cell,
+    /// and the renderer's passes are surfaces of their own, "render.<pass>", for
+    /// screenshots only (design 0019, D9). Shows the objects `camera` and `renderer` too.
+    /// All must outlive the surfaces: call hide_surfaces() before the window goes.
+    void show(Window &window, WorldRenderer &renderer, Camera &camera, const World &world,
+              const PointToCell &mapping);
+    /// Removes what show(Window...) added, but the camera, which the simulation keeps.
     void hide_surfaces();
     /// Runs agents' requests, on the loop's thread: once a frame, before anything else.
     void pump();

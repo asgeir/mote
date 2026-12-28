@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0019: the GPU renderer and the camera" (2026-12-28) |
 | **Updates** | [0002](0002-layout-build-and-dependencies.md) (OpenGL 3.3 and glad), [0003](0003-the-pixel-grid.md) (D8, drawing the world), [0007](0007-input-from-sonde.md) (the surfaces) |
 | **Related** | The [roadmap](../roadmap.md#next)'s requirements for the production renderer |
 
@@ -419,7 +420,38 @@ pan. Shake on an explosion. These are a few lines of Lua each, and show the API 
 
 ## Implementation notes
 
-None yet.
+All in "Implement design 0019: the GPU renderer and the camera" (2026-12-28).
+
+- **The shake's settings are `camera.shaking`,** not `camera.shake` as D9 wrote: in Lua
+  a table can't have both a field and a method called `shake`, and `camera:shake(amount)`
+  is the one used most. In C++ too: `Camera::shaking` and `Camera::shake()`.
+- **`camera:pan`, `camera:zoom` and `camera:hold` each queue a shot,** so they run one
+  after another, as `camera:shots` does. A pan and a zoom together are one shot with both,
+  through `camera:shots`.
+- **The cell image's margin** is the bounding box of the window's four corners in cells,
+  plus a cell all round, clipped to the world: it covers a turned (shaken) view, and the
+  bilinear filter's neighbours at the edge.
+- **The `world` surface's screenshot is coloured on the CPU** by `World::colour`, the
+  whole world at a pixel a cell, not from a GPU image as D9 suggested: the CPU already
+  colours every cell, and a world-sized GPU image would be uploaded each frame for a
+  screenshot that is rarely asked for.
+- **No `Game::on_start(World&, Camera&)`.** A C++ game reaches the camera through
+  `Simulation::camera()`; the scripts through the `camera` table.
+- **The backend's name is in the `renderer` object,** not in `sim_stats`: it belongs with
+  the passes, and `sim_stats` is about the simulation.
+- **The GPU tests use SDL's offscreen video driver only on Linux.** On macOS SDL's Metal
+  backend refuses it ("No supported SDL_GPU backend found"), and needs no window anyway.
+- **A surface for screenshots only still needs an input function** in Sonde 1.28;
+  `render.cells` gives one that refuses. Recorded in the rough edges.
+- **The roguelike** fits 320 × 192 cells, half its floor each way, not the whole floor:
+  at the whole floor the camera has nothing to follow, and the game shows none of what
+  it gives. Its lead is 0.6 s, not small: through Sonde, with a lead of 0.2 s the camera
+  trailed the walking player by 14 cells, since the dead zone (±13 cells) and the
+  smoothing's lag (about 11 cells at 50 cells a second) outweigh it. Going down the stairs
+  flashes from black rather than fading out and in: the floor changes within one tick, so
+  there is no time to fade out first. The roguelike has no explosions yet; the scroll of
+  fire shakes the view instead. The scroll of teleportation snaps, as does every new
+  player character.
 
 ## Open questions
 

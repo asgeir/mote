@@ -88,6 +88,18 @@ local function saved(depth)
     return "floor " .. depth
 end
 
+-- The camera follows the player (design 0019): a little above them, so more of what is
+-- overhead shows than of the floor below; a little ahead of where they go; still while
+-- they shuffle about the middle. Half the world shows each way.
+local function watch_player()
+    camera:fit(320, 192)
+    camera.offset = { x = 0, y = -12 }
+    camera.lead = 0.6 -- seconds: ahead of the dead zone and the smoothing's lag
+    camera.dead_zone = { width = 0.08, height = 0.12 }
+    camera.follow = game.player
+    camera:snap() -- a new character, somewhere else: no sweep across the floor to it
+end
+
 function on_start()
     -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
     for depth = 0, amulet.depth do
@@ -100,6 +112,7 @@ function on_start()
     game.won = nil -- the ticks the run took, once won
     level.build()
     game.player = world.spawn_character(level.start.x, level.start.y, player)
+    watch_player()
     game.door = level.door.id
     game.depth = 0 -- floor 0 is the first level; the dungeon is below it (design 0011)
     game.floor = nil
@@ -153,6 +166,7 @@ end
 
 local function spawn_player(x, y)
     game.player = world.spawn_character(x, y, player)
+    watch_player()
 end
 
 creatures.stairs = 24 -- how near a follower must be to take the stairs too, in cells
@@ -211,6 +225,7 @@ local function go(depth)
     end
     game.swing = nil
     game.broken = nil
+    camera:flash({ r = 0, g = 0, b = 0 }, 0.6) -- the new floor comes up out of black
     local name = depth == 0 and "the first level" or ("floor " .. depth)
     game.message = "You go " .. (depth > from and "down" or "up") .. " to " .. name .. "."
 end

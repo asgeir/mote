@@ -30,6 +30,7 @@ option(MOTE_BUILD_TESTS "Build the unit tests" ON)
 option(MOTE_BUILD_EXAMPLES "Build the example games" ON)
 
 include(cmake/MoteWarnings.cmake)
+include(cmake/MoteShaders.cmake)
 
 add_subdirectory(src)
 

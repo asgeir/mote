@@ -15,9 +15,11 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
+#include <cmath>
 #include <cstdio>
 #include <exception>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mote {
@@ -52,7 +54,7 @@ void scripts_panel(Scripts &scripts)
 }
 
 void engine_panel(const World &world, LoopState &state, const Introspection &introspection,
-                  Scripts &scripts)
+                  Scripts &scripts, std::string_view backend)
 {
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::Begin("Mote");
@@ -66,7 +68,7 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
     } else {
         sonde = "didn't start";
     }
-    ImGui::Text("Sonde: %s", sonde);
+    ImGui::Text("Sonde: %s; GPU: %.*s", sonde, static_cast<int>(backend.size()), backend.data());
     ImGui::Separator();
     ImGui::Text("Tick %llu, %d this frame", static_cast<unsigned long long>(world.tick()),
                 state.ticks_last_frame);
@@ -85,31 +87,31 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
     ImGui::End();
 }
 
-/// Outlines the rectangle each awake chunk visited, and the chunks' grid.
+/// Outlines the rectangle each awake chunk visited, and the chunks' grid, through the
+/// camera's view (design 0019).
 void chunk_overlay(const World &world, const PointToCell &mapping)
 {
     ImDrawList *draw = ImGui::GetBackgroundDrawList();
-    const float scale = static_cast<float>(mapping.view.scale) / mapping.density;
-    const float ox = static_cast<float>(mapping.view.x) / mapping.density;
-    const float oy = static_cast<float>(mapping.view.y) / mapping.density;
+    const auto at = [&mapping](float x, float y) {
+        float px = 0;
+        float py = 0;
+        mapping.unmap(x, y, px, py);
+        return ImVec2(px, py);
+    };
+    const auto w = static_cast<float>(world.width());
+    const auto h = static_cast<float>(world.height());
     for (int x = 0; x <= world.width(); x += World::chunk_size) {
-        draw->AddLine(ImVec2(ox + static_cast<float>(x) * scale, oy),
-                      ImVec2(ox + static_cast<float>(x) * scale,
-                             oy + static_cast<float>(world.height()) * scale),
+        draw->AddLine(at(static_cast<float>(x), 0), at(static_cast<float>(x), h),
                       IM_COL32(255, 255, 255, 30));
     }
     for (int y = 0; y <= world.height(); y += World::chunk_size) {
-        draw->AddLine(ImVec2(ox, oy + static_cast<float>(y) * scale),
-                      ImVec2(ox + static_cast<float>(world.width()) * scale,
-                             oy + static_cast<float>(y) * scale),
+        draw->AddLine(at(0, static_cast<float>(y)), at(w, static_cast<float>(y)),
                       IM_COL32(255, 255, 255, 30));
     }
     WorldAccess::for_each_dirty_rect(world, [&](int x0, int y0, int x1, int y1) {
-        draw->AddRect(
-                ImVec2(ox + static_cast<float>(x0) * scale, oy + static_cast<float>(y0) * scale),
-                ImVec2(ox + static_cast<float>(x1 + 1) * scale,
-                       oy + static_cast<float>(y1 + 1) * scale),
-                IM_COL32(255, 60, 60, 200));
+        const ImVec2 a = at(static_cast<float>(x0), static_cast<float>(y0));
+        const ImVec2 b = at(static_cast<float>(x1 + 1), static_cast<float>(y1 + 1));
+        draw->AddRect(a, b, IM_COL32(255, 60, 60, 200));
     });
 }
 
@@ -117,14 +119,15 @@ void chunk_overlay(const World &world, const PointToCell &mapping)
 void shape_overlay(const World &world, const PointToCell &mapping)
 {
     ImDrawList *draw = ImGui::GetBackgroundDrawList();
-    const float scale = static_cast<float>(mapping.view.scale) / mapping.density;
-    const float ox = static_cast<float>(mapping.view.x) / mapping.density;
-    const float oy = static_cast<float>(mapping.view.y) / mapping.density;
     std::vector<ImVec2> points;
     const auto outline = [&](std::span<const float> xy, ImU32 colour) {
         points.clear();
-        for (std::size_t i = 0; i + 1 < xy.size(); i += 2)
-            points.emplace_back(ox + xy[i] * scale, oy + xy[i + 1] * scale);
+        for (std::size_t i = 0; i + 1 < xy.size(); i += 2) {
+            float px = 0;
+            float py = 0;
+            mapping.unmap(xy[i], xy[i + 1], px, py);
+            points.emplace_back(px, py);
+        }
         draw->AddPolyline(points.data(), static_cast<int>(points.size()), colour,
                           ImDrawFlags_Closed, 1.0f);
     };
@@ -193,22 +196,28 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 
     Window window(
             { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
-    WorldRenderer renderer(world.width(), world.height());
-    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(world.width())
-                                    * static_cast<std::size_t>(world.height()));
+    WorldRenderer renderer(window.device(), window.format());
+    window.watch(renderer.cells());
+    Camera &camera = simulation.camera();
     PointToCell mapping;
+    std::uint64_t laid_out = SDL_GetTicksNS();
+    // The camera moves once a frame, by the frame's time (design 0019, D4).
     const auto lay_out = [&] {
         const Size pixels = window.pixel_size();
         const Size points = window.point_size();
         mapping.density = points.width > 0
                 ? static_cast<float>(pixels.width) / static_cast<float>(points.width)
                 : 1.0f;
-        mapping.view = renderer.layout(pixels.width, pixels.height);
-        return pixels;
+        const std::uint64_t now = SDL_GetTicksNS();
+        const float seconds = static_cast<float>(now - laid_out) / 1e9f;
+        laid_out = now;
+        mapping.view = camera.update(std::fmin(seconds, 0.25f), world, pixels.width, pixels.height);
+        mapping.pixels_wide = static_cast<float>(pixels.width);
+        mapping.pixels_high = static_cast<float>(pixels.height);
     };
-    // Sonde's input tools, through the window (design 0007). Removed before the window
-    // goes, which is before Sonde's port.
-    introspection.show(window, world, mapping);
+    // Sonde's input tools and screenshots, through the window (designs 0007 and 0019).
+    // Removed before the window goes, which is before Sonde's port.
+    introspection.show(window, renderer, camera, world, mapping);
     const struct SurfacesShown
     {
         Introspection &introspection;
@@ -227,7 +236,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         MOTE_MARK("frame.start", frame);
         // Laid out before the pump, so that the world surface maps cells through this
         // frame's layout (design 0007).
-        const Size pixels = lay_out();
+        lay_out();
+        window.poll_readbacks();
         introspection.pump();
         const bool open = window.poll_events([&](const SDL_Event &in) {
             Event event;
@@ -254,9 +264,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         last = now;
         state.ticks_last_frame = ticks;
 
-        world.colour(rgba);
         window.begin_frame();
-        engine_panel(world, state, introspection, scripts);
+        engine_panel(world, state, introspection, scripts, window.backend());
         simulation.ui();
         game.on_ui(world);
         if (state.show_chunks)
@@ -268,7 +277,16 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         // clicked. The world has the keys at the start.
         if (frame == 0)
             ImGui::SetWindowFocus(nullptr);
-        window.end_frame([&] { renderer.draw(rgba, pixels.width, pixels.height); });
+        const View &view = camera.view();
+        window.end_frame(
+                [&](SDL_GPUCopyPass *copy) {
+                    renderer.upload(copy, world, view, static_cast<int>(mapping.pixels_wide),
+                                    static_cast<int>(mapping.pixels_high));
+                },
+                [&](SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, Size size) {
+                    renderer.draw(commands, pass, world, view, size.width, size.height);
+                },
+                [&](SDL_GPUCopyPass *copy) { renderer.capture(copy); });
         MOTE_MARK("render.done", frame);
     }
     return 0;

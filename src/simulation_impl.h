@@ -13,12 +13,13 @@ struct Simulation::Impl
 {
     Impl(const Materials &materials, int chunks_x, int chunks_y, std::uint64_t seed,
          std::filesystem::path folder)
-        : world(materials, chunks_x, chunks_y, seed), scripts(world, std::move(folder))
+        : world(materials, chunks_x, chunks_y, seed), scripts(world, camera, std::move(folder))
     {
     }
 
     World world;
-    Scripts scripts; ///< After the world, which it holds.
+    Camera camera; ///< Design 0019, D4.
+    Scripts scripts; ///< After the world and the camera, which it holds.
 };
 
 struct SimulationAccess

@@ -21,6 +21,16 @@ World &Simulation::world() noexcept
     return d->world;
 }
 
+Camera &Simulation::camera() noexcept
+{
+    return d->camera;
+}
+
+const Camera &Simulation::camera() const noexcept
+{
+    return d->camera;
+}
+
 const World &Simulation::world() const noexcept
 {
     return d->world;

@@ -256,6 +256,9 @@ public:
 
     /// Writes each cell's colour, row by row from the top: width() × height() of them.
     void colour(std::span<std::uint32_t> rgba) const;
+    /// Writes the colours of the cells from (x, y), `width` × `height` of them, row by row
+    /// from the top (design 0019, D3). The rectangle must be inside the world.
+    void colour(int x, int y, int width, int height, std::span<std::uint32_t> rgba) const;
 
 private:
     friend struct WorldAccess;

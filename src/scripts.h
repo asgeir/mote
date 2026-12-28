@@ -12,6 +12,8 @@
 
 namespace mote {
 
+class Camera;
+
 class World;
 struct Event;
 struct Hit;
@@ -27,8 +29,8 @@ class Scripts
 public:
     using Status = ScriptStatus;
 
-    /// No scripts while `folder` is empty. `world` must outlive the Scripts.
-    Scripts(World &world, std::filesystem::path folder);
+    /// No scripts while `folder` is empty. `world` and `camera` must outlive the Scripts.
+    Scripts(World &world, Camera &camera, std::filesystem::path folder);
     ~Scripts();
     Scripts(const Scripts &) = delete;
     Scripts &operator=(const Scripts &) = delete;
@@ -70,6 +72,7 @@ private:
     void report(const std::string &where, const std::string &error);
 
     World &m_world;
+    Camera &m_camera;
     SavedWorlds m_saves;
     std::filesystem::path m_folder;
     std::unique_ptr<State> m_state;

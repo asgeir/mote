@@ -10,18 +10,16 @@
       "features": [
         { "name": "x11", "platform": "linux" },
         { "name": "wayland", "platform": "linux" },
+        { "name": "vulkan", "platform": "linux" },
         { "name": "alsa", "platform": "linux" }
       ]
     },
     {
-      "name": "glad",
-      "default-features": false,
-      "features": [ "loader", "gl-api-33" ]
-    },
-    {
       "name": "imgui",
-      "features": [ "sdl3-binding", "opengl3-binding" ]
+      "features": [ "sdl3-binding", "sdlgpu3-binding" ]
     },
+    { "name": "glslang", "host": true, "default-features": false, "features": [ "tools" ] },
+    { "name": "spirv-cross", "host": true },
     "box2d",
     "earcut-hpp",
     "luajit",

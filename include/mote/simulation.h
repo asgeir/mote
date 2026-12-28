@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mote/camera.h>
 #include <mote/game.h>
 #include <mote/materials.h>
 #include <mote/world.h>
@@ -39,6 +40,10 @@ public:
 
     World &world() noexcept;
     const World &world() const noexcept;
+    /// The camera (design 0019, D4): run() moves it once a frame; a test calls its
+    /// update().
+    Camera &camera() noexcept;
+    const Camera &camera() const noexcept;
 
     /// Loads main.lua and calls its on_start(). False if there are no scripts, or they
     /// fail; script_status() has the error.
