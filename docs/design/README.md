@@ -39,4 +39,4 @@ new one that updates or supersedes it.
 | [0026](0026-post-processing.md) | Post-processing | Implemented | 2026-12-28 |
 | [0027](0027-fire-that-holds-together.md) | Fire that holds together | Implemented | 2026-12-28 |
 | [0028](0028-liquids-that-settle.md) | Liquids that settle | Implemented | 2026-12-28 |
-| [0029](0029-faster-ci.md) | Faster CI | Accepted | |
+| [0029](0029-faster-ci.md) | Faster CI | Implemented | 2026-12-28 |

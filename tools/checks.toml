@@ -3,7 +3,7 @@
 
 [project]
 default_branch = "main"
-code_paths = ["src/", "include/", "tests/", "examples/", "tools/", "cmake/", "CMakeLists.txt", "CMakePresets.json", "vcpkg.json", "mise.toml", ".clang-tidy", ".clang-format"]
+code_paths = ["src/", "include/", "tests/", "examples/", "tools/", "cmake/", ".github/", "CMakeLists.txt", "CMakePresets.json", "vcpkg.json", "mise.toml", ".clang-tidy", ".clang-format"]
 design_dir = "docs/design"
 changelog = "CHANGELOG.md"
 cache_key_files = ["build/ci/CMakeCache.txt"]
@@ -54,8 +54,9 @@ stages = []
 
 [[step]]
 name = "configure"
-# The ci preset: Debug, warnings as errors, no Sonde, in build/ci (design 0002).
-run = "test -f build/ci/CMakeCache.txt || cmake --preset ci"
+# The ci preset: Debug at -O1, warnings as errors, no Sonde, in build/ci (designs 0002 and
+# 0029). Configured again when the presets change, which CMake itself doesn't notice.
+run = "test build/ci/CMakeCache.txt -nt CMakePresets.json || cmake --preset ci"
 stages = ["pre-commit", "pre-push"]
 when_code = true
 
@@ -75,10 +76,12 @@ tested_tree = true
 
 # .clang-tidy says which checks, and makes every finding an error. It reads the build's
 # compile_commands.json, so it runs after the build. The clang-tidy from PyPI doesn't know
-# where macOS keeps the C++ headers: the SDK is passed to it.
+# where macOS keeps the C++ headers: the SDK is passed to it. tools/tidy_cache.py stands in
+# front of it, and skips a file it found clean whose input hasn't changed; the cache is in
+# .cache/clang-tidy, which CI keeps between runs (design 0029, D2).
 [[step]]
 name = "clang-tidy"
 timeout = 900
-run = "command -v run-clang-tidy.py >/dev/null || { echo 'clang-tidy is not installed: run mise install'; exit 1; }; run-clang-tidy.py -p build/ci -quiet $(test \"$(uname)\" = Darwin && echo \"-extra-arg=-isysroot$(xcrun --show-sdk-path)\") src examples tests"
+run = "command -v run-clang-tidy.py >/dev/null || { echo 'clang-tidy is not installed: run mise install'; exit 1; }; TIDY_CACHE_CLANG_TIDY=\"$(command -v clang-tidy)\" TIDY_CACHE_DIR=\"$PWD/.cache/clang-tidy\" run-clang-tidy.py -clang-tidy-binary \"$PWD/tools/tidy_cache.py\" -p build/ci -quiet $(test \"$(uname)\" = Darwin && echo \"-extra-arg=-isysroot$(xcrun --show-sdk-path)\") src examples tests"
 stages = ["pre-push"]
 when_code = true

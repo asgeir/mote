@@ -8,6 +8,10 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Faster CI: the `ci` preset at `-O1`, a cache of the files clang-tidy found clean,
+  ccache, documentation-only branches skipping the build, and the hosted macOS job weekly
+  ([design 0029](design/0029-faster-ci.md)). Done: "Implement design 0029: faster CI"
+  (2026-12-28).
 - Liquids settle: a pool levels and sleeps, a drop rests where it lands, and a
   part-filled surface no longer flips every tick ([design
   0028](design/0028-liquids-that-settle.md)). Done: "Implement design 0028: liquids that
@@ -57,11 +61,6 @@ changelog and the design documents keep it.
   0009](design/0009-stains-weapons-and-potions.md)).
 
 ## Next
-
-- **Faster CI** ([design 0029](design/0029-faster-ci.md), accepted): the `ci` preset at
-  `-O1`, which runs the unit tests about 8 times faster; a cache of what clang-tidy found
-  clean, and ccache; documentation-only changes skip the build; and the hosted macOS job
-  weekly, not after each merge, when it often finds no runner.
 
 ## Later
 

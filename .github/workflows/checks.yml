@@ -3,12 +3,16 @@
 # comment gives the release. Tool versions match mise.toml.
 name: checks
 
-# The macOS job runs on pushes to main, and by hand ("Run workflow", on any branch): a pull
-# request's macOS check is the status macos-local, from the developer's Mac (design 0004).
+# Linux runs on every pull request and every push to main. The hosted macOS job runs once a
+# week, and by hand ("Run workflow", on any branch): a pull request's macOS check is the
+# status macos-local, from the developer's Mac (design 0004), and hosted macOS runners are
+# often too scarce to take a job after each merge (design 0029, D5).
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays, 06:00 UTC
   workflow_dispatch:
 
 permissions:
@@ -22,12 +26,12 @@ jobs:
   pre-push:
     strategy:
       fail-fast: false
-      # A pull request gets Linux only; its macOS check is the status macos-local. A job's
-      # `if` can't see the matrix, so the matrix itself depends on the event.
+      # Pull requests and pushes get Linux only; the weekly and manual runs get macOS too.
+      # A job's `if` can't see the matrix, so the matrix itself depends on the event.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"os":"ubuntu-24.04","gitleaks":"linux_x64"}]'
-          || '[{"os":"ubuntu-24.04","gitleaks":"linux_x64"},{"os":"macos-15","gitleaks":"darwin_arm64"}]') }}
+        include: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '[{"os":"ubuntu-24.04","gitleaks":"linux_x64"},{"os":"macos-15","gitleaks":"darwin_arm64"}]'
+          || '[{"os":"ubuntu-24.04","gitleaks":"linux_x64"}]') }}
     name: pre-push (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     env:
@@ -42,9 +46,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # Whether this changes code. A branch that changes only documents skips the build,
+      # the tests and clang-tidy, here and in check.py itself (design 0029, D4).
+      - name: What changes
+        id: changes
+        run: python3 tools/check.py changes
 
       - name: Install build tools (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.changes.outputs.code == 'true'
         # SDL3's X11 and Wayland backends need these (vcpkg's sdl3 port lists them), and
         # some ports build with autotools (libxcrypt's needs libltdl). Mesa's Vulkan
         # drivers give the renderer's tests a GPU on the CPU, lavapipe (design 0019, D10).
@@ -56,7 +65,7 @@ jobs:
             libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev \
             mesa-vulkan-drivers libvulkan1
       - name: Install build tools (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && steps.changes.outputs.code == 'true'
         run: brew install ninja pkgconf
       - name: Install clang-format and clang-tidy
         run: python3 -m pip install "clang-format==${CLANG_FORMAT_VERSION}" "clang-tidy==${CLANG_TIDY_VERSION}"
@@ -71,9 +80,35 @@ jobs:
           tar -xzf "$name" gitleaks
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
+      # ccache, in front of the compiler. A pull request reads the cache main's pushes save,
+      # and saves none of its own, which would only push main's out (design 0029, D3).
+      - name: Set up ccache
+        if: steps.changes.outputs.code == 'true'
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+        with:
+          key: ccache-${{ runner.os }}-${{ runner.arch }}
+          max-size: 500M
+          save: ${{ github.event_name != 'pull_request' }}
+      - name: Build through ccache
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+      # The files clang-tidy found clean (tools/tidy_cache.py), saved by main's pushes and
+      # the weekly run, as ccache's is (design 0029, D2).
+      - name: Restore clang-tidy's cache
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/clang-tidy
+          key: clang-tidy-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: clang-tidy-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Get vcpkg
+        if: steps.changes.outputs.code == 'true'
         run: python3 tools/bootstrap_vcpkg.py
       - name: Restore vcpkg's binary cache
+        if: steps.changes.outputs.code == 'true'
         id: vcpkg-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -81,10 +116,11 @@ jobs:
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'cmake/ports/**') }}
           restore-keys: vcpkg-${{ runner.os }}-${{ runner.arch }}-
       - name: Configure (builds the dependencies on a cache miss)
+        if: steps.changes.outputs.code == 'true'
         run: cmake --preset ci
       - name: Save vcpkg's binary cache
         # Saved before the checks, so a failing check doesn't throw away the libraries.
-        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        if: always() && steps.changes.outputs.code == 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/vcpkg/archives
@@ -92,6 +128,16 @@ jobs:
 
       - name: Checks
         run: python3 tools/check.py pre-push
+      - name: Save clang-tidy's cache
+        # Only clean files are in it, so it is saved after a failure too. Entries no run has
+        # used for 30 days are dropped first.
+        if: always() && steps.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+        run: find .cache/clang-tidy -type f -mtime +30 -delete 2>/dev/null || true
+      - if: always() && steps.changes.outputs.code == 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/clang-tidy
+          key: clang-tidy-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
       - name: vcpkg's build logs, on failure
         if: failure()
         run: find .cache/vcpkg/buildtrees -name '*.log' -newer vcpkg.json -exec tail -n 40 {} + 2>/dev/null || true

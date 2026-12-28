@@ -212,9 +212,12 @@ runs all three.
 pool. Run them on the `release` build:
 `build/release/tests/mote-tests "[benchmark]"`.
 
-The presets are `dev` (Debug, with Sonde), `ci` (Debug, without Sonde: what the git
-hooks and CI build) and `release`. Each builds in `build/<preset>`. Warnings are errors
-in all of them.
+The presets are `dev` (Debug, with Sonde), `ci` (Debug at `-O1`, without Sonde: what
+the git hooks and CI build) and `release`. Each builds in `build/<preset>`. Warnings are
+errors in all of them. `ci` keeps Debug's assertions but optimises a little, which runs
+the tests about eight times faster; debug with `dev`, which is at `-O0` ([design
+0029](../design/0029-faster-ci.md), D1). The hooks configure `build/ci` again when
+`CMakePresets.json` changes.
 
 ## The checks and the git hooks
 
@@ -225,7 +228,10 @@ own steps (formatting, the build, the tests, the linters) are in `tools/checks.t
 **clang-tidy** runs in pre-push, with the checks `.clang-tidy` lists, and makes every
 finding an error. The file says why each check it leaves out is left out. When a finding
 is wrong for one line, put `// NOLINTNEXTLINE(check-name)` above it, with a comment
-saying why. To run it alone after a build:
+saying why. It runs through `tools/tidy_cache.py`, which skips a file it found clean if
+nothing that goes into it has changed: the file, the headers it includes, its compile
+command, `.clang-tidy` or clang-tidy itself. The cache is in `.cache/clang-tidy/`;
+delete it to check every file again. To run it alone after a build:
 
 ```bash
 python3 tools/check.py run clang-tidy
@@ -238,7 +244,10 @@ python3 tools/check.py run clang-tidy
 - **pre-push** runs every pre-push step on every file, and the built-in checks: links,
   design documents, and that a branch changing code changes the changelog. CI runs
   `python3 tools/check.py pre-push` too, so a push that passes its hook passes CI's
-  checks on the same platform. There (where `CI=true`), the changelog check fails
+  checks on the same platform. On a branch that changes nothing under `code_paths` since
+  it left `main`, the `when_code` steps (configure, build, tests, clang-tidy) are left
+  out, and CI skips installing the build tools; `python3 tools/check.py changes` says
+  which it is. On `main` everything runs. There (where `CI=true`), the changelog check fails
   when it has no default branch to compare with, rather than skipping itself.
 - **The built-in checks** are in `tools/workflow_checks.py`, which is the same in every
   project that uses this workflow. Change it in the project-workflow plugin, and copy
@@ -277,9 +286,11 @@ python3 tools/check.py run clang-tidy
     `main` into it on your Mac and push: the hook checks the merge and vouches for it. If
     GitHub made the commit already, check the branch out at that commit and run
     `python3 tools/check.py vouch`.
-  - The hosted macOS job still runs on every push to `main`, so a clean machine checks
-    what your Mac vouched for, one merge later. To run it on a pull request's branch,
-    use "Run workflow" on the "checks" workflow in GitHub's Actions tab.
+  - The hosted macOS job runs on `main` every Monday, so a clean machine checks what your
+    Mac vouched for, within a week ([design 0029](../design/0029-faster-ci.md), D5). It
+    no longer runs after each merge, where it often found no runner. To run it on a
+    pull request's branch, use "Run workflow" on the "checks" workflow in GitHub's
+    Actions tab.
 
 Run one step with `python3 tools/check.py run NAME`, such as `run "fix format"`. It
 runs on the files git tracks, and names the untracked ones it leaves out; `run NAME
@@ -309,7 +320,8 @@ stdin = "formatter --check --stdin-name {file} -"  # the same, on one file's sta
 fix = "formatter {files}"       # at a commit, fixes the wholly staged files first, and stages them
 files = ["*.ext"]               # at a commit, the step runs only if a staged file matches
 stages = ["pre-commit", "pre-push"] # or [] for a step run only by hand
-when_code = false               # at a commit, run only if a file under code_paths is staged
+when_code = false               # at a commit, run only if a file under code_paths is staged;
+                                # at a push, only if the branch changes one
 tested_tree = false             # skip at the push when it passed at a commit of this tree
 keep_going = true               # a failure doesn't stop the steps after it
 env = {}                        # environment variables for the step
@@ -335,6 +347,11 @@ what is wrong and how to fix it.
 - Open the pull request at the branch's first push, so CI and reviews see it.
 - Merge with "Rebase and merge", or "Squash and merge" when the branch has merge commits
   in it.
+- **CI keeps three caches,** all saved by the pushes to `main` and read by pull requests,
+  which save none: vcpkg's built libraries, ccache's compiled objects, and the files
+  clang-tidy found clean. A pull request is checked against what `main` last built, so
+  its first run after a big merge is the slowest ([design
+  0029](../design/0029-faster-ci.md)).
 
 ## Making a release
 

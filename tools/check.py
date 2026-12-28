@@ -7,7 +7,11 @@ Commands:
     pre-commit   what the pre-commit hook runs: the "pre-commit" steps of tools/checks.toml
                  that the staged files call for, and the built-in checks
     pre-push     what the pre-push hook and CI run: every "pre-push" step, on every file,
-                 and the built-in checks; from the hook, then vouches (below)
+                 and the built-in checks; from the hook, then vouches (below). On a branch
+                 that changes no code since it left the default branch, the when_code
+                 steps are left out
+    changes      whether pre-push would run the when_code steps: code=true or code=false,
+                 also written to $GITHUB_OUTPUT when it is set
     vouch        runs pre-push, then posts [vouch]'s status to HEAD on GitHub, now
     vouch-log    what the last vouches did
     run STEP     one step of tools/checks.toml, on every tracked file it names; it names
@@ -588,9 +592,40 @@ def vouch_log(cfg):
     return True
 
 
+def changes_code(cfg):
+    """Whether HEAD's branch changes code: a file inside code_paths that differs from where
+    it left the default branch. The default branch itself counts as changing code, as does
+    a branch with nothing to compare with: a push to it builds, which keeps CI's caches
+    fresh (design 0029, D3 and D4)."""
+    default = cfg["project"]["default_branch"]
+    if workflow_checks.current_branch(ROOT) == default:
+        return True
+    base = (git("merge-base", "HEAD", f"origin/{default}", check=False).strip()
+            or git("merge-base", "HEAD", default, check=False).strip())
+    if not base or base == git("rev-parse", "HEAD").strip():
+        return True
+    changed = git("diff", "--name-only", base, "HEAD", check=False).splitlines()
+    return any(is_code(f, cfg) for f in changed)
+
+
+def report_changes(cfg):
+    line = f"code={'true' if changes_code(cfg) else 'false'}"
+    print(line)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    return True
+
+
 def pre_push(cfg):
     passed = passed_for_head(cfg)
     steps = [s for s in cfg["step"] if "pre-push" in s.get("stages", [])]
+    if not changes_code(cfg):
+        left = [s["name"] for s in steps if s.get("when_code")]
+        if left:
+            print(f"--- no code changed since {cfg['project']['default_branch']}: "
+                  f"{', '.join(left)} not run")
+        steps = [s for s in steps if not s.get("when_code")]
     skip = {s["name"] for s in steps if s.get("tested_tree") and s["name"] in passed}
     ok, _ = run_steps(steps, tracked_files(), cfg, skip)
     ok = run_builtins(cfg, "pre-push") and ok
@@ -638,7 +673,8 @@ def main():
     args = sys.argv[1:]
     cfg = config()
     commands = {"pre-commit": pre_commit, "pre-push": pre_push, "list": list_steps,
-                "hooks": install_hooks, "vouch": vouch_now, "vouch-log": vouch_log}
+                "hooks": install_hooks, "vouch": vouch_now, "vouch-log": vouch_log,
+                "changes": report_changes}
     commands.update({name: f for name, f in BUILTINS.items()})
     if len(args) == 2 and args[0] == "run":
         return 0 if run_one(cfg, args[1]) else 1
