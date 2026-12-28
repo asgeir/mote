@@ -58,6 +58,11 @@ changelog and the design documents keep it.
 
 ## Next
 
+- **Faster CI** ([design 0029](design/0029-faster-ci.md), accepted): the `ci` preset at
+  `-O1`, which runs the unit tests about 8 times faster; a cache of what clang-tidy found
+  clean, and ccache; documentation-only changes skip the build; and the hosted macOS job
+  weekly, not after each merge, when it often finds no runner.
+
 ## Later
 
 Each needs a design document of its own.
@@ -66,16 +71,6 @@ Each needs a design document of its own.
   0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
-- **Faster CI:** a pull request's Linux job takes 5 to 6 minutes, nearly all in
-  `check.py pre-push`: on 2026-12-28 the unit tests took 103–135 s, clang-tidy 87–123 s
-  and the build 29–36 s. Installing the apt packages took 14 s once and 556 s once, when
-  the mirror was slow. Sonde's CI has what to borrow: ccache
-  (`hendrikmuhs/ccache-action`), a cache of the files clang-tidy last found clean, by a
-  hash of their input (`tools/tidy_cache.py`), lint alone for a change to documentation
-  only (`tools/ci_changes.py`), and a report of where a build's time went
-  (`tools/ci_build_report.py`). The apt packages could come from a cache or a prebuilt
-  image, which would also remove the slow mirror. The slow debug tests, such as the
-  fountain's minute, are worth a look too.
 - **A structure for the source files:** `src/` is 44 files in one directory (grid, bodies,
   characters, light and sight, surfaces, the renderer and the GPU, the window and loop,
   Lua's bindings, saving, Sonde's objects), with `include/mote/` and `tests/` flat
