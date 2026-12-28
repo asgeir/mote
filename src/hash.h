@@ -14,7 +14,9 @@ enum class Purpose : std::uint8_t {
     neighbour,
     scatter,
     rise, ///< Whether a gas rises this tick (design 0022, D1).
-    drift ///< Whether the breeze sways it (D2).
+    drift, ///< Whether the breeze sways it (D2).
+    coating_pick, ///< Which cells of a chunk a tick picks to grow (design 0024, D3).
+    coating_growth ///< Whether a picked coating grows, and to which neighbour (D4).
 };
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.

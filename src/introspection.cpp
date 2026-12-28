@@ -111,6 +111,8 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "particles", world.particle_count() },
                                      { "hits", world.hits().size() },
                                      { "light_ms", world.light_seconds() * 1000.0 },
+                                     { "coatings_picked", world.coatings_picked() },
+                                     { "coatings_grown", world.coatings_grown() },
                                  };
                              } };
     object.write = [&state](const std::string &name, const Sonde::Value &value) {
@@ -194,6 +196,29 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
               return Sonde::Value(world.materials()[world.material_at(int_argument(a, "x"),
                                                                       int_argument(a, "y"))]
                                           .name);
+          } },
+        // Coatings (design 0024, D8): what coats a cell, as "moss 3", or "" for none; and
+        // coat one, so an agent can try growth.
+        { "coating_at",
+          { "x", "y" },
+          [&world](Args a) {
+              const World::CoatingAt c =
+                      world.coating_at(int_argument(a, "x"), int_argument(a, "y"));
+              if (c.coating == 0)
+                  return Sonde::Value(std::string());
+              return Sonde::Value(world.materials().coatings()[c.coating - 1U].name + " "
+                                  + std::to_string(c.amount));
+          } },
+        { "coat",
+          { "x", "y", "coating", "amount" },
+          [&world](Args a) {
+              const auto &value = argument(a, "coating").variant();
+              const auto *name = std::get_if<std::string>(&value);
+              if (!name || !world.materials().contains_coating(*name))
+                  throw std::invalid_argument("\"coating\" must be a coating's name");
+              return Sonde::Value(world.coat(int_argument(a, "x"), int_argument(a, "y"),
+                                             world.materials().coating(*name),
+                                             int_argument(a, "amount")));
           } },
         { "count_material",
           { "x", "y", "radius", "material" },

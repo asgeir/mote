@@ -121,6 +121,41 @@ struct Reaction
     float probability = 1.0f;
 };
 
+/// A coating's index in its Materials: 1 to 7, and 0 for none (design 0024, D2).
+using CoatingId = std::uint8_t;
+
+/// A thin layer on a cell, such as moss on bricks (design 0024, D1): the cell keeps its
+/// material, and the coating takes no space. It grows over the faces it can reach (D3,
+/// D4), goes with its cell, and goes when the cell's material changes (D6).
+struct CoatingDef
+{
+    std::string name = { };
+    /// Picked by a hash of the cell's place in the world (D7).
+    std::vector<std::uint32_t> colours = { rgb(255, 0, 255) };
+    /// The materials it grows on (D4).
+    std::vector<std::string> grows_on = { };
+    /// The chance, when a cell of it is picked, that it spreads or thickens (D3), from 0 to
+    /// 1; 0 for a coating that doesn't grow.
+    float growth = 0;
+    /// Its thickest, from 1 to 7.
+    std::uint8_t most = 7;
+    /// The light it gives off at its thickest, scaled by its amount (D7).
+    Colour glow = { };
+};
+
+/// When a cell coated with `coating` is next to one of `neighbour`, with `probability` a
+/// tick, its coating becomes `coating_becomes` and the neighbour `neighbour_becomes`
+/// (design 0024, D5). An empty name leaves that as it is; a coating of "none" takes the
+/// coating off.
+struct CoatingReaction
+{
+    std::string coating = { };
+    std::string neighbour = { };
+    std::string coating_becomes = { };
+    std::string neighbour_becomes = { };
+    float probability = 1.0f;
+};
+
 /// The material table and the reactions (design 0003, D2). Names are resolved when a
 /// World is made from it, so materials and reactions can be added in any order.
 class Materials
@@ -131,6 +166,12 @@ public:
     /// Adds a material; throws std::invalid_argument for a name already there.
     MaterialId add(MaterialDef material);
     void add(Reaction reaction);
+    /// Adds a coating; throws std::invalid_argument for a name already there or "none",
+    /// a `most` outside 1 to 7, or a growth outside 0 to 1, and std::length_error for an
+    /// eighth (design 0024, D2). Not an overload of add(): a braced MaterialDef would fit
+    /// both.
+    CoatingId add_coating(CoatingDef coating);
+    void add(CoatingReaction reaction);
 
     /// Throws std::out_of_range for an unknown name.
     MaterialId id(std::string_view name) const;
@@ -141,9 +182,24 @@ public:
     const std::vector<MaterialDef> &all() const noexcept { return m_materials; }
     const std::vector<Reaction> &reactions() const noexcept { return m_reactions; }
 
+    /// Throws std::out_of_range for an unknown name.
+    CoatingId coating(std::string_view name) const;
+    bool contains_coating(std::string_view name) const noexcept;
+    /// The coatings, the first being coating 1.
+    const std::vector<CoatingDef> &coatings() const noexcept { return m_coatings; }
+    const std::vector<CoatingReaction> &coating_reactions() const noexcept
+    {
+        return m_coating_reactions;
+    }
+
+    /// The most coatings a Materials has (design 0024, D2).
+    static constexpr std::size_t max_coatings = 7;
+
 private:
     std::vector<MaterialDef> m_materials;
     std::vector<Reaction> m_reactions;
+    std::vector<CoatingDef> m_coatings;
+    std::vector<CoatingReaction> m_coating_reactions;
 };
 
 /// The materials of milestone 1: sand, water, oil, stone, wood, acid and fire, with the

@@ -475,6 +475,50 @@ end
 -- and where things are, in cells: start, which is the way up, stairs, fountains, their
 -- liquid, and the marks for items and monsters. Plain data, to keep (design 0010). The
 -- `last` floor has no stairs: `amulet` is where they would be (design 0016, D1).
+-- Whether a wall's cell faces the air, where a coating can grow (design 0024, D4).
+local function facing_air(x, y)
+    return world.material_at(x, y - 1) == "air" or world.material_at(x, y + 1) == "air"
+        or world.material_at(x - 1, y) == "air" or world.material_at(x + 1, y) == "air"
+end
+
+local function wall(x, y)
+    local m = world.material_at(x, y)
+    return m == "brick" or m == "stone"
+end
+
+-- Coatings (design 0024, D9): moss on the walls' faces within a tile and a half of water,
+-- a fountain or a drain, which spreads from there; and below the first floor, a few
+-- patches of glowcaps. Their own randomness, so the rest of the look is as it was.
+local function coat(layout, depth, seed)
+    local r = random.new(seed, depth + 0x60000)
+    local get, t = layout.get, floor.tile
+    local w, h = floor.cols * floor.across, floor.rows * floor.down
+    local reach = t + t / 2
+    for row = 1, h do
+        for c = 1, w do
+            local tile = get(c, row)
+            local x0, y0 = (c - 1) * t, (row - 1) * t
+            if tile == "~" or tile == "F" or tile == "_" then
+                for y = y0 - reach, y0 + t - 1 + reach do
+                    for x = x0 - reach, x0 + t - 1 + reach do
+                        if wall(x, y) and facing_air(x, y) and r:next() < 0.5 then
+                            world.coat(x, y, "moss", r:int(1, 4))
+                        end
+                    end
+                end
+            elseif tile == "#" and depth > 1 and r:next() < 0.02 then
+                for y = y0, y0 + t - 1 do
+                    for x = x0, x0 + t - 1 do
+                        if wall(x, y) and facing_air(x, y) then
+                            world.coat(x, y, "glowcap", r:int(2, 5))
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 function floor.make(depth, seed, last)
     local layout = floor.layout(seed, depth)
     local r = random.new(seed, depth + 0x10000) -- the look, apart from the layout
@@ -555,6 +599,7 @@ function floor.make(depth, seed, last)
             end
         end
     end
+    coat(layout, depth, seed)
     local sx, sy = feet(layout.start.c, layout.start.r)
     info.start = { x = sx, y = sy }
     archway(sx, sy)

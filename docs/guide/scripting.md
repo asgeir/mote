@@ -57,6 +57,9 @@ cells, from the top left; y grows downwards.
 | `world.spawn_circle(x, y, radius, material)` | Fills a circle |
 | `world.carve_circle(x, y, radius)` | Fills a circle with air, cutting bodies too |
 | `world.fill_rect(x0, y0, x1, y1, material)` | Fills a rectangle, corners included |
+| `world.coat(x, y, coating, amount)` | Coats the cell with a coating, 1 to its most thick; 0 takes it off. False outside the world or on air |
+| `world.coat_rect(x0, y0, x1, y1, coating, amount)` | Coats the cells of a rectangle that the coating grows on; how many |
+| `world.coating(x, y)` | The cell's coating and how thick it is, or nil |
 | `world.clear()` | Air everywhere, with no bodies, characters or particles: for a new level |
 | `world.save(name)` | Keeps the whole world as it is, by name: its cells, its bodies with their ids, and its particles in flight. A reload keeps it |
 | `world.load(name)` | Puts back the world saved by that name, in place of the one there is; false if there is none. Bodies keep their ids, and a new body never has a saved one's |
@@ -274,6 +277,22 @@ it falls on without washing it out to white.
 
 Stone is rough, lighter along its top and darker underneath; the roguelike's built walls
 are `brick`.
+
+**Coatings** ([design 0024](../design/0024-coatings.md)), such as moss, are a thin layer
+on a cell: the cell keeps its material, and a coating takes no space, so a character
+walks over it. They are set in C++, with `Materials::add_coating`, at most 7 of them:
+- `colours`, shown over the cell's own colour, more of the cell the thicker it is;
+- `grows_on`, the materials it grows on, and `growth`, its chance to grow when picked.
+  A few cells of each chunk with a coating are picked each tick, even in a quiet room;
+  a picked coating spreads to a neighbour it grows on that faces the air, or thickens,
+  up to its `most`;
+- `glow`, the light it gives off at its thickest.
+
+A coating goes with its cell, when it falls or is carried by a body, and goes when the
+cell becomes another material. A `CoatingReaction` changes it beside a material, as a
+reaction changes a material: a `coating_becomes` of `"none"` takes it off. In the
+roguelike, moss grows near water, and fire sets it smouldering, which gives off flames;
+below the first floor, glowcaps light the walls faintly.
 
 **Gases** rise unevenly and sway, so a flame licks and smoke billows ([design
 0022](../design/0022-how-gases-rise.md)). Two fields of `MaterialDef` set how:

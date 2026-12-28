@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0024: coatings" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D1, the cell: its spare flags; the tick, a step for growth) |
 | **Related** | [0023](0023-how-materials-look.md) (surfaces, the first half of "How materials look"), [0020](0020-light-sight-and-memory.md) (glow), the [roadmap](../roadmap.md#next)'s renderer, of which this is the fourth document |
 
@@ -316,6 +317,54 @@ cell in view. A world with no coatings skips all of it.
   of D1's A, at 8 bytes a cell more, for a layer that is mostly empty.
 - **Growth on the GPU,** as a shader over a coating texture: growth is part of the
   simulation, which runs on the CPU and replays from a seed.
+
+## Implementation notes
+
+All in "Implement design 0024: coatings" (2026-12-28).
+
+- **D2 wasn't quite free.** Four places in `src/bodies.cpp` cleared a cell's flags whole
+  (a cell thrown as a particle, put back still, stamped from a body, and shaken loose),
+  and a body read back only its cells' material, variant and life from the grid. Each
+  now keeps the coating's bits, as `detail::coating_bits`.
+- **`Materials::add_coating`, not an overload of `add`.** A braced
+  `{ .name = …, .colours = … }` fits both `MaterialDef` and `CoatingDef`, so every
+  existing `add` of a material became ambiguous. A coating's colours are `rgb()` bytes,
+  as a material's are, rather than the design's `Colour`.
+- **A coating reaction's `coating_becomes`:** empty leaves it as it is, as an empty name
+  does in a `Reaction`, and `"none"` takes it off. The design had empty for none, which
+  left no way to keep the coating while the neighbour changes.
+- **Which chunks to pick from** is a flag a chunk, not a count: set when a cell in it is
+  coated, and found again by a scan of one chunk a tick, so a coated cell that falls
+  into another chunk is found within as many ticks as there are chunks. A stale flag
+  costs only picks.
+- **A glowing coating gave off no light** at first: the fill let a cell give off its
+  glow only if its material glowed, and stone blocks light. `World::Impl::glows` asks
+  both. A chunk that gains a glowing coating is looked at for glows again, since a
+  sleeping one is looked at only if it glowed last tick.
+- **`World::coat` wakes the cell,** as `fill_rect` does. Without it, a coating placed in
+  a sleeping chunk never tried its reactions: smoulder placed by hand, in the game,
+  never burnt.
+- **Fire runs up mossy walls, not along floors.** The design's moss beside fire, gone,
+  with fire in front of it, took one tick of contact: a flame rises away from the face
+  at once. The roguelike has a third coating, `smoulder`: moss and glowcaps beside fire
+  or embers smoulder, which glows and gives off flames into the air beside it, and
+  burns out in about 3 seconds (0.005 a tick). In the game, through Sonde: fire at the
+  foot of a pillar of brick with moss up one face climbed its 32 cells in about 40
+  ticks. Along the top of a floor, it spreads only as far as the breeze carries a
+  flame.
+- **Growth is faster than the design's numbers.** On floor 1, with moss at 0.05, 146
+  cells of moss grew 21 times in 50 seconds, 2 of them onto new cells, as the design's
+  sums say: too slow to see while on a floor. The roguelike's moss is 0.25, and its
+  glowcaps 0.1.
+- **Glowcaps grow on brick too,** since the floors' walls are brick.
+- **Sonde:** `world_debug` gains a method, `coating_at`, rather than `material_at`
+  saying both, so `material_at` still returns a material's name and nothing else.
+- **The cost:** on floor 1, in debug, a tick's grid step, growth included, took 141 µs
+  at the median; `sim_stats` showed 52 cells picked a tick, from 13 chunks.
+- **In the game, through Sonde,** floor 1 had 144 coated cells when made, along the
+  faces near its pool and fountain and none inside the walls. A row of them, as
+  `world.coating` printed it, was `###########1#1###54#45~~~`: the amounts seeded, 1
+  to 4, and some grown to 5.
 
 ## Open questions
 

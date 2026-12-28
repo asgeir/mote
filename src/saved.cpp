@@ -111,6 +111,7 @@ void World::load(const Saved &saved)
         chunk.next = data.chunks[k].second;
         chunk.moved.clear();
         chunk.terrain_changed = true;
+        chunk.coated = true; // found again by the scan (design 0024, D3)
     }
     d->particles = data.particles;
     for (const SavedBody &saved_body : data.bodies) {

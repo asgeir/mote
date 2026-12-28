@@ -52,6 +52,9 @@ struct Chunk
     std::vector<int> moved;
     /// A cell became, or stopped being, terrain for bodies, since its chains were built.
     bool terrain_changed = true;
+    /// It may hold a coated cell (design 0024, D3): set when one is coated, and found
+    /// again by a scan of a chunk a tick, so a stale true costs picks, never growth.
+    bool coated = false;
 };
 
 constexpr std::array<std::array<int, 2>, 4> neighbours = {
@@ -222,6 +225,11 @@ struct World::Impl
     std::vector<detail::Chunk> chunks;
     std::size_t awake = 0;
     std::size_t updated = 0;
+    // ---- Coatings (design 0024) ----
+    int coating_picks = 4; ///< Cells picked a tick from each chunk that may hold one.
+    std::size_t coating_scan = 0; ///< The chunk the next tick scans for coatings.
+    std::size_t coatings_picked = 0; ///< In the last tick.
+    std::size_t coatings_grown = 0;
 
     // ---- Bodies and particles (design 0005) ----
     b2WorldId physics = b2_nullWorldId;
@@ -282,6 +290,14 @@ struct World::Impl
     void visit(detail::Chunk &chunk);
     void update(int x, int y, detail::Chunk &chunk, bool gases);
     bool react(int x, int y, detail::Chunk &chunk);
+    // Coatings (design 0024), in coatings.cpp.
+    void grow_coatings();
+    bool grow_at(int x, int y);
+    bool open_face(int x, int y) const noexcept;
+    bool react_coating(int x, int y, detail::Chunk &chunk);
+    bool glows(const detail::Cell &cell) const noexcept;
+    void coat(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
+    std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;
     bool fall(int x, int y, detail::Chunk &chunk);
     bool slide(int x, int y, detail::Chunk &chunk);
     bool rise(int x, int y, detail::Chunk &chunk);

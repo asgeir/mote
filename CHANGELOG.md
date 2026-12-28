@@ -202,6 +202,16 @@ What changed in each release of Mote. The design documents in
   its normal and the light's direction. `World::shown` gives that shading, a byte a
   cell, if asked, and Sonde captures it as `render.relief`.
 - The roguelike's `brick`, for the dungeon's built walls.
+- Coatings ([design 0024](docs/design/0024-coatings.md)): `Materials::add_coating` and
+  `CoatingReaction`, a thin layer on a cell, kept in its spare flags, that grows over
+  faces open to the air on a few random picks a tick from each chunk with one, even a
+  sleeping chunk; reacts with its neighbours; goes with its cell; and is drawn patchy
+  over its colour, and may glow. `World::coat`, `coat_rect`, `coating_at` and
+  `set_coating_picks`; in Lua, `world.coat`, `world.coat_rect` and `world.coating`; in
+  Sonde, `world_debug`'s `coating_at` and `coat`, and `sim_stats`' `coatings_picked` and
+  `coatings_grown`.
+- The roguelike's moss, near water, which burns by smouldering and giving off flames,
+  and glowcaps, below the first floor, which glow faintly.
 - The roguelike's `coals`: they glow, never burn away, and give off fire into the air
   above them, and now and then a `spark`, which glows, wanders up and dies out. The
   first level's brazier holds a bed of them in its top.

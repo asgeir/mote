@@ -228,7 +228,7 @@ void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
         --cell.life;
         changed(x, y); // keeps the chunk awake while the cell lives
     }
-    if (react(x, y, chunk))
+    if (react_coating(x, y, chunk) || react(x, y, chunk))
         return;
     switch (def.state) {
     case State::solid:
@@ -521,6 +521,14 @@ void World::colour(std::span<std::uint32_t> rgba) const
         const auto &colours = d->compiled.def(cell.material).colours;
         rgba[i] = colours[cell.variant % colours.size()];
     }
+    if (d->compiled.coatings() > 0) { // coatings over their cells (design 0024, D7)
+        for (int y = 0; y < d->height; ++y) {
+            for (int x = 0; x < d->width; ++x) {
+                auto &px = rgba[static_cast<std::size_t>(d->index(x, y))];
+                px = d->coated(x, y, px);
+            }
+        }
+    }
     if (d->compiled.surfaced()) { // rims along exposed faces (design 0023, D3)
         for (int y = 0; y < d->height; ++y) {
             for (int x = 0; x < d->width; ++x) {
@@ -556,7 +564,9 @@ void World::colour(int x, int y, int width, int height, std::span<std::uint32_t>
         for (int i = 0; i < width; ++i) {
             const Cell &cell = d->cells[static_cast<std::size_t>(d->index(x + i, y + j))];
             const auto &colours = d->compiled.def(cell.material).colours;
-            const std::uint32_t c = colours[cell.variant % colours.size()];
+            std::uint32_t c = colours[cell.variant % colours.size()];
+            if (d->compiled.coatings() > 0)
+                c = d->coated(x + i, y + j, c);
             rgba[static_cast<std::size_t>(j * width + i)] =
                     d->compiled.surfaced() ? d->rimmed(x + i, y + j, c) : c;
         }

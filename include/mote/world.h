@@ -129,6 +129,30 @@ public:
     /// Air everywhere, with no bodies or particles.
     void clear();
 
+    /// Coatings (design 0024). A cell's coating and how thick it is, 1 to its coating's
+    /// most; a coating of 0 for none, as outside the world.
+    struct CoatingAt
+    {
+        CoatingId coating = 0;
+        int amount = 0;
+    };
+    /// Coats the cell at (x, y), whatever its material, but not air; an amount of 0 takes
+    /// its coating off, and one above the coating's most is its most. False outside the
+    /// world or on air. Wakes the cell, so its coating's reactions are tried. Throws
+    /// std::out_of_range for an id that isn't a coating.
+    bool coat(int x, int y, CoatingId coating, int amount);
+    /// Coats the cells of a rectangle, corners included, that the coating grows on; how
+    /// many.
+    std::size_t coat_rect(int x0, int y0, int x1, int y1, CoatingId coating, int amount);
+    CoatingAt coating_at(int x, int y) const noexcept;
+    /// Cells picked a tick from each chunk that may hold a coating, to grow (D3): 4 by
+    /// default, and from 0 to 4096.
+    void set_coating_picks(int picks);
+    int coating_picks() const noexcept;
+    /// In the last tick: cells picked to grow, and those that grew.
+    std::size_t coatings_picked() const noexcept;
+    std::size_t coatings_grown() const noexcept;
+
     /// The whole world as it was when save() made it (design 0016, D2): its grid, its
     /// bodies with their ids, and its particles in flight. A value: copies are cheap, and
     /// share what they hold, which never changes. Empty when default-made.

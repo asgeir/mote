@@ -125,7 +125,10 @@ sonde marks --legs tick.grid_done,tick.lift_done,tick.box2d_done,tick.stamp_done
 cells × cells a second: a body of mass 100 (`pixel_bodies` shows it; a cell of water
 weighs 1, wood 0.7, stone 2.5) moves 50 cells a second faster for 5000.
 `sim_stats` counts the bodies, the awake ones, the Box2D shapes and the particles, and
-its `show_shapes` and `show_chunks` turn the overlays on.
+the cells picked and grown last tick for their coatings (`coatings_picked`,
+`coatings_grown`); its `show_shapes` and `show_chunks` turn the overlays on.
+`world_debug`'s `coating_at(x, y)` names a cell's coating and amount, as `"moss 3"`, and
+`coat(x, y, coating, amount)` puts one there.
 
 Lua, through the `lua` object ([scripting.md](scripting.md#through-sonde)):
 

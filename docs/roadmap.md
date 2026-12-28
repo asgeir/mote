@@ -56,9 +56,10 @@ own. The requirements below were settled in discussion with the maintainer
    0023](design/0023-how-materials-look.md)): patterns anchored to the world, rims along
    exposed faces, and relief lit by the light's direction. Done: "Implement design 0023:
    how materials look" (2026-12-28). Then **coatings** ([design
-   0024](design/0024-coatings.md), accepted): moss and fungi as a layer on a cell, in its
-   spare flags, that grow on random picks over open faces, burn by reactions, go with
-   the cell, and are drawn patchy over its colour.
+   0024](design/0024-coatings.md)): moss and fungi as a layer on a cell, in its spare
+   flags, that grow on random picks over open faces, burn by reactions, go with the
+   cell, and are drawn patchy over its colour. Done: "Implement design 0024: coatings"
+   (2026-12-28).
 4. **Visual particles and wind.**
 5. **Post-processing.**
 

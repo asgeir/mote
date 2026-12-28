@@ -66,6 +66,57 @@ void add_brick(mote::Materials &m)
             .probability = 0.04f });
 }
 
+/// Moss and glowcaps (design 0024, D9): coatings on the walls. Moss spreads from where the
+/// floor seeds it, near water, and burns quickly: it smoulders, giving off flames, and
+/// burns out. Glowcaps light the deeper floors faintly; water drowns them into moss.
+void add_coatings(mote::Materials &m)
+{
+    m.add_coating(
+            { .name = "moss",
+              .colours = { mote::rgb(70, 112, 52), mote::rgb(86, 128, 60), mote::rgb(58, 96, 46) },
+              .grows_on = { "brick", "stone" },
+              .growth = 0.25f });
+    m.add_coating(
+            { .name = "smoulder",
+              .colours = { mote::rgb(255, 140, 50), mote::rgb(200, 70, 30), mote::rgb(90, 40, 30) },
+              .glow = { 0.9f, 0.4f, 0.12f } });
+    m.add_coating({ .name = "glowcap",
+                    .colours = { mote::rgb(150, 200, 230), mote::rgb(120, 180, 220),
+                                 mote::rgb(176, 216, 240) },
+                    .grows_on = { "brick", "stone" },
+                    .growth = 0.1f,
+                    .most = 5,
+                    .glow = { 0.12f, 0.24f, 0.4f } });
+    for (const char *coating : { "moss", "glowcap" }) {
+        m.add({ .coating = coating,
+                .neighbour = "fire",
+                .coating_becomes = "smoulder",
+                .probability = 0.3f });
+        m.add({ .coating = coating,
+                .neighbour = "embers",
+                .coating_becomes = "smoulder",
+                .probability = 0.1f });
+    }
+    // One draw for both of its rules with the air (the rough edge of 2026-12-28): below
+    // 0.005 it burns out, in about 3 seconds, and below 0.2 a flame.
+    m.add({ .coating = "smoulder",
+            .neighbour = "air",
+            .coating_becomes = "none",
+            .probability = 0.005f });
+    m.add({ .coating = "smoulder",
+            .neighbour = "air",
+            .neighbour_becomes = "fire",
+            .probability = 0.2f });
+    m.add({ .coating = "smoulder",
+            .neighbour = "water",
+            .coating_becomes = "none",
+            .probability = 0.5f });
+    m.add({ .coating = "glowcap",
+            .neighbour = "water",
+            .coating_becomes = "moss",
+            .probability = 0.01f });
+}
+
 } // namespace
 
 mote::Materials materials()
@@ -97,6 +148,7 @@ mote::Materials materials()
                          .size = 4 } });
     add_brazier(m);
     add_brick(m);
+    add_coatings(m);
     // A potion of darkvision (design 0020): a pale liquid with a faint glow of its own.
     // Touching it gives darkvision, as drinking it does.
     m.add({ .name = "elixir",

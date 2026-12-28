@@ -26,6 +26,27 @@ struct Surface
     int reach = 0;
 };
 
+/// A coating, with names resolved (design 0024).
+struct Coating
+{
+    struct Rule
+    {
+        MaterialId neighbour;
+        std::uint8_t coating_becomes; ///< A coating, 0 for none, or `kept`.
+        MaterialId neighbour_becomes; ///< Or CompiledMaterials::unchanged.
+        float probability;
+    };
+    static constexpr std::uint8_t kept = 0xff;
+
+    std::vector<std::uint32_t> colours;
+    std::vector<std::uint8_t> grows_on; ///< One a material: 1 where it grows.
+    float growth = 0;
+    std::uint8_t most = 7;
+    Colour glow = { };
+    bool glows = false;
+    std::vector<Rule> rules;
+};
+
 /// A Materials, with names resolved to ids and what the tick asks precomputed.
 struct CompiledMaterials
 {
@@ -78,8 +99,14 @@ struct CompiledMaterials
     bool surfaced() const noexcept { return m_reach > 0 || m_relief; }
     int reach() const noexcept { return m_reach; }
     bool relief() const noexcept { return m_relief; }
+    /// Coating `c`, 1 to 7 (design 0024); coatings() is how many there are.
+    const Coating &coating(std::uint8_t c) const noexcept { return m_coatings[c - 1U]; }
+    std::size_t coatings() const noexcept { return m_coatings.size(); }
+    bool coating_glows() const noexcept { return m_coating_glows; }
 
 private:
+    void compile_coatings(const Materials &materials);
+
     std::size_t m_count = 0;
     std::vector<MaterialDef> m_defs;
     std::vector<MaterialId> m_becomes;
@@ -95,6 +122,8 @@ private:
     std::vector<std::uint8_t> m_rises;
     std::vector<std::uint8_t> m_spreads;
     std::vector<std::vector<Rule>> m_rules;
+    std::vector<Coating> m_coatings;
+    bool m_coating_glows = false;
 };
 
 } // namespace mote::detail

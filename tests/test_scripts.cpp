@@ -150,6 +150,30 @@ TEST_CASE("the hooks run at start, after each tick, and for each event")
     CHECK(run(simulation, "last") == "key_down 1.5 2 R");
 }
 
+TEST_CASE("the world table coats cells, with coatings by name")
+{
+    // Design 0024, D8.
+    static const mote::Materials materials = [] {
+        mote::Materials m = mote::standard_materials();
+        m.add_coating({ .name = "moss", .grows_on = { "stone" } });
+        return m;
+    }();
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(materials, 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, "world.fill_rect(0, 250, 255, 255, 'stone')");
+    run(simulation, "world.fill_rect(0, 240, 255, 249, 'sand')");
+    CHECK(run(simulation, "world.coat_rect(0, 240, 9, 255, 'moss', 3)") == "60");
+    CHECK(run(simulation, "local c, n = world.coating(5, 250) return c .. ' ' .. n") == "moss 3");
+    CHECK(run(simulation, "return world.coating(5, 245) == nil") == "true");
+    CHECK(run(simulation, "world.coat(5, 245, 'moss', 2)") == "true");
+    CHECK(run(simulation, "world.coat(5, 10, 'moss', 2)") == "false");
+    CHECK_THAT(attempt(simulation, "world.coat(5, 250, 'rust', 1)").text,
+               ContainsSubstring("no coating \"rust\""));
+    CHECK_THAT(attempt(simulation, "world.coat(5, 250, 'moss')").text,
+               ContainsSubstring("world.coat"));
+}
+
 TEST_CASE("the world table changes the world, with materials by name")
 {
     const Folder folder({ { "main.lua", "" } });

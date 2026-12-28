@@ -29,6 +29,7 @@ add_library(mote_engine STATIC
     scripts.cpp
     simulation.cpp
     surface.cpp
+    coatings.cpp
     version.cpp
     window.cpp
     world.cpp

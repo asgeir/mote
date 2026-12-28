@@ -219,12 +219,21 @@ void wait_in(Lighting &l, std::size_t i, int k)
 } // namespace
 } // namespace detail
 
+/// The cell's material glows, or its coating does (design 0024, D7).
+bool World::Impl::glows(const detail::Cell &cell) const noexcept
+{
+    if (compiled.glows(cell.material))
+        return true;
+    const std::uint8_t coating = detail::coating_of(cell);
+    return coating != 0 && compiled.coating(coating).glows;
+}
+
 /// Cell i, if it glows and wasn't found already this tick, is a glowing cell, and counts
 /// in its tile's crowd (design 0021, D1).
 bool World::Impl::find_glow(std::size_t i)
 {
     detail::Lighting &l = lighting;
-    if (!compiled.glows(cells[i].material) || l.glow_mark[i] == l.mark)
+    if (!glows(cells[i]) || l.glow_mark[i] == l.mark)
         return false;
     l.glow_at(i); // marks it found
     l.found.push_back(static_cast<int>(i));
@@ -247,6 +256,13 @@ int World::Impl::seed_glow(std::size_t i)
     const float dip = detail::flicker_dip(seed, tick, static_cast<float>(x), static_cast<float>(y),
                                           def.flicker);
     Colour c = detail::flickered(def.glow, def.flicker, dip);
+    // A coating's glow, by how thick it is, and steady (design 0024, D7).
+    if (const std::uint8_t coating = detail::coating_of(cells[i]); coating != 0) {
+        const detail::Coating &on = compiled.coating(coating);
+        const float k =
+                static_cast<float>(detail::amount_of(cells[i])) / static_cast<float>(on.most);
+        c = { c.r + on.glow.r * k, c.g + on.glow.g * k, c.b + on.glow.b * k };
+    }
     const int tx = x / detail::crowd_tile;
     const int ty = y / detail::crowd_tile;
     const int n = l.crowd[static_cast<std::size_t>(ty * l.crowd_width + tx)];
@@ -331,7 +347,7 @@ void World::Impl::spread_glow(int i, int bucket)
     // A glowing cell gives off its glow, whatever it is; others pass on what they let
     // through.
     const std::uint32_t blockers = category::terrain | category::body;
-    const float out = compiled.glows(cells[ui].material) ? 1.0f : passes(x, y, blockers, 0);
+    const float out = glows(cells[ui]) ? 1.0f : passes(x, y, blockers, 0);
     if (out <= 0)
         return;
     static const float keep_diagonal = std::pow(detail::glow_keep, detail::diagonal);
