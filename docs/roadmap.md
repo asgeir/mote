@@ -55,7 +55,10 @@ own. The requirements below were settled in discussion with the maintainer
 3. **How materials look,** with coatings. First **surfaces** ([design
    0023](design/0023-how-materials-look.md)): patterns anchored to the world, rims along
    exposed faces, and relief lit by the light's direction. Done: "Implement design 0023:
-   how materials look" (2026-12-28). Then coatings, in a document of their own.
+   how materials look" (2026-12-28). Then **coatings** ([design
+   0024](design/0024-coatings.md), accepted): moss and fungi as a layer on a cell, in its
+   spare flags, that grow on random picks over open faces, burn by reactions, go with
+   the cell, and are drawn patchy over its colour.
 4. **Visual particles and wind.**
 5. **Post-processing.**
 
@@ -104,6 +107,14 @@ Each needs a design document of its own.
   this is a design document of its own, updating it: which modules there are, what each
   may include, whether the public headers are grouped the same way, and how the move is
   made without losing each file's history.
+- **Animated characters:** a character is a still block of one material, its kind's,
+  stamped into the cells as a body, so it slides over the floor like a mannequin on
+  ice. Wanted: sprite animation, frames for standing, walking,
+  jumping, falling and climbing, picked by the character's state and speed, and timed
+  by its stride, so its feet keep pace with the ground. A design of its own: how frames
+  are drawn and stored (images from files need a new dependency, as design 0023 noted),
+  how they become cells, and the Lua API. Look first at how Aseprite's tags and Godot's AnimatedSprite2D name and time
+  frames, and at how Noita animates its characters over the grid.
 - **Sound:** sound as part of the game, as light is: noise that spreads through the grid
   and round corners, which monsters hear (footsteps, a breaking potion, an explosion),
   and the sound the player hears. Starts with a discussion of the requirements, after
