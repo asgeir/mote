@@ -48,6 +48,9 @@ own. The requirements below were settled in discussion with the maintainer
    softly and flicker as a whole flame; a tone curve and a glow in the air; walls seen
    a few cells deep, and a lit floor dimmed out of view. Done: "Implement design 0021:
    firelight and the edges of sight" (2026-12-28).
+   Next: **how gases rise** ([design 0022](design/0022-how-gases-rise.md), accepted):
+   fire, smoke and steam rising unevenly and swaying, gases updated top row first, and
+   the brazier fed by coals, so that rising gas no longer forms bands.
 3. **How materials look,** with coatings.
 4. **Visual particles and wind.**
 5. **Post-processing.**
