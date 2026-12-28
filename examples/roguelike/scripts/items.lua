@@ -1,7 +1,8 @@
 -- Items (design 0012): potions and scrolls, which lie on the floors as bodies, are
 -- carried in a pack of nine, and are unknown until what they do is seen. The amulet
 -- (design 0016, D5) is an item too, always known. Gold coins (design 0018, D6) are an
--- item that goes into the purse, `game.gold`, not the pack.
+-- item that goes into the purse, `game.gold`, not the pack. A torch (design 0020) is an
+-- item too, always known: { class = "torch", kind = "torch", labelled = true }.
 --
 -- An item is plain data, to keep (design 0010): { class = "potion", kind = "oil" },
 -- with `labelled = true` for one whose label names it, as the first level's potions do
@@ -13,6 +14,7 @@ local random = require("random")
 local potions = require("potions")
 local scrolls = require("scrolls")
 local amulet = require("amulet")
+local torches = require("torches")
 
 local items = {}
 
@@ -22,8 +24,9 @@ items.reach = 14 -- how near an item must be to pick up, in cells
 -- What an item costs in a shop, by its kind, not how it looks (design 0018, D6): so a
 -- price says something of an item not yet known. A shop buys for half.
 items.prices = {
-    potion = { water = 5, oil = 20, poison = 25, acid = 30 },
-    scroll = { identify = 20, fire = 30, teleportation = 60 },
+    potion = { water = 5, oil = 20, poison = 25, acid = 30, darkvision = 40 },
+    scroll = { identify = 20, fire = 30, teleportation = 60, magic_mapping = 50, clairvoyance = 40 },
+    torch = { torch = 10 },
 }
 
 function items.price(item)
@@ -93,16 +96,23 @@ function items.learn(game, item)
     return true
 end
 
+-- A kind as it is written: "magic_mapping" as "magic mapping".
+local function words(kind)
+    return (kind:gsub("_", " "))
+end
+
 -- The name to show: "a potion of oil", or "a murky potion" while it is unknown.
 function items.name(game, item)
     if item.class == "amulet" then
         return "the amulet"
+    elseif item.class == "torch" then
+        return "a torch"
     end
     local known = item.labelled or items.known(game, item)
     if item.class == "potion" then
-        return known and ("a potion of " .. item.kind) or ("a " .. game.appearances.potion[item.kind] .. " potion")
+        return known and ("a potion of " .. words(item.kind)) or ("a " .. game.appearances.potion[item.kind] .. " potion")
     end
-    return known and ("a scroll of " .. item.kind)
+    return known and ("a scroll of " .. words(item.kind))
         or ("a scroll labelled " .. game.appearances.scroll[item.kind])
 end
 
@@ -118,22 +128,29 @@ function items.spawn(game, item, x, y)
         return potions.spawn(game.bottles, item, x, y)
     elseif item.class == "amulet" then
         return amulet.spawn(game.amulets, item, x, y)
+    elseif item.class == "torch" then
+        return torches.spawn(game.torches, item, x, y)
     end
     return scrolls.spawn(game.scrolls, item, x, y)
 end
 
--- What lies at a floor's marks (D6): seven in ten a potion, three a scroll, by the
--- floor's own random numbers, so the same seed and depth hold the same items.
+-- A new item, by a draw from 0 to 1: six in ten a potion, a quarter a scroll, and the
+-- rest a torch (design 0020); its kind by `r`.
+function items.draw(r, draw)
+    if draw < 0.6 then
+        return { class = "potion", kind = r:pick(potions.kinds).name }
+    elseif draw < 0.85 then
+        return { class = "scroll", kind = r:pick(scrolls.kinds).name }
+    end
+    return { class = "torch", kind = "torch", labelled = true }
+end
+
+-- What lies at a floor's marks (D6), by the floor's own random numbers, so the same seed
+-- and depth hold the same items.
 function items.place(game, marks, seed, depth)
     local r = random.new(seed, depth + 0x30000)
     for _, m in ipairs(marks) do
-        local item
-        if r:next() < 0.7 then
-            item = { class = "potion", kind = r:pick(potions.kinds).name }
-        else
-            item = { class = "scroll", kind = r:pick(scrolls.kinds).name }
-        end
-        items.spawn(game, item, m.x, m.y)
+        items.spawn(game, items.draw(r, r:next()), m.x, m.y)
     end
 end
 
@@ -142,7 +159,8 @@ function items.nearest(game, self)
     local me = world.character(self)
     local best, best_d
     for _, id in ipairs(world.bodies_in(math.floor(me.x), math.floor(me.y), items.reach)) do
-        if game.bottles[id] or game.scrolls[id] or game.amulets[id] or game.coins[id] then
+        if game.bottles[id] or game.scrolls[id] or game.amulets[id] or game.coins[id]
+            or game.torches[id] then
             local b = world.body(id)
             local d = (b.x - me.x) ^ 2 + (b.y - me.y) ^ 2
             if not best_d or d < best_d then
@@ -152,6 +170,7 @@ function items.nearest(game, self)
     end
     if best then
         return best, game.bottles[best] or game.scrolls[best] or game.amulets[best] or game.coins[best]
+            or game.torches[best]
     end
     return nil
 end
@@ -171,7 +190,7 @@ function items.pick_up(game, self)
     end
     for slot = 1, items.slots do
         if not game.pack[slot] then
-            game.bottles[id], game.scrolls[id], game.amulets[id] = nil, nil, nil
+            game.bottles[id], game.scrolls[id], game.amulets[id], game.torches[id] = nil, nil, nil, nil
             world.remove_body(id)
             item.cells, item.by = nil, nil
             game.pack[slot] = item
@@ -189,7 +208,7 @@ end
 -- cells, cut by a sword, breaks. Returns the items of the bottles that broke, with where.
 function items.tidy(game)
     local broke = {}
-    for _, lying in ipairs({ game.scrolls, game.amulets, game.coins }) do
+    for _, lying in ipairs({ game.scrolls, game.amulets, game.coins, game.torches }) do
         for id in pairs(lying) do
             if not world.body(id) then
                 lying[id] = nil

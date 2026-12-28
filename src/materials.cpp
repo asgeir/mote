@@ -3,6 +3,8 @@
 #include "compiled_materials.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace mote {
@@ -23,6 +25,26 @@ MaterialId Materials::add(MaterialDef material)
     }
     if (material.colours.empty())
         throw std::invalid_argument("mote::Materials: \"" + material.name + "\" has no colours");
+    const auto finite_non_negative = [](float v) { return std::isfinite(v) && v >= 0; };
+    const Colour &glow = material.glow;
+    if (!finite_non_negative(glow.r) || !finite_non_negative(glow.g)
+        || !finite_non_negative(glow.b)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s glow must be finite and 0 or more");
+    }
+    // Written so that NaN fails each: a comparison with NaN is false.
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    if (material.clarity && !within(*material.clarity, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s clarity must be from 0 to 1");
+    }
+    const Flicker &f = material.flicker;
+    if (!within(f.amount, 0, 1) || !finite_non_negative(f.rate)
+        || !within(f.size, 1, std::numeric_limits<float>::max())) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s flicker needs an amount from 0 to 1, a rate of 0 "
+                                      "or more and a size of 1 or more");
+    }
     if (m_materials.size() >= 0xffff)
         throw std::length_error("mote::Materials: too many materials");
     m_materials.push_back(std::move(material));
@@ -66,8 +88,20 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
       m_spreads(m_count * m_count),
       m_rules(m_count)
 {
-    for (const MaterialDef &def : m_defs)
+    for (const MaterialDef &def : m_defs) {
         m_becomes.push_back(materials.id(def.becomes));
+        // Design 0020, D4: by default, light passes through gases and liquids.
+        float clarity = 0;
+        if (def.clarity) {
+            clarity = *def.clarity;
+        } else if (def.state == State::gas) {
+            clarity = 1;
+        } else if (def.state == State::liquid) {
+            clarity = 0.9f;
+        }
+        m_clarity.push_back(clarity);
+        m_glows.push_back(def.glow.r > 0 || def.glow.g > 0 || def.glow.b > 0 ? 1 : 0);
+    }
     for (std::size_t m = 0; m < m_count; ++m) {
         for (std::size_t t = 0; t < m_count; ++t) {
             if (m == t || m_defs[t].state == State::solid)
@@ -105,12 +139,14 @@ Materials standard_materials()
             .state = State::liquid,
             .density = 1.0f,
             .colours = { rgb(46, 104, 196), rgb(52, 112, 204), rgb(42, 98, 188) },
-            .spread = 5 });
+            .spread = 5,
+            .clarity = 0.95f });
     m.add({ .name = "oil",
             .state = State::liquid,
             .density = 0.8f,
             .colours = { rgb(70, 52, 30), rgb(78, 58, 34), rgb(64, 48, 28) },
-            .spread = 3 });
+            .spread = 3,
+            .clarity = 0.5f });
     m.add({ .name = "stone",
             .state = State::solid,
             .density = 2.5f,
@@ -133,7 +169,13 @@ Materials standard_materials()
             .spread = 1,
             .lifetime = 30,
             .lifetime_variation = 30,
-            .becomes = "smoke" });
+            .becomes = "smoke",
+            // Design 0020: it lights what is round it, and wavers, dipping towards red.
+            .glow = { 1.6f, 0.8f, 0.25f },
+            .flicker = { .amount = 0.45f,
+                         .colour = Colour{ 1.2f, 0.35f, 0.08f },
+                         .rate = 9,
+                         .size = 3 } });
     // Wood that has caught: it stays put and burns down, giving off flames, where fire,
     // a gas, would rise off the wood before the fire could spread into it.
     m.add({ .name = "embers",
@@ -142,14 +184,17 @@ Materials standard_materials()
             .colours = { rgb(220, 90, 30), rgb(250, 140, 40), rgb(180, 60, 20) },
             .lifetime = 90,
             .lifetime_variation = 90,
-            .becomes = "smoke" });
+            .becomes = "smoke",
+            .glow = { 0.7f, 0.28f, 0.06f },
+            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 } });
     m.add({ .name = "smoke",
             .state = State::gas,
             .density = 0.0006f,
             .colours = { rgb(70, 70, 74), rgb(84, 84, 88), rgb(60, 60, 64) },
             .spread = 2,
             .lifetime = 120,
-            .lifetime_variation = 60 });
+            .lifetime_variation = 60,
+            .clarity = 0.85f });
     m.add({ .name = "steam",
             .state = State::gas,
             .density = 0.0005f,
@@ -157,7 +202,8 @@ Materials standard_materials()
             .spread = 2,
             .lifetime = 180,
             .lifetime_variation = 60,
-            .becomes = "water" });
+            .becomes = "water",
+            .clarity = 0.85f });
 
     // Fire spreads into what burns, and leaves smoke (its lifetime). Wood smoulders as
     // embers, which spread through it and give off flames.

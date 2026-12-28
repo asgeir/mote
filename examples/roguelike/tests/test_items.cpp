@@ -39,7 +39,7 @@ void descend(Game &game)
 /// The items on the floor, by kind and place, in order: to compare two runs.
 constexpr const char *lying = R"((function()
     local out = {}
-    for _, list in ipairs({ game.bottles, game.scrolls }) do
+    for _, list in ipairs({ game.bottles, game.scrolls, game.torches }) do
         for id, item in pairs(list) do
             local b = world.body(id)
             out[#out + 1] = item.class .. ":" .. item.kind .. "@" .. math.floor(b.x) .. "," .. math.floor(b.y)
@@ -213,7 +213,8 @@ TEST_CASE("a floor's items lie at its marks, the same for the same seed and dept
     const std::string items = one.lua(lying);
     CHECK(one.number("#game.floor.items") > 0);
     CHECK(one.lua("(function() local n = 0 for _ in pairs(game.bottles) do n = n + 1 end "
-                  "for _ in pairs(game.scrolls) do n = n + 1 end return n end)()")
+                  "for _ in pairs(game.scrolls) do n = n + 1 end "
+                  "for _ in pairs(game.torches) do n = n + 1 end return n end)()")
           == one.lua("#game.floor.items"));
     Game two;
     descend(two);

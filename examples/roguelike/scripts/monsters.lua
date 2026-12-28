@@ -13,20 +13,22 @@ monsters.sword = 20 -- what a sword's hit takes
 -- cells; it flees at `flee` health or less; `ignores` are materials it doesn't feel;
 -- `drop` is the deepest drop it walks off, what it could climb back up (design 0014, D6);
 -- `gathers`, that it picks up what lies about; `mind`, its goals and actions (design 0017);
--- `side`, `sleeps` and the `gold` it carries (design 0018).
+-- `side`, `sleeps` and the `gold` it carries (design 0018); `darkvision`, how near it
+-- sees in the dark, in cells (design 0020).
 monsters.kinds = {
     rat = {
         name = "rat",
         def = { material = "flesh", width = 4, height = 6, step = 2, max_speed = 70, jump_speed = 45 },
         side = "monsters", sleeps = true,
-        health = 10, reach = 2, harm = 3, sight = 120, flee = 5, drop = 10,
+        health = 10, reach = 2, harm = 3, sight = 120, darkvision = 40, flee = 5, drop = 10,
         mind = { goals = { "kill", "survive", "rest" }, actions = { "chase", "bite", "flee", "wander" } },
     },
     goblin = {
         name = "goblin",
         def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 45 },
         side = "monsters", sleeps = true, gold = 10,
-        health = 30, reach = 3, harm = 8, sight = 160, flee = 0, drop = 14, gathers = true,
+        health = 30, reach = 3, harm = 8, sight = 160, darkvision = 100, flee = 0, drop = 14,
+        gathers = true,
         mind = {
             goals = { "kill", "survive", "gather", "rest" },
             actions = { "chase", "bite", "throw", "goto_item", "pick_up", "flee", "wander" },
@@ -36,7 +38,7 @@ monsters.kinds = {
         name = "acid slime",
         def = { material = "slime", width = 6, height = 8, step = 2, max_speed = 20, jump_speed = 30 },
         side = "monsters", sleeps = true,
-        health = 25, reach = 2, stain = "acid", sight = 80, flee = 0, drop = 6,
+        health = 25, reach = 2, stain = "acid", sight = 80, darkvision = 24, flee = 0, drop = 6,
         ignores = { acid = true }, spills = "acid",
         mind = { goals = { "kill", "survive", "rest" }, actions = { "chase", "bite", "flee", "wander" } },
     },

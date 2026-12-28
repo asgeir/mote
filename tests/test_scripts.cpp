@@ -711,3 +711,69 @@ TEST_CASE("the camera table sets the camera, and its mistakes say what is wrong"
     CHECK_THAT(error("camera:fade('black', 1, 1)"),
                ContainsSubstring("camera: a colour must be a table"));
 }
+
+TEST_CASE("light and sight from Lua, and their mistakes say what is wrong", "[light]")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    mote::World &world = simulation.world();
+    run(simulation,
+        "world.set_ambient{ r = 0, g = 0, b = 0 } "
+        "torch = world.add_light{ x = 60.5, y = 60.5, colour = { r = 1, g = 1, b = 1 }, "
+        "radius = 20, flicker = { amount = 0.2, rate = 4 } }");
+    CHECK(world.light_count() == 1);
+    CHECK(run(simulation, "local a = world.ambient() return a.r, a.g, a.b") == "0, 0, 0");
+    simulation.step();
+    CHECK(run(simulation, "return world.light_at(60, 60).luminance > 0.7") == "true");
+    CHECK(run(simulation, "return world.light_at(100, 60).luminance") == "0");
+    CHECK(run(simulation, "return world.light_at(50, 60).dx > 0.9") == "true");
+    CHECK(run(simulation, "return world.sees(40, 60, 60, 60)") == "true");
+    CHECK(run(simulation, "return world.sees(100, 60, 120, 60)") == "false");
+    CHECK(run(simulation, "return world.sees(100, 60, 120, 60, { darkvision = 30 })") == "true");
+    CHECK(run(simulation,
+              "return world.move_light(torch, 100, 60), world.remove_light(torch), "
+              "world.remove_light(torch)")
+          == "true, true, false");
+    // The sight.
+    CHECK(run(simulation, "return sight.on, sight.follow, sight.darkvision") == "false, nil, 0");
+    const mote::BodyId box = world.spawn_box(60, 60, 4, 4, standard().id("stone"));
+    run(simulation,
+        "sight.follow = " + std::to_string(static_cast<std::uint32_t>(box))
+                + " sight.darkvision = 12 sight.range = 100 sight.eye_y = -2");
+    CHECK(world.sight().follow == box);
+    CHECK(world.sight().darkvision == 12);
+    CHECK(world.sight().eye_y == -2);
+    run(simulation,
+        "sight:viewpoint{ x = 150, y = 150, radius = 5, seconds = 0.5, "
+        "through_walls = true }");
+    REQUIRE(world.sight().viewpoints.size() == 1);
+    CHECK(world.sight().viewpoints[0].ticks == 30);
+    simulation.step();
+    CHECK(run(simulation, "return sight:seen(62, 62), sight:seen(150, 150), sight:seen(10, 10)")
+          == "true, true, false");
+    CHECK(run(simulation, "return sight.seen_count > 0, sight:remembered(150, 150)")
+          == "true, true");
+    run(simulation, "sight:forget()");
+    CHECK(run(simulation, "return sight.remembered_count") == "0");
+    run(simulation, "sight:reveal()");
+    CHECK(run(simulation, "return sight:remembered(10, 10)") == "true");
+    run(simulation, "sight:clear_viewpoints() sight.follow = nil");
+    CHECK_FALSE(world.sight().on());
+
+    const auto error = [&](const std::string &code) {
+        const Result result = attempt(simulation, code);
+        CHECK_FALSE(result.ok);
+        return result.text;
+    };
+    CHECK_THAT(error("world.add_light{ colour = { r = 1 } }"),
+               ContainsSubstring("a light needs x and y, or a body"));
+    CHECK_THAT(error("world.add_light{ x = 1, y = 1, radius = -2 }"),
+               ContainsSubstring("light.radius must be a finite number"));
+    CHECK_THAT(error("world.add_light{ x = 1, y = 1, flicker = { amount = 2 } }"),
+               ContainsSubstring("light.flicker.amount"));
+    CHECK_THAT(error("world.sees(1, 2, 3)"), ContainsSubstring("world.sees: y1"));
+    CHECK_THAT(error("sight.darkvision = 'far'"),
+               ContainsSubstring("sight.darkvision must be a number"));
+    CHECK_THAT(error("sight:viewpoint{ x = 1 }"), ContainsSubstring("needs x and y"));
+}

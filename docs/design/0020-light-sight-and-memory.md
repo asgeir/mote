@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0020: light, sight and memory" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the material table, the tick), [0013](0013-monsters.md) (D3, what a monster sees), [0019](0019-the-gpu-renderer-and-the-camera.md) (the composite) |
 | **Related** | The [roadmap](../roadmap.md#next)'s requirements for the production renderer |
 
@@ -353,7 +354,41 @@ Materials take `glow`, `clarity` and `flicker` (D4); lights take `flicker` too.
 
 ## Implementation notes
 
-None yet.
+All in "Implement design 0020: light, sight and memory" (2026-12-28).
+
+- **The ambient light is white by default,** not 0, so that a game that sets no light,
+  the sandbox among them, looks as it did. The roguelike sets it: white on the first
+  level, 0 below.
+- **Characters don't block light or sight,** by default (`SeeFilter::mask` is terrain
+  and bodies), as the roguelike's creatures already saw past each other (design 0018).
+- **Materials are defined in C++ only,** so "Lua's materials take the same fields" (D4)
+  has nothing to apply to: Lua has no materials. Lights take a flicker in Lua.
+- **`world.sees` walks a symmetric Bresenham line** from the lesser end, so it is the
+  same both ways, but it may differ from the field of view's by a cell at a corner.
+  `world.cast` is unchanged, so the open question about it stays open.
+- **A glow loses 1/12 a cell,** so fire, at 1.6, reaches about 19 cells. The fill goes
+  brightest first, in buckets of what is left, so a cell is filled about once however
+  many glows reach it; the first version, a plain queue, filled cells again each time
+  more reached them, and took most of a debug test run. Glowing cells are looked for
+  only in chunks that are awake, chunks that glowed at the last look, and bodies.
+- **Light costs what is lit, not the floor's size:** the light and the seen marks carry
+  the tick's number instead of being cleared each tick.
+- **The cost, measured.** The player's sight is most of it: its field of view and fill
+  visit every cell in view, about 25,000 on the first level, which is lit everywhere.
+  There, in the release build, a tick takes about 0.7 ms in all, against 0.33 ms
+  with the sight off; in the debug build, `light_ms` is about 6 ms. The roguelike limits the
+  player's range to what the camera shows (191 cells). The fill for the eye, with eight
+  neighbours a cell, is the obvious thing to make cheaper.
+- **The eye is an offset** from the followed body's centre (`Sight::eye_x`, `eye_y`), and
+  a viewpoint lasts a count of ticks in C++, seconds in Lua.
+- **Remembered cells** are drawn at their light of 1, and the composite greys them (60 %
+  of the way to their luminance) and dims them to 35 %.
+- **Walls are seen one cell deep.** The field of view reveals a wall's face, not what is
+  behind it, so the rock of a floor is black where not remembered, and a floor's
+  ground shows as a line of cells.
+- **Two fixes, found checking this through Sonde:** a key sent to the `world` surface
+  was refused when the camera didn't show cell 0, 0; and the scripts' `print` reached
+  `sonde log` only once 4 KB had built up, as standard output to a file is buffered.
 
 ## Open questions
 

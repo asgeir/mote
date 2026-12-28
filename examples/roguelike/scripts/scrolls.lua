@@ -8,11 +8,14 @@ scrolls.kinds = {
     { name = "fire" },
     { name = "teleportation" },
     { name = "identify" },
+    { name = "magic_mapping" }, -- design 0020
+    { name = "clairvoyance" },
 }
 
 scrolls.roll = { "pppp", "pppp" }
 local paper = { p = "paper" }
 scrolls.fire_radius = 12
+scrolls.clairvoyance = { radius = 40, seconds = 12 }
 
 -- A scroll of the item lying with its foot's middle at (x, y), recorded in `lying`, the
 -- scrolls in the world by id. Returns its id, or 0.
@@ -89,6 +92,25 @@ function read.identify(game, _, items)
     local was = items.name(game, item)
     items.learn(game, item)
     return was:sub(1, 1):upper() .. was:sub(2) .. " is " .. items.name(game, item) .. "."
+end
+
+-- The whole floor, remembered as it is now (design 0020).
+function read.magic_mapping()
+    sight:reveal()
+    return "A map of the floor forms in your mind."
+end
+
+-- A glimpse of the way on, through the rock, for a few seconds (design 0020): of the
+-- stairs down, or on the deepest floor, of the amulet.
+function read.clairvoyance(game)
+    local to = game.stairs or (game.floor and game.floor.amulet)
+    if not to then
+        return "You see nothing beyond what is here."
+    end
+    local c = scrolls.clairvoyance
+    sight:viewpoint({ x = to.x, y = to.y - 8, radius = c.radius, seconds = c.seconds,
+        through_walls = true })
+    return game.stairs and "You see the way down." or "You see where the amulet lies."
 end
 
 -- Reads a scroll of `kind`: its effect, and a message. spawn_player(x, y) makes the

@@ -231,6 +231,66 @@ camera:shots({ { pan = { x = boss.x, y = boss.y }, seconds = 1.5 }, { hold = 1 }
 The camera moves once a frame, not once a tick, so it doesn't change the world: a
 script may read it, but what a tick does shouldn't depend on it.
 
+## Light and sight
+
+Light is worked out at the end of each tick, from that tick's world ([design
+0020](../design/0020-light-sight-and-memory.md)). A script reads it in `on_tick`.
+
+**The ambient light** is everywhere, before any light: `world.set_ambient{ r, g, b }`
+and `world.ambient()`. It is white unless set; a dark cave is `{ r = 0, g = 0, b = 0 }`.
+
+**Lights.** `world.add_light{ x, y, colour, radius, flicker }` returns the light's id. A
+light reaches what a straight line from it reaches, out to its radius, and falls off to
+nothing there; a wall throws a shadow. With `body = id`, it rides on the body, `x` and
+`y` from its centre, its own cells don't block it, and it goes when the body does.
+`world.move_light(id, x, y)` and `world.remove_light(id)` return whether the light was
+there.
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| `colour` | `{ r = 1, g = 0.85, b = 0.6 }` | Each part may be above 1, for a bright light |
+| `radius` | 48 | Cells |
+| `flicker` | none | `{ amount, colour, rate, size }`: how far it dims (0 to 1), a colour it leans toward as it dims, how fast (about that many changes a second) and, for a material, the size of the patches that flicker together |
+
+**Materials** that glow light their surroundings, round corners too, and are set in
+C++: `MaterialDef::glow`, `clarity` (how much light passes: 0 for a wall, 1 for air) and
+`flicker`. Fire and embers glow; water, oil, smoke and steam let some light through.
+
+`world.light_at(x, y)` gives a cell's light: `r`, `g`, `b`, its `luminance`, and `dx`,
+`dy`, toward where it comes from.
+
+**Seeing.** `world.sees(x0, y0, x1, y1, options)` is whether a looker at the first cell
+sees the second: the line between them, the same both ways, meets nothing opaque, and
+the far cell is lit or within the looker's darkvision. The options are `range`,
+`darkvision`, `mask` (which categories block, as in `world.cast`; terrain and bodies by
+default, not characters) and `through`, a body that doesn't block, such as the
+looker's.
+
+**The player's sight.** The global `sight` is what the screen shows. Off, as it is until
+a script sets it, everything is drawn, lit. Once it follows a body, the screen shows
+what the body sees: its field of view, where lit or within its darkvision. What it has
+seen is remembered, drawn dimmed and grey, and the rest is black. The memory is saved
+with the world, and `world.clear()` forgets it.
+
+| | |
+|---|---|
+| `sight.follow` | A body's id, or nil |
+| `sight.eye_x`, `sight.eye_y` | The eye, from the body's centre (0, -4) |
+| `sight.darkvision` | Cells seen in the dark (0) |
+| `sight.range` | Cells; nothing farther is seen (256) |
+| `sight:viewpoint{ x, y, radius, seconds, through_walls }` | Another place seen from, for a while (nil `seconds`: for good); with `through_walls`, all within its radius |
+| `sight:seen(x, y)`, `sight:remembered(x, y)` | Whether the cell was seen in the last tick, or ever |
+| `sight:forget()`, `sight:reveal()` | Forget everything, or remember the whole world as it is |
+| `sight.seen_count`, `sight.remembered_count`, `sight.viewpoints`, `sight.on` | Read only |
+
+```lua
+world.set_ambient({ r = 0, g = 0, b = 0 })
+sight.follow = game.player
+sight.darkvision = 12
+local torch = world.add_light({ body = game.player, y = -6, radius = 56,
+    colour = { r = 1, g = 0.72, b = 0.4 }, flicker = { amount = 0.25, rate = 7 } })
+```
+
 ## What scripts can use
 
 Scripts get `base`, `math`, `string`, `table`, `bit` and `coroutine`, and two more
@@ -363,6 +423,20 @@ run threw: world.spawn_circle: no material "snad"
 stack traceback:
 	[C]: in function 'world.spawn_circle'
 ```
+
+The `light` and `sight` objects show the light and the player's sight, and answer
+questions about them; on the first level, lit by the ambient light:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"light","method":"light_at","args":[40, 300]}'
+```
+
+```text
+Invoked light_at -> "1 1 1 from 0.00 0.00"
+```
+
+`sight`'s `reveal()` remembers the whole world, as a scroll of magic mapping does, and
+returns the count; `window_screenshot` of `render.light` shows the light alone.
 
 Script errors and `print` go to Sonde's log: `sonde call event_read '{"sources":["log"]}'`.
 The mark `tick.scripts_done` follows `on_tick`, so

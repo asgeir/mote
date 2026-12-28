@@ -198,6 +198,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
             { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
     WorldRenderer renderer(window.device(), window.format());
     window.watch(renderer.cells());
+    window.watch(renderer.light());
     Camera &camera = simulation.camera();
     PointToCell mapping;
     std::uint64_t laid_out = SDL_GetTicksNS();

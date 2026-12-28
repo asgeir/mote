@@ -1,6 +1,9 @@
 #pragma once
 
+#include <mote/ids.h>
+#include <mote/light.h>
 #include <mote/materials.h>
+#include <mote/sight.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -13,18 +16,7 @@
 
 namespace mote {
 
-/// A rigid body's id (design 0005): stable while the body lives, never reused. 0 is none.
-enum class BodyId : std::uint32_t { none = 0 };
-
 /// Where a body is and how it moves, in cells and seconds.
-/// The categories a body may be in (design 0014, D5): bits that a query's mask picks
-/// out. Bodies start in `body`, characters in `character`; the terrain is `terrain`.
-namespace category {
-constexpr std::uint32_t terrain = 1;
-constexpr std::uint32_t body = 2;
-constexpr std::uint32_t character = 4;
-} // namespace category
-
 struct BodyState
 {
     float x = 0; ///< Its centre of mass.
@@ -253,6 +245,47 @@ public:
     /// Chunks the last tick visited, and cells it changed.
     std::size_t awake_chunks() const noexcept;
     std::size_t updated_cells() const noexcept;
+
+    /// Light (design 0020). Computed at the end of each tick, from that tick's world: the
+    /// ambient light, the glowing materials and the lights.
+    LightId add_light(const Light &light);
+    /// Moves a light; with a body, its offset from the body's centre. False if it is gone.
+    bool move_light(LightId id, float x, float y);
+    /// Changes everything about a light but its id. False if it is gone.
+    bool set_light(LightId id, const Light &light);
+    bool remove_light(LightId id);
+    /// None once it is gone: removed, or its body gone.
+    std::optional<Light> light(LightId id) const;
+    std::size_t light_count() const noexcept;
+    /// The light everywhere, before any source: white by default, so a world is lit until
+    /// a game makes it dark.
+    void set_ambient(const Colour &colour);
+    Colour ambient() const noexcept;
+    /// The light at a cell, as the last tick left it; none outside the world.
+    LightAt light_at(int x, int y) const noexcept;
+    /// Cells that glowed in the last tick.
+    std::size_t glowing_cells() const noexcept;
+    /// How long the last tick's light and sight took, in seconds.
+    double light_seconds() const noexcept;
+
+    /// Whether a looker at (x0, y0) sees the cell (x1, y1) (design 0020, D6): a line
+    /// between them that no blocking cell crosses, and the cell lit, through what lies
+    /// between, or within darkvision. The line is the same both ways, so with the same
+    /// filter, A sees B exactly when B sees A.
+    bool sees(int x0, int y0, int x1, int y1, const SeeFilter &filter = { }) const;
+
+    /// The player's sight and memory (design 0020, D5, D7).
+    Sight &sight() noexcept;
+    const Sight &sight() const noexcept;
+    /// Remembers every cell as it is now, as a map would show it.
+    void remember_all();
+
+    /// What the player is shown, from (x, y), `width` × `height` cells (design 0020, D8):
+    /// each cell's colour as seen, or as remembered, or 0 where unknown; and its light, as
+    /// four half floats: the light's colour, and 1 for seen, 0.5 for remembered, 0 for
+    /// unknown. With the sight off, every cell is seen.
+    void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
+               std::span<std::uint16_t> light) const;
 
     /// Writes each cell's colour, row by row from the top: width() × height() of them.
     void colour(std::span<std::uint32_t> rgba) const;

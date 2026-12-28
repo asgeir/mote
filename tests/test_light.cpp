@@ -1,0 +1,303 @@
+// Light, sight and memory (design 0020), through the public API.
+
+#include <mote/materials.h>
+#include <mote/world.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+
+using Catch::Approx;
+
+namespace {
+
+/// Materials that keep still, so what is lit doesn't change: stone, a pane of glass, a
+/// frosted pane that lets half through, and a lamp that glows.
+const mote::Materials &still()
+{
+    static const mote::Materials materials = [] {
+        mote::Materials m;
+        m.add({ .name = "stone", .state = mote::State::solid });
+        m.add({ .name = "glass", .state = mote::State::solid, .clarity = 1.0f });
+        m.add({ .name = "frosted", .state = mote::State::solid, .clarity = 0.5f });
+        m.add({ .name = "lamp", .state = mote::State::solid, .glow = { 1.0f, 0.5f, 0.25f } });
+        m.add({ .name = "candle",
+                .state = mote::State::solid,
+                .glow = { 1.0f, 1.0f, 1.0f },
+                .flicker = { .amount = 0.5f, .rate = 8, .size = 2 } });
+        return m;
+    }();
+    return materials;
+}
+
+mote::MaterialId id(const char *name)
+{
+    return still().id(name);
+}
+
+/// A dark world: no ambient light.
+mote::World dark(std::uint64_t seed = 1)
+{
+    mote::World world(still(), 4, 4, seed);
+    world.set_ambient({ 0, 0, 0 });
+    return world;
+}
+
+float lum(const mote::World &world, int x, int y)
+{
+    return mote::luminance(world.light_at(x, y).colour);
+}
+
+} // namespace
+
+TEST_CASE("the ambient light lights every cell, and is white unless set", "[light]")
+{
+    mote::World world(still(), 2, 2, 1);
+    CHECK(world.ambient().r == 1);
+    world.step();
+    CHECK(lum(world, 10, 10) == Approx(1));
+    world.set_ambient({ 0.2f, 0.2f, 0.2f });
+    world.step();
+    CHECK(lum(world, 10, 10) == Approx(0.2f));
+    CHECK_THROWS_AS(world.set_ambient({ -1, 0, 0 }), std::invalid_argument);
+}
+
+TEST_CASE("a light falls off to nothing at its radius, and a wall throws a shadow", "[light]")
+{
+    mote::World world = dark();
+    const mote::LightId torch =
+            world.add_light({ .x = 60.5f, .y = 60.5f, .colour = { 1, 1, 1 }, .radius = 20 });
+    world.fill_rect(70, 50, 71, 70, id("stone"));
+    world.step();
+    CHECK(lum(world, 60, 60) == Approx(1).margin(0.05));
+    CHECK(lum(world, 50, 60) == Approx(0.5f).margin(0.05));
+    CHECK(lum(world, 60, 81) == 0);
+    // The wall is lit on the face the light reaches, and the far side is dark.
+    CHECK(lum(world, 70, 60) > 0.4f);
+    CHECK(lum(world, 72, 60) == 0);
+    CHECK(lum(world, 75, 60) == 0);
+    // Light comes from the light: at a cell to its left, from the right.
+    CHECK(world.light_at(50, 60).dx > 0.9f);
+    REQUIRE(world.move_light(torch, 80.5f, 60.5f));
+    world.step();
+    CHECK(lum(world, 75, 60) > 0.5f);
+    CHECK(lum(world, 50, 60) == 0);
+    REQUIRE(world.remove_light(torch));
+    CHECK_FALSE(world.remove_light(torch));
+    world.step();
+    CHECK(lum(world, 75, 60) == 0);
+}
+
+TEST_CASE("a material's clarity lets that much light through", "[light]")
+{
+    mote::World world = dark();
+    world.add_light({ .x = 40.5f, .y = 60.5f, .colour = { 1, 1, 1 }, .radius = 40 });
+    world.fill_rect(50, 40, 50, 59, id("glass"));
+    world.fill_rect(50, 61, 50, 80, id("frosted"));
+    world.step();
+    // A cell beyond each pane, at the same distance from the light as a cell in the open.
+    const float open = lum(world, 30, 60);
+    CHECK(lum(world, 52, 50) == Approx(lum(world, 28, 50)).margin(0.02));
+    CHECK(lum(world, 52, 70) == Approx(0.5f * lum(world, 28, 70)).margin(0.03));
+    CHECK(open > 0.5f);
+}
+
+TEST_CASE("a glowing material lights round it, round corners, and a flicker varies it", "[light]")
+{
+    mote::World world = dark();
+    world.fill_rect(60, 60, 61, 61, id("lamp"));
+    world.step();
+    CHECK(world.glowing_cells() == 4);
+    const mote::LightAt next_to = world.light_at(62, 60);
+    CHECK(next_to.colour.r > next_to.colour.g);
+    CHECK(next_to.colour.g > next_to.colour.b);
+    CHECK(lum(world, 62, 60) > lum(world, 66, 60));
+    CHECK(lum(world, 66, 60) > 0);
+    CHECK(lum(world, 120, 60) == 0);
+    // Round a corner: behind a wall, light that went round it.
+    world.fill_rect(64, 58, 64, 62, id("stone"));
+    world.step();
+    CHECK(lum(world, 66, 60) > 0);
+    CHECK(lum(world, 66, 60) < lum(world, 62, 60));
+
+    // A flicker: the same each run, and not the same each tick.
+    const auto candle = [](std::uint64_t seed) {
+        mote::World w = dark(seed);
+        w.spawn_circle(60, 60, 0, id("candle"));
+        std::vector<float> seen;
+        for (int i = 0; i < 60; ++i) {
+            w.step();
+            seen.push_back(lum(w, 62, 60));
+        }
+        return seen;
+    };
+    const std::vector<float> one = candle(3);
+    CHECK(one == candle(3));
+    float least = 1e9f;
+    float most = 0;
+    for (const float v : one) {
+        least = std::min(least, v);
+        most = std::max(most, v);
+    }
+    CHECK(most - least > 0.05f);
+}
+
+TEST_CASE("a light on a body rides on it, and goes when it does", "[light]")
+{
+    mote::World world = dark();
+    world.fill_rect(0, world.height() - 4, world.width() - 1, world.height() - 1, id("stone"));
+    const mote::BodyId box = world.spawn_box(40, world.height() - 12, 4, 4, id("stone"));
+    const mote::LightId torch =
+            world.add_light({ .body = box, .colour = { 1, 1, 1 }, .radius = 16 });
+    world.step();
+    // Its own body doesn't hide it.
+    CHECK(lum(world, 41, world.height() - 20) > 0.3f);
+    REQUIRE(world.light(torch));
+    world.remove_body(box);
+    world.step();
+    CHECK_FALSE(world.light(torch));
+    CHECK(world.light_count() == 0);
+    CHECK(lum(world, 41, world.height() - 20) == 0);
+    CHECK_THROWS_AS(world.add_light({ .radius = -1 }), std::invalid_argument);
+}
+
+TEST_CASE("sees is the same both ways, stops at walls, and needs light or darkvision", "[light]")
+{
+    mote::World world = dark();
+    world.fill_rect(70, 40, 71, 60, id("stone"));
+    world.step();
+    // In the dark, only darkvision sees.
+    CHECK_FALSE(world.sees(40, 50, 60, 55));
+    CHECK(world.sees(40, 50, 60, 55, { .darkvision = 30 }));
+    CHECK(world.sees(60, 55, 40, 50, { .darkvision = 30 }));
+    CHECK_FALSE(world.sees(40, 50, 60, 55, { .range = 10, .darkvision = 30 }));
+    // A wall between.
+    CHECK_FALSE(world.sees(60, 50, 80, 50, { .darkvision = 30 }));
+    CHECK_FALSE(world.sees(80, 50, 60, 50, { .darkvision = 30 }));
+    // Lit, it is seen from anywhere in range.
+    world.add_light({ .x = 60.5f, .y = 55.5f, .colour = { 1, 1, 1 }, .radius = 10 });
+    world.step();
+    CHECK(world.sees(40, 50, 60, 55));
+    CHECK_FALSE(world.sees(60, 55, 40, 50)); // the looker is lit; the target isn't
+    // Symmetry over many pairs, with darkvision: the line is the same both ways.
+    world.fill_rect(50, 30, 52, 32, id("stone"));
+    for (int i = 0; i < 400; ++i) {
+        const int x0 = 30 + i * 7 % 50;
+        const int y0 = 20 + i * 13 % 40;
+        const int x1 = 30 + i * 11 % 50;
+        const int y1 = 20 + i * 17 % 40;
+        const mote::SeeFilter f{ .darkvision = 100 };
+        INFO(x0 << "," << y0 << " to " << x1 << "," << y1);
+        CHECK(world.sees(x0, y0, x1, y1, f) == world.sees(x1, y1, x0, y0, f));
+    }
+}
+
+TEST_CASE("the sight sees its field of view, lit or within darkvision, and remembers it", "[light]")
+{
+    mote::World world = dark();
+    world.fill_rect(0, world.height() - 4, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(80, 0, 81, world.height() - 1, id("stone"));
+    const mote::BodyId box = world.spawn_box(40, world.height() - 8, 4, 4, id("stone"));
+    mote::Sight &sight = world.sight();
+    CHECK_FALSE(sight.on());
+    sight.follow = box;
+    sight.darkvision = 10;
+    world.step();
+    const int floor = world.height() - 5;
+    CHECK(sight.seen(46, floor));
+    CHECK_FALSE(sight.seen(70, floor)); // dark and far
+    CHECK(sight.seen_count() > 0);
+    // A light beyond the darkvision shows what it lights, but not past the wall.
+    const float row = static_cast<float>(floor) + 0.5f;
+    world.add_light({ .x = 70.5f, .y = row, .colour = { 1, 1, 1 }, .radius = 8 });
+    world.add_light({ .x = 90.5f, .y = row, .colour = { 1, 1, 1 }, .radius = 8 });
+    world.step();
+    CHECK(sight.seen(70, floor));
+    CHECK_FALSE(sight.seen(90, floor));
+    CHECK(sight.remembered(70, floor));
+    // Remembered once out of sight.
+    world.set_ambient({ 0, 0, 0 });
+    sight.darkvision = 0;
+    world.step();
+    CHECK_FALSE(sight.seen(46, floor));
+    CHECK(sight.remembered(46, floor));
+    sight.forget();
+    CHECK_FALSE(sight.remembered(46, floor));
+    CHECK(sight.remembered_count() == 0);
+    // A viewpoint sees through walls, for as long as it lasts.
+    sight.viewpoints.push_back({ .x = 90,
+                                 .y = static_cast<float>(floor),
+                                 .radius = 4,
+                                 .ticks = 2,
+                                 .through_walls = true });
+    world.step();
+    CHECK(sight.seen(90, floor));
+    world.step();
+    world.step();
+    CHECK(sight.viewpoints.empty());
+    CHECK_FALSE(sight.seen(90, floor));
+    CHECK(sight.remembered(90, floor));
+    world.remember_all();
+    CHECK(sight.remembered_count()
+          == static_cast<std::size_t>(world.width()) * static_cast<std::size_t>(world.height()));
+}
+
+TEST_CASE("shown draws seen cells lit, remembered ones as they were, and the rest unknown",
+          "[light]")
+{
+    mote::World world = dark();
+    world.fill_rect(0, world.height() - 4, world.width() - 1, world.height() - 1, id("stone"));
+    const mote::BodyId box = world.spawn_box(40, world.height() - 8, 4, 4, id("stone"));
+    world.sight().follow = box;
+    world.sight().darkvision = 10;
+    world.step();
+    const int floor = world.height() - 3;
+    std::vector<std::uint32_t> rgba(3);
+    std::vector<std::uint16_t> light(12);
+    // A cell seen, one far off and unknown.
+    world.shown(46, floor - 2, 1, 1, std::span(rgba).first(1), std::span(light).first(4));
+    CHECK(light[3] == 0x3c00); // seen: 1.0
+    world.shown(120, floor, 1, 1, std::span(rgba).first(1), std::span(light).first(4));
+    CHECK(light[3] == 0);
+    CHECK(rgba[0] == 0xff000000u);
+    // Remembered: drawn as it was, at a light of 1, half known.
+    world.sight().follow = mote::BodyId::none;
+    world.sight().viewpoints.push_back({ .x = 0, .y = 0, .radius = 0 });
+    world.step();
+    world.shown(46, floor - 2, 1, 1, std::span(rgba).first(1), std::span(light).first(4));
+    CHECK(light[3] == 0x3800); // 0.5
+    CHECK(light[0] == 0x3c00);
+    // With the sight off, everything is shown, as lit.
+    world.sight().viewpoints.clear();
+    world.step();
+    world.shown(120, floor, 1, 1, std::span(rgba).first(1), std::span(light).first(4));
+    CHECK(light[3] == 0x3c00);
+}
+
+TEST_CASE("lights, the ambient light and the memory are saved with the world", "[light][saved]")
+{
+    mote::World world = dark();
+    world.set_ambient({ 0.1f, 0.2f, 0.3f });
+    world.add_light({ .x = 30, .y = 30, .colour = { 1, 0, 0 }, .radius = 12 });
+    world.sight().viewpoints.push_back({ .x = 30, .y = 30, .radius = 6 });
+    world.step();
+    REQUIRE(world.sight().remembered(30, 30));
+    const mote::World::Saved saved = world.save();
+    mote::World other = dark(2);
+    other.load(saved);
+    CHECK(other.ambient().b == Approx(0.3f));
+    CHECK(other.light_count() == 1);
+    CHECK(other.sight().remembered(30, 30));
+    other.step();
+    CHECK(other.light_at(32, 30).colour.r > 0.5f);
+    // A new light's id is not one the saved world used.
+    const mote::LightId next = other.add_light({ .x = 1, .y = 1 });
+    CHECK(static_cast<std::uint32_t>(next) == 2);
+    other.clear();
+    CHECK(other.light_count() == 0);
+    CHECK(other.sight().remembered_count() == 0);
+}

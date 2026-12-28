@@ -1,7 +1,12 @@
 #include "gpu.h"
 
+#include "light.h"
+
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
@@ -51,7 +56,8 @@ void Readback::ask() noexcept
 void Readback::download(SDL_GPUCopyPass *copy, const SDL_GPUTextureRegion &region,
                         SDL_GPUTextureFormat format)
 {
-    const std::uint32_t bytes = region.w * region.h * 4;
+    m_half = format == SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    const std::uint32_t bytes = region.w * region.h * (m_half ? 8 : 4);
     if (bytes > m_capacity) {
         if (m_buffer != nullptr)
             SDL_ReleaseGPUTransferBuffer(m_device, m_buffer);
@@ -84,7 +90,18 @@ void Readback::done()
     const std::size_t n = static_cast<std::size_t>(m_width) * static_cast<std::size_t>(m_height);
     m_image.width = m_width;
     m_image.height = m_height;
-    m_image.rgba.assign(bytes, bytes + n * 4);
+    if (m_half) {
+        // The light image (design 0020, D8): its colour, clipped to 1, and opaque.
+        m_image.rgba.resize(n * 4);
+        for (std::size_t i = 0; i < n * 4; ++i) {
+            std::uint16_t h = 0;
+            std::memcpy(&h, bytes + i * 2, 2);
+            const float v = std::clamp(detail::from_half(h), 0.0f, 1.0f);
+            m_image.rgba[i] = i % 4 == 3 ? 255 : static_cast<std::uint8_t>(std::lround(v * 255));
+        }
+    } else {
+        m_image.rgba.assign(bytes, bytes + n * 4);
+    }
     SDL_UnmapGPUTransferBuffer(m_device, m_buffer);
     if (m_bgra) {
         for (std::size_t i = 0; i < n; ++i)

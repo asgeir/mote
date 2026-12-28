@@ -12,6 +12,12 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-28: Sonde: `sonde log` with no `--app` reads a stale log.** With two apps in
+  `.sonde/config.json` and only the roguelike running, `sonde log -n 2` printed the
+  sandbox's "lua: sandbox script started" from `.sonde/state/app.log`, a file of the
+  day before, when there was one app; `sonde --app roguelike log` read the running
+  app's. A fix: with no `--app`, read the one app that is running, or say that several
+  are configured and name them, as `sonde status` does.
 - **2026-12-28: Sonde: a click whose every event the surface refused still says
   "Clicked".** Design 0019's `world` surface refuses a cell out of the camera's view.
   `sonde --app roguelike call input_click '{"window":"world","x":20,"y":20}'`, with the
@@ -83,6 +89,15 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-28: Sonde's key presses to the `world` surface were refused when cell 0, 0
+  was out of the camera's view.** Checking design 0020, `sonde --app roguelike call
+  input_keys '{"window":"world","keys":"Down"}'` at the stairs did nothing, and the same
+  to `window` did: the surface checked a key's position, which a key doesn't have, as a
+  click on a cell. Keys now skip the check. Fixed in "Implement design 0020: light, sight and memory" (2026-12-28).
+- **2026-12-28: The scripts' `print` reached `sonde log` only once 4 KB of it had built
+  up.** After `sonde start --app roguelike`, `sonde --app roguelike log` was empty:
+  `print` wrote to standard output, which is buffered when it goes to a file. It is
+  flushed at each line. Fixed in "Implement design 0020: light, sight and memory" (2026-12-28).
 - **2026-12-27: Sonde: a game can't be screenshotted.** The bodies' wireframe overlay
   (design 0005) couldn't be checked by eye: Sonde's `window_screenshot` works on Qt
   windows only, and the sandbox is a bare executable, which the desktop's screen tools

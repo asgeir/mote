@@ -44,11 +44,16 @@ struct CompiledMaterials
     std::size_t count() const noexcept { return m_count; }
     const MaterialDef &def(MaterialId id) const noexcept { return m_defs[id]; }
     MaterialId becomes(MaterialId id) const noexcept { return m_becomes[id]; }
+    /// The fraction of light a cell passes on (design 0020, D4).
+    float clarity(MaterialId id) const noexcept { return m_clarity[id]; }
+    bool glows(MaterialId id) const noexcept { return m_glows[id] != 0; }
 
 private:
     std::size_t m_count = 0;
     std::vector<MaterialDef> m_defs;
     std::vector<MaterialId> m_becomes;
+    std::vector<float> m_clarity;
+    std::vector<std::uint8_t> m_glows;
     std::vector<std::uint8_t> m_sinks;
     std::vector<std::uint8_t> m_rises;
     std::vector<std::uint8_t> m_spreads;

@@ -2,6 +2,7 @@
 
 #include "keep.h"
 #include "lua_camera.h"
+#include "lua_light.h"
 #include "lua_world.h"
 
 #include <mote/game.h>
@@ -184,11 +185,13 @@ int lua_require(lua_State *L)
     return 1;
 }
 
-/// print's way out: standard output, and Sonde's log.
+/// print's way out: standard output, and Sonde's log. Flushed at once: written to a file,
+/// as `sonde start` does, standard output is buffered, and `sonde log` showed nothing.
 int lua_log(lua_State *L)
 {
     const char *text = luaL_checkstring(L, 1);
     (void)std::printf("lua: %s\n", text);
+    (void)std::fflush(stdout);
 #if MOTE_WITH_SONDE
     Sonde::log(Sonde::LogLevel::Info, "lua", text);
 #endif
@@ -281,6 +284,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     bind_world(sol::state_view(L), m_world, m_saves);
     bind_ui(sol::state_view(L), *m_ui);
     bind_camera(sol::state_view(L), m_camera);
+    bind_light(sol::state_view(L), m_world);
     // What the old state kept, before main.lua runs (design 0010, D3).
     if (!copy_keep(old != nullptr ? old->lua.lua_state() : nullptr, L, error)) {
         error = "copying keep: " + error;

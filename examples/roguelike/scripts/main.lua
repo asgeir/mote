@@ -4,7 +4,9 @@
 -- and monsters (design 0013) there. They dive, and the fountains have drains (design
 -- 0014). The amulet lies on floor 5: carried back up to the first level, it wins the
 -- run. The floors are kept as the player left them, and the stairs go up (design 0016).
--- There are people too (design 0018): a lost adventurer who follows, and shops.
+-- There are people too (design 0018): a lost adventurer who follows, and shops. Below
+-- the first level the floors are dark (design 0020): the player sees what is lit, and a
+-- little way in the dark; torches light the way, carried or thrown.
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up
@@ -31,6 +33,7 @@ local creatures = require("creatures")
 local monsters = require("monsters")
 local people = require("people")
 local amulet = require("amulet")
+local torches = require("torches")
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
 -- keep, so a reload keeps it (design 0010): the player, their health and stains, and
@@ -38,6 +41,7 @@ local amulet = require("amulet")
 -- lives in Lua (design 0016). The floors' worlds are kept by world.save.
 keep.game = keep.game or {}
 game = keep.game
+game.torches = game.torches or {} -- a game kept from before torches (design 0020)
 
 local player = {
     material = "flesh",
@@ -58,14 +62,14 @@ local down = { Down = true, S = true }
 local climb = { Up = true, W = true }
 
 -- What isn't in the world: health, stains, the pack, input. The pack starts with a
--- labelled potion of each kind (design 0012, D7).
+-- labelled potion of each of the first kinds (design 0012, D7).
 local function fresh()
     game.held = {}
     game.health = 100
     game.stains = stains.new()
     game.pack = {}
-    for slot, kind in ipairs(potions.kinds) do
-        game.pack[slot] = { class = "potion", kind = kind.name, labelled = true }
+    for slot, kind in ipairs({ "water", "oil", "acid", "poison" }) do
+        game.pack[slot] = { class = "potion", kind = kind, labelled = true }
     end
     game.chosen = 1
     game.known = {}
@@ -75,6 +79,8 @@ local function fresh()
     game.amulets = {} -- the amulet, while it lies in the world, by id
     game.creatures = {} -- monsters and people, by their characters' ids (design 0018)
     game.coins = {} -- the gold lying in the world, by id
+    game.torches = {} -- the torches lying in the world, by id (design 0020)
+    game.held_light, game.held_light_on = nil, nil
     game.gold = 50
     game.facing = 1
     game.pointer = nil
@@ -100,6 +106,17 @@ local function watch_player()
     camera:snap() -- a new character, somewhere else: no sweep across the floor to it
 end
 
+-- The player's sight (design 0020): from their eye, a little below the top of their
+-- head; in the dark, as far as their darkvision, which a potion widens; and no farther
+-- than the camera shows, half its width and height each way, to the corner.
+local sight_of_player = { darkvision = 12, potion = 48, range = math.ceil(math.sqrt(160 ^ 2 + 96 ^ 2)) + 4 }
+local function see_as_player()
+    sight.follow = game.player
+    sight.eye_x, sight.eye_y = 0, -player.height / 2 + 3
+    sight.darkvision = sight_of_player.darkvision
+    sight.range = sight_of_player.range
+end
+
 function on_start()
     -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
     for depth = 0, amulet.depth do
@@ -111,6 +128,9 @@ function on_start()
     game.started = world.tick()
     game.won = nil -- the ticks the run took, once won
     level.build()
+    world.set_ambient({ r = 1, g = 1, b = 1 }) -- the first level is outdoors, and lit
+    sight:forget()
+    sight:clear_viewpoints()
     game.player = world.spawn_character(level.start.x, level.start.y, player)
     watch_player()
     game.door = level.door.id
@@ -119,6 +139,7 @@ function on_start()
     game.stairs = level.stairs
     game.up = nil -- the archway up; the first level has none
     fresh()
+    see_as_player()
     print("roguelike started: A and D to walk, Space to jump, F to swing, 1 to 9 to choose, "
         .. "G to pick up, E to use, Q to throw, Down at the stairs, Up at the way up")
 end
@@ -142,16 +163,18 @@ end
 
 -- What of the floor in play lives in Lua: kept with its world when the player leaves it.
 local held_with_floor = { "floor", "stairs", "up", "door", "bottles", "scrolls", "amulets", "coins",
-    "creatures" }
+    "torches", "creatures" }
 
 -- A floor not seen before in this run, made in the cleared world (design 0011, D4).
 local function make_floor(depth)
     world.clear()
+    world.set_ambient({ r = 0, g = 0, b = 0 }) -- the dungeon is dark (design 0020)
     game.floor = floor.make(depth, game.seed, depth == amulet.depth)
     game.stairs = game.floor.stairs
     game.up = game.floor.start
     game.door = nil
     game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
+    game.torches = {}
     items.place(game, game.floor.items, game.seed, depth)
     if game.floor.amulet then
         local item = {}
@@ -167,6 +190,7 @@ end
 local function spawn_player(x, y)
     game.player = world.spawn_character(x, y, player)
     watch_player()
+    see_as_player()
 end
 
 creatures.stairs = 24 -- how near a follower must be to take the stairs too, in cells
@@ -201,6 +225,8 @@ end
 local function go(depth)
     local from = game.depth
     local coming = followers_near()
+    torches.put_out(game) -- or it would be saved with the floor
+    sight:clear_viewpoints()
     world.remove_body(game.player)
     local kept = {}
     for _, k in ipairs(held_with_floor) do
@@ -259,6 +285,9 @@ local function use()
     if item.class == "amulet" then
         game.message = game.depth == 0 and "The amulet is yours." or "The amulet: carry it up to the first level."
         return
+    elseif item.class == "torch" then
+        game.message = "You hold the torch up. Carried, it lights your way; thrown, it lights where it lands."
+        return
     end
     game.pack[game.chosen] = nil
     if item.owner then
@@ -287,6 +316,8 @@ local function throw()
         potions.throw(game.bottles, item, game.player, aim())
     elseif item.class == "amulet" then
         amulet.throw(game.amulets, item, game.player, aim())
+    elseif item.class == "torch" then
+        torches.throw(game.torches, item, game.player, aim())
     else
         scrolls.throw(game.scrolls, item, game.player, aim())
     end
@@ -371,10 +402,12 @@ function on_tick()
         end
     end
     creatures.tick(game)
+    torches.update(game)
     local me = world.character(game.player)
     if not me then
         return
     end
+    sight.darkvision = sight_of_player.darkvision + sight_of_player.potion * game.stains.darkvision
     -- Back on the first level with the amulet, the run is won (design 0016, D1).
     if game.depth == 0 and not game.won and alive() and amulet.carried(game.pack) then
         game.won = world.tick() - game.started

@@ -42,7 +42,7 @@ own. The requirements below were settled in discussion with the maintainer
 2. **Light, sight and memory** ([design 0020](design/0020-light-sight-and-memory.md)):
    light in the tick from lights and glowing materials, with flicker; the player's field
    of view, darkvision and memory; `world.sees` for creatures; a light image in the
-   composite.
+   composite. Done: "Implement design 0020: light, sight and memory" (2026-12-28).
 3. **How materials look,** with coatings.
 4. **Visual particles and wind.**
 5. **Post-processing.**
