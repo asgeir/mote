@@ -35,9 +35,13 @@ function level.build()
     world.fill_rect(0, 0, 7, h - 1, "stone")
     world.fill_rect(w - 8, 0, w - 1, h - 1, "stone")
 
-    -- The brazier: a stone block, with fire kept burning on it by level.tick().
+    -- The brazier: a stone block with a bed of coals in its top, which keep a fire burning
+    -- on it (design 0022, D5). Its stone rim keeps the fire off its sides, so it starts
+    -- only above the coals.
     local brazier = level.brazier
     world.fill_rect(brazier.x0, floor - brazier.height, brazier.x1, floor - 1, "stone")
+    world.fill_rect(brazier.x0 + 1, floor - brazier.height, brazier.x1 - 1,
+        floor - brazier.height, "coals")
     -- The door, under a stone lintel that holds it upright.
     local door = level.door
     world.fill_rect(door.x - 2, floor - door.height - 3, door.x + door.width + 1,
@@ -81,20 +85,6 @@ function level.build()
     -- The stairs: an archway of stone over the floor, between the oil and the wall.
     local stairs = level.stairs
     world.fill_rect(stairs.x - 8, stairs.y - 27, w - 9, stairs.y - 26, "stone")
-end
-
--- Each tick: the brazier's fire, in the air above it.
-function level.tick()
-    if world.tick() % 3 ~= 0 then
-        return
-    end
-    local brazier = level.brazier
-    local top = level.floor - level.brazier.height - 1
-    for x = brazier.x0, brazier.x1 do
-        if world.material_at(x, top) == "air" then
-            world.spawn_circle(x, top, 0, "fire")
-        end
-    end
 end
 
 return level

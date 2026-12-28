@@ -402,9 +402,7 @@ local function any(keys)
 end
 
 function on_tick()
-    if game.depth == 0 then
-        level.tick()
-    else
+    if game.depth ~= 0 then
         floor.tick(game.floor)
     end
     if world.tick() % 10 == 0 then

@@ -32,4 +32,4 @@ new one that updates or supersedes it.
 | [0019](0019-the-gpu-renderer-and-the-camera.md) | The GPU renderer and the camera | Implemented | 2026-12-28 |
 | [0020](0020-light-sight-and-memory.md) | Light, sight and memory | Implemented | 2026-12-28 |
 | [0021](0021-firelight-and-the-edges-of-sight.md) | Firelight and the edges of sight | Implemented | 2026-12-28 |
-| [0022](0022-how-gases-rise.md) | How gases rise | Accepted | |
+| [0022](0022-how-gases-rise.md) | How gases rise | Implemented | 2026-12-28 |

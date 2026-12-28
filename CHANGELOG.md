@@ -191,8 +191,22 @@ What changed in each release of Mote. The design documents in
   `Sight::outside`, to draw what is out of view as it is now, dimmed (`Outside::dimmed`),
   rather than as remembered; and `Sight::visibility(x, y)`, how well a cell was seen.
   Lua's `sight.wall_clarity` and `sight.outside`, and both in Sonde's `sight` object.
+- How gases rise ([design 0022](docs/design/0022-how-gases-rise.md)): `MaterialDef::rise`,
+  a gas's chance a tick to rise, by default from how much lighter than air it is, and
+  `MaterialDef::drift`, how much a breeze of smooth noise sways it as it rises. Fire,
+  smoke and steam set their own.
+- The roguelike's `coals`: they glow, never burn away, and give off fire into the air
+  above them, and now and then a `spark`, which glows, wanders up and dies out. The
+  first level's brazier holds a bed of them in its top.
 
 ### Changed
+
+- Fire, smoke and steam no longer rise in bands. A gas rises with a chance a tick and
+  sways as it goes, and gases are updated top row first, after the rest bottom row
+  first, so a mass of gas rises together rather than peeling into stripes ([design
+  0022](docs/design/0022-how-gases-rise.md)). Fire is a smaller, denser flame: it lives
+  16 to 32 ticks rather than 30 to 60, and doesn't spread sideways. The roguelike's
+  `level.tick` is gone: its brazier's coals keep the fire going.
 
 - The roguelike's creatures, monsters and people, share `creatures.lua`; `monsters.lua`
   keeps the monsters' kinds. `game.monsters` is now `game.creatures`, each with a

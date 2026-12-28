@@ -262,6 +262,15 @@ brighter and farther, up to four times, as a whole fire does ([design
 0021](../design/0021-firelight-and-the-edges-of-sight.md)). Light above 1 brightens what
 it falls on without washing it out to white.
 
+**Gases** rise unevenly and sway, so a flame licks and smoke billows ([design
+0022](../design/0022-how-gases-rise.md)). Two fields of `MaterialDef` set how:
+- `rise` is the chance a tick that a cell rises. Without one, a gas rises more readily
+  the lighter it is than air.
+- `drift` is how much a slow breeze sways it, 0.3 if not set.
+
+Fire rises at 0.8 and sways at 0.25, and doesn't spread sideways, so a flame keeps
+together. Smoke rises at 0.5 and sways at 0.6, and steam at 0.6 and 0.4.
+
 `world.light_at(x, y)` gives a cell's light: `r`, `g`, `b`, its `luminance`, and `dx`,
 `dy`, toward where it comes from.
 
@@ -437,15 +446,16 @@ stack traceback:
 ```
 
 The `light` and `sight` objects show the light and the player's sight, and answer
-questions about them; on the first level, lit by the ambient light and, faintly, by the
-brazier's fire to the left:
+questions about them; on the first level, between the brazier and the door, lit by the
+ambient light and by the brazier's fire, which flickers, so each run reads a little
+differently:
 
 ```bash
-sonde --app roguelike call object_invoke '{"object":"light","method":"light_at","args":[40, 300]}'
+sonde --app roguelike call object_invoke '{"object":"light","method":"light_at","args":[14, 325]}'
 ```
 
 ```text
-Invoked light_at -> "0.663 0.6 0.6 from -0.02 0.00"
+Invoked light_at -> "1.71 1.07 0.685 from -0.37 -0.32"
 ```
 
 `sight`'s `reveal()` remembers the whole world, as a scroll of magic mapping does, and

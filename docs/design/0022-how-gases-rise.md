@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0022: how gases rise" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D2, how a gas moves; D3, the update order) |
 | **Related** | [0021](0021-firelight-and-the-edges-of-sight.md) (firelight), the [roadmap](../roadmap.md#next)'s wind field |
 
@@ -220,6 +221,69 @@ implementation notes: the fountain test on the first level, and a room full of s
   cell, which design 0003's cell layout keeps small. It belongs with the wind field.
 - **Fixing the brazier alone** (D1, C): the cheapest change, and it leaves every other
   gas banded.
+
+## Implementation notes
+
+All in "Implement design 0022: how gases rise" (2026-12-28).
+
+- **A gas that waits must keep its chunk awake.** A cell that drew "not this tick" changed
+  nothing, so a chunk holding only waiting gas went to sleep, and the gas stopped
+  halfway. The new test of the rate found it: single cells rose 2 rows in 100 ticks
+  instead of 50. Now a waiting cell wakes its chunk while it has room to rise, straight
+  up or diagonally; under a ceiling it lets the chunk sleep, as before.
+- **The test of a block rising** uses a gas of `rise` 1 and `drift` 0, not steam: it then
+  checks D3 alone, exactly. A 6 × 6 block of it, after 20 ticks, is six full rows, 20
+  rows up. Steam, rising by chance, spreads over more rows as it goes, as it should; in
+  the game, the same block of steam as in the motivation read `1 2 5 2 1 4 7 3 6 2 3`
+  after 17 ticks: uneven, but no longer full and sparse rows in turn.
+- **The noise moved** from `src/light.cpp` to `src/noise.h`, where the flicker and the
+  breeze share it, each with its own salt; the flicker is unchanged.
+- **Fire, tuned in the game, differs from D4 and D5.** As decided (`rise` 0.85, `drift`
+  0.5, fire's `spread` of 1, coals at 0.3), the bands went: the fire a row up the
+  column read `…4112321033212330453343310043…` where it read `500500500…`. But the
+  flame frayed into specks that read as embers blown off a fire, not as flame, and it
+  set the wooden door five cells off alight within 20 seconds, which the straight
+  column never did. A fire cell that waited to rise spread a cell sideways, so each
+  wandered on its own, and some wandered under the door's lintel, which led them along
+  its underside onto the door. Halving the drift alone didn't save the door. What was
+  tried, by the maintainer watching:
+  - `rise` 1, with no wait: a compact flame, but banded again, in a checkerboard. The
+    coals can only light a cell that has emptied, so with every cell rising in step each
+    cell above them takes a flame every other tick at most.
+  - `rise` 0.8, `drift` 0.25, no sideways spread, and a life of 16 to 32 ticks rather
+    than 30 to 60: kept. A dense, low flame that still breaks up, row by row
+    `…100110120110220222112`, and the door stayed whole for 90 seconds. With the coals
+    at 0.6 it was "very intense, but convincing"; at 0.35 it is 14 to 21 cells of fire,
+    against about 25, and the light beside it 1.05 to 1.40, against 1.31 to 1.60.
+  - The specks are kept as a layer of their own, rarer: `spark`, a roguelike material
+    the coals give off at 0.01 a tick a cell, which glows, wanders up (`rise` 0.7,
+    `drift` 0.7) and dies out, and sets nothing alight. 0 to 3 are in the air at a
+    time.
+- **The brazier's coals are set into its top,** within a stone rim, rather than covering
+  it: the end coals made fire to their sides as well as above.
+- **A material's rules with one neighbour share one draw,** so a rare rule after a likely
+  one never fires. The spark's rule comes before the fire's, at 0.01, and the fire's is
+  0.35 − 0.01 to keep the fire's own chance; it is in
+  [docs/rough-edges.md](../rough-edges.md).
+- **The cost**, in release, from a new hidden benchmark, "Benchmark: 300 ticks of a
+  640x384 room half full of smoke", and the grid's busy-world benchmark:
+
+  | Release, one tick on average | Before | After |
+  |---|---|---|
+  | Sand and water | 4.58 ms | 4.73 ms (+3%) |
+  | A room half full of smoke | 3.4 ms | 6.4 ms |
+
+  The second sweep costs little. With the breeze off the smoke takes 5.8 ms, so the
+  breeze is a tenth of the rise; the rest is that a mass of gas now moves, where before
+  only its top row could, and the rows under it failed cheaply. Sampling the breeze at
+  each rising cell (eight hashes) could become a lattice computed once a tick, if gas
+  ever shows in the tick's marks.
+- **The scripting guide's `light_at` example** moved from (40, 300). The door's
+  lintel hides most of the column from (40, 300), and with the fire now ragged the
+  light there wavers between the ambient 0.6 and about 0.66, so it showed little. With
+  the lower flame it moved again, to (14, 325), between the brazier and the door, which
+  now hides the flame from everything beyond it.
+- **`level.tick` is gone** from the roguelike, and so is its call in `on_tick`.
 
 ## Open questions
 

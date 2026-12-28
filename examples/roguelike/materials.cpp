@@ -2,6 +2,49 @@
 
 namespace roguelike {
 
+namespace {
+
+void add_brazier(mote::Materials &m)
+{
+    // A brazier's coals (design 0022, D5): they glow as embers do and never burn away,
+    // and give off fire into the air above them, so its flames start at random.
+    m.add({ .name = "coals",
+            .state = mote::State::solid,
+            .density = 1.2f,
+            .colours = { mote::rgb(200, 70, 25), mote::rgb(240, 120, 35), mote::rgb(150, 45, 20) },
+            .glow = { 0.7f, 0.28f, 0.06f },
+            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 } });
+    // The spark's rule comes first: a material's rules with one neighbour share one draw,
+    // so after fire's it would never fire (docs/rough-edges.md).
+    m.add({ .material = "coals",
+            .neighbour = "air",
+            .neighbour_becomes = "spark",
+            .probability = 0.01f });
+    m.add({ .material = "coals",
+            .neighbour = "air",
+            .neighbour_becomes = "fire",
+            .probability = 0.35f });
+    // Now and then a spark flies up off them: it glows, wanders as it rises, and dies
+    // out, and sets nothing alight.
+    m.add({ .name = "spark",
+            .state = mote::State::gas,
+            .density = 0.0004f,
+            .colours = { mote::rgb(255, 200, 90), mote::rgb(255, 150, 50) },
+            .spread = 1,
+            .lifetime = 40,
+            .lifetime_variation = 40,
+            .glow = { 0.5f, 0.25f, 0.06f },
+            .flicker = { .amount = 0.5f, .rate = 8, .size = 1 },
+            .rise = 0.7f,
+            .drift = 0.7f });
+    m.add({ .material = "coals",
+            .neighbour = "water",
+            .material_becomes = "stone",
+            .probability = 0.3f });
+}
+
+} // namespace
+
 mote::Materials materials()
 {
     mote::Materials m = mote::standard_materials();
@@ -29,6 +72,7 @@ mote::Materials materials()
                          .colour = mote::Colour{ 1.2f, 0.4f, 0.1f },
                          .rate = 6,
                          .size = 4 } });
+    add_brazier(m);
     // A potion of darkvision (design 0020): a pale liquid with a faint glow of its own.
     // Touching it gives darkvision, as drinking it does.
     m.add({ .name = "elixir",
