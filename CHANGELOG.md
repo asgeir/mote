@@ -308,6 +308,9 @@ What changed in each release of Mote. The design documents in
   shows behind the door's lintel. The torch's light flickers more, and more slowly.
 - The guides use Sonde 1.29's arguments by name: the development build is checked with
   Sonde 1.29.
+- Mote needs Sonde 1.30 or later, in the `dev` preset. The renderer's surfaces for
+  screenshots (`render.cells`, `render.light`, `render.relief`, `render.wind`) take no
+  input, and Sonde's input tools refuse them.
 
 ### Fixed
 

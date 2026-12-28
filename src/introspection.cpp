@@ -933,7 +933,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         std::memcpy(frame.rgba.data(), rgba.data(), frame.rgba.size());
                         return true;
                     } });
-    // The renderer's passes, for screenshots only (D9; design 0020, D8).
+    // The renderer's passes, for screenshots only (D9; design 0020, D8): with no input
+    // function, Sonde's input tools refuse them.
     const auto pass = [&renderer](std::string name, Readback &readback) {
         return Sonde::Surface{ .name = name,
                                .size =
@@ -944,9 +945,6 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                                                .devicePixelRatio = 1
                                            };
                                        },
-                               .input = [name](const Sonde::InputEvent &) -> bool {
-                                   throw std::invalid_argument(name + " is for screenshots only");
-                               },
                                .frame =
                                        [&readback](Sonde::SurfaceFrame &frame) {
                                            Image image;
@@ -971,9 +969,6 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                             .devicePixelRatio = 1
                         };
                     },
-            .input = [](const Sonde::InputEvent &) -> bool {
-                throw std::invalid_argument("render.relief is for screenshots only");
-            },
             .frame =
                     [&renderer](Sonde::SurfaceFrame &frame) {
                         const std::vector<std::uint8_t> &grey = renderer.relief();
@@ -1003,9 +998,6 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                             .devicePixelRatio = 1
                         };
                     },
-            .input = [](const Sonde::InputEvent &) -> bool {
-                throw std::invalid_argument("render.wind is for screenshots only");
-            },
             .frame =
                     [&renderer, &world](Sonde::SurfaceFrame &frame) {
                         const int w = renderer.cells_wide();

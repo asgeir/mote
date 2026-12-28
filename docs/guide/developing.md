@@ -101,7 +101,7 @@ options.
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
 five objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters` and `lua`, and two
-more once the window is open: `camera` and `renderer`. Sonde 1.29 or later is needed.
+more once the window is open: `camera` and `renderer`. Sonde 1.30 or later is needed.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
