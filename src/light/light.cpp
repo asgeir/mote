@@ -944,11 +944,11 @@ namespace detail {
 
 /// Throws if one of World::shown's buffers, by their sizes, is too small for `n` cells:
 /// the colours, the light (four a cell), and, if given, the relief, the glow (four a
-/// cell) and the offsets.
-void check_shown(std::size_t n, const std::array<std::size_t, 6> &sizes)
+/// cell), the offsets, the flames and the medium (four a cell each).
+void check_shown(std::size_t n, const std::array<std::size_t, 7> &sizes)
 {
-    constexpr std::array<std::size_t, 6> each{ 1, 4, 1, 4, 1, 4 };
-    constexpr std::array<bool, 6> optional{ false, false, true, true, true, true };
+    constexpr std::array<std::size_t, 7> each{ 1, 4, 1, 4, 1, 4, 4 };
+    constexpr std::array<bool, 7> optional{ false, false, true, true, true, true, true };
     for (std::size_t i = 0; i < sizes.size(); ++i) {
         if ((!optional.at(i) || sizes.at(i) != 0) && sizes.at(i) < each.at(i) * n) {
             throw std::invalid_argument(
@@ -962,7 +962,7 @@ void check_shown(std::size_t n, const std::array<std::size_t, 6> &sizes)
 void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                   std::span<std::uint16_t> light, std::span<std::uint8_t> relief,
                   std::span<std::uint16_t> glow, std::span<std::uint8_t> offsets,
-                  std::span<std::uint16_t> flames) const
+                  std::span<std::uint16_t> flames, std::span<std::uint16_t> medium) const
 {
     if (width < 0 || height < 0 || x < 0 || y < 0 || x + width > d->width
         || y + height > d->height) {
@@ -971,7 +971,7 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     detail::check_shown(n,
                         { rgba.size(), light.size(), relief.size(), glow.size(), offsets.size(),
-                          flames.size() });
+                          flames.size(), medium.size() });
     if (!relief.empty())
         std::fill_n(relief.begin(), n, std::uint8_t{ 128 });
     const bool shaded = d->compiled.relief();
@@ -1058,6 +1058,57 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     d->shown_glow(x, y, width, height, on, specks, glow);
     d->shown_offsets(x, y, width, height, offsets);
     d->shown_flames(x, y, width, height, on, flames);
+    d->shown_medium(x, y, width, height, on, medium);
+}
+
+void World::Impl::shown_medium(int x0, int y0, int w, int h, bool on,
+                               std::span<std::uint16_t> medium) const
+{
+    if (medium.empty())
+        return;
+    const std::size_t n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    std::fill_n(medium.begin(), 4 * n, std::uint16_t{ 0 });
+    if (!compiled.covers())
+        return;
+    std::vector<Medium> found;
+    media(x0, y0, w, h, found);
+    const auto &memory = SightAccess::memory(sight);
+    // A liquid's top cells are drawn this much brighter, a line at its surface (D3).
+    constexpr float surface = 1.35f;
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            const auto out = static_cast<std::size_t>(j * w + i);
+            const auto at = static_cast<std::size_t>(index(x0 + i, y0 + j));
+            Medium m = found[out];
+            // Lit as the medium's cell it takes its light from, so a body in it doesn't
+            // darken it (D3), where it is seen (or out of view on a lit floor). Where
+            // remembered, by the remembered material alone, with no body in it, and lit at
+            // 1 as remembered cells are; else none.
+            Colour light = lighting.at(static_cast<std::size_t>(index(m.lit_from, y0 + j)));
+            if (on && !SightAccess::seen(sight, at) && sight.outside != Outside::dimmed) {
+                m = { no_medium, false, 0 };
+                light = { 1, 1, 1 };
+                if (at < memory.size() && (memory[at] & detail::remembered_bit) != 0) {
+                    const auto remembered = static_cast<MaterialId>(memory[at] & 0xffff);
+                    if (compiled.covering(remembered) > 0)
+                        m.material = remembered;
+                }
+            }
+            if (m.material == no_medium)
+                continue;
+            const Colour mean = compiled.cover_colour(m.material);
+            const Colour c{ mean.r * light.r, mean.g * light.g, mean.b * light.b };
+            // Premultiplied, so that the composite's smoothing fades it to nothing at its
+            // edge rather than toward black.
+            const float covering = compiled.covering(m.material);
+            const float k = covering * (m.surface ? surface : 1.0f);
+            std::uint16_t *px = &medium[4 * out];
+            px[0] = detail::to_half(c.r * k);
+            px[1] = detail::to_half(c.g * k);
+            px[2] = detail::to_half(c.b * k);
+            px[3] = detail::to_half(covering);
+        }
+    }
 }
 
 void World::Impl::flames_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const

@@ -148,6 +148,10 @@ MaterialId Materials::add(MaterialDef material)
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s haze must be from 0 to 1");
     }
+    if (!within(material.covering, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s covering must be from 0 to 1");
+    }
     const Flicker &f = material.flicker;
     if (!within(f.amount, 0, 1) || !finite_non_negative(f.rate)
         || !within(f.size, 1, std::numeric_limits<float>::max())) {
@@ -294,6 +298,22 @@ namespace {
 
 /// The fraction of light a cell passes on (design 0020, D4): by default, light passes
 /// through gases and liquids.
+/// The mean of `colours`, each part from 0 to 1, as the cell image holds them: a
+/// covering's colour (design 0031, D6).
+Colour mean_colour(const std::vector<std::uint32_t> &colours) noexcept
+{
+    if (colours.empty())
+        return { };
+    Colour sum{ };
+    for (const std::uint32_t c : colours) {
+        sum.r += static_cast<float>(c & 0xffU);
+        sum.g += static_cast<float>((c >> 8) & 0xffU);
+        sum.b += static_cast<float>((c >> 16) & 0xffU);
+    }
+    const float n = 255.0f * static_cast<float>(colours.size());
+    return { sum.r / n, sum.g / n, sum.b / n };
+}
+
 float clarity_of(const MaterialDef &def) noexcept
 {
     if (def.clarity)
@@ -373,6 +393,9 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
         m_reach = std::max(m_reach, m_surfaces.back().reach);
         m_relief = m_relief || def.relief > 0;
         m_flame_mean.push_back(def.flame ? detail::flame_mean(*def.flame) : 0.0f);
+        m_covering.push_back(def.covering);
+        m_cover_colour.push_back(mean_colour(def.colours));
+        m_covers = m_covers || def.covering > 0;
         m_flaming = m_flaming || def.flame.has_value();
     }
     for (std::size_t m = 0; m < m_count; ++m) {
@@ -542,13 +565,16 @@ Materials standard_materials()
             .density = 1.0f,
             .colours = { rgb(46, 104, 196), rgb(52, 112, 204), rgb(42, 98, 188) },
             .spread = 5,
-            .clarity = 0.95f });
+            .clarity = 0.95f,
+            // Design 0031, D6: what is in it looks in it.
+            .covering = 0.45f });
     m.add({ .name = "oil",
             .state = State::liquid,
             .density = 0.8f,
             .colours = { rgb(70, 52, 30), rgb(78, 58, 34), rgb(64, 48, 28) },
             .spread = 3,
-            .clarity = 0.5f });
+            .clarity = 0.5f,
+            .covering = 0.7f });
     m.add({ .name = "stone",
             .state = State::solid,
             .density = 2.5f,
@@ -615,6 +641,7 @@ Materials standard_materials()
             .lifetime = 120,
             .lifetime_variation = 60,
             .clarity = 0.85f,
+            .covering = 0.35f, // a cloud, not specks (design 0031, D4)
             .rise = 0.5f, // it billows (design 0022, D4)
             .drift = 0.6f });
     m.add({ .name = "steam",
@@ -626,6 +653,7 @@ Materials standard_materials()
             .lifetime_variation = 60,
             .becomes = "water",
             .clarity = 0.85f,
+            .covering = 0.25f,
             .rise = 0.6f,
             .drift = 0.4f });
 

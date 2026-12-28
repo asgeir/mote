@@ -179,7 +179,8 @@ void dispatch(const Event &event, Simulation &simulation, Game &game)
     game.on_event(event);
 }
 
-/// The renderer's images Sonde's screenshots read back (designs 0019, 0020, 0026, 0027).
+/// The renderer's images Sonde's screenshots read back (designs 0019, 0020, 0026, 0027,
+/// 0031).
 void watch_readbacks(Window &window, WorldRenderer &renderer)
 {
     window.watch(renderer.cells());
@@ -187,6 +188,7 @@ void watch_readbacks(Window &window, WorldRenderer &renderer)
     window.watch(renderer.scene());
     window.watch(renderer.glow());
     window.watch(renderer.flames());
+    window.watch(renderer.medium());
 }
 
 /// Removes Sonde's surfaces of the window when it goes.

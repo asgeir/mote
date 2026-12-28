@@ -30,6 +30,7 @@ add_library(mote_engine STATIC
     scripting/scripts.cpp
     world/coatings.cpp
     world/materials.cpp
+    world/medium.cpp
     world/saved.cpp
     world/specks.cpp
     world/surface.cpp

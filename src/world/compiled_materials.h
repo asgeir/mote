@@ -147,6 +147,11 @@ struct CompiledMaterials
     /// its colours, which its glow is scaled against (D4).
     bool flaming() const noexcept { return m_flaming; }
     float flame_mean(MaterialId id) const noexcept { return m_flame_mean[id]; }
+    /// How much it covers what is in it, and in what colour; and whether any material
+    /// covers (design 0031, D6).
+    float covering(MaterialId id) const noexcept { return m_covering[id]; }
+    const Colour &cover_colour(MaterialId id) const noexcept { return m_cover_colour[id]; }
+    bool covers() const noexcept { return m_covers; }
     const ParticleDef &particle(std::uint16_t id) const noexcept { return m_particles[id]; }
     std::size_t particles() const noexcept { return m_particles.size(); }
 
@@ -158,6 +163,9 @@ private:
     std::vector<MaterialId> m_becomes;
     std::vector<float> m_clarity;
     std::vector<float> m_haze;
+    std::vector<float> m_covering;
+    std::vector<Colour> m_cover_colour;
+    bool m_covers = false;
     std::vector<float> m_rise;
     std::vector<float> m_drift;
     std::vector<Surface> m_surfaces;

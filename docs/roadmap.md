@@ -8,6 +8,11 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
+  gas's colour over its own cells and over the cells of a body inside it ([design
+  0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design
+  0031: liquids and gases drawn as a medium" (2026-12-28). Smoke still reads as specks;
+  see the design's implementation notes.
 - A structure for the source files: `src/` in eight directories by subsystem, and a
   check that the simulation includes nothing from the renderer, Lua or the loop ([design
   0030](design/0030-a-structure-for-the-source-files.md)). Done: "Implement design 0030: a
@@ -66,10 +71,6 @@ changelog and the design documents keep it.
 
 ## Next
 
-- **Liquids and gases drawn as a medium** ([design
-  0031](design/0031-liquids-and-gases-drawn-as-a-medium.md), accepted): a translucent
-  covering of a liquid's or a thick gas's colour over its own cells and over the cells of
-  a body inside it, so a box or a character in water looks in it, not cut out of it.
 
 ## Later
 
