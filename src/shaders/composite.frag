@@ -1,7 +1,8 @@
 // The composite (design 0019, D3): the cell image, at one pixel a cell, drawn at the
 // camera's scale, offset and turn, through sharp bilinear filtering, so cells stay crisp at
 // any scale and offset. It draws into the scene, lit and not yet toned, and the cells' own
-// glow into a second target, for the glow's passes (design 0026, D1, D2). SDL's GPU API
+// glow into a second target, for the glow's passes (design 0026, D1, D2), and the kept
+// flame image over both, smoothly, as one body (design 0027, D1). SDL's GPU API
 // puts a fragment shader's samplers in set 2 and its uniform buffers in set 3.
 #version 450
 
@@ -14,6 +15,8 @@ layout(set = 2, binding = 1) uniform sampler2D light;
 layout(set = 2, binding = 2) uniform sampler2D glow;
 // Where each cell is looked up instead, (dx + 1) + 3 × (dy + 1) over 255 (design 0026, D8).
 layout(set = 2, binding = 3) uniform sampler2D offsets;
+// The flames, kept from frame to frame and fading, in light's units (design 0027, D1, D2).
+layout(set = 2, binding = 4) uniform sampler2D flames;
 
 layout(set = 3, binding = 0, std140) uniform Composite
 {
@@ -36,10 +39,10 @@ vec2 inside(vec2 texel)
     return clamp(texel, vec2(0.5), u.image.zw - 0.5) / u.image.xy;
 }
 
-// How well seen, and whether known, at `texel`, filtered by a cubic B-spline over the 4 × 4
-// cells round it, from four bilinear samples, so that the edge is smooth at any scale
-// (design 0026, D7).
-float known_at(vec2 texel)
+// `image` at `texel`, filtered by a cubic B-spline over the 4 × 4 cells round it, from four
+// bilinear samples, so that it is smooth at any scale: memory's edge (design 0026, D7) and
+// the flames' body (design 0027, D1).
+vec4 smooth_at(sampler2D image, vec2 texel)
 {
     const vec2 p = texel - 0.5;
     const vec2 i = floor(p);
@@ -54,10 +57,10 @@ float known_at(vec2 texel)
     const vec2 g1 = w2 + w3;
     const vec2 h0 = i - 0.5 + w1 / g0;
     const vec2 h1 = i + 1.5 + w3 / g1;
-    return g0.y * (g0.x * texture(light, inside(vec2(h0.x, h0.y))).a
-                   + g1.x * texture(light, inside(vec2(h1.x, h0.y))).a)
-            + g1.y * (g0.x * texture(light, inside(vec2(h0.x, h1.y))).a
-                      + g1.x * texture(light, inside(vec2(h1.x, h1.y))).a);
+    return g0.y * (g0.x * texture(image, inside(vec2(h0.x, h0.y)))
+                   + g1.x * texture(image, inside(vec2(h1.x, h0.y))))
+            + g1.y * (g0.x * texture(image, inside(vec2(h0.x, h1.y)))
+                      + g1.x * texture(image, inside(vec2(h1.x, h1.y))));
 }
 
 void main()
@@ -95,9 +98,15 @@ void main()
     const float grey = dot(shown, vec3(0.2126, 0.7152, 0.0722));
     const vec3 remembered = mix(shown, vec3(grey), u.memory.y) * u.memory.x * u.memory_tint.rgb;
     // The memory's edge doesn't shimmer: it is filtered where the pixel is.
-    const float a = known_at(place);
+    const float a = smooth_at(light, place).a;
     const float seen = clamp(a * 2.0 - 1.0, 0.0, 1.0);
     const float known = clamp(a * 2.0, 0.0, 1.0);
-    scene = vec4(mix(remembered, lit, seen) * known, 1.0);
-    given = vec4(texture(glow, uv).rgb, 1.0);
+    // The flames are drawn over what is there, hiding it where they cover it, so smoke in
+    // a flame doesn't show through (design 0027, D1, D5); and added to the glow's source,
+    // so the halo follows their body (D4). A lone flame cell's B-spline covers less than
+    // half its cell: twice that is whole.
+    const vec4 flame = smooth_at(flames, place);
+    const float covered = clamp(flame.a * 2.0, 0.0, 1.0);
+    scene = vec4(mix(remembered, lit, seen) * known * (1.0 - covered) + flame.rgb, 1.0);
+    given = vec4(texture(glow, uv).rgb + flame.rgb, 1.0);
 }

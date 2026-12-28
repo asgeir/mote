@@ -11,6 +11,28 @@ namespace mote::detail {
 /// for any other (design 0023, D1).
 int pattern_index(char c) noexcept;
 
+/// How far along its flame's colours a cell is, from 0 (young) to 1 (design 0027, D2): 0
+/// while it has more than its material's lifetime left, then along them over its last
+/// `lifetime` ticks.
+inline float flame_age(std::uint8_t life, std::uint8_t lifetime) noexcept
+{
+    if (lifetime == 0 || life >= lifetime)
+        return 0;
+    return 1 - static_cast<float>(life) / static_cast<float>(lifetime);
+}
+
+/// A flame's colour at `t`, from 0 to 1: linear between its colours.
+Colour flame_colour(const Flame &flame, float t) noexcept;
+
+/// The mean luminance along a flame's colours.
+float flame_mean(const Flame &flame) noexcept;
+
+/// Rec. 709 luminance.
+inline float luminance(const Colour &c) noexcept
+{
+    return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+}
+
 /// How a material's cells are drawn beyond their colour (design 0023).
 struct Surface
 {
@@ -121,6 +143,10 @@ struct CompiledMaterials
     bool blocks_wind(MaterialId id) const noexcept { return m_blocks_wind[id] != 0; }
     bool emitting() const noexcept { return m_emitting; }
     bool hot() const noexcept { return m_hot; }
+    /// Whether any material is a flame (design 0027), and a flame's mean luminance along
+    /// its colours, which its glow is scaled against (D4).
+    bool flaming() const noexcept { return m_flaming; }
+    float flame_mean(MaterialId id) const noexcept { return m_flame_mean[id]; }
     const ParticleDef &particle(std::uint16_t id) const noexcept { return m_particles[id]; }
     std::size_t particles() const noexcept { return m_particles.size(); }
 
@@ -152,6 +178,8 @@ private:
     std::vector<ParticleDef> m_particles;
     bool m_emitting = false;
     bool m_hot = false;
+    std::vector<float> m_flame_mean;
+    bool m_flaming = false;
 };
 
 } // namespace mote::detail

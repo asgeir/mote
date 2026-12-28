@@ -179,6 +179,28 @@ void dispatch(const Event &event, Simulation &simulation, Game &game)
     game.on_event(event);
 }
 
+/// The renderer's images Sonde's screenshots read back (designs 0019, 0020, 0026, 0027).
+void watch_readbacks(Window &window, WorldRenderer &renderer)
+{
+    window.watch(renderer.cells());
+    window.watch(renderer.light());
+    window.watch(renderer.scene());
+    window.watch(renderer.glow());
+    window.watch(renderer.flames());
+}
+
+/// Removes Sonde's surfaces of the window when it goes.
+struct SurfacesShown
+{
+    Introspection &introspection;
+    explicit SurfacesShown(Introspection &shown) : introspection(shown) { }
+    ~SurfacesShown() { introspection.hide_surfaces(); }
+    SurfacesShown(const SurfacesShown &) = delete;
+    SurfacesShown &operator=(const SurfacesShown &) = delete;
+    SurfacesShown(SurfacesShown &&) = delete;
+    SurfacesShown &operator=(SurfacesShown &&) = delete;
+};
+
 int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 {
     Simulation simulation(materials, config.chunks_x, config.chunks_y, config.seed, config.scripts);
@@ -197,13 +219,11 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     Window window(
             { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
     WorldRenderer renderer(window.device(), window.format());
-    window.watch(renderer.cells());
-    window.watch(renderer.light());
-    window.watch(renderer.scene());
-    window.watch(renderer.glow());
+    watch_readbacks(window, renderer);
     Camera &camera = simulation.camera();
     PointToCell mapping;
     std::uint64_t laid_out = SDL_GetTicksNS();
+    float frame_seconds = 0;
     // The camera moves once a frame, by the frame's time (design 0019, D4).
     const auto lay_out = [&] {
         const Size pixels = window.pixel_size();
@@ -214,21 +234,15 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         const std::uint64_t now = SDL_GetTicksNS();
         const float seconds = static_cast<float>(now - laid_out) / 1e9f;
         laid_out = now;
-        mapping.view = camera.update(std::fmin(seconds, 0.25f), world, pixels.width, pixels.height);
+        frame_seconds = std::fmin(seconds, 0.25f);
+        mapping.view = camera.update(frame_seconds, world, pixels.width, pixels.height);
         mapping.pixels_wide = static_cast<float>(pixels.width);
         mapping.pixels_high = static_cast<float>(pixels.height);
     };
     // Sonde's input tools and screenshots, through the window (designs 0007 and 0019).
     // Removed before the window goes, which is before Sonde's port.
     introspection.show(window, renderer, camera, world, mapping);
-    const struct SurfacesShown
-    {
-        Introspection &introspection;
-        explicit SurfacesShown(Introspection &shown) : introspection(shown) { }
-        ~SurfacesShown() { introspection.hide_surfaces(); }
-        SurfacesShown(const SurfacesShown &) = delete;
-        SurfacesShown &operator=(const SurfacesShown &) = delete;
-    } surfaces_shown{ introspection };
+    const SurfacesShown surfaces_shown{ introspection };
 
     simulation.start();
     game.on_start(world);
@@ -287,7 +301,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
                                     static_cast<int>(mapping.pixels_high));
                 },
                 [&](SDL_GPUCommandBuffer *commands, Size size) {
-                    renderer.render(commands, world, view, size.width, size.height);
+                    renderer.render(commands, world, view, size.width, size.height, frame_seconds);
                 },
                 [&](SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, Size) {
                     renderer.draw(commands, pass, view);

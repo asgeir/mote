@@ -333,12 +333,15 @@ in the simulation reads them, and a save leaves them out. A kind is set in C++, 
 - `touch`: at a cell that isn't air or a gas, it `stop`s there, `bounce`s off, or
   `vanish`es. A liquid counts, so a drip vanishes into a pool;
 - `glow` and `flicker`. A glowing speck lights its cell and those round it in the
-  picture, never the light that sight and `world.sees` go by.
+  picture, never the light that sight and `world.sees` go by. It is drawn as its own
+  colour, whatever the light where it is: a spark is a light, not a lit surface.
 
 A material emits them with `MaterialDef::emits`: a few hundred cells in the camera's view
 are picked each tick, and a picked cell of the material emits one with its chance, only
-where it faces the open unless `open` is false. Out of view, nothing emits. Lua emits
-them with `world.emit` and its kin. The wind moves them: a coarse grid of air round the
+where it faces the open unless `open` is false. Out of view, nothing emits. A speck a
+material emits starts with the rise of the gas round it as well as its own speed, so a
+spark leaves a flame as fast as the flame rises, and slows as the wind takes it. Lua emits
+them with `world.emit` and its kin, at the speed given. The wind moves them: a coarse grid of air round the
 view that the breeze sets going, walls stop, and a material's `heat` lifts. A speck is
 shown where its cell is seen; a glowing one also wherever the eye's view reaches, even in
 the dark, but never through a wall. The standard table's fire and embers throw `spark`s.
@@ -353,6 +356,17 @@ light, ceilings near water drip, and a broken bottle throws glass.
 
 Fire rises at 0.8 and sways at 0.25, and doesn't spread sideways, so a flame keeps
 together. Smoke rises at 0.5 and sways at 0.6, and steam at 0.6 and 0.4.
+
+**Flames** ([design 0027](../design/0027-fire-that-holds-together.md)) are drawn as one
+body, not as cells. A material with `MaterialDef::flame` gives its colours, young to old,
+in light's units, so above 1 is brighter than the world's light; it needs a `lifetime`.
+A cell keeps the first colour while it has more than its lifetime left, then goes along
+them over its last `lifetime` ticks, and its material's flicker dims it. The renderer
+keeps the flames' image from frame to frame, fading, half of it in 50 ms, draws it
+smoothly over the cells it covers, which are drawn as air, and glows round it. A flame
+cell lights the world by its age: a young one more than its `glow`, an old one less, and
+as much on average. The standard fire is pale yellow when young, through orange and red
+to nothing; smoke is a dark, neutral grey.
 
 `world.light_at(x, y)` gives a cell's light: `r`, `g`, `b`, its `luminance`, and `dx`,
 `dy`, toward where it comes from.
