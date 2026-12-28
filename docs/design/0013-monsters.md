@@ -6,7 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0013: monsters" (2026-12-27) |
-| **Updated by** | [0017](0017-minds-goals-and-plans.md) (goals, plans and hierarchical states replace the flat machine), [0018](0018-people-in-the-dungeon.md) (monsters as one kind of creature) |
+| **Updated by** | [0017](0017-minds-goals-and-plans.md) (goals, plans and hierarchical states replace the flat machine), [0018](0018-people-in-the-dungeon.md) (monsters as one kind of creature), [0020](0020-light-sight-and-memory.md) (D3: what a monster sees, by light and darkvision) |
 | **Related** | [0008](0008-the-player.md) (characters), [0009](0009-stains-weapons-and-potions.md) (stains and the sword), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0011](0011-the-dungeon-floor.md) (the floors, and their marks for monsters), [0012](0012-items-and-identification.md) (items) |
 
 ## Summary
