@@ -66,6 +66,11 @@ changelog and the design documents keep it.
 
 ## Next
 
+- **Liquids and gases drawn as a medium** ([design
+  0031](design/0031-liquids-and-gases-drawn-as-a-medium.md), accepted): a translucent
+  covering of a liquid's or a thick gas's colour over its own cells and over the cells of
+  a body inside it, so a box or a character in water looks in it, not cut out of it.
+
 ## Later
 
 Each needs a design document of its own.
