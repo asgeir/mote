@@ -6,6 +6,7 @@
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0022: how gases rise" (2026-12-28) |
+| **Updated by** | [0027](0027-fire-that-holds-together.md) (how fire and smoke look) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D2, how a gas moves; D3, the update order) |
 | **Related** | [0021](0021-firelight-and-the-edges-of-sight.md) (firelight), the [roadmap](../roadmap.md#next)'s wind field |
 
