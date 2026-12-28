@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Implemented in** | "Implement design 0029: faster CI" (2026-12-28) |
 | **Updates** | [0002](0002-layout-build-and-dependencies.md) (the `ci` preset's build, and CI's caches), [0004](0004-macos-checks-from-the-developers-mac.md) (when the hosted macOS job runs) |
 
 ## Summary
@@ -235,6 +236,31 @@ doesn't. The pre-push hook on the Mac: unit tests about 8 s instead of 45–65 s
   the slowest takes a few seconds.
 - **A report of where the build's time goes**, Sonde's `ci_build_report.py`: see prior
   art.
+
+## Implementation notes
+
+"Implement design 0029: faster CI" (2026-12-28).
+
+- **Measured on the Mac** (12 cores), with the `ci` preset at `-O1`: the unit tests take
+  6.8 s, against 45–68 s in the pre-push hook before. clang-tidy takes 31.7 s with an empty
+  cache, 2.3 s with nothing changed, 12.5 s after a comment added to `src/light.cpp`, and
+  18.8 s after one added to `src/world_impl.h`, which most of the engine includes. A
+  documentation-only branch's pre-push takes about a second.
+- **The configure step runs again when `CMakePresets.json` changes.** It ran only when
+  `build/ci` had no `CMakeCache.txt`, so an existing build would have stayed at `-O0`:
+  CMake doesn't watch the presets.
+- **`.github/` counts as code.** A change to the workflow alone would otherwise skip the
+  build that checks it. It also means such a change needs a changelog entry, or the
+  trailer `Changelog: none`.
+- **`main` always runs everything,** however little changed: its push saves the caches
+  that pull requests read (D3). So does the weekly run, which is on `main`. "Run
+  workflow" on a documentation-only branch skips the build, as a push of it does.
+- **A launcher stays out of `compile_commands.json`.** `tidy_cache.py` preprocesses each
+  file with its compile command, which would break if the command began with `ccache`.
+  CMake 4.4 leaves `CMAKE_CXX_COMPILER_LAUNCHER` out of it, so the two caches don't meet.
+- **Pull requests don't save ccache's cache,** only read `main`'s (`save: false`): each
+  would save 500 MB that no other pull request can read, and push `main`'s out of the
+  repository's 10 GB.
 
 ## Open questions
 

@@ -22,9 +22,14 @@
     },
     {
       "name": "ci",
-      "displayName": "CI and the git hooks: Debug, without Sonde",
+      "displayName": "CI and the git hooks: Debug at -O1, without Sonde",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "MOTE_WITH_SONDE": "OFF" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS_DEBUG": "-g -O1",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g -O1",
+        "MOTE_WITH_SONDE": "OFF"
+      }
     },
     {
       "name": "release",

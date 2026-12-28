@@ -242,6 +242,14 @@ What changed in each release of Mote. The design documents in
   remembered in blue-grey, and the potion of darkvision brightens the picture in green.
 
 ### Changed
+- CI and the git hooks are faster ([design 0029](docs/design/0029-faster-ci.md)). The
+  `ci` preset builds at `-O1`, keeping Debug's assertions, so the unit tests take about
+  7 s on a Mac instead of about 55. clang-tidy skips a file it found clean whose input
+  hasn't changed (`tools/tidy_cache.py`, from Sonde), and CI compiles through ccache. A
+  branch that changes only documentation skips the build, the tests and clang-tidy, in
+  the hook and in CI (`check.py changes`). The hosted macOS job runs every Monday and by
+  hand, not after each merge, where it often found no runner and failed `main`'s check.
+  `.github/` now counts as code.
 - Liquids come to rest ([design 0028](docs/design/0028-liquids-that-settle.md)): a liquid
   cell that lands on a liquid is restless for 120 sideways moves, which it spends going
   the way it last went; then it moves only towards a place where it can fall, looked for
