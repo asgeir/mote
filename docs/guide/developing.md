@@ -47,6 +47,25 @@ python3 tools/check.py hooks
 
 ## Build and test
 
+The engine's sources are in `src/`, one directory for each subsystem ([design
+0030](../design/0030-a-structure-for-the-source-files.md)):
+
+| Directory | What |
+|---|---|
+| `world/` | The grid, its materials and its tick, coatings, terrain, specks, wind, saving |
+| `bodies/` | Rigid bodies, characters, the outlines of their shapes |
+| `light/` | Light, sight and memory |
+| `render/` | The GPU renderer, its shaders, the camera, the window |
+| `scripting/` | Lua, its bindings, and what survives a reload |
+| `loop/` | The game loop and `mote::Simulation` |
+| `introspection/` | Sonde's objects |
+| `base/` | Hashing and noise, which anything may use |
+
+The first four are the simulation, which includes nothing from the others, so that it
+runs without a window, Lua or Sonde; a check (`simulation includes`) holds it to that.
+Inside `src/`, an include names its header's directory: `#include "world/world_impl.h"`.
+The public headers stay in `include/mote/`, the tests in `tests/`, flat.
+
 Without Sonde installed, use the `ci` preset in place of `dev`.
 
 ```bash

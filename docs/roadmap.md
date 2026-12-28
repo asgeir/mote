@@ -8,6 +8,10 @@ changelog and the design documents keep it.
 
 ## Now
 
+- A structure for the source files: `src/` in eight directories by subsystem, and a
+  check that the simulation includes nothing from the renderer, Lua or the loop ([design
+  0030](design/0030-a-structure-for-the-source-files.md)). Done: "Implement design 0030: a
+  structure for the source files" (2026-12-28).
 - Faster CI: the `ci` preset at `-O1`, a cache of the files clang-tidy found clean,
   ccache, documentation-only branches skipping the build, and the hosted macOS job weekly
   ([design 0029](design/0029-faster-ci.md)). Done: "Implement design 0029: faster CI"
@@ -61,12 +65,6 @@ changelog and the design documents keep it.
   0009](design/0009-stains-weapons-and-potions.md)).
 
 ## Next
-
-- **A structure for the source files** ([design
-  0030](design/0030-a-structure-for-the-source-files.md), accepted): `src/` grouped into
-  eight directories by subsystem, with one checked rule that the simulation includes
-  nothing from the renderer, Lua or the loop. The public headers, the tests and the
-  scripts stay as they are.
 
 ## Later
 

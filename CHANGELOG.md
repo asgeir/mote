@@ -242,6 +242,15 @@ What changed in each release of Mote. The design documents in
   remembered in blue-grey, and the potion of darkvision brightens the picture in green.
 
 ### Changed
+- The engine's sources are in eight directories by subsystem: `src/world/`, `bodies/`,
+  `light/`, `render/`, `scripting/`, `loop/`, `introspection/` and `base/` ([design
+  0030](docs/design/0030-a-structure-for-the-source-files.md)). A check keeps the
+  simulation (`world/`, `bodies/`, `light/`, `base/`) from including the renderer, Lua,
+  the loop or Sonde's objects. Includes inside `src/` name the directory. Nothing
+  changes for a game: the public headers stay in `include/mote/`.
+- CI no longer cancels a run on `main` when another merge follows it, which left the
+  earlier merge marked cancelled; only a pull request's runs are cancelled by a newer
+  push.
 - CI and the git hooks are faster ([design 0029](docs/design/0029-faster-ci.md)). The
   `ci` preset builds at `-O1`, keeping Debug's assertions, so the unit tests take about
   7 s on a Mac instead of about 55. clang-tidy skips a file it found clean whose input
