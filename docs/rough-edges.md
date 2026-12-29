@@ -12,6 +12,12 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-29: Lua's `world.count` counts only within a circle.** Checking burning oil in
+  the sandbox through Sonde, `return world.count("oil")` failed with "world.count: takes
+  4 arguments, not 1", though C++ has `World::count(MaterialId)` for the whole world. A
+  circle of radius 400 round the middle stood in for it. Fix: let `world.count(material)`
+  with one argument count the whole world, in `src/scripting/`, and list it in the
+  scripting guide's table.
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the

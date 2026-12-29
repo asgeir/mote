@@ -511,7 +511,8 @@ Flame fire_flame()
 void add_reactions(Materials &m)
 {
     // Fire spreads into what burns, and leaves smoke (its lifetime). Wood smoulders as
-    // embers, which spread through it and give off flames.
+    // embers, which spread through it and give off flames; slowly, so a block of wood
+    // burns for the better part of a minute (design 0035, D4).
     m.add({ .material = "wood",
             .neighbour = "fire",
             .material_becomes = "embers",
@@ -519,7 +520,7 @@ void add_reactions(Materials &m)
     m.add({ .material = "wood",
             .neighbour = "embers",
             .material_becomes = "embers",
-            .probability = 0.02f });
+            .probability = 0.008f });
     m.add({ .material = "embers",
             .neighbour = "air",
             .neighbour_becomes = "fire",
@@ -528,15 +529,25 @@ void add_reactions(Materials &m)
             .neighbour = "water",
             .material_becomes = "smoke",
             .probability = 0.3f });
+    // Oil burns as burning oil, which floats on it and burns at the pool's surface, giving
+    // off flames, so a pool burns down steadily from its top (design 0035, D3).
     m.add({ .material = "oil",
             .neighbour = "fire",
-            .material_becomes = "fire",
+            .material_becomes = "burning oil",
             .probability = 0.12f });
-    // Water puts fire out.
+    m.add({ .material = "oil",
+            .neighbour = "burning oil",
+            .material_becomes = "burning oil",
+            .probability = 0.01f });
+    m.add({ .material = "burning oil",
+            .neighbour = "air",
+            .neighbour_becomes = "fire",
+            .probability = 0.1f });
+    // Water puts fire out, at once (D2).
     m.add({ .material = "fire",
             .neighbour = "water",
             .material_becomes = "steam",
-            .probability = 0.5f });
+            .probability = 1 });
     // Acid eats stone and wood, and is used up doing it.
     m.add({ .material = "acid",
             .neighbour = "stone",
@@ -558,7 +569,9 @@ void add_gases(Materials &m)
             .density = 0.0006f,
             // Design 0027, D5: dark and neutral, apart from the flame.
             .colours = { rgb(40, 40, 40), rgb(48, 48, 48), rgb(34, 34, 34) },
-            .spread = 2,
+            // Design 0035, D5: it doesn't spread sideways as it waits to rise, which
+            // scattered it into specks.
+            .spread = 0,
             .lifetime = 120,
             .lifetime_variation = 60,
             .clarity = 0.85f,
@@ -569,14 +582,33 @@ void add_gases(Materials &m)
             .state = State::gas,
             .density = 0.0005f,
             .colours = { rgb(200, 206, 214), rgb(186, 194, 204) },
-            .spread = 2,
+            .spread = 0, // as smoke (design 0035, D5)
             .lifetime = 180,
             .lifetime_variation = 60,
             .becomes = "water",
             .clarity = 0.85f,
             .covering = 0.25f,
-            .rise = 0.6f,
+            .rise = 0.9f, // steadily, so a puff keeps together (design 0035, D5)
             .drift = 0.4f });
+}
+
+/// Oil that has caught (design 0035, D3): a liquid lighter than oil, so it rises to the
+/// top of the pool and burns there, giving off flames, where fire, a gas, would leave the
+/// pool. After its standard materials, so theirs keep their ids.
+void add_burning_oil(Materials &m)
+{
+    m.add({ .name = "burning oil",
+            .state = State::liquid,
+            .density = 0.78f,
+            .colours = { rgb(200, 90, 30), rgb(230, 130, 40), rgb(170, 70, 25) },
+            .spread = 9,
+            .lifetime = 180,
+            .lifetime_variation = 60,
+            .becomes = "smoke",
+            .glow = { 0.7f, 0.28f, 0.06f },
+            .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
+            .emits = Emits{ .particle = "spark", .chance = 0.1f, .vy = -4, .spread = 3 },
+            .heat = 0.5f });
 }
 
 } // namespace
@@ -669,15 +701,15 @@ Materials standard_materials()
             .state = State::solid,
             .density = 0.7f,
             .colours = { rgb(220, 90, 30), rgb(250, 140, 40), rgb(180, 60, 20) },
-            .lifetime = 90,
-            .lifetime_variation = 90,
+            .lifetime = 150, // to 250 (design 0035, D4)
+            .lifetime_variation = 100,
             .becomes = "smoke",
             .glow = { 0.7f, 0.28f, 0.06f },
             .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
             .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -4, .spread = 3 },
             .heat = 0.5f });
     add_gases(m);
-
+    add_burning_oil(m);
     add_reactions(m);
     return m;
 }

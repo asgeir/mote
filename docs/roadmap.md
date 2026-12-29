@@ -23,8 +23,9 @@ changelog and the design documents keep it.
   spreading" (2026-12-29).
 - Fire, water, oil and steam: fire painted into water sent up flames, oil burnt all at
   once or not at all, wood burnt too fast, and steam fluttered apart into specks ([design
-  0035](design/0035-fire-water-oil-and-steam.md), accepted). Drawing a gas as a cloud
-  rather than as cells is for a design of its own.
+  0035](design/0035-fire-water-oil-and-steam.md)). Done: "Implement design 0035: fire,
+  water, oil and steam" (2026-12-29). Drawing a gas as a cloud rather than as cells, so
+  steam and smoke don't read as specks, is for a design of its own.
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design

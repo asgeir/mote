@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -389,6 +391,162 @@ TEST_CASE("Water puts fire out, as steam")
     world.fill_rect(0, 20, 63, 40, id("water"));
     run(world, 20);
     CHECK(world.count(id("steam")) > 0);
+}
+
+TEST_CASE("Fire painted under water goes out in it, and none reaches the surface")
+{
+    // Water falling or flowing into the fire carried it up through the pool, out of its
+    // turn: 1026 cell-ticks of this fire stood above the surface (design 0035, D1, D2).
+    mote::World world = basin(4, 3);
+    const int floor = world.height() - 4;
+    const int surface = floor - 40;
+    world.fill_rect(4, surface, world.width() - 5, floor - 1, id("water"));
+    run(world, 60);
+    world.spawn_circle(128, surface + 12, 8, id("fire"));
+    std::size_t above = 0;
+    for (int t = 0; t < 120; ++t) {
+        world.step();
+        for (int y = 0; y < surface - 1; ++y) {
+            for (int x = 100; x < 156; ++x)
+                above += world.material_at(x, y) == id("fire") ? 1 : 0;
+        }
+    }
+    INFO(above << " cell-ticks of fire above the surface");
+    CHECK(above == 0);
+    CHECK(world.count(id("fire")) == 0);
+}
+
+namespace {
+
+/// A pool of oil 120 cells wide and `depth` deep, in a basin.
+mote::World oil_pool(int depth)
+{
+    mote::World world = basin(4, 3);
+    const int floor = world.height() - 4;
+    world.fill_rect(60, floor - 60, 63, floor - 1, id("stone"));
+    world.fill_rect(184, floor - 60, 187, floor - 1, id("stone"));
+    world.fill_rect(64, floor - depth, 183, floor - 1, id("oil"));
+    run(world, 60);
+    return world;
+}
+
+/// Ticks until less than a tenth of the oil is left, or -1 past `limit`; and the most fire
+/// at once.
+std::pair<int, std::size_t> burn_down(mote::World &world, int limit,
+                                      const std::function<void(int)> &light)
+{
+    const std::size_t oil = world.count(id("oil"));
+    std::size_t peak = 0;
+    for (int t = 0; t < limit; ++t) {
+        light(t);
+        world.step();
+        peak = std::max(peak, world.count(id("fire")));
+        if (world.count(id("oil")) < oil / 10)
+            return { t, peak };
+    }
+    return { -1, peak };
+}
+
+} // namespace
+
+TEST_CASE("A pool of oil lit at its surface burns down, however deep")
+{
+    // Oil that caught became fire, a gas, which left the pool before lighting the next
+    // cell: lit from above, it went out at once (design 0035, D3).
+    for (const int depth : { 4, 16 }) {
+        mote::World world = oil_pool(depth);
+        const int top = world.height() - 4 - depth;
+        const auto [ticks, peak] = burn_down(world, 3000, [&](int t) {
+            if (t < 10)
+                world.fill_rect(65, top - 2, 72, top - 1, id("fire"));
+        });
+        INFO("a pool " << depth << " deep: nine tenths burnt in " << ticks << " ticks");
+        CHECK(ticks > 0);
+    }
+}
+
+TEST_CASE("A pool of oil lit inside burns at its surface, not all at once")
+{
+    // Fire rising through the oil lit what it passed, in a flash of 1124 cells of fire at
+    // once, which then went out with most of the pool unburnt (design 0035, D3).
+    mote::World world = oil_pool(32);
+    const int floor = world.height() - 4;
+    const auto [ticks, peak] = burn_down(world, 3000, [&](int t) {
+        if (t == 0)
+            world.spawn_circle(100, floor - 16, 3, id("fire"));
+    });
+    INFO("nine tenths burnt in " << ticks << " ticks, with at most " << peak << " fire");
+    CHECK(ticks > 0);
+    CHECK(peak < 700);
+}
+
+TEST_CASE("Burning oil beside water burns out, and leaves no fire behind")
+{
+    // Fire that burning oil made was moved aside by water in the same tick and kept its
+    // mark as moved for good, so it sat on the water and never went out (found
+    // implementing design 0035).
+    mote::World world = basin(4, 3);
+    const int floor = world.height() - 4;
+    world.fill_rect(4, floor - 20, 120, floor - 1, id("water"));
+    world.fill_rect(121, floor - 12, 250, floor - 1, id("oil"));
+    world.fill_rect(124, floor - 15, 130, floor - 13, id("fire"));
+    const std::size_t oil = world.count(id("oil"));
+    run(world, 100);
+    REQUIRE(world.count(id("burning oil")) > 0);
+    for (int t = 0; t < 6000 && world.count(id("burning oil")) > 0; ++t)
+        world.step();
+    REQUIRE(world.count(id("burning oil")) == 0);
+    CHECK(world.count(id("oil")) < oil / 20);
+    // Fire lives 16 to 32 ticks.
+    run(world, 40);
+    CHECK(world.count(id("fire")) == 0);
+}
+
+TEST_CASE("A block of wood burns for the better part of a minute")
+{
+    // It burnt in 1023 ticks, 17 seconds (design 0035, D4).
+    mote::World world = basin(4, 3);
+    const int floor = world.height() - 4;
+    world.fill_rect(100, floor - 40, 139, floor - 1, id("wood"));
+    const std::size_t wood = world.count(id("wood"));
+    int gone = -1;
+    for (int t = 0; t < 6000 && gone < 0; ++t) {
+        if (t < 30)
+            world.spawn_circle(98, floor - 3, 2, id("fire"));
+        world.step();
+        if (world.count(id("wood")) + world.count(id("embers")) < wood / 20)
+            gone = t;
+    }
+    INFO("it burnt in " << gone << " ticks");
+    CHECK(gone > 30 * 60);
+    CHECK(gone < 60 * 60);
+}
+
+TEST_CASE("A puff of steam keeps together as it rises")
+{
+    // It spread 2 cells sideways each tick it didn't rise, and fluttered apart: 137 of
+    // these 317 cells were alone after 2 seconds (design 0035, D5).
+    mote::World world = basin(4, 3);
+    world.spawn_circle(128, 150, 10, id("steam"));
+    run(world, 120);
+    int cells = 0;
+    int alone = 0;
+    for (int y = 1; y < world.height() - 1; ++y) {
+        for (int x = 1; x < world.width() - 1; ++x) {
+            if (world.material_at(x, y) != id("steam"))
+                continue;
+            ++cells;
+            alone += world.material_at(x - 1, y) != id("steam")
+                            && world.material_at(x + 1, y) != id("steam")
+                            && world.material_at(x, y - 1) != id("steam")
+                            && world.material_at(x, y + 1) != id("steam")
+                    ? 1
+                    : 0;
+        }
+    }
+    INFO(alone << " of its " << cells << " cells are alone");
+    REQUIRE(cells > 250);
+    CHECK(alone * 4 < cells);
 }
 
 namespace {

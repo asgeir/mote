@@ -108,11 +108,12 @@ TEST_CASE("A world refuses names that aren't materials")
     CHECK_THROWS_AS(mote::World(expiring, 1, 1, 1), std::out_of_range);
 }
 
-TEST_CASE("The standard materials are the seven of milestone 1, with embers, smoke and steam")
+TEST_CASE("The standard materials are the seven of milestone 1, with embers, smoke, steam "
+          "and burning oil")
 {
     const mote::Materials materials = mote::standard_materials();
     for (const char *name : { "air", "sand", "water", "oil", "stone", "wood", "acid", "fire",
-                              "embers", "smoke", "steam" })
+                              "embers", "smoke", "steam", "burning oil" })
         CHECK(materials.contains(name));
-    CHECK(materials.size() == 11);
+    CHECK(materials.size() == 12);
 }
