@@ -255,14 +255,25 @@ void World::Impl::rebuild(std::uint32_t slot)
         if (i != keep)
             order.push_back(i);
     }
+    // Each piece moves as its cells were moving: at the old body's velocity at the piece's
+    // own centre of mass, each cell a unit square of its material's density (D4; design
+    // 0038, D1).
+    const auto centre_of_mass = [&](const std::vector<int> &island) {
+        float mass = 0;
+        float cx = 0;
+        float cy = 0;
+        for (const int i : island) {
+            const float m = compiled.def(local[static_cast<std::size_t>(i)].material).density;
+            mass += m;
+            const int row = i / width_;
+            cx += m * (static_cast<float>(i - row * width_) + 0.5f);
+            cy += m * (static_cast<float>(row) + 0.5f);
+        }
+        return b2TransformPoint(where, vec(cx / mass, cy / mass));
+    };
     for (const std::size_t i : order) {
         Plan plan{ cut(local, width_, found[i]), { }, found[i] };
-        const b2Vec2 centre = b2TransformPoint(
-                where,
-                vec(static_cast<float>(plan.piece.x0) + 0.5f * static_cast<float>(plan.piece.width),
-                    static_cast<float>(plan.piece.y0)
-                            + 0.5f * static_cast<float>(plan.piece.height)));
-        plan.velocity = b2Body_GetWorldPointVelocity(old_b2, centre);
+        plan.velocity = b2Body_GetWorldPointVelocity(old_b2, centre_of_mass(found[i]));
         plans.push_back(std::move(plan));
     }
     destroy_body(slot);
@@ -296,6 +307,9 @@ void World::Impl::rebuild(std::uint32_t slot)
         bodies[piece].category = category;
         if (keeps_id)
             watch(piece, watched);
+        // Stamped at once, as a spawned body is, so its buoyancy and drag (D6) act on this
+        // step, as they would have on the body it came from (design 0038, D2).
+        stamp(piece);
     }
 }
 
@@ -1025,7 +1039,6 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int piece_width, int pi
     def.type = b2_dynamicBody;
     def.position = where.p;
     def.rotation = where.q;
-    def.linearVelocity = velocity;
     def.angularVelocity = spin;
     body.b2 = b2CreateBody(physics, &def);
     slot_of_b2[body.b2.index1] = slot;
@@ -1084,6 +1097,10 @@ std::uint32_t World::Impl::create_body(std::uint32_t id, int piece_width, int pi
     data.center = vec(cx, cy);
     data.rotationalInertia = inertia - mass * (cx * cx + cy * cy);
     b2Body_SetMassData(body.b2, data);
+    // Box2D took the body definition's velocity as its origin's, and moving the centre of
+    // mass added the spin times how far it moved: the velocity is its centre's (design
+    // 0038, D1).
+    b2Body_SetLinearVelocity(body.b2, velocity);
     return slot;
 }
 

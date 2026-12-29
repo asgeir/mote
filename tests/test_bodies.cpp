@@ -278,6 +278,105 @@ TEST_CASE("a burning wooden box loses cells, and is gone when they are", "[bodie
     CHECK(world.count(id("wood")) == 0);
 }
 
+namespace {
+
+/// A plank dropped with one end on a stone pillar, stepped until it has tipped off and
+/// falls clear, spinning (design 0038).
+BodyId spinning_plank(World &world)
+{
+    world.fill_rect(100, 150, 103, 199, id("stone"));
+    const BodyId plank = world.spawn_box(96, 120, 40, 6, id("wood"));
+    float last = 0;
+    for (int t = 0; t < 600; ++t) {
+        world.step();
+        const auto state = world.body(plank);
+        REQUIRE(state);
+        // Spinning, and nothing touching it: its spin is steady from one tick to the next.
+        if (std::fabs(state->spin) > 2 && std::fabs(state->spin - last) < 0.01f && state->y < 170)
+            return plank;
+        last = state->spin;
+    }
+    FAIL("the plank didn't tip off the pillar");
+    return plank;
+}
+
+} // namespace
+
+TEST_CASE("a spinning body that loses a cell keeps moving as it was", "[bodies]")
+{
+    // Design 0038, D1: a rebuilt body took its centre's velocity as its origin's, so a
+    // spinning one that lost a cell was thrown, by its spin times the 20 cells between.
+    World world = world_with_floor();
+    const BodyId plank = spinning_plank(world);
+    const BodyState before = *world.body(plank);
+    world.fill_rect(static_cast<int>(before.x), static_cast<int>(before.y),
+                    static_cast<int>(before.x), static_cast<int>(before.y), 0);
+    world.step();
+    const auto after = world.body(plank);
+    REQUIRE(after);
+    REQUIRE(after->cells < before.cells);
+    INFO("before: " << before.vx << ", " << before.vy << " spin " << before.spin
+                    << "; after: " << after->vx << ", " << after->vy << " spin " << after->spin);
+    // A tick of falling: gravity, 98 cells a second squared, adds 1.6 cells a second.
+    CHECK(std::fabs(after->vx - before.vx) < 1);
+    CHECK(std::fabs(after->vy - (before.vy + 98.0f / 60)) < 1);
+    CHECK(std::fabs(after->spin - before.spin) < 0.2f);
+}
+
+TEST_CASE("the pieces of a spinning body leave as their cells were moving", "[bodies]")
+{
+    // Design 0038, D1: each piece at the old body's velocity at its own centre of mass, so
+    // they part by the spin times the distance between their centres.
+    World world = world_with_floor();
+    const BodyId plank = spinning_plank(world);
+    const BodyState before = *world.body(plank);
+    // Cut it across, a quarter of the way along, where it is now.
+    const float along = 10;
+    const float cx = before.x - along * std::cos(before.angle);
+    const float cy = before.y - along * std::sin(before.angle);
+    world.carve_circle(static_cast<int>(std::lround(cx)), static_cast<int>(std::lround(cy)), 4);
+    world.step();
+    REQUIRE(world.body_count() == 2);
+    std::vector<BodyState> pieces;
+    world.for_each_body([&](BodyId, const BodyState &state) { pieces.push_back(state); });
+    const BodyState &a = pieces[0];
+    const BodyState &b = pieces[1];
+    // Positive spin turns clockwise on screen, with y down: v = spin × (−dy, dx), where
+    // (dx, dy) is from one centre to the other when they parted, a step before now.
+    const float dx = (b.x - a.x) - (b.vx - a.vx) / 60;
+    const float dy = (b.y - a.y) - (b.vy - a.vy) / 60;
+    const float spin = 0.5f * (a.spin + b.spin);
+    INFO("a: " << a.vx << ", " << a.vy << "; b: " << b.vx << ", " << b.vy << "; spin " << spin
+               << "; apart " << dx << ", " << dy);
+    CHECK(std::fabs((b.vx - a.vx) - (-spin * dy)) < 2);
+    CHECK(std::fabs((b.vy - a.vy) - (spin * dx)) < 2);
+}
+
+TEST_CASE("a floating body that loses a cell every tick stays afloat", "[bodies]")
+{
+    // Design 0038, D2: a rebuilt body was a new Box2D body, without the buoyancy and drag
+    // its stamp had given the old one, so a body rebuilt every tick sank.
+    World world = pool();
+    const BodyId box = world.spawn_box(100, 140, 20, 12, id("wood"));
+    run(world, 600);
+    const BodyState floating = *world.body(box);
+    REQUIRE(std::fabs(floating.y - 160) < 6);
+    float deepest = floating.y;
+    for (int t = 0; t < 120; ++t) {
+        const BodyState now = *world.body(box);
+        // A cell of its top row, above the water, along it a tick at a time.
+        const int x = static_cast<int>(now.x) - 9 + t % 18;
+        int y = static_cast<int>(now.y) - 8;
+        while (y < 160 && world.body_at(x, y) != box)
+            ++y;
+        world.fill_rect(x, y, x, y, 0);
+        world.step();
+        deepest = std::max(deepest, world.body(box)->y);
+    }
+    INFO("afloat at " << floating.y << "; deepest " << deepest);
+    CHECK(deepest < floating.y + 2);
+}
+
 TEST_CASE("a body resting on a floor that is carved away falls", "[bodies]")
 {
     World world = world_with_floor(240);

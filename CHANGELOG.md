@@ -432,6 +432,15 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A body that lost cells while spinning was thrown: each piece of a rebuilt body was
+  given its centre's velocity as its grid corner's, and Box2D added the spin times the
+  distance between them. A burning box in the showcase's Water and oil bay was driven to
+  the floor at 174 cells a second. Each piece now starts with the velocity its cells
+  had, at its own centre of mass ([design
+  0038](docs/design/0038-bodies-that-break-keep-their-motion.md), D1).
+- A body that lost cells in water sank: a rebuilt piece is a new Box2D body, and lost the
+  buoyancy and drag of its last stamp for a step, so a burning body rebuilt every tick
+  barely floated. Each piece is now stamped as soon as it is made (D2).
 - Two reactions of a material with the same neighbour shared one random draw, so the
   second fired only when its chance was greater than the first's, and then less often
   than its chance said. Each now has a draw of its own ([design

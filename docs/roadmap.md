@@ -35,6 +35,12 @@ changelog and the design documents keep it.
   and a cloud churns inside, from the maintainer's notes on design 0036 ([design
   0037](design/0037-steam-and-smoke-in-a-room.md)). Done: "Implement design 0037: steam
   and smoke in a room" (2026-12-29).
+- Bodies that break keep their motion: burning bodies in the showcase's Water and oil bay
+  were pushed violently into the water, and once thrown into the air. A burning body is
+  rebuilt almost every tick, and each rebuild gave its pieces the velocity of their
+  grid's corner rather than of their centre, and dropped their buoyancy for a step
+  ([design 0038](design/0038-bodies-that-break-keep-their-motion.md)). Done: "Implement
+  design 0038: bodies that break keep their motion" (2026-12-29).
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design
@@ -98,12 +104,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- Bodies that catch fire in water are thrown about. Found by the maintainer in the
-  showcase's Water and oil bay, on 2026-12-29. A burning body is rebuilt almost every
-  tick, and each rebuild gave its pieces the velocity of their grid's corner rather than
-  of their centre, and dropped their buoyancy for a step ([design
-  0038](design/0038-bodies-that-break-keep-their-motion.md)). Accepted; next to
-  implement.
+Nothing yet.
 
 ## Later
 

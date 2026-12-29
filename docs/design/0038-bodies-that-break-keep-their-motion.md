@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0038: bodies that break keep their motion" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Updates** | [0005](0005-rigid-bodies.md) (D8: the velocity a piece starts with, and when it is first stamped) |
@@ -132,6 +133,26 @@ least 4 cells, it stamps it.
   second, and its spin.
 - A piece cut from a spinning body leaves at the velocity its cells had.
 - A floating body that loses a cell every tick stays afloat.
+
+## Implementation notes
+
+"Implement design 0038: bodies that break keep their motion" (2026-12-29):
+
+- **`create_body` no longer passes the velocity in the body definition.** It sets it after
+  the mass, so there is one velocity, the centre's, rather than one Box2D first takes as
+  the origin's and then shifts.
+- **The tests spin a body by dropping a plank with one end on a stone pillar,** since
+  `push_body` pushes at the centre of mass and can't. They take it once its spin is
+  steady from one tick to the next, so nothing touches it. On the old engine, the
+  spinning plank that lost a cell gained 29 cells a second in a step, where gravity gives
+  1.6; the floating box that lost a cell every tick sank 9.6 cells, where it now sinks
+  0.5. The test of a split measures the pieces' centres a step after they parted, so it
+  takes their relative motion over that step back out.
+- **In the showcase,** with burning oil poured over the box and the ball, both stayed at
+  the surface while they burnt away, between y 124 and 140, where the box had been driven
+  to the floor at y 172. The fastest either moved was 34 cells a second, the box when it
+  was down to about 55 cells, bobbing 8 cells up and
+  back. No loose cell pinned a body (see Open questions).
 
 ## Alternatives considered
 
