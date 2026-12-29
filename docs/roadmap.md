@@ -99,13 +99,11 @@ changelog and the design documents keep it.
 ## Next
 
 - Bodies that catch fire in water are thrown about. Found by the maintainer in the
-  showcase's Water and oil bay, on 2026-12-29, after design 0035: burning oil dropped
-  into the bay looks right at first, but when the floating wooden box and ball catch
-  fire, they are pushed violently down into the water, and in one run one was thrown a
-  long way up into the air. Not looked into yet. Where to start: a body's wooden cells
-  become embers, which stay the body's, and embers become smoke, a cell the body loses
-  (design 0005, D8); how the body's shape, mass and buoyancy change as it loses cells
-  and as fire and smoke appear in and round it.
+  showcase's Water and oil bay, on 2026-12-29. A burning body is rebuilt almost every
+  tick, and each rebuild gave its pieces the velocity of their grid's corner rather than
+  of their centre, and dropped their buoyancy for a step ([design
+  0038](design/0038-bodies-that-break-keep-their-motion.md)). Accepted; next to
+  implement.
 
 ## Later
 

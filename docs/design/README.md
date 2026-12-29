@@ -48,3 +48,4 @@ new one that updates or supersedes it.
 | [0035](0035-fire-water-oil-and-steam.md) | Fire, water, oil and steam | Implemented | 2026-12-29 |
 | [0036](0036-gases-drawn-as-clouds.md) | Gases drawn as clouds | Implemented | 2026-12-29 |
 | [0037](0037-steam-and-smoke-in-a-room.md) | Steam and smoke in a room | Implemented | 2026-12-29 |
+| [0038](0038-bodies-that-break-keep-their-motion.md) | Bodies that break keep their motion | Accepted | |
