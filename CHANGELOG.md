@@ -7,6 +7,9 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- `MaterialDef::ageing`: the chance each tick that a cell's lifetime counts down, above 0
+  and at most 1 (1 if not set), so a material can live longer than the 255 ticks its
+  lifetime counts ([design 0037](docs/design/0037-steam-and-smoke-in-a-room.md), D2).
 - Lua's `world.count(material)`: with the material alone, `world.count` counts its cells
   in the whole world, as C++'s `World::count(MaterialId)` does. With four arguments it
   still counts within a circle.
@@ -261,6 +264,25 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Steam and smoke in a room ([design
+  0037](docs/design/0037-steam-and-smoke-in-a-room.md)):
+  - A gas spreads sideways only when it has no room above, as a liquid flows only when it
+    can't fall, so steam and smoke spread under a ceiling as a layer rather than heaping
+    in a drift, and a puff still keeps together in open air (D1). Steam and smoke spread
+    4 (from 0). The roguelike's poison cloud, which spread 2 in open air, now does so
+    only under a ceiling.
+  - Steam lives about 15 seconds (from 3 to 4) before it rains back down as water, and
+    smoke about 8 (from 2 to 3), by an `ageing` of 0.25 and 0.4 (D2, D3).
+  - Fire becomes air, not smoke. Embers and burning oil give off smoke into the air
+    beside them, at 0.03 a tick, so a fire's smoke is as much as what burns; a brazier's
+    flames no longer fill a room with it. The roguelike's coals give off a wisp, at 0.002
+    (D4).
+  - Smoke is a lighter grey, `rgb(84, 84, 86)` and its neighbours, from `rgb(40, 40, 40)`,
+    so it shows against dark air (D5).
+  - A cloud churns: each of its gas cells carries a value from smooth noise where it was
+    made, in its `vx`, and its covering in `World::shown`'s cloud image pulses by it, from
+    0.15 to 1.85 times, so the cloud's density changes in patches that move with the gas
+    (D6).
 - Steam and smoke are drawn as clouds, not specks ([design
   0036](docs/design/0036-gases-drawn-as-clouds.md)). A gas with a `covering` is drawn as
   air in the cell image; its covering is blurred on the GPU over the 5 × 5 cells round
@@ -410,6 +432,10 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- Two reactions of a material with the same neighbour shared one random draw, so the
+  second fired only when its chance was greater than the first's, and then less often
+  than its chance said. Each now has a draw of its own ([design
+  0037](docs/design/0037-steam-and-smoke-in-a-room.md), implementation notes).
 - Fire painted into water sent up flames ([design
   0035](docs/design/0035-fire-water-oil-and-steam.md), D1 and D2). Water falling or
   flowing into the fire swapped with it, carrying it up through the pool, and marked it

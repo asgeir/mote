@@ -33,7 +33,8 @@ changelog and the design documents keep it.
 - Steam and smoke in a room: a gas spreads under a ceiling rather than heaping, steam
   and smoke live longer, smoke comes from what burns rather than from fire, is lighter,
   and a cloud churns inside, from the maintainer's notes on design 0036 ([design
-  0037](design/0037-steam-and-smoke-in-a-room.md)). Accepted; next to implement.
+  0037](design/0037-steam-and-smoke-in-a-room.md)). Done: "Implement design 0037: steam
+  and smoke in a room" (2026-12-29).
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design

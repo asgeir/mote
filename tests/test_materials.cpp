@@ -55,6 +55,22 @@ TEST_CASE("A gas's rise and drift are from 0 to 1")
     CHECK(materials.contains("fog"));
 }
 
+TEST_CASE("A material's ageing is above 0 and at most 1")
+{
+    // Design 0037, D2: 0 would keep a cell, and its chunk, alive for ever.
+    mote::Materials materials;
+    CHECK_THROWS_AS(materials.add({ .name = "fog", .state = mote::State::gas, .ageing = 0 }),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(materials.add({ .name = "fog", .state = mote::State::gas, .ageing = 1.5f }),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(materials.add({ .name = "fog",
+                                    .state = mote::State::gas,
+                                    .ageing = std::numeric_limits<float>::quiet_NaN() }),
+                    std::invalid_argument);
+    materials.add({ .name = "fog", .state = mote::State::gas, .lifetime = 100, .ageing = 0.25f });
+    CHECK(materials.contains("fog"));
+}
+
 TEST_CASE("A powder's friction is from 0 to 1")
 {
     // Design 0034, D4.

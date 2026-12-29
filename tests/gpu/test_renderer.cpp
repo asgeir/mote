@@ -692,12 +692,43 @@ TEST_CASE("a gas is drawn as a cloud where it is dense, not where it is a lone c
     const auto cell = [&](int x, int y) { return rgba[static_cast<std::size_t>(y * 64 + x)]; };
     const auto at = [&](int x, int y) { return pixel(frame, x * 4 + 2, y * 4 + 2); };
     const std::uint32_t air = cell(5, 5);
-    // Steam's mean colour, over air by its covering, 0.5, where the cloud is whole.
-    const std::array<float, 3> mean{ (200 + 186) / 2.0f, (206 + 194) / 2.0f, (214 + 204) / 2.0f };
+    // Where the cloud is whole, its colour over air by its covering: both from the world's
+    // cloud image, since the cloud churns (design 0037, D6). The mean of the 5 × 5 cells
+    // round each cell, then the B-spline's 1/6, 4/6 and 1/6 round the middle of (23, 24).
+    std::vector<std::uint32_t> shown_rgba(static_cast<std::size_t>(64 * 64));
+    std::vector<std::uint16_t> light(static_cast<std::size_t>(4 * 64 * 64));
+    std::vector<std::uint16_t> cloud(static_cast<std::size_t>(4 * 64 * 64));
+    world.shown(0, 0, 64, 64, shown_rgba, light, { }, { }, { }, { }, { }, cloud);
+    const auto from_half = [](std::uint16_t bits) {
+        const unsigned b = bits;
+        const auto exponent = static_cast<int>((b >> 10U) & 0x1fU);
+        const auto mantissa = static_cast<float>(b & 0x3ffU);
+        const float value = exponent == 0 ? std::ldexp(mantissa, -24)
+                                          : std::ldexp(1024 + mantissa, exponent - 25);
+        return (b & 0x8000U) != 0 ? -value : value;
+    };
+    const std::array<float, 3> spline{ 1 / 6.0f, 4 / 6.0f, 1 / 6.0f };
+    std::array<float, 4> sum{ };
+    for (int j = -1; j <= 1; ++j) {
+        for (int i = -1; i <= 1; ++i) {
+            const float weight = spline.at(static_cast<std::size_t>(i + 1))
+                    * spline.at(static_cast<std::size_t>(j + 1)) / 25;
+            for (int dy = -2; dy <= 2; ++dy) {
+                for (int dx = -2; dx <= 2; ++dx) {
+                    const auto k = static_cast<std::size_t>(4 * ((24 + j + dy) * 64 + 23 + i + dx));
+                    REQUIRE(from_half(cloud[k + 3]) > 0); // all steam: the cloud is whole
+                    for (std::size_t c = 0; c < 4; ++c)
+                        sum.at(c) += weight * from_half(cloud[k + c]);
+                }
+            }
+        }
+    }
+    const float covering = std::min(sum[3], 1.0f);
+    CHECK(covering > 0.5f * 0.15f);
     std::uint32_t clouded = 0xff000000U;
     for (unsigned i = 0; i < 3; ++i) {
         const auto own = static_cast<float>(air >> (8 * i) & 0xffU);
-        const float mixed = own * 0.5f + mean.at(i) * 0.5f;
+        const float mixed = own * (1 - covering) + sum.at(i) / sum[3] * 255 * covering;
         clouded |= static_cast<std::uint32_t>(std::lround(mixed)) << (8 * i);
     }
     CHECK(near(at(23, 24), toned(clouded), 2));

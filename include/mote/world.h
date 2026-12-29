@@ -388,7 +388,8 @@ public:
     /// material alone; 0 where unknown. A gas with a covering is not in `medium`: it is
     /// drawn as a cloud (design 0036), its cells as air. Given `cloud`, four half floats a
     /// cell, it gets each such gas cell's mean colour, lit, times its covering, and its
-    /// covering in alpha, where seen as the medium is; 0 for another open cell, one of a
+    /// covering in alpha, both pulsing by the cell's churn this tick from 0.15 to 1.85
+    /// times (design 0037, D6), where seen as the medium is; 0 for another open cell, one of a
     /// gas or a body; and −1 in alpha for any other cell, which a cloud doesn't cover.
     void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                std::span<std::uint16_t> light, std::span<std::uint8_t> relief = { },

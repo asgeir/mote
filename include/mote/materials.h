@@ -120,9 +120,13 @@ struct MaterialDef
     std::vector<std::uint32_t> colours = { rgb(255, 0, 255) };
     /// Cells a tick a liquid or gas moves sideways, at most.
     std::uint8_t spread = 0;
-    /// Ticks a cell of it lasts, 0 for ever, and how many more at random.
+    /// Ticks a cell of it lasts, 0 for ever, and how many more at random; at most 255.
     std::uint8_t lifetime = 0;
     std::uint8_t lifetime_variation = 0;
+    /// The chance each tick that a cell's lifetime counts down, above 0 and at most 1, so
+    /// it lasts `lifetime / ageing` ticks on average: steam and smoke live longer than 255
+    /// ticks (design 0037, D2). A flame's colours go by its life, so it keeps 1.
+    float ageing = 1.0f;
     /// What it becomes when its lifetime runs out.
     std::string becomes = "air";
     /// The light it gives off (design 0020, D3, D4); none by default.

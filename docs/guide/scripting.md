@@ -373,20 +373,33 @@ of level, and a drop on a floor stays where it lands.
   the lighter it is than air.
 - `drift` is how much a slow breeze sways it, 0.3 if not set.
 
-Fire rises at 0.8 and sways at 0.25, and doesn't spread sideways, so a flame keeps
-together. Smoke rises at 0.5 and sways at 0.6, and steam at 0.9 and 0.4; neither spreads
-sideways either, or it flutters apart into specks ([design
-0035](../design/0035-fire-water-oil-and-steam.md)).
+A gas spreads sideways, up to its `spread` cells a tick, only when it has no room above,
+as a liquid flows only when it can't fall: under a ceiling it spreads along it as a
+layer, and in open air a puff keeps together ([design
+0037](../design/0037-steam-and-smoke-in-a-room.md)). Fire rises at 0.8 and sways at 0.25,
+and doesn't spread, so a flame keeps together. Smoke rises at 0.5 and sways at 0.6, and
+steam at 0.9 and 0.4; both spread 4.
+
+A material's `lifetime` counts at most 255 ticks. Its `ageing`, from above 0 to 1, is the
+chance each tick that the lifetime counts down, so it lasts `lifetime / ageing` ticks on
+average. Steam, at 0.25, lives about 15 seconds before it becomes water; smoke, at 0.4,
+about 8. A flame keeps 1, since its colours go by its life.
 
 **What burns** ([design 0035](../design/0035-fire-water-oil-and-steam.md)). In the
 standard table:
 - Wood beside fire smoulders into embers, which spread slowly through it (0.008 a tick)
-  and live 150 to 250 ticks, giving off flames and then smoke; a block of 40 by 40 burns
-  for about 40 seconds.
+  and live 150 to 250 ticks, giving off flames and smoke, and then become smoke; a block
+  of 40 by 40 burns for about 40 seconds.
 - Oil beside fire becomes `burning oil`, a liquid a little lighter than oil, so it rises
   to the top of the pool and burns there: it lights the oil beside it, gives off fire into
-  the air above it, and becomes smoke after 180 to 240 ticks. A pool burns down from its
-  surface, longer the deeper it is. Water sinks through it and doesn't put it out.
+  the air above it, and smoke, and becomes smoke after 180 to 240 ticks. A pool burns
+  down from its surface, longer the deeper it is. Water sinks through it and doesn't put
+  it out.
+- Fire leaves no smoke: when it dies it becomes air. What burns gives off the smoke, into
+  the air beside it, embers and burning oil at 0.03 a tick, so a fire's smoke is as much
+  as its fuel's, and a brazier's flames don't fill a room ([design
+  0037](../design/0037-steam-and-smoke-in-a-room.md), D4). A material's reactions with
+  one neighbour each have their own chance, tried in order until one fires.
 - Fire beside water goes out at once, as steam. A gas that a falling or flowing cell
   moves aside still takes its own turn that tick, so fire carried into water goes out
   there, rather than rising through the pool.
@@ -400,7 +413,7 @@ keeps the flames' image from frame to frame, fading, half of it in 50 ms, draws 
 smoothly over the cells it covers, which are drawn as air, and glows round it. A flame
 cell lights the world by its age: a young one more than its `glow`, an old one less, and
 as much on average. The standard fire is pale yellow when young, through orange and red
-to nothing; smoke is a dark, neutral grey.
+to nothing; smoke is a neutral grey.
 
 **Clouds** ([design 0036](../design/0036-gases-drawn-as-clouds.md)). A gas with a
 `covering` is drawn as a cloud, not as cells: its cells are drawn as air, and the
@@ -408,7 +421,11 @@ renderer spreads each one's covering over the 5 × 5 cells round it. Where a twe
 those cells or more are the gas, a cloud begins, and where two fifths are, it is whole,
 as strong as the gas's covering. So a puff of steam reads as one soft body, and a lone
 cell or a thin wisp shows little or nothing. A cloud lies over air, gases and bodies, not
-over the terrain, a powder or a liquid. Smoke covers by 0.6, steam by 0.5.
+over the terrain, a powder or a liquid. Smoke covers by 0.6, steam by 0.5. A cloud
+churns: each of its cells takes a value from smooth noise where it is made, which moves
+with it, and its covering pulses by it, from 0.15 to 1.85 times, so the cloud thickens
+and thins in patches that move with the gas and break up as it mixes ([design
+0037](../design/0037-steam-and-smoke-in-a-room.md), D6).
 
 `world.light_at(x, y)` gives a cell's light: `r`, `g`, `b`, its `luminance`, and `dx`,
 `dy`, toward where it comes from.

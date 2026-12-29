@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0037: steam and smoke in a room" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Updates** | [0035](0035-fire-water-oil-and-steam.md) (D5: steam and smoke spread again, but only under a ceiling), [0036](0036-gases-drawn-as-clouds.md) (a cloud churns; smoke's colour), [0003](0003-the-pixel-grid.md) (how a cell's lifetime counts down) |
@@ -223,6 +224,43 @@ of denser and thinner cloud. The renderer is unchanged.
 **Cost.** One more random draw a tick for each cell with a lifetime and `ageing` under 1.
 A noise lookup the first time a gas cell is updated, and a sine for each gas cell in
 view as the cloud image is made.
+
+## Implementation notes
+
+"Implement design 0037: steam and smoke in a room" (2026-12-29):
+
+- **Two reactions with one neighbour shared a draw.** D4 gives embers and burning oil a
+  second reaction with air, beside the fire they give off. The tick drew one number for
+  each neighbour and tried every rule against it, so a rarer rule after a likelier one
+  could never fire. Each rule now has a draw of its own, the first rule keeping the
+  draw it had. Reactions were documented as having a chance each, so this is a fix.
+- **The churn is set when a cell is made,** not when it is first updated: in
+  `new_cell`, from noise at its place and the tick. A gas a reaction makes is marked as
+  moved and isn't updated that tick, so it would have shown no churn for its first
+  frame.
+- **`ageing` must be above 0,** not from 0: a cell that never ages would keep its chunk
+  awake for ever.
+- **Steam's and smoke's lifetimes vary by 55, not 60.** A lifetime of 200 and 60 more is
+  past the 255 a cell's life holds; it was clamped.
+- **The smoke chances are 0.03** for embers and burning oil, and 0.002 for the
+  roguelike's coals, tuned in the sandbox through Sonde. At 0.01 and 0.02 a wood fire
+  under a roof kept about 500 cells of smoke, a thin column and a line under the roof;
+  at 0.03 a wood fire and a pool of burning oil kept 1900 to 3000, gathering in a layer
+  under it. The showcase's burning house fills the top of its bay, and under each
+  floor. A roguelike brazier keeps 0 to 3 cells of smoke.
+- **Steam under a ceiling.** In the sandbox, a puff of 1009 cells under a roof was all
+  still steam after 600 ticks, spread in a thin layer along it, and had all rained back
+  down as water by 1200. In the
+  unit test, a puff under a ceiling makes a layer 204 columns wide and 4 deep; with no
+  spread it made one 57 wide and 14 deep.
+- **The roguelike's poison cloud** spread 2 in open air, and now spreads only under a
+  ceiling: in open air it rises and keeps together, 13 cells wide at first and 25 to 28
+  over the next three seconds.
+- **The tests** of the cloud image no longer pin a cell's covering, which now pulses.
+  They check that its colour over its covering is still the lit colour, that over a
+  pulse it averages exactly its covering, that cells side by side pulse more alike than
+  ones far apart, and that a cell rising up a shaft pulses as one held where it was made.
+  The renderer's test computes the cloud it expects from the world's cloud image.
 
 ## Alternatives considered
 
