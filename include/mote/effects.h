@@ -116,8 +116,9 @@ struct ProjectilePart
     std::vector<MaterialId> through = { };
     /// A light that goes with it; a radius of 0 for none.
     LightPart light = { .colour = { }, .radius = 0, .ticks = 0, .fade = false };
-    /// Run along its path, `every` cells (D2): 1 by default.
-    std::vector<EffectPart> trail = { };
+    /// Run along its path, `every` cells (D2): 1 by default. Empty, with no initializer
+    /// here: one would need the vector's constructor before EffectPart is complete.
+    std::vector<EffectPart> trail;
     std::string on_hit = { }; ///< An effect played where it hits; none if empty.
     std::string on_end = { }; ///< One played where its lifetime ends.
 };
