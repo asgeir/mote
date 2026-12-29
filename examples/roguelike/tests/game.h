@@ -35,6 +35,15 @@ public:
     void press(const std::string &key) { key_event(mote::Event::Type::key_down, key); }
     void release(const std::string &key) { key_event(mote::Event::Type::key_up, key); }
 
+    /// The stairs down, and their trigger volume (design 0039), brought to the player, and a
+    /// tick for the trigger to find them there.
+    void stairs_to_player()
+    {
+        lua("local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 } "
+            "world.move_trigger(game.stairs_at, math.floor(me.x) - 3, math.floor(me.y) + 1)");
+        run(1);
+    }
+
     void run(int ticks)
     {
         for (int i = 0; i < ticks; ++i)

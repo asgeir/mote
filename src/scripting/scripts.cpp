@@ -15,6 +15,7 @@
 #  include <sonde/log.h>
 #endif
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -425,6 +426,32 @@ void Scripts::on_hit(const Hit &hit)
     std::string error;
     if (!call_hook(m_state->lua.lua_state(), "on_hit", push, error))
         report("on_hit", error);
+}
+
+void Scripts::on_trigger(const TriggerEvent &event)
+{
+    if (!m_state)
+        return;
+    const auto push = [&event](lua_State *L) {
+        static constexpr std::array<const char *, 4> types = { "enter", "leave", "filled",
+                                                               "emptied" };
+        lua_createtable(L, 0, 3);
+        lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(event.trigger)));
+        lua_setfield(L, -2, "trigger");
+        lua_pushstring(L, types[static_cast<std::size_t>(event.type)]);
+        lua_setfield(L, -2, "type");
+        if (event.type == TriggerEvent::Type::enter || event.type == TriggerEvent::Type::leave) {
+            lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(event.body)));
+            lua_setfield(L, -2, "body");
+        } else {
+            lua_pushnumber(L, static_cast<double>(event.count));
+            lua_setfield(L, -2, "count");
+        }
+        return 1;
+    };
+    std::string error;
+    if (!call_hook(m_state->lua.lua_state(), "on_trigger", push, error))
+        report("on_trigger", error);
 }
 
 void Scripts::on_ui()

@@ -672,11 +672,12 @@ function floor.tick(info)
     end
 end
 
--- Whether a character, `height` cells tall, stands at the stairs: its feet within a few
--- cells of the stairs' foot. A character's y is its middle.
-function floor.at_stairs(stairs, me, height)
-    local feet = me.y + height / 2
-    return stairs ~= nil and math.abs(me.x - stairs.x) <= 6 and math.abs(feet - stairs.y) <= 6
+-- Where a character stands at the stairs, as a trigger volume (design 0039): the seven
+-- rows above the stairs' foot, three cells to each side, for characters only. A character
+-- 6 cells wide with a cell in it has its middle within 6 cells of the stairs, and its feet
+-- within a few cells of their foot.
+function floor.stairs_area(stairs)
+    return { x0 = stairs.x - 3, y0 = stairs.y - 7, x1 = stairs.x + 3, y1 = stairs.y - 1, mask = 4 }
 end
 
 return floor

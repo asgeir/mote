@@ -35,6 +35,11 @@ changelog and the design documents keep it.
   and a cloud churns inside, from the maintainer's notes on design 0036 ([design
   0037](design/0037-steam-and-smoke-in-a-room.md)). Done: "Implement design 0037: steam
   and smoke in a room" (2026-12-29).
+- Trigger volumes: areas that tell the scripts when a body or character enters or
+  leaves them, and when a material fills them or drains from them, for traps and
+  scripted events; the roguelike's stairs are the first ([design
+  0039](design/0039-trigger-volumes.md)). Done: "Implement design 0039: trigger volumes"
+  (2026-12-29).
 - Bodies that break keep their motion: burning bodies in the showcase's Water and oil bay
   were pushed violently into the water, and once thrown into the air. A burning body is
   rebuilt almost every tick, and each rebuild gave its pieces the velocity of their
@@ -104,9 +109,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- Trigger volumes: areas that tell the scripts when a body or character enters or
-  leaves them, and when a material fills them or drains from them, for traps and
-  scripted events ([design 0039](design/0039-trigger-volumes.md)). Accepted; next to implement.
+Nothing yet.
 
 ## Later
 

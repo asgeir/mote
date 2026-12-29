@@ -31,6 +31,10 @@ std::size_t World::Saved::bytes() const noexcept
             + d->particles.size() * sizeof(detail::Particle)
             + d->memory.size() * sizeof(std::uint32_t)
             + d->lights.size() * sizeof(detail::LightSlot);
+    for (const auto &[id, trigger] : d->triggers) {
+        n += sizeof(trigger) + trigger.counts.size() + trigger.bodies.size() * sizeof(std::uint32_t)
+                + trigger.def.materials.size() * sizeof(MaterialId);
+    }
     for (const SavedBody &body : d->bodies) {
         n += sizeof(SavedBody) + body.cells.size() * sizeof(detail::Cell)
                 + body.stamped.size() * sizeof(detail::Stamp) + body.was.size() * sizeof(int);
@@ -59,6 +63,8 @@ World::Saved World::save() const
     data->next_light = d->lighting.next_id;
     data->ambient = d->lighting.ambient;
     data->memory = SightAccess::memory(d->sight);
+    data->triggers = d->triggers;
+    data->next_trigger = d->next_trigger;
     for (std::uint32_t slot = 1; slot < d->bodies.size(); ++slot) {
         const Body &body = d->bodies[slot];
         if (body.id == 0)
@@ -142,6 +148,10 @@ void World::load(const Saved &saved)
         }
         d->next_id = std::max(d->next_id, saved_body.id + 1);
     }
+    // Design 0039, D6: with what was in them, so the first tick reports only what changes.
+    d->triggers = data.triggers;
+    d->next_trigger = std::max(d->next_trigger, data.next_trigger);
+    d->trigger_events.clear();
     d->lighting.lights = data.lights;
     d->lighting.next_id = std::max(d->lighting.next_id, data.next_light);
     d->lighting.ambient = data.ambient;

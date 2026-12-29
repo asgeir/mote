@@ -74,6 +74,43 @@ struct Hit
     float speed = 0; ///< How fast they met, in cells a second.
 };
 
+/// A trigger volume (design 0039): an area that reports the bodies that enter and leave
+/// it, and a material that fills it or drains from it. A rectangle, corners included, or,
+/// if `radius` is above 0, a circle round (x0, y0), as spawn_circle() fills.
+struct TriggerDef
+{
+    int x0 = 0;
+    int y0 = 0;
+    int x1 = 0;
+    int y1 = 0;
+    int radius = 0;
+    /// The categories of the bodies it sees (D1): by default bodies and characters.
+    std::uint32_t mask = category::body | category::character;
+    /// The materials it counts (D2), the cells of bodies left out; none: it counts nothing.
+    std::vector<MaterialId> materials;
+    /// It is filled while it holds at least this many of them.
+    std::uint32_t at_least = 1;
+};
+
+/// What is in a trigger at the last tick (design 0039, D5).
+struct TriggerState
+{
+    TriggerDef def;
+    std::vector<BodyId> bodies; ///< In the order of their ids.
+    std::uint32_t count = 0; ///< Cells of its materials.
+    bool filled = false;
+};
+
+/// A change in a trigger in the last tick (design 0039, D5).
+struct TriggerEvent
+{
+    enum class Type : std::uint8_t { enter, leave, filled, emptied };
+    TriggerId trigger = TriggerId::none;
+    Type type = Type::enter;
+    BodyId body = BodyId::none; ///< For enter and leave.
+    std::uint32_t count = 0; ///< For filled and emptied: the count now.
+};
+
 /// What World::cast() sees past (design 0014, D5): cells whose category shares no bit
 /// with `mask`, and the cells of `through`.
 struct CastFilter
@@ -135,7 +172,7 @@ public:
     void carve_circle(int x, int y, int radius);
     /// Fills a rectangle, corners included.
     void fill_rect(int x0, int y0, int x1, int y1, MaterialId material);
-    /// Air everywhere, with no bodies or particles.
+    /// Air everywhere, with no bodies, particles or triggers.
     void clear();
 
     /// Coatings (design 0024). A cell's coating and how thick it is, 1 to its coating's
@@ -213,7 +250,8 @@ public:
     void push_wind(float x, float y, float radius, float vx, float vy);
 
     /// The whole world as it was when save() made it (design 0016, D2): its grid, its
-    /// bodies with their ids, and its particles in flight. A value: copies are cheap, and
+    /// bodies with their ids, its particles in flight, and its triggers with what was in
+    /// them (design 0039, D6). A value: copies are cheap, and
     /// share what they hold, which never changes. Empty when default-made.
     class Saved
     {
@@ -291,6 +329,28 @@ public:
     /// Carves the cells within `radius` of (x, y) that are bodies' and not characters':
     /// the terrain and characters stay whole (design 0009, D5).
     void cut_circle(int x, int y, int radius);
+
+    /// A trigger volume (design 0039). After each tick, each trigger finds the bodies with
+    /// a cell in it whose category is in its mask, and counts its materials' cells; what
+    /// changed since the tick before is in trigger_events(). What is in it when it is made
+    /// enters at the next tick. Throws std::invalid_argument for a negative radius, or
+    /// materials with an `at_least` of 0, and std::out_of_range for an id that isn't a
+    /// material.
+    TriggerId add_trigger(const TriggerDef &def);
+    /// Puts the trigger's first corner, or a circle's centre, at (x, y), keeping its size,
+    /// from the next tick (D4). False if the trigger is gone.
+    bool move_trigger(TriggerId id, int x, int y);
+    /// Takes the trigger away, with no events. False if it is gone.
+    bool remove_trigger(TriggerId id);
+    /// None if the trigger is gone.
+    std::optional<TriggerState> trigger(TriggerId id) const;
+    /// Each trigger, in the order of their ids.
+    void for_each_trigger(const std::function<void(TriggerId, const TriggerState &)> &f) const;
+    std::size_t trigger_count() const noexcept;
+    /// The triggers' changes in the last tick: by trigger, in the order of their ids;
+    /// within one, its bodies that left, then those that entered, each in the order of
+    /// their ids, then filled or emptied.
+    std::span<const TriggerEvent> trigger_events() const noexcept;
 
     /// The body whose cell is at (x, y), or none.
     BodyId body_at(int x, int y) const noexcept;

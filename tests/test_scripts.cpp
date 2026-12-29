@@ -314,6 +314,76 @@ TEST_CASE("the world table changes the world, with materials by name")
     CHECK(world.particle_count() == 0);
 }
 
+TEST_CASE("on_trigger runs for each change in a trigger, after on_hit and before on_tick")
+{
+    // Design 0039, D5.
+    const Folder folder({ { "main.lua", R"(
+        order = {}
+        seen = {}
+        function on_start()
+            world.fill_rect(0, 200, world.width() - 1, world.height() - 1, "stone")
+            band = world.add_trigger({ x0 = 0, y0 = 100, x1 = 255, y1 = 110 })
+            pit = world.add_trigger({ x = 40, y = 196, radius = 6, materials = { "water" },
+                                      at_least = 20 })
+            box = world.spawn_box(100, 40, 10, 10, "stone")
+            world.watch_hits(box, 30)
+            world.fill_rect(30, 180, 33, 199, "stone") -- a basin round the pit
+            world.fill_rect(47, 180, 50, 199, "stone")
+            world.spawn_circle(40, 150, 4, "water")
+        end
+        function on_hit(e) order[#order + 1] = "hit" end
+        function on_trigger(e)
+            order[#order + 1] = "trigger"
+            seen[#seen + 1] = e.trigger .. ":" .. e.type .. ":" .. (e.body or e.count >= 20 and "many" or e.count)
+        end
+        function on_tick()
+            if order[#order] ~= "tick" then order[#order + 1] = "tick" end
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    for (int i = 0; i < 300; ++i)
+        simulation.step();
+    CHECK(simulation.script_status().errors == 0);
+    CHECK(run(simulation, "table.concat(seen, ' ')")
+          == run(simulation,
+                 "pit .. ':filled:many ' .. band .. ':enter:' .. box .. ' ' .. band "
+                 ".. ':leave:' .. box"));
+    // The box hits the floor after it leaves the band: the hit comes in its own tick.
+    CHECK(run(simulation, "table.concat(order, ' ')").find("hit tick") != std::string::npos);
+    CHECK(run(simulation, "local t = world.trigger(pit) return t.filled, t.count >= 20, t.radius")
+          == "true, true, 6");
+    CHECK(run(simulation, "#world.trigger(band).bodies, world.trigger(band).x1") == "0, 255");
+    CHECK(run(simulation, "world.move_trigger(band, 90, 180), world.remove_trigger(pit)")
+          == "true, true");
+    CHECK(run(simulation, "world.trigger(pit)") == "nil");
+    simulation.step();
+    CHECK(run(simulation, "seen[#seen]") == run(simulation, "band .. ':enter:' .. box"));
+}
+
+TEST_CASE("world.add_trigger names what is wrong with its table")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    const auto fails = [&](const std::string &code) {
+        const Result result = attempt(simulation, code);
+        CHECK_FALSE(result.ok);
+        return result.text;
+    };
+    CHECK_THAT(fails("world.add_trigger({ x0 = 1, y0 = 1, x1 = 4 })"),
+               ContainsSubstring("world.add_trigger: a trigger needs x0, y0, x1 and y1, or x, y "
+                                 "and radius: no y1"));
+    CHECK_THAT(fails("world.add_trigger({ x = 1, y = 1, radius = 0 })"),
+               ContainsSubstring("radius must be 1 or more"));
+    CHECK_THAT(fails("world.add_trigger({ x = 1, y = 1, radius = 3, materials = { 'lava!' } })"),
+               ContainsSubstring("no material \"lava!\""));
+    CHECK_THAT(fails("world.add_trigger({ x = 1, y = 1, radius = 3, at_least = 0 })"),
+               ContainsSubstring("at_least must be a whole number, 1 or more"));
+    CHECK_THAT(fails("world.trigger(-1)"), ContainsSubstring("id must be a trigger's id"));
+    CHECK(simulation.world().trigger_count() == 0);
+}
+
 TEST_CASE("on_hit runs for each hit of a watched body, before on_tick")
 {
     const Folder folder({ { "main.lua", R"(

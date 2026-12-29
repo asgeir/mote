@@ -7,6 +7,16 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Trigger volumes ([design 0039](docs/design/0039-trigger-volumes.md)): areas, rectangles
+  or circles of cells, that report the bodies and characters that enter and leave them,
+  by their cells and a category mask, and a material that fills them or drains from them,
+  by a count. `World::add_trigger`, `move_trigger`, `remove_trigger`, `trigger`,
+  `for_each_trigger` and `trigger_events`; in Lua, `world.add_trigger`,
+  `world.move_trigger`, `world.remove_trigger`, `world.trigger` and the hook
+  `on_trigger(e)`, after `on_hit` and before `on_tick`. Triggers belong to the world: a
+  reload, a saved world and `World::clear` treat them as they treat bodies. Sonde has a
+  `triggers` object, `sim_stats` counts `trigger_events` and turns on `show_triggers`,
+  and the engine's panel has "Show the triggers".
 - `MaterialDef::ageing`: the chance each tick that a cell's lifetime counts down, above 0
   and at most 1 (1 if not set), so a material can live longer than the 255 ticks its
   lifetime counts ([design 0037](docs/design/0037-steam-and-smoke-in-a-room.md), D2).
@@ -264,6 +274,8 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The roguelike's stairs down and way up are trigger volumes, made with their floor and
+  kept with it, in place of its own test of where the player stands.
 - Steam and smoke in a room ([design
   0037](docs/design/0037-steam-and-smoke-in-a-room.md)):
   - A gas spreads sideways only when it has no room above, as a liquid flows only when it

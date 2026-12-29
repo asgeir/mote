@@ -54,6 +54,11 @@ void Simulation::step()
     const std::vector<Hit> hits(d->world.hits().begin(), d->world.hits().end());
     for (const Hit &hit : hits)
         d->scripts.on_hit(hit);
+    // As hits are (design 0039, D5).
+    const std::vector<TriggerEvent> changes(d->world.trigger_events().begin(),
+                                            d->world.trigger_events().end());
+    for (const TriggerEvent &change : changes)
+        d->scripts.on_trigger(change);
     d->scripts.on_tick();
     MOTE_MARK("tick.scripts_done", d->world.tick());
 }

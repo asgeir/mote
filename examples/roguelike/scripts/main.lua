@@ -147,6 +147,24 @@ local function see_as_player()
     sight.range = sight_of_player.range
 end
 
+-- The stairs down and the way up as trigger volumes (design 0039): made with their floor,
+-- and kept with its world when the player leaves it.
+local function mark_stairs()
+    game.stairs_at = game.stairs and world.add_trigger(floor.stairs_area(game.stairs)) or nil
+    game.up_at = game.up and world.add_trigger(floor.stairs_area(game.up)) or nil
+end
+
+-- Whether the player stood in the trigger at the last tick.
+local function stands_in(trigger)
+    local t = trigger and world.trigger(trigger)
+    for _, id in ipairs(t and t.bodies or {}) do
+        if id == game.player then
+            return true
+        end
+    end
+    return false
+end
+
 function on_start()
     -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
     for depth = 0, amulet.depth do
@@ -169,6 +187,7 @@ function on_start()
     game.floor = nil
     game.stairs = level.stairs
     game.up = nil -- the archway up; the first level has none
+    mark_stairs()
     fresh()
     see_as_player()
     print("roguelike started: A and D to walk, Space to jump, F to swing, 1 to 9 to choose, "
@@ -176,6 +195,9 @@ function on_start()
 end
 
 function on_reload()
+    if game.stairs and not game.stairs_at then
+        mark_stairs() -- a run from before the stairs were triggers
+    end
     print("roguelike reloaded at tick " .. world.tick() .. ", health " .. game.health)
 end
 
@@ -193,8 +215,8 @@ local function alive()
 end
 
 -- What of the floor in play lives in Lua: kept with its world when the player leaves it.
-local held_with_floor = { "floor", "stairs", "up", "door", "bottles", "scrolls", "amulets", "coins",
-    "torches", "creatures" }
+local held_with_floor = { "floor", "stairs", "up", "stairs_at", "up_at", "door", "bottles", "scrolls",
+    "amulets", "coins", "torches", "creatures" }
 
 -- A floor not seen before in this run, made in the cleared world (design 0011, D4).
 local function make_floor(depth)
@@ -203,6 +225,7 @@ local function make_floor(depth)
     game.floor = floor.make(depth, game.seed, depth == amulet.depth)
     game.stairs = game.floor.stairs
     game.up = game.floor.start
+    mark_stairs()
     game.door = nil
     game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
     game.torches = {}
@@ -356,13 +379,11 @@ local function throw()
 end
 
 local function at_stairs()
-    local me = world.character(game.player)
-    return me ~= nil and floor.at_stairs(game.stairs, me, player.height)
+    return stands_in(game.stairs_at)
 end
 
 local function at_way_up()
-    local me = world.character(game.player)
-    return me ~= nil and floor.at_stairs(game.up, me, player.height)
+    return stands_in(game.up_at)
 end
 
 function on_event(e)

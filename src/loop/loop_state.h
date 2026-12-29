@@ -15,6 +15,8 @@ struct LoopState
     bool show_chunks = false;
     /// The wireframe of the bodies' shapes and the terrain's chains (design 0005, D10).
     bool show_shapes = false;
+    /// The trigger volumes' outlines (design 0039, D7).
+    bool show_triggers = false;
 };
 
 } // namespace mote

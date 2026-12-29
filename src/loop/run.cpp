@@ -83,6 +83,7 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
     }
     ImGui::Checkbox("Show the chunks' dirty rectangles", &state.show_chunks);
     ImGui::Checkbox("Show the bodies' shapes and the terrain's chains", &state.show_shapes);
+    ImGui::Checkbox("Show the triggers", &state.show_triggers);
     scripts_panel(scripts);
     ImGui::End();
 }
@@ -112,6 +113,39 @@ void chunk_overlay(const World &world, const PointToCell &mapping)
         const ImVec2 a = at(static_cast<float>(x0), static_cast<float>(y0));
         const ImVec2 b = at(static_cast<float>(x1 + 1), static_cast<float>(y1 + 1));
         draw->AddRect(a, b, IM_COL32(255, 60, 60, 200));
+    });
+}
+
+/// The trigger volumes (design 0039, D7): each outlined, brighter while something is in it.
+void trigger_overlay(const World &world, const PointToCell &mapping)
+{
+    ImDrawList *draw = ImGui::GetBackgroundDrawList();
+    const auto at = [&mapping](float x, float y) {
+        float px = 0;
+        float py = 0;
+        mapping.unmap(x, y, px, py);
+        return ImVec2(px, py);
+    };
+    world.for_each_trigger([&](TriggerId, const TriggerState &t) {
+        const bool holds = !t.bodies.empty() || t.filled;
+        const ImU32 colour = holds ? IM_COL32(255, 120, 255, 255) : IM_COL32(200, 90, 200, 140);
+        const float thickness = holds ? 2.0f : 1.0f;
+        const TriggerDef &d = t.def;
+        if (d.radius > 0) {
+            // Round the cells' centres the circle takes: (x0, y0) is a cell, so its centre
+            // is half a cell in.
+            const ImVec2 centre =
+                    at(static_cast<float>(d.x0) + 0.5f, static_cast<float>(d.y0) + 0.5f);
+            const ImVec2 edge = at(static_cast<float>(d.x0) + 0.5f + static_cast<float>(d.radius),
+                                   static_cast<float>(d.y0) + 0.5f);
+            draw->AddCircle(centre, edge.x - centre.x, colour, 0, thickness);
+        } else {
+            const ImVec2 a = at(static_cast<float>(std::min(d.x0, d.x1)),
+                                static_cast<float>(std::min(d.y0, d.y1)));
+            const ImVec2 b = at(static_cast<float>(std::max(d.x0, d.x1) + 1),
+                                static_cast<float>(std::max(d.y0, d.y1) + 1));
+            draw->AddRect(a, b, colour, 0, 0, thickness);
+        }
     });
 }
 
@@ -204,6 +238,17 @@ struct SurfacesShown
     SurfacesShown &operator=(SurfacesShown &&) = delete;
 };
 
+/// The overlays the engine's panel turned on.
+void overlays(const World &world, const LoopState &state, const PointToCell &mapping)
+{
+    if (state.show_chunks)
+        chunk_overlay(world, mapping);
+    if (state.show_shapes)
+        shape_overlay(world, mapping);
+    if (state.show_triggers)
+        trigger_overlay(world, mapping);
+}
+
 int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 {
     Simulation simulation(materials, config.chunks_x, config.chunks_y, config.seed, config.scripts);
@@ -289,10 +334,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         engine_panel(world, state, introspection, scripts, window.backend());
         simulation.ui();
         game.on_ui(world);
-        if (state.show_chunks)
-            chunk_overlay(world, mapping);
-        if (state.show_shapes)
-            shape_overlay(world, mapping);
+        overlays(world, state, mapping);
         // ImGui focuses the first panel it makes, and with keyboard navigation on, a
         // focused panel takes the keys: the game would get none until the world was
         // clicked. The world has the keys at the start.

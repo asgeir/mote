@@ -156,6 +156,7 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "paused", state.paused },
                                      { "show_chunks", state.show_chunks },
                                      { "show_shapes", state.show_shapes },
+                                     { "show_triggers", state.show_triggers },
                                      { "ticks_per_frame", state.ticks_last_frame },
                                      { "awake_chunks", world.awake_chunks() },
                                      { "updated_cells", world.updated_cells() },
@@ -164,6 +165,7 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "shapes", world.shape_count() },
                                      { "particles", world.particle_count() },
                                      { "hits", world.hits().size() },
+                                     { "trigger_events", world.trigger_events().size() },
                                      { "light_ms", world.light_seconds() * 1000.0 },
                                      { "coatings_picked", world.coatings_picked() },
                                      { "coatings_grown", world.coatings_grown() },
@@ -176,10 +178,11 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
         const auto *on = std::get_if<bool>(&value.variant());
         if (!on)
             return false;
-        bool *target = name == "paused" ? &state.paused
-                : name == "show_chunks" ? &state.show_chunks
-                : name == "show_shapes" ? &state.show_shapes
-                                        : nullptr;
+        bool *target = name == "paused"   ? &state.paused
+                : name == "show_chunks"   ? &state.show_chunks
+                : name == "show_shapes"   ? &state.show_shapes
+                : name == "show_triggers" ? &state.show_triggers
+                                          : nullptr;
         if (!target)
             return false;
         *target = *on;
@@ -380,6 +383,48 @@ Sonde::PortObject pixel_bodies(World &world)
                                         number(b.y), number(b.angle), number(b.vx), number(b.vy),
                                         number(b.spin), std::to_string(b.cells), number(b.mass),
                                         b.awake ? "yes" : "no", b.character ? "yes" : "no" } });
+            ++i;
+        });
+        return rows;
+    };
+    return object;
+}
+
+/// The trigger volumes (design 0039, D7): a row each, in the order of their ids.
+Sonde::PortObject triggers(World &world)
+{
+    Sonde::PortObject object{ "mote::Triggers", "triggers", [&world] {
+                                 return Sonde::Values{
+                                     { "count", world.trigger_count() },
+                                     { "events", world.trigger_events().size() },
+                                 };
+                             } };
+    object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
+        Sonde::PortRows rows{ static_cast<int>(world.trigger_count()),
+                              { "id", "shape", "mask", "materials", "at_least", "bodies", "count",
+                                "filled" } };
+        int i = 0;
+        world.for_each_trigger([&](TriggerId id, const TriggerState &t) {
+            if (i >= first && i < first + count) {
+                const TriggerDef &d = t.def;
+                char shape[96];
+                if (d.radius > 0)
+                    std::snprintf(shape, sizeof shape, "circle %d,%d r%d", d.x0, d.y0, d.radius);
+                else
+                    std::snprintf(shape, sizeof shape, "rect %d,%d to %d,%d", d.x0, d.y0, d.x1,
+                                  d.y1);
+                std::string materials;
+                for (const MaterialId m : d.materials)
+                    materials += (materials.empty() ? "" : " ") + world.materials()[m].name;
+                std::string bodies;
+                for (const BodyId b : t.bodies)
+                    bodies += (bodies.empty() ? "" : " ")
+                            + std::to_string(static_cast<std::uint32_t>(b));
+                rows.rows.push_back(
+                        { { std::to_string(static_cast<std::uint32_t>(id)), shape,
+                            std::to_string(d.mask), materials, std::to_string(d.at_least), bodies,
+                            std::to_string(t.count), t.filled ? "yes" : "no" } });
+            }
             ++i;
         });
         return rows;
@@ -949,6 +994,7 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(world_debug(world, scripts));
     d->port.addObject(pixel_bodies(world));
     d->port.addObject(characters(world));
+    d->port.addObject(triggers(world));
     d->port.addObject(lua(scripts));
     d->port.addObject(light_object(world));
     d->port.addObject(sight_object(world));

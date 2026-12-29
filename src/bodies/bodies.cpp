@@ -157,6 +157,7 @@ void World::Impl::step()
     step_particles();
     stamp_bodies();
     MOTE_MARK("tick.stamp_done", tick);
+    check_triggers(); // once the cells are where they will be drawn (design 0039)
     light_step();
     MOTE_MARK("tick.light_done", tick);
     step_specks(); // only looked at, after all that is simulated (design 0025, D1)

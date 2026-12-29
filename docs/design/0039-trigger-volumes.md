@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0039: trigger volumes" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies stamped into the grid), [0009](0009-stains-weapons-and-potions.md) (impacts reported to `on_hit`), [0010](0010-state-that-survives-a-reload.md) (what a reload keeps), [0014](0014-polish-diving-drains-and-sight.md) (categories), [0016](0016-the-game-loop.md) (saved worlds) |
@@ -267,6 +268,34 @@ the test of the API.
   and "emptied" when it drains.
 - A saved and loaded world reports no events on its first tick.
 - Events come in the same order in two runs.
+
+## Implementation notes
+
+"Implement design 0039: trigger volumes" (2026-12-29):
+
+- **The count leaves out the cells of bodies.** D2 counts "the cells of those materials";
+  a wooden crate in a trigger that counts wood would fill it, which no game wants. A
+  body is seen by D1, its cells aren't counted by D2.
+- **Within one trigger, the bodies that left come before those that entered,** each in
+  the order of their ids, then "filled" or "emptied". D5 gave only the order of the
+  triggers.
+- **`world.trigger(id)` also gives the trigger's shape,** so a script that moved one can
+  read where it is.
+- **`sim_stats` counts `trigger_events`, and turns on `show_triggers`,** as it does the
+  other overlays.
+- **The roguelike's stairs.** Each is a rectangle 7 cells wide over the 7 rows above the
+  stairs' foot, for characters only (`floor.stairs_area`), in place of
+  `floor.at_stairs`, which tested the player's middle and feet. A trigger's contents are
+  those of the last tick, so a player just put on a floor stands in its way up from the
+  next tick. A run from before this change gets its triggers on reload. The roguelike's
+  tests had brought the stairs to the player by setting `game.stairs`; they now call
+  `Game::stairs_to_player()`, which moves the trigger too and runs a tick.
+- **Checked in the roguelike, through Sonde:** with the player put at the stairs of the
+  first level, `model_read` of `triggers` showed trigger 1, `rect 623,337 to 629,343`, with
+  the player, body 13, in it, and the panel said "Stairs down: press Down or S.". Down
+  took the player to floor 1, which made triggers 2 and 3, the player in the way up. Up
+  brought back the first level, its trigger 1 with it, from the saved world, and F5 kept
+  it. "Show the triggers" outlined the stairs' trigger, lit while the player stood in it.
 
 ## Alternatives considered
 

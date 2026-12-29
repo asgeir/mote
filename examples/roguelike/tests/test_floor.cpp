@@ -147,7 +147,7 @@ TEST_CASE("the stairs take the player down, with their health and stains", "[rog
     const double health = game.number("game.health");
     // To the stairs: here the stairs come to the player, whose feet are 8 cells below
     // their middle.
-    game.lua("local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 }");
+    game.stairs_to_player();
     game.press("Down");
     game.release("Down");
     game.run(1);
@@ -169,7 +169,7 @@ TEST_CASE("the stairs take the player down, with their health and stains", "[rog
 TEST_CASE("a reload on a floor keeps the floor", "[roguelike][floor]")
 {
     Game game;
-    game.lua("local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 }");
+    game.stairs_to_player();
     game.press("S");
     game.release("S");
     game.run(30);
@@ -183,7 +183,7 @@ TEST_CASE("a reload on a floor keeps the floor", "[roguelike][floor]")
 TEST_CASE("dead on a floor, R starts again on the first level", "[roguelike][floor]")
 {
     Game game;
-    game.lua("local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 }");
+    game.stairs_to_player();
     game.press("Down");
     game.release("Down");
     game.run(1);
