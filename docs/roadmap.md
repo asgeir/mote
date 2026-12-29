@@ -140,6 +140,11 @@ changelog and the design documents keep it.
 
 ## Next
 
+- **Saving to disk:** a game writes a save and reads it in a later run, as a reload from
+  disk: the world, the worlds the scripts saved, and `keep`. A `settings` table, read
+  at start and written at quit, keeps the volume and the bindings if the game puts them
+  there ([design 0046](design/0046-saving-to-disk.md), accepted).
+
 ## Later
 
 Each needs a design document of its own.
@@ -168,10 +173,6 @@ Each needs a design document of its own.
   3. the dungeon as the first kind of place, entered from the map;
   4. settlements, with the people of design 0018;
   5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle.
-- **Saving to disk:** a save file the game writes and reads, so a player can quit and
-  go on later. `world.save` keeps a world in memory only, through a reload but not past
-  quitting ([design 0016](design/0016-the-game-loop.md)). The scripts' `keep` table, and
-  settings such as the volume and the keys, go in it too, or beside it.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
