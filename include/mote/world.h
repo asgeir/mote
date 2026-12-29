@@ -40,7 +40,7 @@ struct BodyState
 /// moves with the world, 0 stays on the screen.
 struct Backdrop
 {
-    std::string image; ///< A PNG, relative to the scripts folder.
+    std::string image = { }; ///< A PNG, relative to the scripts folder.
     float scroll_x = 1; ///< How much of the camera's motion it takes, 0 to 1.
     float scroll_y = 1;
     float at_x = 0; ///< The world point its picture's top left corner is at.
@@ -57,7 +57,7 @@ struct Backdrop
         float y1 = 0;
         bool operator==(const Area &) const = default;
     };
-    std::optional<Area> area;
+    std::optional<Area> area = { };
     Colour tint = { 1, 1, 1 }; ///< Times the ambient light (D7).
     bool operator==(const Backdrop &) const = default;
 };
