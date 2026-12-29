@@ -2,10 +2,11 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0035: fire, water, oil and steam" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
-| **Updates** | [0003](0003-the-pixel-grid.md) (D3: which cells a swap marks as moved), [0022](0022-how-gases-rise.md) (D4: steam's and smoke's numbers), [0027](0027-fire-that-holds-together.md) (how oil and wood burn) |
+| **Updates** | [0032](0032-a-showcase-scene.md) (the Burning bay: a trough of oil, added in the implementation), [0003](0003-the-pixel-grid.md) (D3: which cells a swap marks as moved), [0022](0022-how-gases-rise.md) (D4: steam's and smoke's numbers), [0027](0027-fire-that-holds-together.md) (how oil and wood burn) |
 | **Related** | [0031](0031-liquids-and-gases-drawn-as-a-medium.md) (smoke still reads as specks), [0032](0032-a-showcase-scene.md) (the showcase), [0034](0034-falling-and-spreading.md) (the last of the maintainer's sandbox findings) |
 
 ## Summary
@@ -317,15 +318,63 @@ The guide's tables of the standard materials gain it, and its numbers change.
 - **A burning state in the cell,** as Sandspiel's counter. A material of its own does the
   same with the cell as it is.
 
+## Implementation notes
+
+"Implement design 0035: fire, water, oil and steam" (2026-12-29):
+
+- **D1 as first built froze fire on water.**
+  - What happened: in the sandbox, fire cells sat on a pool for good, without ageing,
+    reacting or rising.
+  - Why: a reaction marks the cell it makes as moved. Burning oil makes fire in the air
+    beside it, in the sweep of what falls. When water then moved into that fire, `swap`,
+    as D1 had it, didn't mark the fire again where it went. The marks are cleared by where
+    they were made, so the fire kept its mark for good.
+  - The fix: `swap` marks a moved-aside gas again when it is already marked.
+  - A test, "Burning oil beside water burns out, and leaves no fire behind", leaves 503
+    fire cells without the fix, and none with it.
+- **The showcase had no oil fire,** though this design meant burning oil to be judged in
+  its Burning bay. That bay now has a trough of oil by its wall. The oil is lit a second
+  after the trough is filled, and filled again every twenty seconds.
+  - It is lit by fire held over it for 10 ticks. Fire over it for a single tick lit it
+    once and not the next time: fire catches oil at 0.12 a tick, and rises off within a
+    few ticks.
+- **Burning oil is added after the other standard materials,** so theirs keep their ids.
+- **The tests, before and after:**
+
+  | Test | Before | After |
+  |---|---|---|
+  | Fire under water: cell-ticks of fire above the surface | 1026 | 0 |
+  | Pools 4 and 16 deep, lit from above: ticks to burn nine tenths | never | 508 and 1257 |
+  | A pool 32 deep, lit inside: most fire at once | 1124, and never burnt | 459, burnt in 1979 ticks |
+  | The block of wood: ticks to burn | 1023 | 1968 |
+  | A puff of steam after 2 s: cells alone | 137 of 317 | 50 of 317 |
+
+  All 256 tests pass.
+- **Checked by use, through Sonde:**
+  - **Sandbox, fire under water:** with a brush of fire held 12 cells under a pool 40
+    deep for 10 ticks, the fire glows under the water and only steam comes out. At tick
+    40, one fire cell is above the water.
+  - **Sandbox, oil:** a pool lit from above burns along its surface from where it was lit.
+  - **Showcase:** the Burning bay's rack burns for about 40 seconds, down to stumps by
+    tick 2700. Its trough relights after each refill. The Steam bay's steam rises in a
+    thin column to its ceiling.
+  - **Roguelike:** the first level's oil pool, lit from above, burns down steadily, about
+    270 cells of oil every 270 ticks, with about 200 fire cells over it.
+- **Steam still draws as specks,** as D5 expected. Drawing a gas as a cloud is for a
+  design of its own.
+
 ## Open questions
 
 - Burning oil's numbers by eye: how high its flames, how long a pool, and whether it
-  should spread across a pool faster than into its depth.
+  should spread across a pool faster than into its depth. The showcase's trough is the
+  place to judge them.
 
 ## References
 
 - `src/world/world.cpp`: `swap`, `update`, `react`, `rise`, `spread`.
-- `src/world/materials.cpp`: `standard_materials`, `add_gases`, `add_reactions`.
+- `src/world/materials.cpp`: `standard_materials`, `add_gases`, `add_burning_oil`,
+  `add_reactions`.
+- `examples/sandbox/showcase/bays.lua`: the Burning bay.
 - `examples/sandbox/main.cpp`: the brush.
 - [Design 0003](0003-the-pixel-grid.md), D1 and D3; [design 0022](0022-how-gases-rise.md),
   D4; [design 0027](0027-fire-that-holds-together.md).

@@ -83,6 +83,20 @@ local list = {
                 world.fill_rect(c - 40, y, c + 40, y + 3, "wood")
             end
             world.fill_rect(c - 8, floor - 2, c + 8, floor, "embers")
+            -- A trough of oil by the wall, which burns at its surface (design 0035, D3).
+            world.fill_rect(c + 48, floor - 9, c + 49, floor, "stone")
+            world.fill_rect(c + 50, floor - 6, b.x1, floor, "oil")
+        end,
+        tick = function(b, t)
+            local c, floor = b.cx, b.y1
+            -- Lit a second after it is filled, by fire held over it for a sixth of a second
+            -- (a flame that touches oil only for a tick may not light it), and filled
+            -- again every twenty seconds.
+            if t % 1200 == 0 and t > 0 then
+                world.fill_rect(c + 50, floor - 6, b.x1, floor, "oil")
+            elseif t % 1200 >= 60 and t % 1200 < 70 then
+                world.fill_rect(c + 52, floor - 9, c + 56, floor - 7, "fire")
+            end
         end,
     },
     {

@@ -7,6 +7,10 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- `burning oil`, a standard material: oil that has caught, which floats on oil and burns
+  at its surface, giving off flames ([design
+  0035](docs/design/0035-fire-water-oil-and-steam.md), D3). The showcase's Burning bay
+  has a trough of it, lit and filled again every twenty seconds.
 - The engine library, `mote::engine`, and the first example, `mote-sandbox` ([design
   0002](docs/design/0002-layout-build-and-dependencies.md)).
 - The build: CMake presets (`dev`, `ci`, `release`), dependencies from vcpkg pinned by
@@ -254,6 +258,11 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Wood burns slower: it catches from embers at 0.008 a tick (from 0.02), and embers live
+  150 to 250 ticks (from 90 to 180), so a block of 40 by 40 lasts about 40 seconds, not
+  16 ([design 0035](docs/design/0035-fire-water-oil-and-steam.md), D4).
+- Steam and smoke don't spread sideways (from 2), and steam rises at 0.9 (from 0.6), so a
+  puff keeps together rather than fluttering apart (D5).
 - The standard liquids spread three times as far a tick: water 15, oil 9, acid 12
   ([design 0034](docs/design/0034-falling-and-spreading.md), D3).
 - Liquids and gases are drawn as a medium ([design
@@ -389,6 +398,14 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- Fire painted into water sent up flames ([design
+  0035](docs/design/0035-fire-water-oil-and-steam.md), D1 and D2). Water falling or
+  flowing into the fire swapped with it, carrying it up through the pool, and marked it
+  as moved, so it never had its turn to go out. A gas that a liquid or powder moves aside
+  now keeps its turn that tick, and fire beside water goes out at once (from 0.5 a tick).
+- Oil burnt all at once or not at all: lit from above, a pool went out; lit from inside,
+  it went off in a flash and then out. It now burns as burning oil, from its surface
+  down (D3).
 - A chunk's edge showed ([designs 0033](docs/design/0033-the-order-of-the-chunks.md) and
   [0034](docs/design/0034-falling-and-spreading.md)). Water poured in one place piled up
   into a mesa whose walls were the edges of its 64×64 chunk, and falling sand broke into

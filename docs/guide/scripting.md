@@ -373,7 +373,22 @@ of level, and a drop on a floor stays where it lands.
 - `drift` is how much a slow breeze sways it, 0.3 if not set.
 
 Fire rises at 0.8 and sways at 0.25, and doesn't spread sideways, so a flame keeps
-together. Smoke rises at 0.5 and sways at 0.6, and steam at 0.6 and 0.4.
+together. Smoke rises at 0.5 and sways at 0.6, and steam at 0.9 and 0.4; neither spreads
+sideways either, or it flutters apart into specks ([design
+0035](../design/0035-fire-water-oil-and-steam.md)).
+
+**What burns** ([design 0035](../design/0035-fire-water-oil-and-steam.md)). In the
+standard table:
+- Wood beside fire smoulders into embers, which spread slowly through it (0.008 a tick)
+  and live 150 to 250 ticks, giving off flames and then smoke; a block of 40 by 40 burns
+  for about 40 seconds.
+- Oil beside fire becomes `burning oil`, a liquid a little lighter than oil, so it rises
+  to the top of the pool and burns there: it lights the oil beside it, gives off fire into
+  the air above it, and becomes smoke after 180 to 240 ticks. A pool burns down from its
+  surface, longer the deeper it is. Water sinks through it and doesn't put it out.
+- Fire beside water goes out at once, as steam. A gas that a falling or flowing cell
+  moves aside still takes its own turn that tick, so fire carried into water goes out
+  there, rather than rising through the pool.
 
 **Flames** ([design 0027](../design/0027-fire-that-holds-together.md)) are drawn as one
 body, not as cells. A material with `MaterialDef::flame` gives its colours, young to old,

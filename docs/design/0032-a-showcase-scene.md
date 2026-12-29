@@ -6,6 +6,7 @@
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Implemented in** | "Implement design 0032: a showcase scene" (2026-12-29) |
+| **Updated by** | [0035](0035-fire-water-oil-and-steam.md) (the Burning bay gains a trough of burning oil) |
 | **Related** | [0003](0003-the-pixel-grid.md), [0006](0006-scripting.md), [0016](0016-the-game-loop.md), [0019](0019-the-gpu-renderer-and-the-camera.md), [0020](0020-light-sight-and-memory.md), [0023](0023-how-materials-look.md), [0024](0024-coatings.md), [0025](0025-visual-particles-and-wind.md), [0027](0027-fire-that-holds-together.md), [0028](0028-liquids-that-settle.md), [0031](0031-liquids-and-gases-drawn-as-a-medium.md) |
 
 ## Summary

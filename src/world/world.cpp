@@ -144,6 +144,15 @@ void World::Impl::make(int x, int y, MaterialId material) noexcept
         chunk_of(x, y).terrain_changed = true;
 }
 
+/// The cell at (x, y) moves to (tx, ty), and what was there to (x, y). Both are marked as
+/// moved, so neither moves again this tick, except a gas that a liquid or powder moved
+/// aside: gases move in a sweep of their own after what falls, so it still takes its own
+/// turn, and its reactions run where it was put (design 0035, D1). Fire that water falls
+/// or flows into goes out there, rather than being carried up through the pool.
+///
+/// A cell already marked, such as a gas a reaction has just made, is marked again where it
+/// goes: the marks are cleared by where they were made, and one left where its cell has
+/// gone would never be cleared, so the cell would never move again.
 void World::Impl::swap(int x, int y, int tx, int ty, detail::Chunk &visiting)
 {
     if (is_terrain(at(x, y)) != is_terrain(at(tx, ty))) {
@@ -151,7 +160,10 @@ void World::Impl::swap(int x, int y, int tx, int ty, detail::Chunk &visiting)
         chunk_of(tx, ty).terrain_changed = true;
     }
     std::swap(at(x, y), at(tx, ty));
-    mark_moved(x, y, visiting);
+    const bool gas_aside = compiled.def(at(x, y).material).state == State::gas
+            && compiled.def(at(tx, ty).material).state != State::gas;
+    if (!gas_aside || (at(x, y).flags & detail::moved_flag) != 0)
+        mark_moved(x, y, visiting);
     mark_moved(tx, ty, visiting);
     changed(x, y);
     changed(tx, ty);
