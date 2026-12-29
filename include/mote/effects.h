@@ -94,6 +94,16 @@ struct EffectPart;
 /// `through`, nor, until it has been out of them, those of the body that played it.
 struct ProjectilePart
 {
+    // Declared here and defaulted below EffectPart: `trail` holds parts, which aren't
+    // complete yet, and libstdc++ in C++20 would otherwise instantiate the vector's
+    // constexpr destructor as soon as EffectPart's variant asks about this type.
+    ProjectilePart();
+    ProjectilePart(const ProjectilePart &);
+    ProjectilePart(ProjectilePart &&) noexcept;
+    ProjectilePart &operator=(const ProjectilePart &);
+    ProjectilePart &operator=(ProjectilePart &&) noexcept;
+    ~ProjectilePart();
+
     float speed = 0; ///< Cells a second; 0 takes its effect's.
     float angle = 0;
     float spread = 0;
@@ -126,6 +136,13 @@ struct EffectPart
     int times = 1;
     float chance = 1;
 };
+
+inline ProjectilePart::ProjectilePart() = default;
+inline ProjectilePart::ProjectilePart(const ProjectilePart &) = default;
+inline ProjectilePart::ProjectilePart(ProjectilePart &&) noexcept = default;
+inline ProjectilePart &ProjectilePart::operator=(const ProjectilePart &) = default;
+inline ProjectilePart &ProjectilePart::operator=(ProjectilePart &&) noexcept = default;
+inline ProjectilePart::~ProjectilePart() = default;
 
 /// An effect (D2): parts, run by the world.
 struct EffectDef
