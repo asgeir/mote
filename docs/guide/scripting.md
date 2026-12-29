@@ -35,7 +35,7 @@ on the loop's thread:
 |------|------|
 | `on_start()` | Once, when the scripts first load, before the game's `on_start` |
 | `on_tick()` | After each tick of the world, before the game's `on_tick` |
-| `on_event(e)` | For each input event, before the game's `on_event`. `e.type` is `"mouse_down"`, `"mouse_up"`, `"mouse_move"`, `"key_down"` or `"key_up"`; `e.x` and `e.y` are in cells, `e.button` is 1, 2 or 3, and `e.key` is the key's name, as SDL gives it (`"R"`, `"Space"`) |
+| `on_event(e)` | For each input event, before the game's `on_event`. `e.type` is `"mouse_down"`, `"mouse_up"`, `"mouse_move"`, `"key_down"` or `"key_up"`; `e.x` and `e.y` are in cells, `e.button` is 1, 2 or 3, and `e.key` is the key's name, as SDL gives it (`"R"`, `"Space"`). A press that a panel takes doesn't come; a release always does. For what the player does, read [actions](#input) in `on_tick` instead |
 | `on_hit(e)` | For each impact of a watched body in the last tick, after the tick and before `on_tick` (design 0009). `e.body` is the watched body, `e.other` the body it hit or 0 for the terrain, `e.x` and `e.y` where, and `e.speed` how fast, in cells a second |
 | `on_trigger(e)` | For each change in a trigger volume in the last tick, after `on_hit` and before `on_tick` (design 0039). `e.trigger` is the trigger, and `e.type` is `"enter"`, `"leave"`, `"filled"` or `"emptied"`; `e.body` is the body that entered or left, and `e.count` the count that filled or emptied it |
 | `on_animation(e)` | For each frame with an event that a character's animation showed in the last tick, and each `once` animation that ended, after `on_effect` and before `on_tick` (design 0043). `e.type` is `"event"` or `"end"`; `e.body` is the character, `e.animation` the animation's name, and an event has `e.event`, its name |
@@ -562,6 +562,75 @@ camera:look({ saturation = 0.8, tint = { r = 0.9, g = 0.95, b = 1.05 },
 
 The camera moves once a frame, not once a tick, so it doesn't change the world: a
 script may read it, but what a tick does shouldn't depend on it.
+
+## Input
+
+The `input` table is what the player does, as **actions**
+([design 0045](../design/0045-input-as-actions.md)): the game names them, binds keys,
+mouse buttons and a gamepad's controls to each, and asks each tick whether one is down.
+Define them before the first tick, at the top of `main.lua` or in `on_start`:
+
+```lua
+input.define({
+    walk = { axis = true, bind = { "key:A-", "key:D", "pad:left_x", "pad:dpad_left-",
+                                   "pad:dpad_right" } },
+    jump = { bind = { "key:Space", "pad:south" } },
+    throw = { bind = { "key:Q", "pad:right_trigger" }, dead_zone = 0.5 },
+})
+```
+
+An action is a button unless it is marked `axis`. Its `dead_zone` (0.2) is how far a
+stick or trigger must go before it counts; past it, the value is scaled so that the dead
+zone's edge is 0. Defining an action again replaces it and keeps the others. A binding
+that can't be read fails, saying why.
+
+**Bindings** are text: a device, a colon and a control.
+
+| Binding | What it is |
+|---|---|
+| `key:Space`, `key:A`, `key:Left` | A key, by SDL's name for it |
+| `mouse:left` | A mouse button: `left`, `middle`, `right`, `x1` or `x2` |
+| `pad:south`, `pad:dpad_left`, `pad:start` | A gamepad's button, by SDL's name in lower case. Buttons are named by place: `south` is Xbox's A and PlayStation's cross |
+| `pad:left_x`, `pad:right_trigger` | A gamepad's axis: `left_x`, `left_y`, `right_x`, `right_y`, `left_trigger` or `right_trigger`. A stick's y is positive downwards |
+
+A trailing `-` or `+` takes half of an axis: `pad:left_y+` is the left stick pushed
+down, which can drive a button. On an axis action, a key or button with `-` pushes it to
+-1, and without, to 1. An axis's value is the strongest push each way, added: holding A
+and D together gives 0.
+
+**Reading them,** in `on_tick` or anything it calls:
+
+| Call | What it gives |
+|---|---|
+| `input.down(name)` | Whether the action is down at this tick's start |
+| `input.pressed(name)` | Whether it went down since the last tick |
+| `input.released(name)` | Whether it went up since the last tick |
+| `input.value(name)` | An axis's value, -1 to 1; a button's is 0 or 1 |
+| `input.bind(name, bindings)` | Replaces the action's bindings |
+| `input.bindings(name)` | Its bindings, as a list of text |
+| `input.listen()` | The next control pressed, as a binding, or nil until there is one. That press reaches no action. `input.listen(false)` stops listening |
+| `input.pads()` | The gamepads connected, by name |
+
+An action's name that isn't defined fails, so a misspelt one doesn't quietly read as
+never pressed. Outside a tick, in `on_event` or `on_ui`, the calls give what the last
+tick saw.
+
+Each tick takes what came since the one before, first, before the world steps. A press
+is seen by exactly one tick: if a frame has no tick, it waits for the next; if a frame
+has two, only the first sees it. A key pressed and let go between two ticks is both
+pressed and released on the next, without being down. While the loop is paused, nothing
+is taken. While a panel has the keyboard or the mouse, a press doesn't reach the
+actions, but a release always does: a key held into a text field is let go.
+
+**Gamepads.** Every gamepad connected drives the actions, as one player: the strongest
+push of any wins. SDL knows most gamepads; for one it doesn't, put SDL's
+`gamecontrollerdb.txt` in the scripts folder. A gamepad unplugged lets go of what it
+held.
+
+**Rebinding.** To let the player choose a key, call `input.listen()` each tick until it
+gives a binding, then `input.bind`. The bindings last until the game quits: to keep them
+through a reload, keep them in the [`keep` table](#the-keep-table) and bind them again in
+`on_reload`.
 
 ## Sound
 

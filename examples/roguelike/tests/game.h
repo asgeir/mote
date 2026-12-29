@@ -1,7 +1,7 @@
 #pragma once
 
-// The roguelike as its tests drive it: its own scripts, through the keys and the pointer,
-// in a mote::Simulation, without a window.
+// The roguelike as its tests drive it: its own scripts, through the keys (its actions'
+// bindings, design 0045) and the pointer, in a mote::Simulation, without a window.
 
 #include "materials.h"
 
@@ -32,8 +32,14 @@ public:
         REQUIRE(m_simulation.start());
     }
 
-    void press(const std::string &key) { key_event(mote::Event::Type::key_down, key); }
-    void release(const std::string &key) { key_event(mote::Event::Type::key_up, key); }
+    /// A key, which the next tick's actions see (design 0045, D4).
+    void press(const std::string &key) { m_simulation.input().key(key, true); }
+    void release(const std::string &key) { m_simulation.input().key(key, false); }
+    /// M, which the game reads raw, as a key event.
+    void key_event(mote::Event::Type type, const std::string &key)
+    {
+        m_simulation.event(mote::Event{ .type = type, .key = key });
+    }
 
     /// The stairs down, and their trigger volume (design 0039), brought to the player, and a
     /// tick for the trigger to find them there.
@@ -95,11 +101,6 @@ public:
     }
 
 private:
-    void key_event(mote::Event::Type type, const std::string &key)
-    {
-        m_simulation.event(mote::Event{ .type = type, .key = key });
-    }
-
     mote::Simulation m_simulation;
 };
 

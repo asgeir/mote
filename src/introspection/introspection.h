@@ -10,6 +10,7 @@
 namespace mote {
 
 class Camera;
+class Input;
 class Scripts;
 class Sound;
 class Window;
@@ -36,6 +37,9 @@ public:
     /// The object `sound` (design 0044, D9): its buses, what plays, and the music. `sound`
     /// must outlive the Introspection.
     void show(Sound &sound);
+    /// The object `input` (design 0045, D9): the actions, the pads, and methods that hold
+    /// an action for some ticks. `input` must outlive the Introspection.
+    void show(Input &input);
     /// Gives Sonde's input tools the window (design 0007): the surface "window", in
     /// points, and "world", in cells through `mapping`. Their events go onto SDL's queue.
     /// Their screenshots are the window as shown and the whole world at a pixel a cell,

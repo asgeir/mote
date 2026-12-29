@@ -2,6 +2,7 @@
 
 #include "scripting/keep.h"
 #include "scripting/lua_camera.h"
+#include "scripting/lua_input.h"
 #include "scripting/lua_sound.h"
 
 #include <mote/sound.h>
@@ -353,10 +354,12 @@ struct Scripts::State
     sol::state lua;
 };
 
-Scripts::Scripts(World &world, Camera &camera, Sound &sound, std::filesystem::path folder)
+Scripts::Scripts(World &world, Camera &camera, Sound &sound, Input &input,
+                 std::filesystem::path folder)
     : m_world(world),
       m_camera(camera),
       m_sound(sound),
+      m_input(input),
       m_folder(std::move(folder)),
       m_ui(std::make_unique<UiFrame>())
 {
@@ -393,6 +396,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     // Definitions are read again from their files when next named (design 0044, D6).
     m_sound.forget_definitions();
     bind_sound(sol::state_view(L), m_sound, m_folder);
+    bind_input(sol::state_view(L), m_input);
     bind_light(sol::state_view(L), m_world);
     // What the old state kept, before main.lua runs (design 0010, D3).
     if (!copy_keep(old != nullptr ? old->lua.lua_state() : nullptr, L, error)) {

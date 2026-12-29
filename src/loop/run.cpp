@@ -9,6 +9,7 @@
 #include "loop/point_to_cell.h"
 #include "render/renderer.h"
 #include "scripting/scripts.h"
+#include "loop/sdl_input.h"
 #include "loop/simulation_impl.h"
 #include "render/window.h"
 #include "world/world_access.h"
@@ -217,7 +218,9 @@ bool to_event(const SDL_Event &in, const PointToCell &mapping, Event &out)
         return true;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        if (io.WantCaptureKeyboard)
+        // A release always comes through, so that a key held into a panel is let go
+        // (design 0045, D8).
+        if (io.WantCaptureKeyboard && in.type == SDL_EVENT_KEY_DOWN)
             return false;
         out.type = in.type == SDL_EVENT_KEY_DOWN ? Event::Type::key_down : Event::Type::key_up;
         out.key = SDL_GetKeyName(in.key.key);
@@ -251,6 +254,21 @@ void dispatch(const Event &event, Simulation &simulation, Game &game)
     }
     simulation.event(event);
     game.on_event(event);
+}
+
+/// An SDL event, to the effects editor, the actions (design 0045) and the hooks. What
+/// the editor takes, the actions see only the releases of (D8).
+void handle(const SDL_Event &in, EffectsEditor &editor, const PointToCell &mapping,
+            SdlInput &sdl_input, Simulation &simulation, Game &game)
+{
+    const bool taken = editor.take(in, mapping);
+    const ImGuiIO &io = ImGui::GetIO();
+    sdl_input.handle(in, taken || io.WantCaptureKeyboard, taken || io.WantCaptureMouse);
+    if (taken)
+        return;
+    Event event;
+    if (to_event(in, mapping, event))
+        dispatch(event, simulation, game);
 }
 
 /// The renderer's images Sonde's screenshots read back (designs 0019, 0020, 0026, 0027,
@@ -290,13 +308,15 @@ void overlays(const World &world, const LoopState &state, const PointToCell &map
 }
 
 /// The simulation's sound, moved to a device, or left silent in memory if none opens
-/// (design 0044, D8), and shown to Sonde. Updated once a frame, after the ticks.
+/// (design 0044, D8), and shown to Sonde, with the actions (design 0045). Updated once a
+/// frame, after the ticks.
 Sound &open_sound(Simulation &simulation, Introspection &introspection)
 {
     Sound &sound = simulation.sound();
     if (!sound.open_device())
         (void)std::fprintf(stderr, "mote: no sound: %s\n", sound.device_error().c_str());
     introspection.show(sound);
+    introspection.show(simulation.input()); // design 0045, D9
     return sound;
 }
 
@@ -320,6 +340,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     Window window(
             { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
     WorldRenderer renderer(window.device(), window.format());
+    SdlInput sdl_input(simulation.input(), scripts.folder()); // design 0045
     renderer.set_folder(scripts.folder()); // the backdrops' pictures (design 0042, D5)
     std::uint64_t reloads = 0;
     watch_readbacks(window, renderer);
@@ -361,11 +382,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         window.poll_readbacks();
         introspection.pump();
         const bool open = window.poll_events([&](const SDL_Event &in) {
-            if (editor.take(in, mapping))
-                return;
-            Event event;
-            if (to_event(in, mapping, event))
-                dispatch(event, simulation, game);
+            handle(in, editor, mapping, sdl_input, simulation, game);
         });
         if (!open)
             break;

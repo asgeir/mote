@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0045: input as actions" (2026-12-29) |
 | **Related** | [0003](0003-the-pixel-grid.md) (the loop, and the fixed tick), [0006](0006-scripting.md) (`on_event`, and F5 before it), [0007](0007-input-from-sonde.md) (Sonde's input, pushed onto SDL's queue), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0041](0041-an-effects-editor.md) (a panel that takes the keyboard), [0044](0044-sound.md) (an engine object, a Lua global and a Sonde object, as here) |
 
 ## Summary
@@ -303,6 +304,39 @@ that the next ticks see, so `pressed` and `released` come out as they would from
   a menu. The roguelike has one context. A game with menus can define its menu's
   actions apart and read only those while the menu is open.
 
+## Implementation notes
+
+All in "Implement design 0045: input as actions" (2026-12-29).
+
+- **Taken before the world steps.** The design says the input is taken before the
+  scripts' `on_tick`. It is taken first of all in `Simulation::step()`, before the world
+  steps, so `on_hit`, `on_trigger`, `on_effect` and `on_animation` see the same actions
+  as `on_tick`.
+- **Gamepads start in the loop, not the window.** The design has the window start
+  `SDL_INIT_GAMEPAD` with video. It is started by `SdlInput`
+  (`src/loop/sdl_input.cpp`), which hands SDL's events to the `Input` and holds the
+  pads it opened, so that a window opened for a test or a tool doesn't open gamepads.
+  If the subsystem won't start, the game runs without gamepads and says so.
+- **`input.listen(false)` stops listening.** D7 has no way to give up waiting for a
+  press, as a rebinding screen's Cancel would. In C++ it is `Input::stop_listening()`.
+- **What listening takes.** A key, mouse button or pad button is taken as it goes down;
+  an axis as it passes a half, with the side, as `pad:right_x-`. The release that
+  follows reaches the actions, which see no change.
+- **A release always comes to `on_event` too.** D8 fixes it for actions; `to_event` in
+  `src/loop/run.cpp` now drops only a key's press while a panel has the keyboard, so a
+  game still on `on_event` gets the release as well.
+- **Through Sonde:** with D held in the showcase, `input.down("walk")` was true; after a
+  click into the effects editor's name field and D let go there, it was false; and A
+  pressed in the field left it false. Clicking a panel with no text field doesn't make
+  Dear ImGui want the keyboard, so the roguelike's own panel doesn't show this.
+- **The roguelike** needed three actions the design's list doesn't name: `climb`, W, Up
+  or the left stick up, apart from `jump`, so that the way up takes the stick but a
+  jump doesn't; `aim_x` and `aim_y`, the right stick, for the aim; and `slot_1` to
+  `slot_9`. A key held from one floor to the next would jump or dive on arrival, now
+  that held keys are read rather than their presses: the actions held when the player
+  changes floor are ignored until let go. The roguelike's tests ran a tick after each
+  press where they checked its effect at once, since a press now waits for a tick.
+
 ## Open questions
 
 - Should the engine's panel show the actions and their state, as it shows the buses'
@@ -314,5 +348,6 @@ that the next ticks see, so `pressed` and `released` come out as they would from
 
 - `src/loop/run.cpp`: `to_event`, where a release is dropped behind a panel, and the
   loop's frame and ticks.
-- `examples/roguelike/scripts/main.lua`: `on_event`, `game.held` and `any()`.
+- `examples/roguelike/scripts/main.lua`: `on_event`, `game.held` and `any()`, as they
+  were before this design.
 - [docs/roadmap.md](../roadmap.md): saving to disk and a game's own interface, in Later.

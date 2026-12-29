@@ -129,11 +129,13 @@ TEST_CASE("the deepest floor has the amulet where its stairs would be, and no st
     game.run(30);
     game.press("G");
     game.release("G");
+    game.run(1); // the tick that takes the press (design 0045, D4)
     CHECK(game.lua("game.message") == "You pick up the amulet (5).");
     CHECK(game.lua("(next(game.amulets))") == "nil");
     game.press("5");
     game.press("E");
     game.release("E");
+    game.run(1);
     CHECK(game.lua("game.pack[5].class") == "amulet");
     game.press("Q");
     game.release("Q");

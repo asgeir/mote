@@ -6,6 +6,7 @@
 #include "render/window.h"
 
 #include <mote/camera.h>
+#include <mote/input.h>
 #include <mote/sound.h>
 #include <mote/world.h>
 
@@ -673,6 +674,57 @@ Sonde::PortObject sound_object(Sound &sound)
     return object;
 }
 
+/// The actions (design 0045, D9): the gamepads connected, a row for each action, and
+/// methods that hold an action down, or an axis at a value, for some ticks, in place of a
+/// gamepad, which Sonde can't send.
+Sonde::PortObject input_object(Input &input)
+{
+    Sonde::PortObject object{ "mote::Input", "input", [&input] {
+                                 std::string pads;
+                                 for (const std::string &pad : input.pads())
+                                     pads += (pads.empty() ? "" : ", ") + pad;
+                                 return Sonde::Values{
+                                     { "actions",
+                                       static_cast<std::int64_t>(input.actions().size()) },
+                                     { "pads", pads },
+                                 };
+                             } };
+    object.rows = [&input](int first, int n) -> std::optional<Sonde::PortRows> {
+        const std::vector<Input::State> states = input.states();
+        Sonde::PortRows rows{ static_cast<int>(states.size()),
+                              { "name", "kind", "bindings", "down", "value" } };
+        for (int i = first; i < first + n && i < static_cast<int>(states.size()); ++i) {
+            const Input::State &s = states[static_cast<std::size_t>(i)];
+            std::string bindings;
+            for (const std::string &b : s.bindings)
+                bindings += (bindings.empty() ? "" : " ") + b;
+            char value[32];
+            std::snprintf(value, sizeof value, "%.2f", static_cast<double>(s.value));
+            rows.rows.push_back({ { s.name, s.axis ? "axis" : "button", bindings,
+                                    s.down ? "yes" : "no", value } });
+        }
+        return rows;
+    };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "press",
+          { "action", "ticks" },
+          [&input](Args a) {
+              input.hold(string_argument(a, "action"), 1,
+                         static_cast<int>(int_argument(a, "ticks")));
+              return Sonde::Value(true);
+          } },
+        { "push",
+          { "action", "value", "ticks" },
+          [&input](Args a) {
+              input.hold(string_argument(a, "action"), float_argument(a, "value"),
+                         static_cast<int>(int_argument(a, "ticks")));
+              return Sonde::Value(true);
+          } },
+    };
+    return object;
+}
+
 /// The scripts (design 0006, D10 and D11): their state, and methods to reload them and
 /// to run Lua in them.
 Sonde::PortObject lua(Scripts &scripts)
@@ -1265,6 +1317,11 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(sight_object(world));
 }
 
+void Introspection::show(Input &input)
+{
+    d->port.addObject(input_object(input));
+}
+
 void Introspection::show(Sound &sound)
 {
     d->port.addObject(sound_object(sound));
@@ -1509,6 +1566,8 @@ bool Introspection::running() const noexcept
 void Introspection::show(World & /*world*/, LoopState & /*state*/, Scripts & /*scripts*/) { }
 
 void Introspection::show(Sound & /*sound*/) { }
+
+void Introspection::show(Input & /*input*/) { }
 
 void Introspection::show(Window & /*window*/, WorldRenderer & /*renderer*/, Camera & /*camera*/,
                          const World & /*world*/, const PointToCell & /*mapping*/)

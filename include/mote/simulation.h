@@ -2,6 +2,7 @@
 
 #include <mote/camera.h>
 #include <mote/game.h>
+#include <mote/input.h>
 #include <mote/materials.h>
 #include <mote/sound.h>
 #include <mote/world.h>
@@ -49,6 +50,10 @@ public:
     /// device; run() updates it once a frame, and a test calls its update().
     Sound &sound() noexcept;
     const Sound &sound() const noexcept;
+    /// The actions (design 0045): run() hands it SDL's input as it comes, and a test hands
+    /// it keys and buttons itself. Each step() takes it first.
+    Input &input() noexcept;
+    const Input &input() const noexcept;
 
     /// Loads main.lua and calls its on_start(). False if there are no scripts, or they
     /// fail; script_status() has the error.
@@ -56,8 +61,8 @@ public:
     /// Loads the scripts again (design 0006, D6), keeping the old ones if the new fail.
     /// False with the error in `error`, if given.
     bool reload(std::string *error = nullptr);
-    /// One tick of the world, then the scripts' on_hit() for each of its hits() (design
-    /// 0009, D3), then their on_tick().
+    /// One tick: the input taken (design 0045, D4), the world stepped, then the scripts'
+    /// on_hit() for each of its hits() (design 0009, D3), then their on_tick().
     void step();
     /// The scripts' on_event().
     void event(const Event &event);
