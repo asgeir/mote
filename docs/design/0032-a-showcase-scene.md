@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0032: a showcase scene" (2026-12-29) |
 | **Related** | [0003](0003-the-pixel-grid.md), [0006](0006-scripting.md), [0016](0016-the-game-loop.md), [0019](0019-the-gpu-renderer-and-the-camera.md), [0020](0020-light-sight-and-memory.md), [0023](0023-how-materials-look.md), [0024](0024-coatings.md), [0025](0025-visual-particles-and-wind.md), [0027](0027-fire-that-holds-together.md), [0028](0028-liquids-that-settle.md), [0031](0031-liquids-and-gases-drawn-as-a-medium.md) |
 
 ## Summary
@@ -216,17 +217,50 @@ how something looks updated its bay.
   in memory only, there is no file format for one, and a load keeps the tick count, so it
   would not replay the same either.
 
+## Implementation notes
+
+All in "Implement design 0032: a showcase scene" (2026-12-29).
+
+- **The light is the first level's daylight, not the dungeon's dark.** With an ambient
+  light of 0.12 and a lamp under each bay's ceiling, everything under something else was
+  in shadow, and water, oil and the bodies in them could hardly be seen. The ambient is
+  0.5, and the lamps stay. The Light bay, with no lamp of its own, is lit by the ambient
+  too, so it shows shadows and colour rather than darkness.
+- **No coatings in the Surfaces bay.** The standard materials have none: coatings are a
+  game's own (design 0024), and the sandbox uses `standard_materials()` as they are. The
+  bay shows relief and rims only.
+- **Fire is kept going by the script.** Embers burn out in two or three seconds, and the
+  standard materials have no lasting coals, as the roguelike's are. The Fire and Steam
+  bays' scripts turn every cell of their beds back to embers each tick.
+- **Acid falls anywhere over the blocks, for fifteen seconds.** At first it fell in one
+  column for thirty: each drop eats one cell, so the drops drilled through the block and
+  the shelf, and leaked into the Bodies bay below.
+- **The same shot twice, to within one level in 255.** Two shots of the Fire bay at tick
+  601, each from a fresh run started paused, differed in 978 pixels of 864,000 (0.11%),
+  by 1 in 255, all in the flames. Their trail is kept from frame to frame, and fades by
+  the frame's own time (design 0027), so a paused frame settles to nearly, not exactly,
+  the same picture. The cells, the light and the sparks, all keyed on the tick, matched.
+  This settles the first open question below.
+- **Steps of 100 ticks.** In the `dev` build a tick of the showcase takes about 40 ms,
+  most of it the light, so a `step` of 600 ticks outlasts Sonde's 5 second wait: Sonde
+  reports it as failed, though it goes on. The guide steps 100 at a time. Two Sonde
+  rough edges came from this: `sonde start` can't pass `--paused`, so the `showcase` app
+  always starts paused, and a call can't wait longer than 5 seconds.
+- **What the showcase found first.** In the Water and oil bay, the water still pokes up
+  into the oil in peaks 4,300 ticks after it was built: two liquids, one over the other,
+  don't settle flat, as design 0028 meant one liquid to. Left for a change of its own.
+
 ## Open questions
 
 - Whether the renderer's own randomness (the specks of 0023 and the particles of 0025) is
-  keyed only on the tick, so that a paused, stepped frame really is the same. To be
-  checked when it is built, by taking the same shot twice and comparing the files.
+  keyed only on the tick, so that a paused, stepped frame really is the same. *Answered*
+  in the implementation notes: all of it is but the flames' trail.
 - Whether a game's C++ should be able to hand its scripts a setting, such as the scene,
-  rather than choosing a scripts folder. A rough edge to record when it is built; the
-  folder works for now.
+  rather than choosing a scripts folder. Recorded in
+  [rough-edges.md](../rough-edges.md); the folder works for now.
 - Whether a game should be able to add its own Sonde objects or methods, so the showcase
-  could have a `showcase` object rather than going through `lua` `run`. Not needed here;
-  worth a rough-edge entry if the `run` route proves awkward.
+  could have a `showcase` object rather than going through `lua` `run`. Not needed: the
+  `run` route worked without trouble.
 
 ## References
 

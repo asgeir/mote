@@ -7,6 +7,11 @@
       "run": ["build/dev/examples/sandbox/mote-sandbox"],
       "local": "mote-sandbox-{instance}"
     },
+    "showcase": {
+      "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-sandbox"],
+      "run": ["build/dev/examples/sandbox/mote-sandbox", "--scene", "showcase", "--paused"],
+      "local": "mote-showcase-{instance}"
+    },
     "roguelike": {
       "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-roguelike"],
       "run": ["build/dev/examples/roguelike/mote-roguelike"],

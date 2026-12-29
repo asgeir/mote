@@ -1,11 +1,17 @@
 // The material sandbox (milestones 1 and 2): paint the standard materials into a stone
 // basin and watch them settle, burn and dissolve; drop boxes and balls of the solids and
 // watch them fall, float, burn and break. The engine's panel pauses and steps the world.
+// The showcase scene (design 0032) has eight bays instead of the basin, each set up to
+// show one thing the engine does; its script in showcase/ builds them.
 //
-//     mote-sandbox [--frames N] [--seed S]
+//     mote-sandbox [--scene basin|showcase] [--paused] [--frames N] [--seed S]
+//                  [--scripts DIR]
 //
+//     --scene S    the empty basin (by default), or the showcase
+//     --paused     start paused, to step the ticks through Sonde
 //     --frames N   quit after N frames, for a scripted run
 //     --seed S     the world's seed (1 by default)
+//     --scripts D  run the scripts in D, not the scene's own
 //
 // Left button paints the chosen material, drops a box or a ball of it, or pushes the body
 // under the pointer up, by the chosen tool; right button carves.
@@ -46,30 +52,66 @@ std::uint64_t number(std::string_view option, const char *text, bool allow_zero)
     return n;
 }
 
-mote::RunConfig parse(int argc, char *const *argv)
+struct Options
 {
-    // The scripts' source folder, so an edit takes effect at F5 with no build (design
-    // 0006, D9).
-    mote::RunConfig config{ .title = "Mote sandbox",
-                            .name = "mote-sandbox",
-                            .scripts = MOTE_SANDBOX_SCRIPTS };
+    mote::RunConfig config;
+    bool showcase = false;
+};
+
+/// What an option that takes a value is missing, when it comes last.
+std::string_view needs(std::string_view option)
+{
+    if (option == "--scripts")
+        return " needs a folder";
+    if (option == "--scene")
+        return " needs basin or showcase";
+    return " needs a number";
+}
+
+/// Whether --scene names the showcase; the basin otherwise.
+bool showcase_scene(std::string_view scene)
+{
+    if (scene != "basin" && scene != "showcase")
+        usage("--scene takes basin or showcase, not \"" + std::string(scene) + "\"");
+    return scene == "showcase";
+}
+
+Options parse(int argc, char *const *argv)
+{
+    Options options{ .config = { .title = "Mote sandbox", .name = "mote-sandbox" } };
+    mote::RunConfig &config = options.config;
+    std::string scripts;
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
-        if (option != "--frames" && option != "--seed" && option != "--scripts")
-            usage("unknown argument \"" + std::string(option) + "\"");
-        if (i + 1 == argc) {
-            usage(std::string(option)
-                  + (option == "--scripts" ? " needs a folder" : " needs a number"));
+        if (option == "--paused") {
+            config.paused = true;
+            continue;
         }
-        if (option == "--frames") {
-            config.frame_limit = number(option, argv[++i], false);
+        if (option != "--frames" && option != "--seed" && option != "--scripts"
+            && option != "--scene")
+            usage("unknown argument \"" + std::string(option) + "\"");
+        if (i + 1 == argc)
+            usage(std::string(option) + std::string(needs(option)));
+        const char *value = argv[++i];
+        if (option == "--scene") {
+            options.showcase = showcase_scene(value);
+        } else if (option == "--frames") {
+            config.frame_limit = number(option, value, false);
         } else if (option == "--seed") {
-            config.seed = number(option, argv[++i], true);
+            config.seed = number(option, value, true);
         } else {
-            config.scripts = argv[++i];
+            scripts = value;
         }
     }
-    return config;
+    // The scripts' source folder, so an edit takes effect at F5 with no build (design
+    // 0006, D9). The scene's scripts build it: a game's C++ can't hand its scripts a
+    // setting, so the scene is chosen by the folder (design 0032, D2).
+    if (scripts.empty())
+        scripts = options.showcase ? MOTE_SANDBOX_SHOWCASE : MOTE_SANDBOX_SCRIPTS;
+    config.scripts = scripts;
+    if (options.showcase)
+        config.title = "Mote showcase";
+    return options;
 }
 
 enum class Tool { paint, box, ball, push };
@@ -91,15 +133,19 @@ const char *tool_hint(Tool tool)
 class Sandbox : public mote::Game
 {
 public:
+    explicit Sandbox(bool showcase) : m_showcase(showcase) { }
+
     void on_start(mote::World &world) override
     {
+        m_material = world.materials().id("sand");
+        if (m_showcase) // its script builds it
+            return;
         const mote::MaterialId stone = world.materials().id("stone");
         const int w = world.width();
         const int h = world.height();
         world.fill_rect(0, h - 8, w - 1, h - 1, stone);
         world.fill_rect(0, h / 3, 7, h - 1, stone);
         world.fill_rect(w - 8, h / 3, w - 1, h - 1, stone);
-        m_material = world.materials().id("sand");
     }
 
     void on_event(const mote::Event &event) override
@@ -160,7 +206,7 @@ public:
         ImGui::Text("(%d, %d): %s", m_x, m_y, materials[world.material_at(m_x, m_y)].name.c_str());
         if (const auto body = world.body(world.body_at(m_x, m_y)))
             ImGui::Text("a body of %zu cells, %s", body->cells, body->awake ? "awake" : "asleep");
-        if (ImGui::Button("Clear")) {
+        if (!m_showcase && ImGui::Button("Clear")) {
             world.clear();
             on_start(world);
         }
@@ -187,6 +233,7 @@ private:
         }
     }
 
+    bool m_showcase;
     mote::MaterialId m_material = 1;
     Tool m_tool = Tool::paint;
     std::string m_problem;
@@ -202,16 +249,17 @@ private:
 
 int main(int argc, char *const *argv)
 {
-    mote::RunConfig config;
+    Options options;
     try {
-        config = parse(argc, argv);
+        options = parse(argc, argv);
     } catch (const Usage &wrong) {
         (void)std::fprintf(
                 stderr,
-                "mote-sandbox: %s\nusage: mote-sandbox [--frames N] [--seed S] [--scripts DIR]\n",
+                "mote-sandbox: %s\nusage: mote-sandbox [--scene basin|showcase] [--paused] "
+                "[--frames N] [--seed S] [--scripts DIR]\n",
                 wrong.what());
         return 2;
     }
-    Sandbox sandbox;
-    return mote::run(sandbox, mote::standard_materials(), config);
+    Sandbox sandbox(options.showcase);
+    return mote::run(sandbox, mote::standard_materials(), options.config);
 }

@@ -87,6 +87,15 @@ sand on the pointer; press B to drop a wooden cart. Edit the script and press F5
 change takes effect, and the world stays. `--scripts DIR` runs another folder of scripts.
 [scripting.md](scripting.md) describes the Lua API.
 
+**The showcase** ([design 0032](../design/0032-a-showcase-scene.md)) is the sandbox's
+second scene: `mote-sandbox --scene showcase`. In place of the basin it has eight bays in
+two storeys, each set up to show one thing the engine does: water and oil, fire, burning,
+acid, steam, surfaces, light and bodies. Keys 1 to 8 frame a bay, `[` and `]` step
+through them, 0 shows the whole scene, and Backspace builds it again; the "Showcase"
+panel has the same as buttons. Its scripts are in `examples/sandbox/showcase/`, and the
+sandbox's tools work in it too. A change to how something looks or moves adds a bay or
+changes one, and its pull request shows the bay before and after.
+
 The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example game
 (designs 0008 to 0014). Its first level tries the player's moves and tools:
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; Down or
@@ -129,6 +138,28 @@ sonde call object_invoke '{"object":"sim_stats","method":"step_once"}'
 sonde call object_invoke '{"object":"world_debug","method":"count_material","args":[320,200,40,"acid"]}'
 sonde marks --legs tick.start,tick.grid_done --for 3
 ```
+
+**The same shot twice.** The world's randomness is keyed on its seed and its tick, so a
+fresh run, started paused and stepped to the same tick, draws the same picture.
+`sonde start --app showcase` runs the showcase that way (`--scene showcase --paused`).
+The `step` method runs many ticks in one call; in the `dev` build, keep each call to 100
+ticks or fewer, or it outlasts Sonde's 5 second wait. Then frame a bay and take the shot:
+
+```bash
+sonde start --app showcase
+for i in 1 2 3 4 5 6; do
+  sonde --app showcase call object_invoke '{"object":"sim_stats","method":"step","args":{"ticks":100}}'
+done
+sonde --app showcase call object_invoke '{"object":"lua","method":"run","args":{"code":"return showcase.go(\"Fire\")"}}'
+sonde --app showcase call object_invoke '{"object":"sim_stats","method":"step","args":{"ticks":1}}'
+sonde --app showcase call window_screenshot '{"window":"render.scene","maxSize":1200}'
+```
+
+The tick after the camera moves draws the bay framed. Two such shots of the Fire bay,
+each from a fresh start, differed in 978 pixels of 864,000, by 1 level in 255, all in the
+flames: their trail fades by the frame's own time (design 0027), not by the tick.
+Everything else matched. A start clears `.sonde/state/showcase/images/`, so copy a shot
+out before starting again.
 
 Bodies:
 

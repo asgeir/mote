@@ -8,6 +8,12 @@ changelog and the design documents keep it.
 
 ## Now
 
+- A showcase scene: a second scene of the sandbox, eight bays that each show one thing
+  the engine does, with a camera stop each, and a run that starts paused and steps
+  through Sonde, so a shot can be taken twice the same ([design
+  0032](design/0032-a-showcase-scene.md)). Done: "Implement design 0032: a showcase
+  scene" (2026-12-29). It found that oil over water doesn't settle flat; see the
+  design's implementation notes.
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design
@@ -71,10 +77,6 @@ changelog and the design documents keep it.
 
 ## Next
 
-- A showcase scene: a second scene of the sandbox, eight bays that each show one thing
-  the engine does, with a camera stop each, and a run that starts paused and steps
-  through Sonde, so a shot can be taken twice the same ([design
-  0032](design/0032-a-showcase-scene.md)). Accepted; not started.
 
 ## Later
 

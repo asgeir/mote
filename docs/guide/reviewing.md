@@ -86,6 +86,9 @@ Not every item applies to every change.
 - [ ] The guides the change touches are updated in the same change.
 - [ ] The change keeps [the stability rule](../../AGENTS.md#rules).
 - [ ] New code that looks odd says why, in a comment or a design document.
+- [ ] A change to how something looks or moves adds or changes its bay in the sandbox's
+      showcase, and the pull request shows the bay before and after, taken as
+      [developing.md](developing.md) says ([design 0032](../design/0032-a-showcase-scene.md)).
 
 ## Problems we have actually hit
 

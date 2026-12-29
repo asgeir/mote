@@ -240,6 +240,13 @@ What changed in each release of Mote. The design documents in
   it, and the surfaces `render.scene` and `render.glow` show the picture before its last
   pass and its glow. In the roguelike, each floor down is darker and colder, and
   remembered in blue-grey, and the potion of darkvision brightens the picture in green.
+- The showcase ([design 0032](docs/design/0032-a-showcase-scene.md)): `mote-sandbox
+  --scene showcase`, eight bays in two storeys that each show one thing the engine does,
+  each framed by a key, built by a Lua script in `examples/sandbox/showcase/`. A second
+  Sonde app, `showcase`, starts it paused.
+- `RunConfig::paused` starts the loop paused, and the sandbox's `--paused` sets it; the
+  Sonde object `sim_stats` has a method `step {ticks}`, which runs that many ticks in one
+  call. A fresh run started paused and stepped to a tick draws the same shot each time.
 
 ### Changed
 
