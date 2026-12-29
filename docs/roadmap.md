@@ -104,7 +104,9 @@ changelog and the design documents keep it.
 
 ## Next
 
-Nothing yet.
+- Trigger volumes: areas that tell the scripts when a body or character enters or
+  leaves them, and when a material fills them or drains from them, for traps and
+  scripted events ([design 0039](design/0039-trigger-volumes.md)). Accepted; next to implement.
 
 ## Later
 
@@ -122,6 +124,14 @@ Each needs a design document of its own.
   are drawn and stored (images from files need a new dependency, as design 0023 noted),
   how they become cells, and the Lua API. Look first at how Aseprite's tags and Godot's AnimatedSprite2D name and time
   frames, and at how Noita animates its characters over the grid.
+- **Effects:** spells, explosions and the like, as Noita's trailer shows them: a
+  projectile that leaves a trail of material, an explosion that carves the terrain,
+  throws cells, lights and pushes bodies. An effect is put together from what the world
+  already has (cells in flight, visual particles, light, carving, impulses, materials),
+  not a third kind of particle, and is kept as data in a Lua file, so a reload picks it
+  up. Two designs: the effects and their format first, then an editor in the engine's
+  panel that saves that format. Starts with the maintainer's list of what effects must
+  be able to express.
 - **Sound:** sound as part of the game, as light is: noise that spreads through the grid
   and round corners, which monsters hear (footsteps, a breaking potion, an explosion),
   and the sound the player hears. Starts with a discussion of the requirements, after
