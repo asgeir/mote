@@ -175,6 +175,14 @@ Each needs a design document of its own.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
+- **Resource bundles:** a game shipped as an archive of its scripts, sounds, music and
+  pictures, rather than a folder of loose files, each entry stored as it is or
+  compressed (LZ4, or zstd, for the design to weigh), and read through one place that
+  also reads a folder while developing. The engine reads files in few places now: the
+  scripts and definitions by `std::ifstream` and a listing of the folder, sounds by
+  `MIX_LoadAudio`, and backdrops by `SDL_LoadPNG`. PhysicsFS and plain zip are prior art
+  to weigh against an archive of Mote's own. Ogg and PNG are compressed already, so the
+  gain is in the scripts, the definitions and the WAVs.
 - **Temperature:** heat in the grid that spreads through materials and changes them, so
   ice melts, water freezes and boils, metal glows and melts, and lava cools into rock as
   it gives its heat away, as in The Powder Toy and Noita. Materials now change only by
