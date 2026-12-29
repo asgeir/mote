@@ -100,6 +100,8 @@ public:
         return static_cast<int>(n);
     }
 
+    bool nil(int i) const { return m_args[i].get_type() == sol::type::lua_nil; }
+
     std::string string(int i, const char *name) const
     {
         const sol::object value = m_args[i];
@@ -306,6 +308,11 @@ sol::object character_table(sol::this_state state, const World &world, const Cha
     t["throttle"] = c.throttle;
     t["on_ground"] = c.on_ground;
     t["submerged"] = c.submerged;
+    t["facing"] = c.facing;
+    if (!c.animation.empty()) {
+        t["animation"] = c.animation;
+        t["frame"] = c.frame;
+    }
     return t;
 }
 
@@ -324,6 +331,12 @@ CharacterDef character_def(const World &world, const Arguments &a, const sol::ta
     def.max_speed = static_cast<float>(a.field(t, "max_speed", 1e6, def.max_speed));
     def.jump_speed = static_cast<float>(a.field(t, "jump_speed", 1e6, def.jump_speed));
     def.air_steer = static_cast<float>(a.field(t, "air_steer", 1, def.air_steer));
+    const sol::object look = t["look"];
+    if (look.get_type() != sol::type::lua_nil) {
+        if (look.get_type() != sol::type::string)
+            a.fail("def.look must be a look's name");
+        def.look = look.as<std::string>();
+    }
     return def;
 }
 
@@ -340,6 +353,7 @@ void bind_particles(sol::table &t, World *w);
 void bind_sight(sol::table &t, World *w);
 void bind_triggers(sol::table &t, World *w);
 void bind_effects(sol::table &t, World *w);
+void bind_characters(sol::table &t, World *w);
 
 } // namespace
 
@@ -442,24 +456,7 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
                        return w->push_body(id, ix, iy);
                    }));
 
-    // Characters (design 0008, D5).
-    t.set_function("spawn_character", bound("world.spawn_character", 3, [w](A a, S) {
-                       const int x = a.integer(0, "x");
-                       const int y = a.integer(1, "y");
-                       const CharacterDef def = character_def(*w, a, a.table(2, "def"));
-                       return id_number(a.guard([&] { return w->spawn_character(x, y, def); }));
-                   }));
-    t.set_function("steer", bound("world.steer", 4, [w](A a, S) {
-                       const BodyId id = a.body(0, "id");
-                       const auto throttle = static_cast<float>(a.number(1, "throttle", 1));
-                       return w->steer(id, throttle, a.boolean(2, "jump"), a.boolean(3, "dive"));
-                   }));
-    t.set_function("character", bound("world.character", 1, [w](A a, S state) -> sol::object {
-                       const std::optional<CharacterState> c = w->character(a.body(0, "id"));
-                       if (!c)
-                           return sol::lua_nil;
-                       return character_table(state, *w, *c);
-                   }));
+    bind_characters(t, w);
     bind_tools(t, w);
     bind_sight(t, w);
     bind_triggers(t, w);
@@ -939,6 +936,204 @@ EffectId effect_id(const Arguments &a, int i)
     if (std::floor(n) != n || n < 0)
         a.fail("id must be an effect's id: a whole number");
     return EffectId{ static_cast<std::uint32_t>(n) };
+}
+
+/// world.define_look's table (design 0043, D3): frames as rows of characters with a legend
+/// of materials, and animations over them by name. Frames and animations are kept in the
+/// order of their names, so a look doesn't depend on the order Lua walks a table in.
+class LookReader
+{
+public:
+    LookReader(const Arguments &a, const World &world) : m_a(a), m_world(world) { }
+
+    LookDef read(const sol::table &t) const
+    {
+        only(t, { "width", "height", "legend", "frames", "animations" }, "def");
+        LookDef def;
+        def.width = m_a.whole_field(t, "width", 0);
+        def.height = m_a.whole_field(t, "height", 0);
+        if (def.width < 1 || def.height < 1 || def.width > 256 || def.height > 256)
+            m_a.fail("def.width and def.height must be from 1 to 256");
+        const sol::table legend = table(t["legend"], "def.legend");
+        for (const auto &[name, rows] : sorted(table(t["frames"], "def.frames"), "def.frames"))
+            def.frames.push_back(frame(name, rows, legend, def));
+        for (const auto &[name, value] :
+             sorted(table(t["animations"], "def.animations"), "def.animations")) {
+            def.animations.push_back(animation(name, value));
+        }
+        return def;
+    }
+
+private:
+    const Arguments &m_a;
+    const World &m_world;
+
+    sol::table table(const sol::object &value, const std::string &where) const
+    {
+        if (value.get_type() != sol::type::table)
+            m_a.fail(where + " must be a table");
+        return value.as<sol::table>();
+    }
+
+    void only(const sol::table &t, std::initializer_list<std::string_view> known,
+              const std::string &where) const
+    {
+        for (const auto &[key, value] : t) {
+            const std::string name =
+                    key.get_type() == sol::type::string ? key.as<std::string>() : "";
+            if (std::ranges::find(known, name) == known.end()) {
+                std::string problem = where;
+                problem += " has no field \"" + name + "\"";
+                m_a.fail(problem);
+            }
+        }
+    }
+
+    /// A table's entries by name, in the order of the names.
+    std::vector<std::pair<std::string, sol::object>> sorted(const sol::table &t,
+                                                            const std::string &where) const
+    {
+        std::vector<std::pair<std::string, sol::object>> out;
+        for (const auto &[key, value] : t) {
+            if (key.get_type() != sol::type::string)
+                m_a.fail(where + " must be keyed by name");
+            out.emplace_back(key.as<std::string>(), value);
+        }
+        std::ranges::sort(out, { }, &std::pair<std::string, sol::object>::first);
+        return out;
+    }
+
+    LookFrame frame(const std::string &name, const sol::object &value, const sol::table &legend,
+                    const LookDef &def) const
+    {
+        const std::string where = "frame \"" + name + "\"";
+        const sol::table rows = table(value, where);
+        if (std::cmp_not_equal(rows.size(), def.height)) {
+            m_a.fail(where + " has " + std::to_string(rows.size()) + " rows, not "
+                     + std::to_string(def.height));
+        }
+        LookFrame frame{ name,
+                         std::vector<MaterialId>(static_cast<std::size_t>(def.width)
+                                                 * static_cast<std::size_t>(def.height)) };
+        for (int y = 0; y < def.height; ++y) {
+            const sol::object row = rows[y + 1];
+            const std::string at = where + " row " + std::to_string(y + 1);
+            if (row.get_type() != sol::type::string)
+                m_a.fail(at + " must be a string");
+            const std::string text = row.as<std::string>();
+            if (std::cmp_not_equal(text.size(), def.width)) {
+                m_a.fail(at + " is " + std::to_string(text.size()) + " wide, not "
+                         + std::to_string(def.width));
+            }
+            for (int x = 0; x < def.width; ++x) {
+                const char c = text[static_cast<std::size_t>(x)];
+                if (c == ' ')
+                    continue;
+                const sol::object material = legend[std::string(1, c)];
+                if (material.get_type() != sol::type::string) {
+                    m_a.fail(at + " has \"" + std::string(1, c)
+                             + "\", which the legend doesn't name");
+                }
+                frame.cells[static_cast<std::size_t>(y * def.width + x)] =
+                        m_a.material(m_world, material.as<std::string>());
+            }
+        }
+        return frame;
+    }
+
+    LookAnimation animation(const std::string &name, const sol::object &value) const
+    {
+        const std::string where = "animation \"" + name + "\"";
+        const sol::table t = table(value, where);
+        only(t, { "frames", "ticks", "stride", "play" }, where);
+        LookAnimation animation;
+        animation.name = name;
+        animation.ticks = m_a.whole_field(t, "ticks", animation.ticks);
+        animation.stride = static_cast<float>(m_a.field(t, "stride", 1e6, 0));
+        const sol::object play = t["play"];
+        if (play.get_type() != sol::type::lua_nil) {
+            const std::string how =
+                    play.get_type() == sol::type::string ? play.as<std::string>() : "";
+            if (how == "loop") {
+                animation.play = Playback::loop;
+            } else if (how == "ping_pong") {
+                animation.play = Playback::ping_pong;
+            } else if (how == "once") {
+                animation.play = Playback::once;
+            } else {
+                m_a.fail(where + R"(: play must be "loop", "ping_pong" or "once")");
+            }
+        }
+        const sol::table frames = table(t["frames"], where + ".frames");
+        for (std::size_t i = 1; i <= frames.size(); ++i) {
+            const sol::object step = frames[i];
+            if (step.get_type() == sol::type::string) {
+                animation.frames.push_back({ step.as<std::string>(), 0, { } });
+                continue;
+            }
+            const std::string at = where + " frame " + std::to_string(i);
+            const sol::table s = table(step, at);
+            const sol::object frame = s[1];
+            if (frame.get_type() != sol::type::string)
+                m_a.fail(at + " must start with a frame's name");
+            const sol::object event = s["event"];
+            if (event.get_type() != sol::type::lua_nil && event.get_type() != sol::type::string)
+                m_a.fail(at + ": event must be a name");
+            animation.frames.push_back({ frame.as<std::string>(), m_a.whole_field(s, "ticks", 0),
+                                         event.get_type() == sol::type::string
+                                                 ? event.as<std::string>()
+                                                 : std::string() });
+        }
+        return animation;
+    }
+};
+
+/// Characters (design 0008, D5), and their looks (design 0043).
+void bind_characters(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("spawn_character", bound("world.spawn_character", 3, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const CharacterDef def = character_def(*w, a, a.table(2, "def"));
+                       return id_number(a.guard([&] { return w->spawn_character(x, y, def); }));
+                   }));
+    t.set_function("steer", bound("world.steer", 4, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const auto throttle = static_cast<float>(a.number(1, "throttle", 1));
+                       return w->steer(id, throttle, a.boolean(2, "jump"), a.boolean(3, "dive"));
+                   }));
+    t.set_function("character", bound("world.character", 1, [w](A a, S state) -> sol::object {
+                       const std::optional<CharacterState> c = w->character(a.body(0, "id"));
+                       if (!c)
+                           return sol::lua_nil;
+                       return character_table(state, *w, *c);
+                   }));
+    // Looks (design 0043).
+    t.set_function("define_look", bound("world.define_look", 2, [w](A a, S) {
+                       const std::string name = a.string(0, "name");
+                       if (name.empty())
+                           a.fail("name must not be empty");
+                       LookDef def = LookReader(a, *w).read(a.table(1, "def"));
+                       a.guard([&] { w->define_look(name, std::move(def)); });
+                   }));
+    t.set_function("animate", bound_between("world.animate", 1, 2, [w](A a, S, int count) {
+                       const BodyId id = a.body(0, "id");
+                       if (count < 2 || a.nil(1))
+                           return w->animate(id, "");
+                       const std::string name = a.string(1, "name");
+                       if (name.empty())
+                           a.fail("name must not be empty; nil gives the engine its choice back");
+                       return w->animate(id, name);
+                   }));
+    t.set_function("face", bound("world.face", 2, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const int dir = a.integer(1, "dir");
+                       if (dir != 1 && dir != -1)
+                           a.fail("dir must be 1 or -1");
+                       return w->face(id, dir);
+                   }));
 }
 
 /// Effects (design 0040).

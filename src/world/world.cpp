@@ -684,6 +684,7 @@ void World::clear()
     d->fired.clear();
     d->plays.clear();
     d->effect_events.clear();
+    d->animation_events.clear(); // design 0043: the looks stay
     for (detail::Chunk &chunk : d->chunks) {
         chunk.next = detail::Rect{ };
         chunk.terrain_changed = true;

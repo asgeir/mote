@@ -3,6 +3,7 @@
 #include <mote/effects.h>
 #include <mote/ids.h>
 #include <mote/light.h>
+#include <mote/looks.h>
 #include <mote/materials.h>
 #include <mote/sight.h>
 
@@ -79,6 +80,8 @@ struct CharacterDef
     float jump_speed = 55;
     /// The fraction of its ground force it has in the air.
     float air_steer = 0.3f;
+    /// Its look's name (design 0043), or empty to be drawn as its capsule's cells.
+    std::string look = { };
 };
 
 /// How a character stands and moves, in cells and cells a second.
@@ -94,6 +97,10 @@ struct CharacterState
     /// The cells beside its cells at its last stamp (design 0009, D2), counted by
     /// material, in the order of their ids; air and its own cells left out.
     std::vector<std::pair<MaterialId, std::uint32_t>> touching;
+    /// Its animation and the name of the frame it shows (design 0043); empty without a look.
+    std::string animation;
+    std::string frame;
+    int facing = 1; ///< 1 to the right, -1 to the left.
 };
 
 /// A watched body's impact (design 0009, D3): Box2D's hit event, in cells.
@@ -361,8 +368,10 @@ public:
 
     /// A character (design 0008), the middle of its feet at (x, y): it stands on the
     /// ground whose top row is y. Its id is a body's: body() and push_body() take it.
-    /// Throws std::invalid_argument for a material that isn't solid, or a shape whose
-    /// capsule doesn't fit over its legs, and std::out_of_range for an unknown material.
+    /// Throws std::invalid_argument for a material that isn't solid, a shape whose
+    /// capsule doesn't fit over its legs, a look that isn't defined, or one whose width
+    /// and the capsule's aren't both odd or both even (design 0043, D7); and
+    /// std::out_of_range for an unknown material.
     BodyId spawn_character(int x, int y, const CharacterDef &def);
     /// The character's input from the next tick on, until steered again: `throttle` from
     /// -1 (left) to 1 (right), whether to jump, on the ground, or to swim up, in liquid,
@@ -373,6 +382,29 @@ public:
     std::optional<CharacterState> character(BodyId id) const;
     /// Each character, in an order that depends only on the world.
     void for_each_character(const std::function<void(BodyId, const CharacterState &)> &f) const;
+
+    /// Looks (design 0043): a character's frames, swapped into its cells before each stamp.
+    /// Keeps a look by name, replacing one of that name; a character keeps the look it was
+    /// made with. A clear or a load keeps the definitions. Throws std::invalid_argument for
+    /// an empty name, a size out of range, a frame of the wrong size or with no cells, a
+    /// name used twice, a step naming no frame, or no `stand`; and std::out_of_range for a
+    /// cell that isn't a material, or std::invalid_argument for one that isn't solid.
+    void define_look(std::string_view name, LookDef def);
+    /// The definition of that name, or none. Defining that name again frees it.
+    const LookDef *look_def(std::string_view name) const;
+    /// The names of the definitions, in order.
+    std::vector<std::string> look_names() const;
+    /// Plays the character's animation of that name over the engine's choice, from its
+    /// first frame (D5): a `once` one until it ends, others until animated again; an empty
+    /// name gives the choice back to the engine. False if the id isn't a character's with
+    /// a look, or its look has no such animation.
+    bool animate(BodyId id, std::string_view name);
+    /// Turns the character to the right (`dir` > 0) or left (< 0) (D6). False if the id
+    /// isn't a character's, or `dir` is 0.
+    bool face(BodyId id, int dir);
+    /// What the characters' animations did in the last tick: frames' events and `once`
+    /// animations' ends, by character in an order that depends only on the world.
+    std::span<const AnimationEvent> animation_events() const noexcept;
 
     /// Reports the body's impacts at `speed` cells a second or faster in hits(), or stops
     /// reporting them at 0 (design 0009, D3). A body that breaks keeps the watch on its

@@ -56,11 +56,14 @@ struct Capsule
     float radius;
 };
 
-Capsule capsule_of(const CharacterDef &def)
+/// Its capsule, where its capsule's box of cells sits at (ox, oy) in its body's grid.
+Capsule capsule_of(const CharacterDef &def, int ox = 0, int oy = 0)
 {
     const float r = 0.5f * static_cast<float>(def.width);
-    const float cx = r;
-    return { vec(cx, r), vec(cx, static_cast<float>(def.height - def.step) - r), r };
+    const float cx = r + static_cast<float>(ox);
+    const float top = r + static_cast<float>(oy);
+    const float bottom = static_cast<float>(def.height - def.step + oy) - r;
+    return { vec(cx, top), vec(cx, bottom), r };
 }
 
 /// A ray cast down from the capsule: the nearest hit that isn't the character itself.
@@ -118,11 +121,20 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
                                     "its air_steer from 0 to 1");
     }
 
-    // Its cells: the capsule's, then legs a cell in from each side.
+    // Its look's frames, in a box as big as the frames and the capsule, both centred along
+    // its bottom (design 0043, D7).
+    const std::shared_ptr<const detail::Look> look = look_of(def);
+    const int box_width = look != nullptr ? std::max(def.width, look->def.width) : def.width;
+    const int box_height = look != nullptr ? std::max(def.height, look->def.height) : def.height;
+    const int ox = (box_width - def.width) / 2;
+    const int oy = box_height - def.height;
+
+    // Its cells: the capsule's, then legs a cell in from each side. They give it its mass
+    // and its shape, as without a look; the look's frames take their place after.
     const Capsule capsule = capsule_of(def);
-    const int x0 = x - def.width / 2;
-    const int y0 = y - def.height;
-    std::vector<Cell> local(static_cast<std::size_t>(def.width * def.height));
+    const int x0 = x - def.width / 2 - ox;
+    const int y0 = y - box_height;
+    std::vector<Cell> local(static_cast<std::size_t>(box_width * box_height));
     for (int j = 0; j < def.height; ++j) {
         for (int i = 0; i < def.width; ++i) {
             const float px = static_cast<float>(i) + 0.5f;
@@ -137,26 +149,33 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
                 in = def.width < 4 || (i > 0 && i < def.width - 1);
             }
             if (in) {
-                local[static_cast<std::size_t>(j * def.width + i)] =
-                        new_cell(x0 + i, y0 + j, def.material);
+                local[static_cast<std::size_t>((j + oy) * box_width + i + ox)] =
+                        new_cell(x0 + ox + i, y0 + oy + j, def.material);
             }
         }
     }
 
     const std::uint32_t id = next_id++;
     const std::uint32_t slot = create_body(
-            id, def.width, def.height, std::move(local),
+            id, box_width, box_height, std::move(local),
             b2WorldTransform{ vec(static_cast<float>(x0), static_cast<float>(y0)), b2Rot_identity },
             vec(0, 0), 0.0f);
-    make_character(slot, def);
+    make_character(slot, def, ox, oy);
+    Character &character = *bodies[slot].character;
+    character.last_x = b2Body_GetWorldCenter(bodies[slot].b2).x;
+    if (look != nullptr) {
+        character.animated = animated(look, box_width, box_height, x0, y0);
+        animate(slot, character); // its first frame, from the start
+    }
     stamp(slot);
     return BodyId{ id };
 }
 
-void World::Impl::make_character(std::uint32_t slot, const CharacterDef &def)
+void World::Impl::make_character(std::uint32_t slot, const CharacterDef &def, int offset_x,
+                                 int offset_y)
 {
     Body &body = bodies[slot];
-    const Capsule capsule = capsule_of(def);
+    const Capsule capsule = capsule_of(def, offset_x, offset_y);
 
     // The capsule in place of the cells' outline, without friction: the joints move it.
     // Its mass stays its cells' (design 0005, D4): locking its rotation recomputes the
@@ -201,6 +220,10 @@ void World::Impl::make_character(std::uint32_t slot, const CharacterDef &def)
     body.character = std::make_unique<Character>();
     Character &character = *body.character;
     character.def = def;
+    character.offset_x = offset_x;
+    character.offset_y = offset_y;
+    character.mass = mass;
+    character.capsule_cells = body.count;
     b2MoverJointDef mover = b2DefaultMoverJointDef();
     mover.maxVelocityForce = vec(0, 0);
     mover.base.bodyIdA = anchor;
@@ -320,7 +343,7 @@ void World::Impl::steer(Body &body, Character &c)
     }
 
     // Reach further while on the ground, so the spring finds the ground down a step.
-    const Capsule capsule = capsule_of(c.def);
+    const Capsule capsule = capsule_of(c.def, c.offset_x, c.offset_y);
     const float rest = capsule.radius + static_cast<float>(c.def.step);
     const float reach = c.on_ground ? rest + static_cast<float>(c.def.step) : rest;
     const RayHit hit = probe(physics, body.b2, capsule, reach, c.throttle);
@@ -436,6 +459,15 @@ CharacterState state_of(const Body &body)
     state.on_ground = body.character->on_ground && body.character->walkable;
     state.submerged = body.submerged;
     state.touching = body.character->touching;
+    state.facing = body.character->facing;
+    if (const auto &animated = body.character->animated; animated && animated->animation >= 0) {
+        const detail::Look &look = *animated->look;
+        state.animation = look.def.animations[static_cast<std::size_t>(animated->animation)].name;
+        const detail::Look::Animation &a =
+                look.animations[static_cast<std::size_t>(animated->animation)];
+        const int frame = a.steps[static_cast<std::size_t>(animated->step)].frame;
+        state.frame = look.def.frames[static_cast<std::size_t>(frame)].name;
+    }
     return state;
 }
 

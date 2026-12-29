@@ -108,7 +108,9 @@ TEST_CASE("the sword kills a monster, which breaks into its cells", "[roguelike]
     const std::string goblin = spawn(game, "goblin", 42);
     game.run(5);
     game.lua("game.creatures[" + goblin + "].health = 15");
-    const std::string cells = game.lua("world.body(" + goblin + ").cells");
+    // Its cells as it dies: a look's frames hold more or fewer (design 0043).
+    game.lua("local creatures = require('creatures') local die = creatures.die "
+             "creatures.die = function(g, id, m) dying = world.body(id).cells die(g, id, m) end");
     const double gx = game.number("world.character(" + goblin + ").x");
     game.point(static_cast<float>(gx), 336.0f);
     game.press("F");
@@ -117,13 +119,15 @@ TEST_CASE("the sword kills a monster, which breaks into its cells", "[roguelike]
     CHECK(game.lua("game.creatures[" + goblin + "]") == "nil");
     CHECK(game.lua("world.body(" + goblin + ")") == "nil");
     CHECK(game.lua("game.message") == "You kill the goblin.");
-    // Its cells fly off, and land, every one: the loose flesh in the world.
+    // Its cells fly off, and land, every one: the loose cells of a goblin's look's
+    // materials in the world (design 0043).
     REQUIRE(game.run_until(
             [&](const auto &) { return game.simulation().world().particle_count() == 0; }, 600));
     CHECK(game.lua("(function() local n = 0 for y = 0, world.height() - 1 do "
-                   "for x = 0, world.width() - 1 do if world.material_at(x, y) == 'flesh' "
+                   "for x = 0, world.width() - 1 do local m = world.material_at(x, y) "
+                   "if (m == 'goblin skin' or m == 'leather' or m == 'eye') "
                    "and world.body_at(x, y) == 0 then n = n + 1 end end end return n end)()")
-          == cells);
+          == game.lua("dying"));
 }
 
 TEST_CASE("a swing hurts a monster once", "[roguelike][monsters]")

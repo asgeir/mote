@@ -135,8 +135,10 @@ void World::load(const Saved &saved)
         const std::uint32_t slot = d->create_body(
                 saved_body.id, saved_body.width, saved_body.height, saved_body.cells,
                 saved_body.where, saved_body.velocity, saved_body.spin, saved_body.slot);
-        if (saved_body.character)
-            d->make_character(slot, saved_body.character->def);
+        if (saved_body.character) {
+            d->make_character(slot, saved_body.character->def, saved_body.character->offset_x,
+                              saved_body.character->offset_y);
+        }
         Body &body = d->bodies[slot];
         body.stamped = saved_body.stamped;
         body.was = saved_body.was;
@@ -153,6 +155,8 @@ void World::load(const Saved &saved)
             character = *saved_body.character;
             character.mover = mover;
             character.pogo = pogo;
+            // Its capsule's, not its frame's cells' (design 0043).
+            b2Body_SetMassData(body.b2, character.mass);
         } else {
             b2Body_SetAwake(body.b2, saved_body.awake);
         }
@@ -168,6 +172,7 @@ void World::load(const Saved &saved)
     d->fired.clear();
     d->plays.clear();
     d->effect_events.clear();
+    d->animation_events.clear();
     d->lighting.lights = data.lights;
     d->lighting.next_id = std::max(d->lighting.next_id, data.next_light);
     d->lighting.ambient = data.ambient;

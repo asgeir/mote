@@ -138,6 +138,16 @@ bool overlaps(const b2AABB &a, const b2AABB &b)
             && a.lowerBound.y <= b.upperBound.y && b.lowerBound.y <= a.upperBound.y;
 }
 
+/// A character's frames hold other cells than its capsule, whose mass it keeps: scaled by
+/// this, their buoyancy is the capsule's, so a look doesn't change how it floats (design
+/// 0043). 1 for any other body.
+float buoyancy_scale(const detail::Body &body)
+{
+    if (body.character == nullptr || !body.character->animated || body.count == 0)
+        return 1.0f;
+    return static_cast<float>(body.character->capsule_cells) / static_cast<float>(body.count);
+}
+
 } // namespace
 
 // ---- The tick (design 0005, D2) ----
@@ -155,6 +165,7 @@ void World::Impl::step()
     collect_hits();
     MOTE_MARK("tick.box2d_done", tick);
     step_particles();
+    animate_characters(); // their frames, in their cells before the stamp (design 0043)
     stamp_bodies();
     MOTE_MARK("tick.stamp_done", tick);
     step_effects(); // design 0040: on the stamped world, before the triggers look
@@ -860,6 +871,7 @@ void World::Impl::buoy(std::uint32_t slot, int x0, int y0, int x1, int y1)
     Body &body = bodies[slot];
     std::size_t submerged = 0;
     float densest = 0;
+    const float scale = buoyancy_scale(body);
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1;) {
             if (detail::slot_of(at(x, y)) != slot) {
@@ -883,7 +895,7 @@ void World::Impl::buoy(std::uint32_t slot, int x0, int y0, int x1, int y1)
             densest = std::fmax(densest, density);
             const int run = end - start + 1;
             submerged += static_cast<std::size_t>(run);
-            const float force = density * detail::gravity * static_cast<float>(run);
+            const float force = density * detail::gravity * static_cast<float>(run) * scale;
             b2Body_ApplyForce(
                     body.b2, vec(0.0f, -force),
                     vec(0.5f * static_cast<float>(start + end + 1), static_cast<float>(y) + 0.5f),

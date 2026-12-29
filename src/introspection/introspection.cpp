@@ -308,6 +308,18 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
               }
               return Sonde::Value(text);
           } },
+        // Looks (design 0043, D8): play a character's animation, as world.animate does; an
+        // empty name gives the choice back to the engine.
+        { "animate",
+          { "id", "name" },
+          [&world](Args a) {
+              const auto &value = argument(a, "name").variant();
+              const auto *name = std::get_if<std::string>(&value);
+              if (name == nullptr)
+                  throw std::invalid_argument("\"name\" must be an animation's name, or empty");
+              const int id = int_argument(a, "id");
+              return Sonde::Value(world.animate(BodyId{ static_cast<std::uint32_t>(id) }, *name));
+          } },
         { "paint_back",
           { "x0", "y0", "x1", "y1", "material" },
           [&world](Args a) {
@@ -555,7 +567,7 @@ Sonde::PortObject characters(World &world)
     object.rows = [&world, count](int first, int n) -> std::optional<Sonde::PortRows> {
         Sonde::PortRows rows{ count(),
                               { "id", "x", "y", "vx", "vy", "throttle", "on_ground", "submerged",
-                                "touching" } };
+                                "touching", "animation", "frame", "facing" } };
         // What it touches (design 0009, D8), as "water 12, oil 3".
         const auto touching = [&world](const CharacterState &c) {
             std::string text;
@@ -577,7 +589,8 @@ Sonde::PortObject characters(World &world)
                 rows.rows.push_back(
                         { { std::to_string(static_cast<std::uint32_t>(id)), number(c.x),
                             number(c.y), number(c.vx), number(c.vy), number(c.throttle),
-                            c.on_ground ? "yes" : "no", number(c.submerged), touching(c) } });
+                            c.on_ground ? "yes" : "no", number(c.submerged), touching(c),
+                            c.animation, c.frame, c.facing > 0 ? "right" : "left" } });
             ++i;
         });
         return rows;
@@ -1105,7 +1118,8 @@ Introspection::Introspection(std::string name, std::string version)
             "how they move, and whether each is a character. characters' table lists the "
             "characters: where they are, how they move, their input (throttle, from -1 to 1), "
             "whether they stand on ground they can walk on, the fraction of their cells "
-            "in liquid, and the cells they touch, counted by material. sim_stats' hits counts "
+            "in liquid, the cells they touch, counted by material, and, for one with a look, "
+            "its animation and frame, and which way it faces. sim_stats' hits counts "
             "the last tick's impacts of the bodies the scripts watch. lua shows the game's Lua "
             "scripts: whether they are loaded, how "
             "often they were reloaded, and their errors; its method reload loads them again "

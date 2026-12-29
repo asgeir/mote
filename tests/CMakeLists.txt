@@ -8,6 +8,7 @@ add_executable(mote-tests
     test_bodies.cpp
     test_camera.cpp
     test_characters.cpp
+    test_looks.cpp
     test_introspection.cpp
     test_light.cpp
     test_materials.cpp

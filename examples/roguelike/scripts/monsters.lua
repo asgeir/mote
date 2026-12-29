@@ -18,14 +18,15 @@ monsters.sword = 20 -- what a sword's hit takes
 monsters.kinds = {
     rat = {
         name = "rat",
-        def = { material = "flesh", width = 4, height = 6, step = 2, max_speed = 70, jump_speed = 45 },
+        def = { material = "flesh", width = 4, height = 6, step = 2, max_speed = 70, jump_speed = 45,
+                look = "rat" },
         side = "monsters", sleeps = true,
         health = 10, reach = 2, harm = 3, sight = 120, darkvision = 40, flee = 5, drop = 10,
         mind = { goals = { "kill", "survive", "rest" }, actions = { "chase", "bite", "flee", "wander" } },
     },
     goblin = {
         name = "goblin",
-        def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 45 },
+        def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 45, look = "goblin" },
         side = "monsters", sleeps = true, gold = 10,
         health = 30, reach = 3, harm = 8, sight = 160, darkvision = 100, flee = 0, drop = 14,
         gathers = true,
@@ -36,7 +37,8 @@ monsters.kinds = {
     },
     slime = {
         name = "acid slime",
-        def = { material = "slime", width = 6, height = 8, step = 2, max_speed = 20, jump_speed = 30 },
+        def = { material = "slime", width = 6, height = 8, step = 2, max_speed = 20, jump_speed = 30,
+                look = "slime" },
         side = "monsters", sleeps = true,
         health = 25, reach = 2, stain = "acid", sight = 80, darkvision = 24, flee = 0, drop = 6,
         ignores = { acid = true }, spills = "acid",

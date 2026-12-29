@@ -48,6 +48,7 @@ local player = {
     width = 6,
     height = 16,
     step = 4,
+    look = "player", -- looks/player.lua (design 0043)
 }
 creatures.player = player
 
@@ -169,6 +170,7 @@ function on_start()
     -- The effects, each a file in effects/ (designs 0040 and 0041): again at each
     -- reload, so a changed or saved file is used at once.
     world.load_effects()
+    world.load_looks() -- the characters' looks, each a file in looks/ (design 0043)
     -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
     for depth = 0, amulet.depth do
         world.forget(saved(depth))
@@ -199,6 +201,7 @@ end
 
 function on_reload()
     world.load_effects()
+    world.load_looks() -- for the characters made from now on
     if game.stairs and not game.stairs_at then
         mark_stairs() -- a run from before the stairs were triggers
     end
@@ -408,7 +411,11 @@ function on_event(e)
         elseif e.key == "T" then
             game.message = people.talk(game)
         elseif e.key == "F" then
-            game.swing = sword.start(game.swing, aim())
+            -- The swing's cut starts on its "hit" frame (on_animation).
+            if not game.swing or game.swing.tick >= sword.ticks then
+                game.aim = aim()
+                world.animate(game.player, "attack")
+            end
         elseif picks[e.key] then
             game.chosen = picks[e.key]
         elseif e.key == "G" then
@@ -445,6 +452,14 @@ function on_effect(e)
         camera:shake(0.6)
     elseif e.type == "hit" and e.name == "fire_bolt" and e.body ~= 0 then
         creatures.hurt(game, e.body, 4, game.player)
+    end
+end
+
+-- What the looks tell the game (design 0043, D8): the player's sword cuts from its swing's
+-- "hit" frame, toward where it aimed when F was pressed.
+function on_animation(e)
+    if e.type == "event" and e.event == "hit" and e.body == game.player and alive() then
+        game.swing = sword.start(game.swing, game.aim or aim())
     end
 end
 

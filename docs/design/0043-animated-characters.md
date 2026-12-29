@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0043: animated characters" (2026-12-29) |
 | **Related** | [0005](0005-rigid-bodies.md) (pixel bodies and their stamp), [0008](0008-the-player.md) (characters: a capsule of cells, moved by Box2D's mover), [0013](0013-monsters.md) (the monsters' kinds), [0040](0040-effects.md) (definitions in files of their own, loaded by name) |
 
 ## Summary
@@ -323,3 +324,65 @@ capsule, and says so in the log.
   [SpriteFrames](https://docs.godotengine.org/en/stable/classes/class_spriteframes.html).
 - Noita wiki: [Making a custom enemy](https://noita.wiki.gg/wiki/Modding:_Making_a_custom_enemy),
   [Making a custom spritesheet](https://noita.wiki.gg/wiki/Modding:_Making_a_custom_spritesheet).
+
+## Implementation notes
+
+Implemented in "Implement design 0043: animated characters" (2026-12-29).
+
+- **Where in the tick.** The Design section put the choice and timing in
+  `steer_characters`, before Box2D's step. It runs in a step of its own,
+  `animate_characters`, after the step and before `stamp_bodies`. The walk's distance is
+  then the one walked this tick, and the frame chosen is the one stamped. The tick's
+  marks are unchanged: it falls between `tick.box2d_done` and `tick.stamp_done`.
+- **The body's box.** A character with a look has a box as wide and tall as the larger
+  of its frames and its capsule, with both centred along its bottom. Its capsule's
+  cells are made in that box, as before, to give it its shape and mass; the frame's
+  then take their place. The capsule's offset in the box is kept with the character, so
+  the probe's rays and a load's shape are where they were.
+- **Odd and even widths.** A frame and a capsule whose widths differ by an odd number
+  can't share a middle, and the frame would shift a cell each time it turned. So
+  `spawn_character` refuses one, which the design didn't say.
+- **Its mass after a load.** A load makes the body from its saved cells, the frame's,
+  which gave it another mass. The character keeps its capsule's mass and sets it again
+  after a load. The test "a save keeps a character's animation, and a replay plays the
+  same frames" checks it.
+- **Its buoyancy.** The Design section said a character's buoyancy would be its cells',
+  changing "a little" from frame to frame. It changed more than a little: the
+  roguelike's player has two thin legs where its capsule had four cells across, and with
+  its capsule's mass it floated lower. Two of the roguelike's tests of swimming failed:
+  they want its centre above row 354, and it ended at 363 and 366. Its buoyancy is now scaled by its capsule's count of cells over its
+  frame's, so it floats as its material does. "a look doesn't change how deep a
+  character floats" checks it: without the scale, the test's look floated 0.89 cells
+  higher than its capsule; with it, 0.03.
+- **Counting a shattered character's cells.** The roguelike's test "the sword kills a
+  monster, which breaks into its cells" counted the cells before the swing, and the
+  flesh that landed after. A goblin is now drawn in goblin skin, leather and eye, and
+  its frames hold more or fewer cells, so the test counts those materials, and the
+  cells it had as it died.
+- **A look that has gone.** The Design section said that a load into a world without
+  the look would draw the character as its capsule. The character keeps its look's
+  definition with it, so a save keeps it too, and that case doesn't arise.
+- **Facing for every character.** `CharacterState::facing` is kept for characters with
+  no look too: it costs nothing, and a game may want it.
+- **`world.animate(id, "")`.** In C++ an empty name gives the choice back. In Lua that is
+  `nil`, and an empty string is refused, so a name built wrong isn't taken for "stop".
+- **The next it has.** A look missing an animation uses the next in the order swim,
+  jump, fall, walk, stand, as decided. With no `fall` and a `walk`, a fall shows the
+  walk's frames, so the roguelike's rat names its `leap` for `fall` as well as `jump`;
+  it has no `swim`, and swims with its `jump`.
+- **The loaders.** `world.load_looks()` is `world.load_effects()`'s code with the
+  folder's name as a parameter. The error for a file whose name isn't one now reads "a
+  name is letters, digits and _" for both.
+- **The games.** The roguelike gained five materials to draw in: cloth, leather, eye,
+  goblin skin and fur. Their weight doesn't matter to a character, but they are what
+  flies when one shatters. The player's sword now cuts from its `attack`'s "hit" frame,
+  3 ticks after F, so the event has a use. In the showcase, the walker's ledge put the
+  Bodies bay's ramp, ball and cart in shadow, so a lamp under the ledge lights them.
+- **Checked through Sonde.** In the roguelike, the player walked right from x = 30 with a
+  stride of 3. At x = 43.4, 61.4, 80.7, 100.5, 116.5 and 131.6 it showed walk1, walk3,
+  walk1, walk4, walk1 and walk2: each the frame for (x − 30) / 3 strides. F gave its
+  "hit" at tick 2259 and its end at 2267, 8 ticks later, after which it stood. A goblin,
+  a rat, a slime and an adventurer spawned beside it each showed their look; the goblin
+  turned to face the player and the rat bit it, with no script errors. In the showcase
+  the walker paced between x = 554 and 614, turning at each end, and showed `fall` after
+  each jump.
