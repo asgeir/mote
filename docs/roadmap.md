@@ -115,7 +115,8 @@ changelog and the design documents keep it.
 ## Next
 
 - An editor for effects, in the engine's panel, that saves the format of [design
-  0040](design/0040-effects.md) as a Lua file. A design of its own, not yet drafted.
+  0040](design/0040-effects.md) as a Lua file ([design
+  0041](design/0041-an-effects-editor.md)). Accepted; next to implement.
 
 ## Later
 

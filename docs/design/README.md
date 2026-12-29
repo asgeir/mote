@@ -51,3 +51,4 @@ new one that updates or supersedes it.
 | [0038](0038-bodies-that-break-keep-their-motion.md) | Bodies that break keep their motion | Implemented | 2026-12-29 |
 | [0039](0039-trigger-volumes.md) | Trigger volumes | Implemented | 2026-12-29 |
 | [0040](0040-effects.md) | Effects | Implemented | 2026-12-29 |
+| [0041](0041-an-effects-editor.md) | An effects editor | Accepted | |
