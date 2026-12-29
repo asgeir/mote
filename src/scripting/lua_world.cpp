@@ -355,11 +355,17 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
             "material_at", bound("world.material_at", 2, [w](A a, S) {
                 return w->materials()[w->material_at(a.integer(0, "x"), a.integer(1, "y"))].name;
             }));
-    t.set_function("count", bound("world.count", 4, [w](A a, S) {
-                       return static_cast<double>(w->count(a.integer(0, "x"), a.integer(1, "y"),
-                                                           a.integer(2, "radius"),
-                                                           a.material(*w, 3)));
-                   }));
+    // world.count(material) counts the whole world; world.count(x, y, radius, material)
+    // within a circle.
+    t.set_function("count", [w](S state, const sol::variadic_args &args) {
+        const Arguments a(state, "world.count", args);
+        if (args.size() == 1)
+            return static_cast<double>(w->count(a.material(*w, 0)));
+        if (args.size() != 4)
+            a.fail("takes 1 or 4 arguments, not " + std::to_string(args.size()));
+        return static_cast<double>(w->count(a.integer(0, "x"), a.integer(1, "y"),
+                                            a.integer(2, "radius"), a.material(*w, 3)));
+    });
     t.set_function("spawn_circle", bound("world.spawn_circle", 4, [w](A a, S) {
                        const int x = a.integer(0, "x");
                        const int y = a.integer(1, "y");
