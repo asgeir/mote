@@ -71,6 +71,10 @@ changelog and the design documents keep it.
 
 ## Next
 
+- A showcase scene: a second scene of the sandbox, eight bays that each show one thing
+  the engine does, with a camera stop each, and a run that starts paused and steps
+  through Sonde, so a shot can be taken twice the same ([design
+  0032](design/0032-a-showcase-scene.md)). Accepted; not started.
 
 ## Later
 
