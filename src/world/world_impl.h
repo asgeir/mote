@@ -506,8 +506,8 @@ struct World::Impl
     void spread_light(int ox, int oy, std::uint32_t visible, std::uint32_t mask,
                       std::uint32_t through, const Visit &visit);
     void watch(std::uint32_t slot, float speed);
-    /// A body from its own cells (each island of 4 or more of them), its origin's place
-    /// and its velocity. Returns its slot.
+    /// A body from its own cells (each island of 4 or more of them), its origin's place,
+    /// and the velocity of its centre of mass. Returns its slot.
     std::uint32_t create_body(std::uint32_t id, int piece_width, int piece_height,
                               std::vector<detail::Cell> local, b2WorldTransform where,
                               b2Vec2 velocity, float spin, std::uint32_t wanted = 0);
