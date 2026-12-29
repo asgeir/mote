@@ -49,3 +49,4 @@ new one that updates or supersedes it.
 | [0036](0036-gases-drawn-as-clouds.md) | Gases drawn as clouds | Implemented | 2026-12-29 |
 | [0037](0037-steam-and-smoke-in-a-room.md) | Steam and smoke in a room | Implemented | 2026-12-29 |
 | [0038](0038-bodies-that-break-keep-their-motion.md) | Bodies that break keep their motion | Implemented | 2026-12-29 |
+| [0039](0039-trigger-volumes.md) | Trigger volumes | Accepted | |
