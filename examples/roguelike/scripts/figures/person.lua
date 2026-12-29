@@ -50,7 +50,8 @@ return {
     },
     animations = {
         stand = { frames = { "stand" } },
-        walk = { frames = { "walk1", "walk2", "walk3", "walk2" }, stride = 3 },
+        walk = { frames = { { "walk1", event = "step" }, "walk2", { "walk3", event = "step" }, "walk2" },
+                 stride = 3 },
         jump = { frames = { "jump" } },
         fall = { frames = { "fall" } },
         swim = { frames = { "jump", "stand" }, ticks = 10 },

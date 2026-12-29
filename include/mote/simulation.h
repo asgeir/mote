@@ -3,6 +3,7 @@
 #include <mote/camera.h>
 #include <mote/game.h>
 #include <mote/materials.h>
+#include <mote/sound.h>
 #include <mote/world.h>
 
 #include <cstdint>
@@ -44,6 +45,10 @@ public:
     /// update().
     Camera &camera() noexcept;
     const Camera &camera() const noexcept;
+    /// What the player hears (design 0044): mixed into memory, silent, until run() opens a
+    /// device; run() updates it once a frame, and a test calls its update().
+    Sound &sound() noexcept;
+    const Sound &sound() const noexcept;
 
     /// Loads main.lua and calls its on_start(). False if there are no scripts, or they
     /// fail; script_status() has the error.

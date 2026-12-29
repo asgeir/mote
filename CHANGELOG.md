@@ -7,6 +7,24 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Sound ([design 0044](docs/design/0044-sound.md)): what the player hears, mixed by
+  SDL3_mixer. The global `sound` plays effects with `sound.play(name, opts)`, from a
+  file `sounds/NAME.ogg` or `.wav`, or a definition `sounds/NAME.lua` that picks among
+  files, varies the pitch and limits how many play at once. A sound played at `x` and
+  `y` is panned across the listener and fades out with distance; `sound.listener(x,
+  y)` sets the listener, the camera's centre otherwise. `sound.music(name, { fade = s
+  })` crossfades to a piece from `music/`. Every sound plays on a bus, `master`,
+  `music`, `effects` or one the game makes, and `sound.bus(name, fields, seconds,
+  ease)` eases its `gain` and `low_pass` cutoff. Asks are carried out once a frame; a
+  paused loop pauses all but the music. With no audio device, the game runs silent.
+  In C++, `Simulation::sound()` is the same, mixed into memory for tests. `mote::eased`
+  is public, the curve the camera and the buses ease by.
+- Sonde: a `sound` object, with each bus's `gain`, `low_pass` and `peak`, the music,
+  and a row for each sound playing; and methods `play`, `stop` and `music`.
+- The roguelike has sounds and music, made by `tools/make_sounds.py`: footsteps on its
+  figures' walks (a `step` event), the sword's swing, bites, breaking bottles and
+  blasts, a dungeon piece, and a combat piece while a monster is after the player.
+  Under water, its effects are muffled.
 - Animated characters ([design 0043](docs/design/0043-animated-characters.md)): a
   character's `figure`, defined with `world.define_figure(name, def)` or from the files
   `figures/NAME.lua` with `world.load_figures()`, gives it frames drawn as rows with a legend
@@ -350,6 +368,8 @@ What changed in each release of Mote. The design documents in
   table ([design 0034](docs/design/0034-falling-and-spreading.md), D4).
 
 ### Changed
+
+- Mote needs SDL3_mixer, from vcpkg, built with its own WAV and Ogg Vorbis decoders.
 
 - `world.load_effects()`'s error for a file whose name isn't one now says "a name is
   letters, digits and _", as `world.load_figures()`'s does.

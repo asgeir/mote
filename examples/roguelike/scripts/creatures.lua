@@ -609,6 +609,7 @@ function creatures.bite(game, id, k, target)
     world.push_body(target, sign(you.x - me.x) * b.mass * 40, -b.mass * 20)
     world.face(id, sign(you.x - me.x) >= 0 and 1 or -1)
     world.animate(id, "attack") -- its figure's (design 0043)
+    sound.play("bite", { x = me.x, y = me.y }) -- design 0044
     local verb = k.stain and "burns" or (k.verb or "bites")
     if target == game.player then
         game.message = "The " .. k.name .. " " .. verb .. " you."

@@ -223,6 +223,41 @@ Invoked animate -> false
 
 and the player's row ends `"attack"`, `"strike"`, `"right"`.
 
+Sound ([design 0044](../design/0044-sound.md)): the `sound` object shows whether the mix
+reaches a device, the music, and each bus's `gain`, `low_pass` and `peak`, the loudest
+sample of the last frame, so an agent can see that a sound played without hearing it.
+Its rows are the sounds playing, and `play(name)`, `stop(id, fade)` and `music(name,
+fade)` ask for them. To check sound without making any, start the game with SDL's
+silent driver: `SDL_AUDIO_DRIVER=dummy sonde --app roguelike start`. Just after the
+roguelike started:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"sound","method":"play","args":{"name":"explosion"}}'
+sonde --app roguelike call object_inspect '{"object":"sound"}'
+```
+
+```text
+Invoked play -> 1
+```
+
+and its properties:
+
+```text
+  device = true
+  device_error = ""
+  effects.gain = 1
+  effects.low_pass = 20000
+  effects.peak = 0.6923128962516785
+  master.gain = 1
+  master.low_pass = 20000
+  master.peak = 0.619975209236145
+  music = "dungeon"
+  music.gain = 1
+  music.low_pass = 20000
+  music.peak = 0.13458004593849182
+  playing = 1
+```
+
 The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
 `back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,
 material)` paints it and `coat_back(x, y, coating, amount)` coats it. On a dungeon floor

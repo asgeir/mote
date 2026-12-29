@@ -53,10 +53,11 @@ files = ["*.cpp", "*.h", "*.hpp", "*.cc"]
 stages = []
 
 # Design 0030, D2: the simulation (src/world, bodies, light and base) includes nothing from
-# the renderer, Lua, the loop or Sonde's objects, so it stays headless.
+# the renderer, the sound (design 0044), Lua, the loop or Sonde's objects, so it stays
+# headless.
 [[step]]
 name = "simulation includes"
-run = "if grep -rnE '#include \"(render|scripting|loop|introspection)/' src/world src/bodies src/light src/base; then echo 'the simulation may not include these (design 0030, D2)'; exit 1; fi"
+run = "if grep -rnE '#include \"(render|audio|scripting|loop|introspection)/' src/world src/bodies src/light src/base; then echo 'the simulation may not include these (design 0030, D2)'; exit 1; fi"
 files = ["src/*"]
 stages = ["pre-commit", "pre-push"]
 

@@ -6,6 +6,7 @@
 #include "render/window.h"
 
 #include <mote/camera.h>
+#include <mote/sound.h>
 #include <mote/world.h>
 
 #if MOTE_WITH_SONDE
@@ -598,6 +599,79 @@ Sonde::PortObject characters(World &world)
     return object;
 }
 
+std::string string_argument(const Sonde::Values &arguments, const std::string &name)
+{
+    const auto &value = argument(arguments, name).variant();
+    const auto *text = std::get_if<std::string>(&value);
+    if (text == nullptr)
+        throw std::invalid_argument("\"" + name + "\" must be a string");
+    return *text;
+}
+
+/// What the player hears (design 0044, D9): whether it reaches a device, the music, and
+/// each bus's gain, low-pass and peak as fields named "<bus>.gain" and so on; a row for
+/// each sound playing; and methods to play, stop and change the music.
+Sonde::PortObject sound_object(Sound &sound)
+{
+    Sonde::PortObject object{
+        "mote::Sound", "sound",
+        [&sound] {
+            Sonde::Values v{
+                { "device", sound.has_device() },
+                { "device_error", sound.device_error() },
+                { "music", sound.music() },
+                { "playing", static_cast<std::int64_t>(sound.playing().size()) },
+            };
+            for (const Sound::BusState &b : sound.buses()) {
+                v.emplace(b.name + ".gain", static_cast<double>(b.fields.gain));
+                v.emplace(b.name + ".low_pass", static_cast<double>(b.fields.low_pass));
+                v.emplace(b.name + ".peak", static_cast<double>(b.peak));
+            }
+            return v;
+        }
+    };
+    object.rows = [&sound](int first, int n) -> std::optional<Sonde::PortRows> {
+        const std::vector<Sound::Playing> playing = sound.playing();
+        Sonde::PortRows rows{ static_cast<int>(playing.size()),
+                              { "id", "name", "bus", "gain", "left", "right", "x", "y", "loop" } };
+        const auto number = [](float v) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.2f", static_cast<double>(v));
+            return std::string(text);
+        };
+        for (int i = first; i < first + n && i < static_cast<int>(playing.size()); ++i) {
+            const Sound::Playing &p = playing[static_cast<std::size_t>(i)];
+            rows.rows.push_back({ { std::to_string(p.id), p.name, p.bus, number(p.gain),
+                                    number(p.left), number(p.right), p.at ? number(p.at->x) : "",
+                                    p.at ? number(p.at->y) : "", p.looping ? "yes" : "no" } });
+        }
+        return rows;
+    };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "play",
+          { "name" },
+          [&sound](Args a) {
+              return Sonde::Value(
+                      static_cast<std::int64_t>(sound.play(string_argument(a, "name"))));
+          } },
+        { "stop",
+          { "id", "fade" },
+          [&sound](Args a) {
+              sound.stop(static_cast<std::uint32_t>(int_argument(a, "id")),
+                         float_argument(a, "fade"));
+              return Sonde::Value(true);
+          } },
+        { "music",
+          { "name", "fade" },
+          [&sound](Args a) {
+              sound.music(string_argument(a, "name"), float_argument(a, "fade"));
+              return Sonde::Value(true);
+          } },
+    };
+    return object;
+}
+
 /// The scripts (design 0006, D10 and D11): their state, and methods to reload them and
 /// to run Lua in them.
 Sonde::PortObject lua(Scripts &scripts)
@@ -1171,6 +1245,11 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(sight_object(world));
 }
 
+void Introspection::show(Sound &sound)
+{
+    d->port.addObject(sound_object(sound));
+}
+
 void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera,
                          const World &world, const PointToCell &mapping)
 {
@@ -1403,6 +1482,8 @@ bool Introspection::running() const noexcept
 }
 
 void Introspection::show(World & /*world*/, LoopState & /*state*/, Scripts & /*scripts*/) { }
+
+void Introspection::show(Sound & /*sound*/) { }
 
 void Introspection::show(Window & /*window*/, WorldRenderer & /*renderer*/, Camera & /*camera*/,
                          const World & /*world*/, const PointToCell & /*mapping*/)

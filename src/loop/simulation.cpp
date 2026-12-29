@@ -31,6 +31,16 @@ const Camera &Simulation::camera() const noexcept
     return d->camera;
 }
 
+Sound &Simulation::sound() noexcept
+{
+    return d->sound;
+}
+
+const Sound &Simulation::sound() const noexcept
+{
+    return d->sound;
+}
+
 const World &Simulation::world() const noexcept
 {
     return d->world;

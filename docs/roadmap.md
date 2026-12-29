@@ -8,6 +8,10 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Sound: what the player hears, effects and music on buses whose volume and low-pass
+  the game eases, so combat music starts with a fight and the world is muffled under
+  water, with room for music that changes on the beat and in layers ([design
+  0044](design/0044-sound.md)). Done: "Implement design 0044: sound" (2026-12-29).
 - A showcase scene: a second scene of the sandbox, eight bays that each show one thing
   the engine does, with a camera stop each, and a run that starts paused and steps
   through Sonde, so a shot can be taken twice the same ([design
@@ -130,10 +134,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- **Sound:** what the player hears: sound effects and music on buses whose volume and
-  low-pass the game eases, so combat music can start with a fight and the world be
-  muffled under water, with room for music that changes on the beat and in layers
-  ([design 0044](design/0044-sound.md), accepted).
+Nothing yet: the next is picked from Later.
 
 ## Later
 
