@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Implemented |
 | **Created** | 2026-12-27 |
-| **Updated** | 2026-12-27 |
+| **Updated** | 2026-12-29 |
 | **Implemented in** | "Implement design 0007: input from Sonde" (2026-12-27) |
 | **Updated by** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the surfaces through the camera, and their screenshots) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (Sonde, optional), [0003](0003-the-pixel-grid.md) (the loop and the sandbox's tools), [0006](0006-scripting.md) (F5 and the panel's reload) |
@@ -190,6 +190,16 @@ All in "Implement design 0007: input from Sonde" (2026-12-27).
   screenshot yet to find it.
 - **No unit test:** the surfaces need a window and Sonde, and the `ci` build has
   neither. The checks above are the test.
+- **Text is taken now** (D4), in "Upgrade to Sonde 1.30.2" (2026-12-29): D4 refused it until something in
+  Mote took text, and the effects editor's name field (design 0041) does. `push()`
+  pushes `SDL_EVENT_TEXT_INPUT`, as Sonde 1.30.2's guide shows, and keeps each string,
+  since SDL keeps the pointer and not the text, until no text event is left in SDL's
+  queue. Typed through Sonde, the editor made an effect of the name.
+- **ImGui is given Sonde's pointer** after its SDL3 backend's frame starts, in the same
+  commit: while the window has the keyboard focus and the real mouse is outside it, the
+  backend puts the real cursor's place in each frame, so a click from Sonde could land
+  there. `Introspection::pointer()` is where Sonde's input last put it, and
+  `Window::begin_frame` gives it to ImGui while SDL has no mouse focus.
 
 ## Open questions
 

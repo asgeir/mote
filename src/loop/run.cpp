@@ -388,7 +388,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         state.ticks_last_frame = ticks;
         sound.update(frame_seconds, state.paused, camera.view().centre); // design 0044, D8
 
-        window.begin_frame();
+        window.begin_frame(introspection.pointer());
         engine_panel(world, state, introspection, scripts, sound, editor, window.backend());
         editor.draw(world, scripts, mapping);
         simulation.ui();

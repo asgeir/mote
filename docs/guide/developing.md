@@ -130,7 +130,7 @@ can run side by side. Give the other commands the same `--app` (`sonde --app rog
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
 nine objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
 `effects`, `light`, `sight` and `lua`, and three more once the window is open: `camera`,
-`renderer` and `backdrops`. Sonde 1.30 or later is needed.
+`renderer` and `backdrops`. Sonde 1.30.2 or later is needed.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'

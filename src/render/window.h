@@ -1,10 +1,12 @@
 #pragma once
 
+#include "mote/camera.h"
 #include "render/gpu.h"
 
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -41,7 +43,10 @@ public:
     /// window has been asked to close.
     bool poll_events(const std::function<void(const SDL_Event &)> &handle);
     /// Starts Dear ImGui's frame.
-    void begin_frame();
+    /// Starts ImGui's frame. `pointer`, in points, is where Sonde's input put the pointer
+    /// (design 0007): while the real mouse is outside the window, ImGui's SDL3 backend
+    /// puts the real cursor there each frame, so it is given to ImGui again after that.
+    void begin_frame(std::optional<Vec> pointer = std::nullopt);
     /// Draws and presents a frame: `copy` uploads, in a copy pass; `render` records passes
     /// of its own, for the window's size, before the window's (design 0026, D1); `draw`
     /// draws, in a render pass to the window cleared to the clear colour, and ImGui draws

@@ -1,8 +1,10 @@
 #pragma once
 
 #include "loop/loop_state.h"
+#include "mote/camera.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace mote {
@@ -46,6 +48,9 @@ public:
     void hide_surfaces();
     /// Runs agents' requests, on the loop's thread: once a frame, before anything else.
     void pump();
+    /// Where Sonde's input last put the pointer, in the window's points; none before it
+    /// has, and none without Sonde. For Window::begin_frame.
+    std::optional<Vec> pointer() const;
 
 private:
     struct Private;

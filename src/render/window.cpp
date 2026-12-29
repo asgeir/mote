@@ -189,10 +189,12 @@ void Window::poll_readbacks()
         readback->done();
 }
 
-void Window::begin_frame()
+void Window::begin_frame(std::optional<Vec> pointer)
 {
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+    if (pointer && SDL_GetMouseFocus() == nullptr)
+        ImGui::GetIO().AddMousePosEvent(pointer->x, pointer->y);
     ImGui::NewFrame();
 }
 
