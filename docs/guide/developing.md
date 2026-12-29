@@ -129,8 +129,8 @@ options.
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
 nine objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
-`effects`, `light`, `sight` and `lua`, and two more once the window is open: `camera` and
-`renderer`. Sonde 1.30 or later is needed.
+`effects`, `light`, `sight` and `lua`, and three more once the window is open: `camera`,
+`renderer` and `backdrops`. Sonde 1.30 or later is needed.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -204,6 +204,38 @@ return {
 y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, amount)`
 puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
 `emit(x, y, particle, n)` emits specks.
+
+The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
+`back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,
+material)` paints it and `coat_back(x, y, coating, amount)` coats it. On a dungeon floor
+of the roguelike, after 300 ticks, where moss had grown from a wall onto the back:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"back_at","args":{"x":14,"y":167}}'
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"coat_back","args":{"x":11,"y":161,"coating":"rust","amount":4}}'
+```
+
+```text
+Invoked back_at -> "brick, moss 1"
+coat_back threw: "coating" must be a coating's name
+```
+
+The `backdrops` object has a row for each backdrop, with its picture's size or SDL's
+error, its scroll, texel and area; `model_read` reads them. In the showcase:
+
+```bash
+sonde --app showcase call object_inspect '{"object":"backdrops"}'
+```
+
+```text
+properties:
+  back_layer = true
+  back_shade = 0.550000011920929
+  count = 3
+  loaded = 3
+```
+
+The Mote panel's "Hide what's behind" draws neither, to tell them from the front.
 
 Lua, through the `lua` object ([scripting.md](scripting.md#through-sonde)):
 

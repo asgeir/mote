@@ -50,6 +50,11 @@ changelog and the design documents keep it.
   `effects/NAME.lua`, which `world.load_effects()` defines ([design
   0041](design/0041-an-effects-editor.md)). Done: "Implement design 0041: an effects
   editor" (2026-12-29).
+- A background layer: a back layer of materials at the cells' scale, which the game
+  paints behind a dungeon's rooms or a settlement's houses, and backdrops further back
+  that scroll slower than the camera, for giant caverns and outside spaces ([design
+  0042](design/0042-a-background-layer.md)). Done: "Implement design 0042: a background
+  layer" (2026-12-29).
 - Bodies that break keep their motion: burning bodies in the showcase's Water and oil bay
   were pushed violently into the water, and once thrown into the air. A burning body is
   rebuilt almost every tick, and each rebuild gave its pieces the velocity of their
@@ -119,10 +124,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- A background layer: a back layer of materials at the cells' scale, which the game
-  paints behind a dungeon's rooms or a settlement's houses, and backdrops further back
-  that scroll slower than the camera, for giant caverns and outside spaces ([design
-  0042](design/0042-a-background-layer.md)). Accepted; next to implement.
+Nothing yet: the next is picked from Later.
 
 ## Later
 

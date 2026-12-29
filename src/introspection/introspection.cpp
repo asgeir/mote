@@ -292,6 +292,40 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
                                              world.materials().coating(*name),
                                              int_argument(a, "amount")));
           } },
+        // The back layer (design 0042, D10): its material and coating at a cell, as
+        // "brick, moss 3", "brick", or "air"; and paint and coat it, so an agent can try
+        // it.
+        { "back_at",
+          { "x", "y" },
+          [&world](Args a) {
+              const int x = int_argument(a, "x");
+              const int y = int_argument(a, "y");
+              std::string text = world.materials()[world.back_at(x, y)].name;
+              const World::CoatingAt c = world.back_coating_at(x, y);
+              if (c.coating != 0) {
+                  text += ", " + world.materials().coatings()[c.coating - 1U].name + " "
+                          + std::to_string(c.amount);
+              }
+              return Sonde::Value(text);
+          } },
+        { "paint_back",
+          { "x0", "y0", "x1", "y1", "material" },
+          [&world](Args a) {
+              world.paint_back(int_argument(a, "x0"), int_argument(a, "y0"), int_argument(a, "x1"),
+                               int_argument(a, "y1"), material_argument(world, a));
+              return Sonde::Value(true);
+          } },
+        { "coat_back",
+          { "x", "y", "coating", "amount" },
+          [&world](Args a) {
+              const auto &value = argument(a, "coating").variant();
+              const auto *name = std::get_if<std::string>(&value);
+              if (!name || !world.materials().contains_coating(*name))
+                  throw std::invalid_argument("\"coating\" must be a coating's name");
+              return Sonde::Value(world.coat_back(int_argument(a, "x"), int_argument(a, "y"),
+                                                  world.materials().coating(*name),
+                                                  int_argument(a, "amount")));
+          } },
         // Visual particles and the wind (design 0025, D9): the wind at a point, as
         // "vx vy" in cells a second; and emit specks, so an agent can watch them.
         { "wind_at",
@@ -849,6 +883,52 @@ std::vector<std::pair<std::string, float *>> look_fields(Look &l)
     return out;
 }
 
+/// The backdrops (design 0042, D10): a row each, with what became of its picture.
+Sonde::PortObject backdrops_object(const World &world, const WorldRenderer &renderer)
+{
+    Sonde::PortObject object{ "mote::Backdrops", "backdrops", [&world, &renderer] {
+                                 std::size_t loaded = 0;
+                                 for (const BackdropImage &image : renderer.backdrops())
+                                     loaded += image.error.empty() ? 1 : 0;
+                                 return Sonde::Values{
+                                     { "count", world.backdrops().size() },
+                                     { "loaded", loaded },
+                                     { "back_layer", world.has_back() },
+                                     { "back_shade", world.back_shade() },
+                                 };
+                             } };
+    object.rows = [&world, &renderer](int first, int count) -> std::optional<Sonde::PortRows> {
+        const auto &all = world.backdrops();
+        Sonde::PortRows rows{ static_cast<int>(all.size()),
+                              { "image", "picture", "scroll", "texel", "area" } };
+        const auto number = [](float v) {
+            std::array<char, 32> text{ };
+            (void)std::snprintf(text.data(), text.size(), "%g", static_cast<double>(v));
+            return std::string(text.data());
+        };
+        const auto &images = renderer.backdrops();
+        for (int i = std::max(0, first); i < static_cast<int>(all.size()) && i < first + count;
+             ++i) {
+            const Backdrop &b = all[static_cast<std::size_t>(i)];
+            std::string picture = "not loaded yet";
+            if (static_cast<std::size_t>(i) < images.size()) {
+                const BackdropImage &image = images[static_cast<std::size_t>(i)];
+                picture = image.error.empty()
+                        ? std::to_string(image.width) + " x " + std::to_string(image.height)
+                        : image.error;
+            }
+            const std::string area = b.area ? number(b.area->x0) + ", " + number(b.area->y0)
+                            + " to " + number(b.area->x1) + ", " + number(b.area->y1)
+                                            : "everywhere";
+            rows.rows.push_back(
+                    { { b.image, picture, number(b.scroll_x) + ", " + number(b.scroll_y),
+                        number(b.texel), area } });
+        }
+        return rows;
+    };
+    return object;
+}
+
 Sonde::PortObject renderer_object(const std::string &backend, const WorldRenderer &renderer,
                                   Camera &camera)
 {
@@ -1005,6 +1085,7 @@ struct Introspection::Private
     bool running = false;
     std::optional<Sonde::PortObjectId> camera; ///< Design 0019, D9.
     std::optional<Sonde::PortObjectId> renderer;
+    std::optional<Sonde::PortObjectId> backdrops; ///< Design 0042, D10.
 };
 
 Introspection::Introspection(std::string name, std::string version)
@@ -1259,6 +1340,7 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
     d->camera = d->port.addObject(camera_object(camera));
     const std::string backend(window.backend());
     d->renderer = d->port.addObject(renderer_object(backend, renderer, camera));
+    d->backdrops = d->port.addObject(backdrops_object(world, renderer));
 }
 
 void Introspection::hide_surfaces()
@@ -1277,8 +1359,11 @@ void Introspection::hide_surfaces()
         d->port.removeObject(*d->camera);
     if (d->renderer)
         d->port.removeObject(*d->renderer);
+    if (d->backdrops)
+        d->port.removeObject(*d->backdrops);
     d->camera.reset();
     d->renderer.reset();
+    d->backdrops.reset();
 }
 
 void Introspection::pump()

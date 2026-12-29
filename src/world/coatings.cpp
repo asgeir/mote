@@ -68,6 +68,14 @@ bool World::Impl::grow_at(int x, int y)
             coat(nx, ny, c, 1);
             return true;
         }
+        // Onto the back wall behind an open neighbour (design 0042, D2).
+        if (!back.empty() && compiled.def(next.material).state == State::gas) {
+            const detail::BackCell &behind = back[static_cast<std::size_t>(index(nx, ny))];
+            if (coating.grows_on[behind.material] != 0 && detail::coating_of(behind) == 0) {
+                coat_back(nx, ny, c, 1);
+                return true;
+            }
+        }
     }
     const std::uint8_t amount = detail::amount_of(cell);
     if (amount >= coating.most)
@@ -92,7 +100,9 @@ void World::Impl::grow_coatings()
         bool any = false;
         for (int y = cy; y < std::min(height, cy + chunk_size) && !any; ++y) {
             for (int x = cx; x < std::min(width, cx + chunk_size); ++x) {
-                if (detail::coating_of(at(x, y)) != 0) {
+                if (detail::coating_of(at(x, y)) != 0
+                    || (!back.empty()
+                        && detail::coating_of(back[static_cast<std::size_t>(index(x, y))]) != 0)) {
                     any = true;
                     break;
                 }
@@ -113,7 +123,10 @@ void World::Impl::grow_coatings()
             if (!inside(x, y))
                 continue;
             ++coatings_picked;
-            if (grow_at(x, y))
+            // The back cell behind is picked with it (design 0042, D2).
+            const bool grew = grow_at(x, y);
+            const bool back_grew = !back.empty() && grow_back_at(x, y);
+            if (grew || back_grew)
                 ++coatings_grown;
         }
     }
@@ -173,10 +186,16 @@ std::uint32_t World::Impl::coated(int x, int y, std::uint32_t rgba) const noexce
     const std::uint8_t c = detail::coating_of(cell);
     if (c == 0)
         return rgba;
+    return coat_colour(c, detail::amount_of(cell), x, y, rgba);
+}
+
+std::uint32_t World::Impl::coat_colour(std::uint8_t coating, std::uint8_t amount, int x, int y,
+                                       std::uint32_t rgba) const noexcept
+{
     const std::uint64_t h = place_hash(seed, x, y);
-    if (static_cast<std::uint8_t>(h % 7) >= detail::amount_of(cell))
+    if (static_cast<std::uint8_t>(h % 7) >= amount)
         return rgba;
-    const auto &colours = compiled.coating(c).colours;
+    const auto &colours = compiled.coating(coating).colours;
     return colours[(h / 7) % colours.size()];
 }
 

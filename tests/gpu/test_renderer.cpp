@@ -15,8 +15,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using mote::Camera;
@@ -737,4 +739,171 @@ TEST_CASE("a gas is drawn as a cloud where it is dense, not where it is a lone c
     // The rock beside the block isn't covered (D4), and the air far from it isn't either.
     CHECK(near(at(31, 24), toned(cell(31, 24)), 1));
     CHECK(near(at(5, 5), toned(air), 1));
+}
+
+namespace {
+
+/// A backdrop's picture, 4 × 2 pixels, each its own colour, all below the tone curve's
+/// knee, written as a PNG into a folder of its own (design 0042, D5).
+const std::array<std::uint32_t, 8> &picture()
+{
+    static const std::array<std::uint32_t, 8> p{
+        mote::rgb(180, 20, 20),  mote::rgb(20, 180, 20),  mote::rgb(20, 20, 180),
+        mote::rgb(180, 180, 20), mote::rgb(180, 20, 180), mote::rgb(20, 180, 180),
+        mote::rgb(90, 90, 90),   mote::rgb(150, 60, 30),
+    };
+    return p;
+}
+
+std::filesystem::path write_picture()
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "mote-backdrops";
+    std::filesystem::create_directories(folder);
+    SDL_Surface *s = SDL_CreateSurface(4, 2, SDL_PIXELFORMAT_RGBA32);
+    REQUIRE(s != nullptr);
+    for (int y = 0; y < 2; ++y) {
+        std::memcpy(static_cast<std::uint8_t *>(s->pixels)
+                            + static_cast<std::ptrdiff_t>(y) * s->pitch,
+                    &picture().at(static_cast<std::size_t>(y) * 4), 16);
+    }
+    REQUIRE(SDL_SavePNG(s, (folder / "test.png").string().c_str()));
+    SDL_DestroySurface(s);
+    return folder;
+}
+
+constexpr int open_air = -1; ///< The backdrop doesn't show there: the air does.
+constexpr int edge = -2; ///< Near an edge of its picture's pixels, or of its area: unchecked.
+
+/// Which pixel of the 16 × 8-cell picture() a backdrop shows at `cell`, with the camera at
+/// `centre` (design 0042, D6): its index, or open_air, or edge.
+int expected(const mote::Backdrop &b, mote::Vec cell, mote::Vec centre, float texel)
+{
+    const bool inside = !b.area
+            || (cell.x >= b.area->x0 && cell.x < b.area->x1 + 1 && cell.y >= b.area->y0
+                && cell.y < b.area->y1 + 1);
+    const float qx = (cell.x - b.at_x) - (centre.x - b.at_x) * (1 - b.scroll_x);
+    const float qy = (cell.y - b.at_y) - (centre.y - b.at_y) * (1 - b.scroll_y);
+    const bool past = (!b.repeat_x && (qx < 0 || qx >= 16)) || (!b.repeat_y && (qy < 0 || qy >= 8));
+    if (!inside || past)
+        return open_air;
+    const float ux = (qx - 16 * std::floor(qx / 16)) / texel;
+    const float uy = (qy - 8 * std::floor(qy / 8)) / texel;
+    const auto near_edge = [](float v) { return std::fabs(v - std::floor(v) - 0.5f) > 0.4f; };
+    if (near_edge(ux) || near_edge(uy))
+        return edge;
+    if (b.area
+        && (std::fabs(cell.x - b.area->x0) < 0.5f || std::fabs(cell.x - b.area->x1 - 1) < 0.5f
+            || std::fabs(cell.y - b.area->y0) < 0.5f || std::fabs(cell.y - b.area->y1 - 1) < 0.5f))
+        return edge;
+    return static_cast<int>(std::floor(uy)) * 4 + static_cast<int>(std::floor(ux));
+}
+
+} // namespace
+
+TEST_CASE("a backdrop is drawn behind open air, placed by its at, scroll, repeat and area",
+          "[renderer][backdrop]")
+{
+    // Design 0042, D6: p = at + centre × (1 − scroll) + (cell − centre), in pixels of
+    // `texel` cells, here looked up as q = (cell − at) − (centre − at) × (1 − scroll).
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    renderer.set_folder(write_picture());
+    World world(flat_materials(), 1, 1, 7);
+    world.set_ambient({ 1, 1, 1 });
+    world.fill_rect(0, 56, 63, 63, world.materials().id("rock"));
+    constexpr float texel = 4; // a picture of 16 × 8 cells
+    constexpr int w = 160;
+    constexpr int h = 120;
+
+    const auto check = [&](const mote::Backdrop &b, mote::Vec centre) {
+        Camera camera;
+        camera.set_scale(4); // 16 screen pixels a picture pixel
+        camera.follow({ mote::BodyId::none, centre });
+        camera.snap();
+        const View view = camera.update(0, world, w, h);
+        Image plain;
+        Image cells;
+        world.set_backdrops({ });
+        gpu.draw(renderer, world, view, w, h, plain, cells);
+        world.set_backdrops({ b });
+        Image frame;
+        gpu.draw(renderer, world, view, w, h, frame, cells);
+        int drawn = 0;
+        int open = 0;
+        for (int py = 0; py < h; ++py) {
+            for (int px = 0; px < w; ++px) {
+                const mote::Vec cell = view.cell_at(static_cast<float>(px) + 0.5f,
+                                                    static_cast<float>(py) + 0.5f, w, h);
+                INFO("centre " << centre.x << ", " << centre.y << ", pixel " << px << ", " << py);
+                if (cell.y >= 56) { // the rock hides it
+                    REQUIRE(pixel(frame, px, py) == pixel(plain, px, py));
+                    continue;
+                }
+                const int i = expected(b, cell, centre, texel);
+                if (i == edge)
+                    continue;
+                if (i == open_air) {
+                    REQUIRE(pixel(frame, px, py) == pixel(plain, px, py));
+                    ++open;
+                    continue;
+                }
+                REQUIRE(near(pixel(frame, px, py),
+                             toned(picture().at(static_cast<std::size_t>(i)))));
+                ++drawn;
+            }
+        }
+        return std::pair{ drawn, open };
+    };
+
+    SECTION("scroll 1: fixed in the world, repeated along x only")
+    {
+        const mote::Backdrop b{ .image = "test.png", .at_x = 3, .at_y = 20, .texel = texel };
+        for (const mote::Vec centre : { mote::Vec{ 32, 32 }, mote::Vec{ 26, 36 } }) {
+            const auto [drawn, open] = check(b, centre);
+            CHECK(drawn > 1000);
+            CHECK(open > 1000); // above and below it: repeat_y is off
+        }
+    }
+    SECTION("scroll 0: fixed on the screen, repeated both ways")
+    {
+        const mote::Backdrop b{
+            .image = "test.png", .scroll_x = 0, .scroll_y = 0, .texel = texel, .repeat_y = true
+        };
+        for (const mote::Vec centre : { mote::Vec{ 32, 32 }, mote::Vec{ 26, 36 } }) {
+            const auto [drawn, open] = check(b, centre);
+            CHECK(drawn > 1000);
+            CHECK(open == 0);
+        }
+    }
+    SECTION("an area: only within it")
+    {
+        const mote::Backdrop b{ .image = "test.png",
+                                .scroll_x = 0.5f,
+                                .texel = texel,
+                                .repeat_y = true,
+                                .area = mote::Backdrop::Area{ 20, 10, 39, 29 } };
+        for (const mote::Vec centre : { mote::Vec{ 32, 32 }, mote::Vec{ 26, 36 } }) {
+            const auto [drawn, open] = check(b, centre);
+            CHECK(drawn > 500);
+            CHECK(open > 1000);
+        }
+    }
+    SECTION("a picture that doesn't load draws nothing, and says why")
+    {
+        Camera camera;
+        camera.set_scale(4);
+        camera.follow({ mote::BodyId::none, { 32, 32 } });
+        camera.snap();
+        const View view = camera.update(0, world, w, h);
+        Image plain;
+        Image frame;
+        Image cells;
+        gpu.draw(renderer, world, view, w, h, plain, cells);
+        world.set_backdrops({ { .image = "missing.png" } });
+        gpu.draw(renderer, world, view, w, h, frame, cells);
+        CHECK(frame.rgba == plain.rgba);
+        REQUIRE(renderer.backdrops().size() == 1);
+        CHECK(renderer.backdrops()[0].width == 0);
+        CHECK_FALSE(renderer.backdrops()[0].error.empty());
+    }
 }

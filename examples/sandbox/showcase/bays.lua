@@ -154,10 +154,12 @@ local list = {
         end,
     },
     {
-        name = "Light", -- designs 0020 and 0021
+        name = "Light", -- designs 0020, 0021 and 0042
         lamp = false, -- the only dark bay
         build = function(b)
             local floor = b.y1
+            -- A wooden back wall, lit by the light in front of it, and shadowed with it.
+            world.paint_back(b.x0, b.y0, b.x1, b.y1, "wood")
             -- A pillar and a box, each throwing a shadow from the lamp on the left.
             world.fill_rect(b.cx - 4, floor - 70, b.cx + 4, floor, "stone")
             world.spawn_box(b.cx + 30, floor - 20, 20, 20, "wood")
@@ -236,8 +238,27 @@ function bays.find(which)
     return nil
 end
 
+--- The backdrops (design 0042, D11), made by tools/make_backdrops.py: a sky and far
+--- mountains behind the top storey, as if it were above the ground, and a far cave wall
+--- behind the two below it. They are lit by the ambient light alone, so their tints make
+--- up for its half.
+local function backdrops()
+    local top = { x0 = 0, y0 = 0, x1 = world.width() - 1, y1 = wall + bays.height - 1 }
+    local below = { x0 = 0, y0 = top.y1 + 1, x1 = world.width() - 1, y1 = world.height() - 1 }
+    world.set_backdrops({
+        { image = "backdrops/sky.png", scroll = { x = 0, y = 1 }, at = { y = wall },
+          texel = 4, area = top, tint = { r = 1.8, g = 1.8, b = 1.8 } },
+        { image = "backdrops/mountains.png", scroll = { x = 0.3, y = 1 },
+          at = { y = top.y1 + 1 - 48 }, texel = 2, area = top,
+          tint = { r = 1.6, g = 1.6, b = 1.6 } },
+        { image = "backdrops/cave.png", scroll = { x = 0.4, y = 0.4 }, texel = 3,
+          repeat_y = true, area = below, tint = { r = 1.4, g = 1.4, b = 1.4 } },
+    })
+end
+
 --- The scene, from air: the stone, then each bay.
 function bays.build()
+    backdrops()
     -- The Effects bay's effects, each a file in effects/ (designs 0040 and 0041).
     world.load_effects()
     local w, h = world.width(), world.height()

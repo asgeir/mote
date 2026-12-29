@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0042: a background layer" (2026-12-29) |
 | **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the renderer and the camera), [0020](0020-light-sight-and-memory.md) (light, sight and memory), [0021](0021-firelight-and-the-edges-of-sight.md) (the ambient light), [0023](0023-how-materials-look.md) (how materials look, which left the background layer for later), [0026](0026-post-processing.md) (the composite and the offsets image) |
 
 ## Summary
@@ -376,6 +377,44 @@ at most four. Measured by the frame's marks in the implementation notes.
   would need a loader made for untrusted input.
 - Should the effects editor (design 0041) or a tool paint the back layer by hand, as the
   sandbox's brush paints the front?
+
+## Implementation notes
+
+"Implement design 0042: a background layer" (2026-12-29):
+
+- **The placement's formula, as written above, has its sign the wrong way round.**
+  `at + centre × (1 − scroll) + (cell − centre)` is `at + cell − scroll × centre`: with a
+  `scroll` of 1 it moves with the camera, which is the opposite of what D6 and the
+  sentence after it say. The composite does what they say: the picture's point at a cell
+  is `(cell − at) − (centre − at) × (1 − scroll)`, then divided by `texel`. A scroll of 1
+  gives `cell − at`, fixed in the world; 0 gives `cell − centre`, fixed on the screen;
+  and the corner is at `at` whenever the camera looks there. In the showcase, with the
+  camera moved 30 cells, the front moved 165 pixels on the screen and the mountains, at
+  a scroll of 0.3, 49.
+- **A back cell is 4 bytes, not 3:** its material, its variant and its flags. The
+  variant is picked when it is painted, as a front cell's is when it is made, so a
+  speckled material's speckle stays put and a pattern lines up with the front's.
+- **The back's reactions are tried in `update()`'s pass for the cells that aren't gases,
+  before its early return for air,** once for each cell of an awake chunk's dirty
+  rectangle. So fire in front burns the moss behind it before the fire moves.
+- **Which cells are open is bit 7 of the offsets image,** as the design says, set only
+  while there are backdrops; the shimmer's codes are the byte less that bit.
+- **Some additions the design didn't list:** `World::back_coating_at` and Lua's
+  `world.back_coating(x, y)`, to read a back cell's coating; `World::has_back`; and
+  `World::set_back_drawn`, which the Mote panel's checkbox uses. The checkbox is on the
+  triggers' row, as "Hide what's behind", so the panel keeps its height.
+  `paint_back_circle` takes whole cells, as `spawn_circle` does, not floats.
+- **A backdrop's Lua table refuses a field that isn't one,** so a misspelt `scrol`
+  is an error rather than a backdrop that doesn't scroll.
+- **The showcase has no ground:** it is solid stone with its bays cut out. Its top
+  storey stands for above the ground, with the sky and the mountains behind it, and the
+  cave wall is behind the two storeys below. The back wall is in the Light bay, where
+  its two lights and their shadows fall on it. Its backdrops' tints, 1.4 to 1.8, make up
+  for its ambient light of 0.5.
+- **The cost, measured** in the `dev` build, paused, with the showcase's whole scene in
+  view: 108 ms a frame with its backdrops and back wall drawn, and 105 ms with the
+  backdrops removed and the back hidden. The `dev` build is unoptimised; a bay in view
+  drew at 67 to 76 frames a second.
 
 ## References
 

@@ -7,6 +7,28 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- A back layer ([design 0042](docs/design/0042-a-background-layer.md)): a second grid of
+  materials behind the cells, painted by the game with `world.paint_back(x0, y0, x1, y1,
+  material)` and `world.paint_back_circle`, and read with `world.back_at`. Where the cell
+  in front is air, it is drawn in its material's colours and pattern, times
+  `world.set_back_shade` (0.55 unless set), lit by the light in front of it. Its
+  materials change only by those calls, but coatings grow on it where the front is air,
+  cross between a wall's face and the back wall beside it, and react with the cell in
+  front: fire there burns its moss. `world.coat_back` and `world.back_coating` set and
+  read them. A save keeps it; `world.clear()` empties it. A world never painted keeps no
+  back layer.
+- Backdrops: up to four pictures behind the back layer, far to near, set with
+  `world.set_backdrops` and read with `world.backdrops()`. Each is a PNG in the scripts
+  folder, placed and scrolled as in Godot's `Parallax2D`: `scroll`, `at`, `texel`,
+  `repeat_x`, `repeat_y`, `area` and `tint`. They show where the front and the back are
+  both air, lit by the ambient light times their tint, and under sight and memory as the
+  air in front of them. The pictures are read again after a reload; one that doesn't
+  load is drawn as nothing, logged once and named in Sonde.
+- Sonde: `world_debug`'s `back_at(x, y)` (as `"brick, moss 3"`), `paint_back` and
+  `coat_back`, and a `backdrops` object, a row for each backdrop with its picture's size
+  or why it didn't load.
+- The Mote panel's "Hide what's behind" checkbox hides the back layer and the backdrops.
+- `tools/make_backdrops.py`, which makes the showcase's backdrop pictures.
 - An effects editor ([design 0041](docs/design/0041-an-effects-editor.md)), opened by the
   Mote panel's Effects... button: the effects defined, an outline of the selected one's
   parts, with a projectile's trail and the effects it plays, and the fields of the part
@@ -311,6 +333,10 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The roguelike paints brick behind its dungeon floors, wood behind a shop, and stone
+  behind its first level; its moss and glowcaps grow onto those walls. The showcase has a
+  sky and far mountains behind its top storey, a far cave wall behind the two below, and
+  a wooden back wall in its Light bay.
 - The roguelike and the showcase define their effects with `world.load_effects()`. The
   showcase's effects moved from `bays.lua` to files of their own, in
   `examples/sandbox/showcase/effects/`.

@@ -17,6 +17,7 @@ struct LoopState
     bool show_shapes = false;
     /// The trigger volumes' outlines (design 0039, D7).
     bool show_triggers = false;
+    bool hide_behind = false; ///< The back layer and the backdrops (design 0042, D10).
 };
 
 } // namespace mote

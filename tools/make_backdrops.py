@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Makes the showcase's backdrop pictures (design 0042, D11): a sky, far mountains and a
+far cave wall, as PNG files in examples/sandbox/showcase/backdrops/.
+
+The pictures are checked in; this script is too, so they can be made again. It needs
+nothing beyond Python: the PNGs are written with zlib. The same run writes the same bytes.
+
+    python3 tools/make_backdrops.py
+"""
+
+from __future__ import annotations
+
+import math
+import random
+import struct
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "examples" / "sandbox" / "showcase" / "backdrops"
+
+Pixel = tuple[int, int, int, int]
+
+
+def write_png(path: Path, width: int, height: int, pixels: list[Pixel]) -> None:
+    """Writes 8-bit RGBA, row by row from the top."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    rows = b"".join(
+        b"\x00" + bytes(c for p in pixels[y * width:(y + 1) * width] for c in p)
+        for y in range(height)
+    )
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                     + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def mix(a: tuple[float, ...], b: tuple[float, ...], t: float) -> tuple[float, ...]:
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def byte(v: float) -> int:
+    return max(0, min(255, round(v)))
+
+
+def sky() -> tuple[int, int, list[Pixel]]:
+    """A gradient, deep blue at the top to a pale haze at the bottom: 4 × 44."""
+    width, height = 4, 44
+    top, bottom = (40, 70, 140), (170, 190, 210)
+    pixels: list[Pixel] = []
+    for y in range(height):
+        c = mix(top, bottom, (y / (height - 1)) ** 1.5)
+        pixels += [(byte(c[0]), byte(c[1]), byte(c[2]), 255)] * width
+    return width, height, pixels
+
+
+def ridge(rng: random.Random, width: int, base: float, height: float) -> list[float]:
+    """A ridge line that repeats across `width`: the sum of a few sines of whole periods."""
+    waves = [(rng.randint(1, 3) * k, rng.uniform(0, 2 * math.pi), height / k)
+             for k in (1, 2, 4, 8)]
+    return [base - sum(a * (0.5 + 0.5 * math.sin(2 * math.pi * f * x / width + p))
+                       for f, p, a in waves)
+            for x in range(width)]
+
+
+def mountains() -> tuple[int, int, list[Pixel]]:
+    """Two ridges, the far one paler: 128 × 24, clear above them."""
+    width, height = 128, 24
+    rng = random.Random(42)
+    far = ridge(rng, width, 14, 6)
+    near = ridge(rng, width, 22, 5)
+    pixels: list[Pixel] = []
+    for y in range(height):
+        for x in range(width):
+            if y >= near[x]:
+                pixels.append((52, 62, 78, 255))
+            elif y >= far[x]:
+                pixels.append((96, 108, 130, 255))
+            else:
+                pixels.append((0, 0, 0, 0))
+    return width, height, pixels
+
+
+def cave() -> tuple[int, int, list[Pixel]]:
+    """Dark rock in blotches, which repeats both ways: 64 × 64."""
+    size = 64
+    rng = random.Random(7)
+    spots = [(rng.uniform(0, size), rng.uniform(0, size), rng.uniform(4, 12),
+              rng.uniform(-14, 14)) for _ in range(40)]
+    pixels: list[Pixel] = []
+    for y in range(size):
+        for x in range(size):
+            v = 0.0
+            for sx, sy, r, d in spots:
+                # The nearest copy of the spot, so the picture repeats with no seam.
+                dx = min(abs(x - sx), size - abs(x - sx))
+                dy = min(abs(y - sy), size - abs(y - sy))
+                v += d * max(0.0, 1 - math.hypot(dx, dy) / r)
+            v += rng.uniform(-3, 3)
+            pixels.append((byte(58 + v), byte(52 + v), byte(48 + v), 255))
+    return size, size, pixels
+
+
+def main() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, make in (("sky", sky), ("mountains", mountains), ("cave", cave)):
+        width, height, pixels = make()
+        write_png(OUT / f"{name}.png", width, height, pixels)
+        print(f"{name}.png: {width} x {height}")
+
+
+if __name__ == "__main__":
+    main()

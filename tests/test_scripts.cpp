@@ -153,6 +153,64 @@ TEST_CASE("the hooks run at start, after each tick, and for each event")
     CHECK(run(simulation, "last") == "key_down 1.5 2 R");
 }
 
+TEST_CASE("the world table paints the back layer and sets the backdrops")
+{
+    // Design 0042.
+    static const mote::Materials materials = [] {
+        mote::Materials m = mote::standard_materials();
+        m.add_coating({ .name = "moss", .grows_on = { "stone" } });
+        return m;
+    }();
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(materials, 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, "world.paint_back(0, 0, 99, 99, 'stone')");
+    run(simulation, "world.paint_back_circle(150, 150, 5, 'wood')");
+    CHECK(run(simulation, "return world.back_at(5, 5)") == "stone");
+    CHECK(run(simulation, "return world.back_at(150, 150)") == "wood");
+    CHECK(run(simulation, "return world.back_at(200, 5)") == "air");
+    CHECK(run(simulation, "return world.coat_back(5, 5, 'moss', 4)") == "true");
+    CHECK(run(simulation, "return world.coat_back(200, 5, 'moss', 4)") == "false");
+    CHECK(run(simulation, "local c, n = world.back_coating(5, 5) return c .. ' ' .. n")
+          == "moss 4");
+    run(simulation, "world.set_back_shade(0.25)");
+    CHECK(run(simulation, "return world.back_shade()") == "0.25");
+    CHECK_THAT(attempt(simulation, "world.set_back_shade(2)").text,
+               ContainsSubstring("world.set_back_shade"));
+
+    run(simulation,
+        "world.set_backdrops({ { image = 'sky.png', scroll = { x = 0.1, y = 0 }, "
+        "at = { y = 40 }, texel = 2, repeat_y = true, "
+        "area = { x0 = 0, y0 = 0, x1 = 255, y1 = 100 }, tint = { r = 0.5 } }, "
+        "{ image = 'hills.png' } })");
+    const std::vector<mote::Backdrop> &b = simulation.world().backdrops();
+    REQUIRE(b.size() == 2);
+    CHECK(b[0].image == "sky.png");
+    CHECK(b[0].scroll_x == 0.1f);
+    CHECK(b[0].scroll_y == 0);
+    CHECK(b[0].at_x == 0);
+    CHECK(b[0].at_y == 40);
+    CHECK(b[0].texel == 2);
+    CHECK(b[0].repeat_x);
+    CHECK(b[0].repeat_y);
+    REQUIRE(b[0].area);
+    CHECK(b[0].area->y1 == 100);
+    CHECK(b[0].tint.r == 0.5f);
+    CHECK(b[0].tint.g == 1);
+    CHECK(b[1].scroll_x == 1);
+    CHECK(run(simulation,
+              "return string.format('%.2f', world.backdrops()[1].scroll.x) .. ' ' .. "
+              "world.backdrops()[1].area.y1 .. ' ' .. #world.backdrops()")
+          == "0.10 100 2");
+    CHECK_THAT(attempt(simulation, "world.set_backdrops({ { image = 'a.png', scrol = 1 } })").text,
+               ContainsSubstring("backdrop 1: has no field \"scrol\""));
+    CHECK_THAT(attempt(simulation, "world.set_backdrops({ { image = 'a.png', texel = 0 } })").text,
+               ContainsSubstring("texel"));
+    CHECK_THAT(attempt(simulation, "world.set_backdrops({ { } })").text,
+               ContainsSubstring("image must be a string"));
+    CHECK(simulation.world().backdrops().size() == 2);
+}
+
 TEST_CASE("the world table coats cells, with coatings by name")
 {
     // Design 0024, D8.

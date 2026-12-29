@@ -32,6 +32,8 @@ function level.build()
     local w, h = world.width(), world.height()
     local floor = level.floor
     world.fill_rect(0, floor, w - 1, h - 1, "stone")
+    -- The cave's back wall (design 0042, D11), behind everything.
+    world.paint_back(0, 0, w - 1, h - 1, "stone")
     world.fill_rect(0, 0, 7, h - 1, "stone")
     world.fill_rect(w - 8, 0, w - 1, h - 1, "stone")
 

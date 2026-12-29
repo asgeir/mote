@@ -46,18 +46,31 @@ constexpr std::uint8_t coating_shift = 2;
 constexpr std::uint8_t amount_shift = 5;
 constexpr std::uint8_t coating_bits = 0xfc;
 
-constexpr std::uint8_t coating_of(const Cell &cell) noexcept
+/// A cell of the back layer (design 0042, D1): its material, its colour's variant, picked
+/// when it was painted, and its coating in `flags`, laid out as a front cell's.
+struct BackCell
+{
+    MaterialId material = 0;
+    std::uint8_t variant = 0;
+    std::uint8_t flags = 0;
+};
+static_assert(sizeof(BackCell) == 4);
+
+template <typename C>
+constexpr std::uint8_t coating_of(const C &cell) noexcept
 {
     return static_cast<std::uint8_t>((unsigned{ cell.flags } >> coating_shift) & 7U);
 }
 
-constexpr std::uint8_t amount_of(const Cell &cell) noexcept
+template <typename C>
+constexpr std::uint8_t amount_of(const C &cell) noexcept
 {
     return static_cast<std::uint8_t>((unsigned{ cell.flags } >> amount_shift) & 7U);
 }
 
 /// Coats the cell; a coating or amount of 0 takes its coating off.
-constexpr void set_coating(Cell &cell, std::uint8_t coating, std::uint8_t amount) noexcept
+template <typename C>
+constexpr void set_coating(C &cell, std::uint8_t coating, std::uint8_t amount) noexcept
 {
     const unsigned rest = unsigned{ cell.flags } & ~unsigned{ coating_bits };
     if (coating == 0 || amount == 0) {

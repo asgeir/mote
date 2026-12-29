@@ -241,6 +241,10 @@ void World::Impl::sweep_row(int y, int cy, bool gases)
 
 void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
 {
+    // The back's coating reacts with the cell in front, once a tick, whatever that is,
+    // air included (design 0042, D2).
+    if (!gases && !back.empty())
+        react_back(x, y, chunk);
     detail::Cell &cell = at(x, y);
     if (cell.material == 0 || (cell.flags & detail::moved_flag) != 0)
         return;
@@ -672,6 +676,7 @@ void World::clear()
     d->lighting.look_everywhere = true;
     d->sight.forget();
     d->specks.clear();
+    d->back.clear(); // design 0042, D9: the backdrops stay
     d->triggers.clear(); // design 0039, D6
     d->trigger_events.clear();
     d->effects.clear(); // design 0040, D7: the definitions stay
@@ -719,6 +724,7 @@ void World::colour(std::span<std::uint32_t> rgba) const
         const auto &colours = d->compiled.def(cell.material).colours;
         rgba[i] = colours[cell.variant % colours.size()];
     }
+    d->colour_back(rgba); // the back layer where the front is air (design 0042, D3)
     if (d->compiled.coatings() > 0) { // coatings over their cells (design 0024, D7)
         for (int y = 0; y < d->height; ++y) {
             for (int x = 0; x < d->width; ++x) {
@@ -770,6 +776,12 @@ void World::Impl::colour_cells(int x0, int y0, int w, int h, std::span<std::uint
     for (int j = 0; j < h; ++j) {
         for (int i = 0; i < w; ++i) {
             const Cell &cell = cells[static_cast<std::size_t>(index(x0 + i, y0 + j))];
+            if (cell.material == 0 && drawing_back()
+                && back[static_cast<std::size_t>(index(x0 + i, y0 + j))].material != 0) {
+                // The back layer, where the front is air (design 0042, D3).
+                rgba[static_cast<std::size_t>(j * w + i)] = back_colour(x0 + i, y0 + j);
+                continue;
+            }
             const auto &colours = compiled.def(cell.material).colours;
             std::uint32_t c = colours[cell.variant % colours.size()];
             if (compiled.coatings() > 0)

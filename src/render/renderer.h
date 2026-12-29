@@ -1,11 +1,13 @@
 #pragma once
 
+#include "render/backdrops.h"
 #include "render/gpu.h"
 
 #include <mote/camera.h>
 
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <vector>
 
@@ -36,8 +38,17 @@ public:
     WorldRenderer(const WorldRenderer &) = delete;
     WorldRenderer &operator=(const WorldRenderer &) = delete;
 
+    /// Where the backdrops' pictures are found: the scripts folder (design 0042, D5).
+    void set_folder(std::filesystem::path folder) { m_backdrops.set_folder(std::move(folder)); }
+    /// Loads the backdrops' pictures again at the next upload, after a reload.
+    void forget_backdrops() { m_backdrops.forget(); }
+    /// What became of each backdrop's picture, for Sonde (design 0042, D10).
+    const std::vector<BackdropImage> &backdrops() const noexcept { return m_backdrops.status(); }
+    /// Draws no backdrops, to tell them from the front (design 0042, D10).
+    void hide_backdrops(bool hide) noexcept { m_hide_backdrops = hide; }
+
     /// The cells under `view`, in a target `pixels_wide` × `pixels_high`, and a cell
-    /// round them, into the cell image, in `copy`.
+    /// round them, into the cell image, in `copy`; and the backdrops' new pictures.
     void upload(SDL_GPUCopyPass *copy, const World &world, const View &view, int pixels_wide,
                 int pixels_high);
     /// The flame image's keeping, the composite and the glow's passes, in passes of their
@@ -98,6 +109,8 @@ private:
     SDL_GPUGraphicsPipeline *m_cloud_across = nullptr;
     SDL_GPUGraphicsPipeline *m_cloud_down = nullptr;
     SDL_GPUSampler *m_sampler = nullptr;
+    SDL_GPUSampler *m_repeat = nullptr; ///< The backdrops' pictures repeat (design 0042, D6).
+    std::vector<Backdrop> m_backdrop_defs; ///< As the world had them at the last upload.
     SDL_GPUTexture *m_texture = nullptr;
     SDL_GPUTexture *m_light = nullptr; ///< Four half floats a cell (design 0020, D8).
     SDL_GPUTexture *m_glow_cells = nullptr; ///< Four half floats a cell (design 0026, D2).
@@ -126,6 +139,7 @@ private:
     std::vector<SDL_GPUTexture *> m_up;
     SDL_GPUTexture *m_black = nullptr;
     bool m_black_cleared = false;
+    bool m_hide_backdrops = false; ///< Design 0042, D10.
     int m_target_w = 0;
     int m_target_h = 0;
     int m_glow_first = 1;
@@ -164,6 +178,7 @@ private:
     std::unique_ptr<Readback> m_flames_readback;
     std::unique_ptr<Readback> m_medium_readback;
     std::unique_ptr<Readback> m_cloud_readback;
+    BackdropImages m_backdrops; ///< Design 0042, D5.
 };
 
 } // namespace mote
