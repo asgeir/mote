@@ -402,7 +402,11 @@ struct World::Impl
     /// World::shown's flame image (design 0027, D1, D2), and its flame cells drawn as air
     /// (D3).
     void shown_flames(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> flames) const;
-    void flames_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+    /// Draws a flame's cells and a cloud's as air in the cell image (design 0027, D3;
+    /// design 0036, D2).
+    void drawn_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
+    /// World::shown's cloud image (design 0036).
+    void shown_cloud(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> cloud) const;
     /// What covers each cell from (x0, y0), w × h, for World::shown's medium image (design
     /// 0031): the medium's material, or `no_medium`; whether the cell is at a liquid's
     /// surface, with no medium of its own above it; and the x of the cell of the medium on

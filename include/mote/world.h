@@ -385,11 +385,16 @@ public:
     /// covers its own cells, and a body's cells along a row where it is on both sides of
     /// the body, or on one side with a solid on the other. Where a cell is seen, or with
     /// the sight off or dimmed outside, as it is now; where remembered, by the remembered
-    /// material alone; 0 where unknown.
+    /// material alone; 0 where unknown. A gas with a covering is not in `medium`: it is
+    /// drawn as a cloud (design 0036), its cells as air. Given `cloud`, four half floats a
+    /// cell, it gets each such gas cell's mean colour, lit, times its covering, and its
+    /// covering in alpha, where seen as the medium is; 0 for another open cell, one of a
+    /// gas or a body; and −1 in alpha for any other cell, which a cloud doesn't cover.
     void shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                std::span<std::uint16_t> light, std::span<std::uint8_t> relief = { },
                std::span<std::uint16_t> glow = { }, std::span<std::uint8_t> offsets = { },
-               std::span<std::uint16_t> flames = { }, std::span<std::uint16_t> medium = { }) const;
+               std::span<std::uint16_t> flames = { }, std::span<std::uint16_t> medium = { },
+               std::span<std::uint16_t> cloud = { }) const;
 
     /// Writes each cell's colour, row by row from the top: width() × height() of them.
     void colour(std::span<std::uint32_t> rgba) const;

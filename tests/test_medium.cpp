@@ -1,5 +1,6 @@
-// What World::shown's medium image covers (design 0031): a liquid's or a gas's own cells,
-// and the cells of a body inside it along their row, never the terrain (D1, D2).
+// What World::shown's medium image covers (design 0031): a liquid's own cells, and the
+// cells of a body inside it along their row, never the terrain (D1, D2). And its cloud
+// image (design 0036): a gas's cells, drawn as air, and where a cloud may lie (D2, D4).
 
 #include <mote/materials.h>
 #include <mote/world.h>
@@ -58,6 +59,23 @@ struct Covered
 {
     float r, g, b, a;
 };
+
+/// A cell of World::shown's cloud image, and its colour in the cell image.
+struct Clouded
+{
+    Covered cloud;
+    std::uint32_t rgba;
+};
+
+Clouded clouded(const mote::World &world, int x, int y)
+{
+    std::vector<std::uint32_t> rgba(1);
+    std::vector<std::uint16_t> light(4);
+    std::vector<std::uint16_t> cloud(4);
+    world.shown(x, y, 1, 1, rgba, light, { }, { }, { }, { }, { }, cloud);
+    return { { from_half(cloud[0]), from_half(cloud[1]), from_half(cloud[2]), from_half(cloud[3]) },
+             rgba[0] & 0x00ffffffU };
+}
 
 Covered covered(const mote::World &world, int x, int y)
 {
@@ -120,11 +138,52 @@ TEST_CASE("a medium covers its own cells, in its mean colour, brighter at a liqu
     CHECK(covered(world, 20, 90).a == 0);
     CHECK(covered(world, 40, 102).a == 0);
     CHECK(covered(world, 40, top - 1).a == 0);
-    // A gas covers too, and with no surface.
+    // A gas doesn't: it is drawn as a cloud (design 0036).
     world.fill_rect(100, 50, 110, 60, id("fog"));
-    const Covered fog = covered(world, 105, 55);
-    CHECK(fog.a == Approx(0.2).margin(0.001));
-    CHECK(fog.r == Approx(0.2).margin(0.001));
+    CHECK(covered(world, 105, 55).a == 0);
+}
+
+TEST_CASE("a gas that covers is drawn as a cloud: its cells as air, its covering in the "
+          "cloud image",
+          "[medium][cloud]")
+{
+    mote::World world = pool();
+    world.fill_rect(100, 50, 110, 60, id("fog"));
+    const Clouded fog = clouded(world, 105, 55);
+    CHECK(fog.cloud.a == Approx(0.2).margin(0.001));
+    CHECK(fog.cloud.r == Approx(0.2).margin(0.001)); // white, lit by the ambient, by 0.2
+    CHECK(fog.rgba == (materials()[0].colours.front() & 0x00ffffffU)); // as air (D2)
+    // Air is open, and so is a body's cell: 0. The terrain, and a liquid, are not: −1 (D4).
+    CHECK(clouded(world, 105, 40).cloud.a == 0);
+    CHECK(clouded(world, 0, 110).cloud.a == -1);
+    CHECK(clouded(world, 40, 90).cloud.a == -1);
+    const mote::BodyId box = world.spawn_box(120, 90, 4, 10, id("stone"));
+    for (int i = 0; i < 10; ++i)
+        world.step();
+    REQUIRE(world.body_at(121, 95) == box);
+    CHECK(clouded(world, 121, 95).cloud.a == 0);
+}
+
+TEST_CASE("a cloud is drawn where seen, and not where only remembered", "[medium][cloud][sight]")
+{
+    mote::World world = pool();
+    world.fill_rect(30, 40, 40, 50, id("fog"));
+    // The eye, on the floor outside the pool, behind its right wall.
+    const mote::BodyId eye = world.spawn_box(100, 90, 4, 10, id("stone"));
+    world.sight().follow = eye;
+    world.step();
+    world.remember_all();
+    world.step();
+    const int x = 35;
+    int y = 40;
+    while (y < 60 && world.material_at(x, y) != id("fog"))
+        ++y;
+    REQUIRE(world.material_at(x, y) == id("fog"));
+    REQUIRE_FALSE(world.sight().seen(x, y));
+    CHECK(clouded(world, x, y).cloud.a == 0);
+    // Out of view on a lit floor, as it is now.
+    world.sight().outside = mote::Outside::dimmed;
+    CHECK(clouded(world, x, y).cloud.a == Approx(0.2).margin(0.001));
 }
 
 TEST_CASE("a body's cells are covered where the medium is on both sides of their row, or on "

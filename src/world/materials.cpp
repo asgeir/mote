@@ -412,6 +412,9 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
         m_covering.push_back(def.covering);
         m_cover_colour.push_back(mean_colour(def.colours));
         m_covers = m_covers || def.covering > 0;
+        const bool cloud = def.state == State::gas && def.covering > 0 && !def.flame;
+        m_clouds.push_back(cloud ? 1 : 0);
+        m_clouding = m_clouding || cloud;
         m_flaming = m_flaming || def.flame.has_value();
     }
     for (std::size_t m = 0; m < m_count; ++m) {
@@ -575,7 +578,7 @@ void add_gases(Materials &m)
             .lifetime = 120,
             .lifetime_variation = 60,
             .clarity = 0.85f,
-            .covering = 0.35f, // a cloud, not specks (design 0031, D4)
+            .covering = 0.6f, // a cloud, not specks (design 0031, D4)
             .rise = 0.5f, // it billows (design 0022, D4)
             .drift = 0.6f });
     m.add({ .name = "steam",
@@ -587,7 +590,7 @@ void add_gases(Materials &m)
             .lifetime_variation = 60,
             .becomes = "water",
             .clarity = 0.85f,
-            .covering = 0.25f,
+            .covering = 0.5f,
             .rise = 0.9f, // steadily, so a puff keeps together (design 0035, D5)
             .drift = 0.4f });
 }

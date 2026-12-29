@@ -20,7 +20,9 @@ std::pair<MaterialId, int> World::Impl::run_medium(int a, int b, int y) const
         if (!inside(x, y))
             return Side::wall;
         material = at(x, y).material;
-        if (compiled.covering(material) > 0)
+        // A gas is drawn as a cloud, not as a medium (design 0036): a body in it isn't
+        // looked for, and it is open on that side.
+        if (compiled.in_medium(material))
             return Side::medium;
         const State state = compiled.def(material).state;
         return state == State::solid || state == State::powder ? Side::wall : Side::open;
@@ -48,7 +50,7 @@ void World::Impl::media_row(int x0, int w, int y, std::vector<MaterialId> &row,
         const auto k = static_cast<std::size_t>(i);
         if (!is_body(x)) {
             const MaterialId m = at(x, y).material;
-            if (compiled.covering(m) > 0) {
+            if (compiled.in_medium(m)) {
                 row[k] = m;
                 from[k] = x;
             }

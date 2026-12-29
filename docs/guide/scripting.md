@@ -402,6 +402,14 @@ cell lights the world by its age: a young one more than its `glow`, an old one l
 as much on average. The standard fire is pale yellow when young, through orange and red
 to nothing; smoke is a dark, neutral grey.
 
+**Clouds** ([design 0036](../design/0036-gases-drawn-as-clouds.md)). A gas with a
+`covering` is drawn as a cloud, not as cells: its cells are drawn as air, and the
+renderer spreads each one's covering over the 5 × 5 cells round it. Where a twentieth of
+those cells or more are the gas, a cloud begins, and where two fifths are, it is whole,
+as strong as the gas's covering. So a puff of steam reads as one soft body, and a lone
+cell or a thin wisp shows little or nothing. A cloud lies over air, gases and bodies, not
+over the terrain, a powder or a liquid. Smoke covers by 0.6, steam by 0.5.
+
 `world.light_at(x, y)` gives a cell's light: `r`, `g`, `b`, its `luminance`, and `dx`,
 `dy`, toward where it comes from.
 

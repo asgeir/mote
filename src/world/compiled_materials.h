@@ -152,6 +152,18 @@ struct CompiledMaterials
     float covering(MaterialId id) const noexcept { return m_covering[id]; }
     const Colour &cover_colour(MaterialId id) const noexcept { return m_cover_colour[id]; }
     bool covers() const noexcept { return m_covers; }
+    /// A gas with a covering, drawn as a cloud, its cells as air (design 0036); and
+    /// whether any material is.
+    bool clouds(MaterialId id) const noexcept { return m_clouds[id] != 0; }
+    bool clouding() const noexcept { return m_clouding; }
+    /// Drawn in the medium image: covers, and isn't a cloud (design 0031; design 0036).
+    bool in_medium(MaterialId id) const noexcept { return m_covering[id] > 0 && !clouds(id); }
+    /// Drawn as air in the cell image: a flame's cells (design 0027, D3) and a cloud's
+    /// (design 0036, D2).
+    bool drawn_as_air(MaterialId id) const noexcept
+    {
+        return m_defs[id].flame.has_value() || clouds(id);
+    }
     const ParticleDef &particle(std::uint16_t id) const noexcept { return m_particles[id]; }
     std::size_t particles() const noexcept { return m_particles.size(); }
 
@@ -165,7 +177,9 @@ private:
     std::vector<float> m_haze;
     std::vector<float> m_covering;
     std::vector<Colour> m_cover_colour;
+    std::vector<std::uint8_t> m_clouds;
     bool m_covers = false;
+    bool m_clouding = false;
     std::vector<float> m_rise;
     std::vector<float> m_drift;
     std::vector<Surface> m_surfaces;

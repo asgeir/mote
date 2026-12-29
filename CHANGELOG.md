@@ -261,6 +261,15 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Steam and smoke are drawn as clouds, not specks ([design
+  0036](docs/design/0036-gases-drawn-as-clouds.md)). A gas with a `covering` is drawn as
+  air in the cell image; its covering is blurred on the GPU over the 5 × 5 cells round
+  each, and drawn as a cloud with a soft edge where enough of them are gas, over air, gas
+  and bodies but not the terrain, a powder or a liquid. A lone cell gives no cloud.
+  `World::shown` gains a `cloud` span for it, and gases are no longer in its `medium`.
+  Sonde shows the blurred clouds as `render.cloud`. Smoke covers by 0.6 (from 0.35) and
+  steam by 0.5 (from 0.25), since a cloud is now as strong as its covering only where it
+  is whole. The renderer's cell image takes three cells round the view, not one.
 - Wood burns slower: it catches from embers at 0.008 a tick (from 0.02), and embers live
   150 to 250 ticks (from 90 to 180), so a block of 40 by 40 lasts about 40 seconds, not
   16 ([design 0035](docs/design/0035-fire-water-oil-and-steam.md), D4).

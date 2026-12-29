@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0036: gases drawn as clouds" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Updates** | [0031](0031-liquids-and-gases-drawn-as-a-medium.md) (D4: how a gas's covering is drawn) |
@@ -193,6 +194,45 @@ and four more bilinear samples a pixel in the composite.
   the image and fading it, as design 0027 does for flames, would steady it at the cost
   of a trail behind a fast cloud. To be judged in the sandbox once it is built.
 - **Smoke's and steam's coverings,** to be tuned in the showcase's Steam and Burning bays.
+
+## Implementation notes
+
+"Implement design 0036: gases drawn as clouds" (2026-12-29):
+
+- **Two blurred images, not one.** The composite needs five numbers from the blur: the
+  gases' lit colours times their coverings, their coverings, and how many of the cells
+  are gas. So each pass draws into two targets: the sums in one, the count in the other.
+  The cloud image from `World::shown` is still one span of four half floats.
+- **Where a cloud may lie (D4)** isn't a separate bit. A cell a cloud doesn't cover has
+  −1 in the cloud image's alpha. The blur counts only cells above 0, and the composite
+  reads that alpha at the pixel's own cell, unblurred, so the cloud stops sharp at a
+  wall, as decided.
+- **How strong a cloud is.** The composite mixes the scene toward the gases' mean colour
+  by the smoothstep (D3), times their mean covering, times how well the cell is seen.
+- **The coverings, tuned** in the sandbox through Sonde: smoke from 0.35 to 0.6, steam
+  from 0.25 to 0.5. A cloud is as strong as its covering only where it is whole, and the
+  spike gained the covering twofold; at the old numbers a puff of steam was a dull grey.
+  At 0.8 and 0.7 the clouds looked solid.
+- **The cell image's margin** is now three cells round the view, not one, so a gas just
+  outside the view still adds to the cloud at its edge. A renderer test pinned the old
+  size; it now checks the new one.
+- **A Sonde capture,** `render.cloud`, shows the blurred sums, as `render.medium` shows
+  the medium.
+- **Checked through Sonde** in the sandbox:
+  - A puff of steam of radius 14 is a soft, pale cloud with an edge; a puff of smoke a
+    darker one.
+  - Smoke from a block of burning wood rises as a thin grey wisp, and stops cleanly
+    under a stone roof, with none on the stone.
+  - In the showcase's Burning bay, smoke, dark grey, is hard to see against the dark air
+    behind it. That is its colour, not the cloud.
+- **The open question of keeping the cloud** over frames: three ticks in a row of a puff
+  of steam, close up, show its outline steady, with a few cells' bumps on its top edge
+  changing. It is left as it is, for the maintainer to judge live.
+- **Tests.** `World::shown` puts a gas's covering in `cloud`, not `medium`, draws its
+  cell as air, and marks the terrain and a liquid −1 and air and a body's cell 0; a
+  remembered gas gives nothing. On the GPU, a block of steam is drawn at its covering
+  over air, a lone cell isn't drawn at all, and the rock beside the block isn't covered.
+- The GPU passes' cost wasn't measured.
 
 ## References
 

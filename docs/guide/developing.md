@@ -231,7 +231,9 @@ resolution, `render.scene`, the picture before its last pass, untoned and clippe
 renderer keeps it, at a pixel a cell, clipped at 1 ([design
 0027](../design/0027-fire-that-holds-together.md)); and `render.medium`, what covers each
 cell, its colour lit and times its covering, at a pixel a cell ([design
-0031](../design/0031-liquids-and-gases-drawn-as-a-medium.md)). Sonde saves each in
+0031](../design/0031-liquids-and-gases-drawn-as-a-medium.md)); and `render.cloud`, the
+clouds as blurred, the gases' colours lit and times their coverings, at a pixel a cell
+([design 0036](../design/0036-gases-drawn-as-clouds.md)). Sonde saves each in
 `.sonde/state/<app>/images/`. The `camera` object shows the view and moves it, and
 `renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux), how many levels
 the glow has and the first that adds at this zoom, and the camera's look, whose fields
