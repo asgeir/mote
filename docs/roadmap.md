@@ -124,7 +124,10 @@ changelog and the design documents keep it.
 
 ## Next
 
-Nothing yet: the next is picked from Later.
+- Animated characters: frames for a character's cells, stand, walk, jump, fall and swim
+  picked from its state, a walk timed by its stride, facing by mirroring, and
+  animations the game plays, with events ([design
+  0043](design/0043-animated-characters.md)). Accepted; next to implement.
 
 ## Later
 
@@ -134,14 +137,10 @@ Each needs a design document of its own.
   0003](design/0003-the-pixel-grid.md), D5; [design 0033](design/0033-the-order-of-the-chunks.md), D3) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
-- **Animated characters:** a character is a still block of one material, its kind's,
-  stamped into the cells as a body, so it slides over the floor like a mannequin on
-  ice. Wanted: sprite animation, frames for standing, walking,
-  jumping, falling and climbing, picked by the character's state and speed, and timed
-  by its stride, so its feet keep pace with the ground. A design of its own: how frames
-  are drawn and stored (images from files need a new dependency, as design 0023 noted),
-  how they become cells, and the Lua API. Look first at how Aseprite's tags and Godot's AnimatedSprite2D name and time
-  frames, and at how Noita animates its characters over the grid.
+  Not yet: measured on 2026-12-29 in an optimised build with Sonde, the roguelike's first
+  level ticks in 1.1 ms and the showcase's whole scene in 5.4 ms, of a 16.7 ms frame. The
+  light takes most of it (0.94 ms and 4.2 ms), and the grid little (36 µs and 0.77 ms):
+  when threads are due, the light is the first to put on them.
 - **Sound:** sound as part of the game, as light is: noise that spreads through the grid
   and round corners, which monsters hear (footsteps, a breaking potion, an explosion),
   and the sound the player hears. Starts with a discussion of the requirements, after
