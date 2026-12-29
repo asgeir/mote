@@ -10,11 +10,11 @@ scrolls.kinds = {
     { name = "identify" },
     { name = "magic_mapping" }, -- design 0020
     { name = "clairvoyance" },
+    { name = "fire_bolt" }, -- design 0040
 }
 
 scrolls.roll = { "pppp", "pppp" }
 local paper = { p = "paper" }
-scrolls.fire_radius = 12
 scrolls.clairvoyance = { radius = 40, seconds = 12 }
 
 -- A scroll of the item lying with its foot's middle at (x, y), recorded in `lying`, the
@@ -41,19 +41,20 @@ end
 
 local read = {}
 
--- Fire in a ring around the reader, who isn't spared it.
+-- Flames thrown out all round the reader (design 0040): effects/fire_burst.lua. They
+-- miss the reader as they go, but not the fire they leave.
 function read.fire(game)
     local me = world.character(game.player)
-    for i = 0, 47 do
-        local a = i * math.pi * 2 / 48
-        local x = math.floor(me.x + math.cos(a) * scrolls.fire_radius)
-        local y = math.floor(me.y + math.sin(a) * scrolls.fire_radius)
-        if world.material_at(x, y) == "air" then
-            world.spawn_circle(x, y, 1, "fire")
-        end
-    end
-    camera:shake(0.6)
+    world.play("fire_burst", me.x, me.y - 6, { by = game.player })
     return "Flames burst out around you!"
+end
+
+-- A bolt of fire toward `angle` (design 0040): effects/fire_bolt.lua.
+function read.fire_bolt(game, _, _, angle)
+    local me = world.character(game.player)
+    local dx, dy = math.cos(angle), math.sin(angle)
+    world.play("fire_bolt", me.x + dx * 5, me.y - 6 + dy * 5, { angle = angle, by = game.player })
+    return "A bolt of fire flies from your hands!"
 end
 
 -- To a place on the floor that the stairs can be reached from: the character is made
@@ -114,9 +115,9 @@ function read.clairvoyance(game)
 end
 
 -- Reads a scroll of `kind`: its effect, and a message. spawn_player(x, y) makes the
--- player anew; `items` is the items module, for identify.
-function scrolls.read(kind, game, spawn_player, items)
-    return read[kind](game, spawn_player, items)
+-- player anew; `items` is the items module, for identify; `angle` is toward the pointer.
+function scrolls.read(kind, game, spawn_player, items, angle)
+    return read[kind](game, spawn_player, items, angle)
 end
 
 return scrolls

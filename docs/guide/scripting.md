@@ -38,6 +38,7 @@ on the loop's thread:
 | `on_event(e)` | For each input event, before the game's `on_event`. `e.type` is `"mouse_down"`, `"mouse_up"`, `"mouse_move"`, `"key_down"` or `"key_up"`; `e.x` and `e.y` are in cells, `e.button` is 1, 2 or 3, and `e.key` is the key's name, as SDL gives it (`"R"`, `"Space"`) |
 | `on_hit(e)` | For each impact of a watched body in the last tick, after the tick and before `on_tick` (design 0009). `e.body` is the watched body, `e.other` the body it hit or 0 for the terrain, `e.x` and `e.y` where, and `e.speed` how fast, in cells a second |
 | `on_trigger(e)` | For each change in a trigger volume in the last tick, after `on_hit` and before `on_tick` (design 0039). `e.trigger` is the trigger, and `e.type` is `"enter"`, `"leave"`, `"filled"` or `"emptied"`; `e.body` is the body that entered or left, and `e.count` the count that filled or emptied it |
+| `on_effect(e)` | For each thing an effect did in the last tick that the scripts hear of, after `on_trigger` and before `on_tick` (design 0040). `e.type` is `"hit"`, `"signal"` or `"end"`; `e.effect` is the effect's id, `e.name` its name, and `e.x` and `e.y` where. A hit has `e.body`, the body it hit or 0, and `e.material`, the material's name; a signal has `e.signal`, its name |
 | `on_ui()` | Each frame, while Dear ImGui draws, before the game's `on_ui`: the only place the `ui` table works. Not called without a window |
 | `on_reload()` | After a reload, in place of `on_start` |
 
@@ -93,6 +94,10 @@ cells, from the top left; y grows downwards.
 | `world.move_trigger(id, x, y)` | Puts the trigger's first corner, or its centre, at (x, y), from the next tick; false if it is gone |
 | `world.remove_trigger(id)` | Takes the trigger away, with no events; false if it was gone |
 | `world.trigger(id)` | A table: `bodies` (their ids, in order), `count`, `filled`, and its shape, `x0`, `y0`, `x1`, `y1` or `x`, `y`, `radius`; or nil once it is gone |
+| `world.define_effect(name, def)` | Keeps an effect's definition by name, replacing one of that name (below) |
+| `world.play(name, x, y [, opts])` | Starts the effect from the next tick; `opts` may give `vx` and `vy`, or `angle` and `speed` (1 by default), for its direction, and `by`, the body that played it. Returns its id, or 0 with 4096 in flight |
+| `world.stop_effect(id)` | Ends the effect, its projectiles and its lights, with no event; false if it had ended |
+| `world.effect(id)` | A table: `name`, `x`, `y` (where it was played), `age` in ticks, and `projectiles`; or nil once it has ended |
 
 A body's materials must be solid (stone, wood). In `spawn_body`, each character of the
 rows is a cell. The legend names the material of each character, and a space is air:
@@ -214,6 +219,103 @@ end
 
 The roguelike's stairs down and way up are triggers, made with their floor in
 `main.lua`'s `mark_stairs`, from `floor.stairs_area`.
+
+## Effects
+
+An effect (design 0040) is a spell, an explosion, or anything like them, as data the
+world runs: a fire bolt that flies and leaves flames, a bomb that blows a hole in the rock
+and throws the rubble, a shell that breaks into bomblets. An effect is a list of parts, in
+a Lua table, best kept in a file of its own that returns it:
+
+```lua
+-- effects/fire_bolt.lua
+return {
+    { projectile = {
+        speed = 180, gravity = 0.1, lifetime = 90,
+        light = { colour = { r = 1, g = 0.55, b = 0.2 }, radius = 30 },
+        trail = {
+            { every = 3, spawn = { material = "fire", chance = 0.5 } },
+            { emit = { particle = "spark", n = 1, spread = 15 } },
+        },
+        on_hit = "blast", on_end = "blast",
+    } },
+}
+```
+
+`world.define_effect(name, def)` keeps it by name. Define the effects at the start and
+again in `on_reload`, so a changed file is used at once: `require` reads the file again
+after a reload, since a reload starts a new Lua state.
+
+```lua
+for _, name in ipairs({ "fire_bolt", "blast" }) do
+    world.define_effect(name, require("effects." .. name))
+end
+```
+
+Each part does one thing:
+
+| Part | Fields, with their defaults | What it does |
+|------|-----------------------------|--------------|
+| `explode` | `radius` 8, `strength` 20, `push` 0, `throw` 0, `throw_speed` 120, `leave = { material, chance }` | Carves along rays from its centre: each solid or powder cell costs a ray the material's `hardness`, and the ray stops when it can't pay, so a hard wall shelters what is behind it. Of what it carves, `throw` flies off as cells in flight, away from the centre and faster nearer it; `leave.chance` becomes `leave.material`; the rest is air. Liquids, gases and characters aren't carved. Pushes the bodies and characters in its radius away, `push` cells a second at the centre and less towards the edge |
+| `carve` | `radius` 8, `strength` 20 | As `explode`, with no push, and nothing thrown or left |
+| `spawn` | `material`, `radius` 0, `chance` 1, `over` none | Fills the circle with the material, each cell with the chance: air only, or the materials `over` names too. Never a body's cell |
+| `emit` | `particle`, `n` 1, `vx`, `vy`, `spread` 0 | Visual particles, as `world.emit` |
+| `light` | `colour`, `radius` 32, `ticks` 10, `fade` true | A light for so many ticks, fading to nothing |
+| `push` | `radius` 8, `speed` 30 | Pushes as `explode` does, without carving |
+| `projectile` | below | A point that flies |
+| `effect` | `name`, `count` 1, `angle` 0, `spread` 0, `speed` | Another effect, or `count` of them, their directions fanned over `spread` radians round this effect's own, turned by `angle`; `speed`, if given, in place of this effect's. `effect = "name"` for one |
+| `signal` | `name` | Calls `on_effect` with `e.signal`; `signal = "name"` for short |
+
+Any part may also have `at`, the tick of its effect it runs at, 0 by default; `every`,
+to run again that many ticks later, and `times`, how often in all, 1 by default and 0 for
+until the effect is stopped; and `chance`, of each run.
+
+A `projectile` flies from where its effect is, in its effect's direction:
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| `speed` | the effect's | Cells a second |
+| `angle`, `spread` | 0 | Turned from the effect's direction by `angle`, and up to `spread` radians either way at random |
+| `gravity` | 0 | 1 falls as a cell in flight does; less floats, and below 0 rises |
+| `drag` | 0 | The fraction of its speed it loses a tick |
+| `lifetime` | 120 | Ticks |
+| `bounces`, `bounce` | 0, 0.6 | How often it bounces off what it hits, and the speed it keeps |
+| `liquids` | false | Whether liquids stop it |
+| `through` | none | Materials it passes through, by name |
+| `light` | none | `{ colour, radius }`: a light that goes with it |
+| `trail` | none | Parts run along its path, `every` so many cells, 1 by default |
+| `on_hit`, `on_end` | none | Effects played, by name, where it hits, and where its lifetime ends |
+
+It stops at the first cell that blocks it: a solid, a powder, a liquid if told to, a
+body's or a character's, but not those of the body that played it until it has been out
+of them. It isn't drawn: it is seen by its trail and its light. One that leaves the world
+is gone, with nothing played.
+
+Effects run each tick after the bodies are stamped and before the triggers look, so a
+trigger sees what an effect did in the same tick. What an effect starts, by `effect`,
+`on_hit` or `on_end`, starts at the next tick. An effect ends once its parts have all run
+and its projectiles and lights are gone, and `on_effect` hears `"end"`.
+
+Effects in flight belong to the world, as bodies and triggers do: a reload keeps them,
+`world.save` keeps them, and `world.clear()` ends them. The definitions stay through a
+clear and a load. A definition given again is used at once by the effects in flight; a
+projectile already flying keeps the part that fired it.
+
+Damage and the camera are the game's: the engine says what an effect hit, and the game
+does the rest.
+
+```lua
+function on_effect(e)
+    if e.type == "signal" and e.signal == "shake" then camera:shake(0.6) end
+    if e.type == "hit" and e.body ~= 0 then hurt(e.body, 4) end
+end
+```
+
+Each material has a `hardness`, set where the game makes its materials in C++: in the
+standard ones, sand 2, embers and wood 5, stone 20, and 0, carved freely, for the rest.
+`math.huge` is never carved. The roguelike's scrolls of fire and of fire bolts are
+effects, in `scripts/effects/`; the showcase's Effects bay keeps its effects in
+`bays.lua`.
 
 ## The ui table
 

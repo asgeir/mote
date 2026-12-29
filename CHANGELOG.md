@@ -7,6 +7,27 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Effects ([design 0040](docs/design/0040-effects.md)): spells, explosions and the like,
+  as data the world runs each tick. An effect is a Lua table of parts, best kept in a
+  file of its own: `explode`, which carves along rays against each material's hardness,
+  so a harder wall shelters what is behind it, throws part of what it carves as cells in
+  flight, leaves part as another material, and pushes bodies away; `carve`, `spawn`,
+  `emit`, `light`, `push`; `projectile`, a point that flies with gravity, drag, bounces
+  and a lifetime, with a trail of parts along its path and effects played where it hits
+  and ends; `effect`, which plays others, fanned round its direction; and `signal`. Each
+  part may wait, repeat, or run by chance. `world.define_effect`, `world.play`,
+  `world.stop_effect` and `world.effect` in Lua, and `World::define_effect`,
+  `World::play` and the rest in C++. The `on_effect(e)` hook hears a projectile's hits,
+  the signals and the ends, after `on_trigger`. Effects in flight are kept by a reload
+  and a saved world, and ended by a clear; the definitions stay.
+- `MaterialDef::hardness` (design 0040, D4): how much of an explosion's strength a cell
+  of it uses up. Sand 2, embers and wood 5, stone 20 in the standard materials.
+- Sonde's `effects` object: the effects defined, a row for each in flight, and a `play`
+  method.
+- The roguelike's scroll of fire bolts, which fires a bolt toward the pointer that blasts
+  where it hits and hurts a creature it hits, and hardness for its materials.
+- The showcase's Effects bay, in a third storey: a bolt at a stone wall with wood behind
+  it, a shell that breaks into bomblets, and a blast in sand, in turn.
 - Trigger volumes ([design 0039](docs/design/0039-trigger-volumes.md)): areas, rectangles
   or circles of cells, that report the bodies and characters that enter and leave them,
   by their cells and a category mask, and a material that fills them or drains from them,
@@ -274,6 +295,9 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The roguelike's scroll of fire is an effect: flames thrown out all round the reader,
+  each leaving fire, in place of a ring of fire made at once.
+- The showcase's world is 9 chunks high, not 6, for its third storey.
 - The roguelike's stairs down and way up are trigger volumes, made with their floor and
   kept with it, in place of its own test of where the player stands.
 - Steam and smoke in a room ([design
@@ -444,6 +468,10 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A cell in flight that landed where the grid had filled its cell, buried in a heap that
+  had fallen over it, was lost when there was no free cell within 8. It now goes to the
+  first air above it through powders and liquids, or failing that the nearest air
+  within 64 cells.
 - A check step that timed out could end `tools/check.py` with a `PermissionError`
   traceback, not the timeout's message: on macOS, `os.killpg` refused to signal what was
   left of the step's process group. The step is now ended all the same, and the message

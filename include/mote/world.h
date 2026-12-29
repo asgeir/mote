@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mote/effects.h>
 #include <mote/ids.h>
 #include <mote/light.h>
 #include <mote/materials.h>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -172,7 +174,7 @@ public:
     void carve_circle(int x, int y, int radius);
     /// Fills a rectangle, corners included.
     void fill_rect(int x0, int y0, int x1, int y1, MaterialId material);
-    /// Air everywhere, with no bodies, particles or triggers.
+    /// Air everywhere, with no bodies, particles, triggers or effects in flight.
     void clear();
 
     /// Coatings (design 0024). A cell's coating and how thick it is, 1 to its coating's
@@ -351,6 +353,34 @@ public:
     /// within one, its bodies that left, then those that entered, each in the order of
     /// their ids, then filled or emptied.
     std::span<const TriggerEvent> trigger_events() const noexcept;
+
+    /// Effects (design 0040): spells, explosions and the like, as data the world runs each
+    /// tick, after the bodies are stamped and before the triggers look.
+    /// Keeps an effect's definition by name, replacing one of that name: effects in flight
+    /// go on as the new one says, and a projectile already fired keeps the part that fired
+    /// it. A clear or a load keeps the definitions. Throws std::invalid_argument for an
+    /// empty name or a part out of range, and std::out_of_range for an id that isn't a
+    /// material or a kind of particle.
+    void define_effect(std::string_view name, EffectDef def);
+    /// The definition of that name, or none.
+    const EffectDef *effect_def(std::string_view name) const;
+    /// The names of the definitions, in order.
+    std::vector<std::string> effect_names() const;
+    /// Starts the effect of that name, from the next tick. None if there is no such
+    /// definition, or 4096 effects are in flight.
+    EffectId play(std::string_view name, const PlayAt &at);
+    /// Ends the effect, its projectiles and its lights, with no event. False if it is gone.
+    bool stop_effect(EffectId id);
+    /// None once it has ended.
+    std::optional<EffectState> effect(EffectId id) const;
+    /// Each effect in flight, in the order of their ids.
+    void for_each_effect(const std::function<void(EffectId, const EffectState &)> &f) const;
+    std::size_t effect_count() const noexcept;
+    std::size_t projectile_count() const noexcept;
+    /// What happened to the effects in the last tick (D6): their projectiles' hits and
+    /// their signals as they ran, then the effects that ended, each in the order of their
+    /// ids.
+    std::span<const EffectEvent> effect_events() const noexcept;
 
     /// The body whose cell is at (x, y), or none.
     BodyId body_at(int x, int y) const noexcept;

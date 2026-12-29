@@ -153,9 +153,32 @@ TEST_CASE("a scroll of fire sets fire around the reader", "[roguelike][items]")
     key(game, "E");
     CHECK_THAT(game.lua("game.message"), EndsWith("Flames burst out around you!"));
     CHECK(game.lua("game.known['scroll:fire']") == "true");
+    // The flames fly out for a few ticks first (design 0040).
+    game.run(8);
     CHECK(game.number("local me = world.character(game.player) "
-                      "return world.count(math.floor(me.x), math.floor(me.y), 16, 'fire')")
+                      "return world.count(math.floor(me.x), math.floor(me.y), 20, 'fire')")
           > 10);
+}
+
+TEST_CASE("a scroll of fire bolts blasts a hole where the bolt hits", "[roguelike][items]")
+{
+    Game game;
+    game.run(10);
+    // Down into the floor, ahead of the reader; the game's on_effect still runs.
+    game.lua("local me = world.character(game.player) "
+             "game.pointer = { x = me.x + 20, y = me.y + 30 } "
+             "local was = on_effect "
+             "on_effect = function(e) if e.type == 'hit' then hit = e end was(e) end");
+    give(game, 5, "scroll", "fire_bolt");
+    key(game, "5");
+    key(game, "E");
+    CHECK_THAT(game.lua("game.message"), EndsWith("A bolt of fire flies from your hands!"));
+    game.run(40);
+    REQUIRE(game.lua("hit ~= nil") == "true");
+    CHECK(game.lua("hit.name, hit.material") == "fire_bolt, stone");
+    // The cell it hit, and those round it, are carved.
+    CHECK(game.lua("world.material_at(math.floor(hit.x), math.floor(hit.y))") != "stone");
+    CHECK(game.number("return world.count(math.floor(hit.x), math.floor(hit.y), 2, 'stone')") < 5);
 }
 
 TEST_CASE("a scroll of teleportation moves the reader to where the stairs can be reached",

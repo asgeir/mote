@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0040: effects" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Related** | [0005](0005-rigid-bodies.md) (cells in flight), [0006](0006-scripting.md) (scripting), [0010](0010-state-that-survives-a-reload.md) (what a reload keeps), [0016](0016-the-game-loop.md) (saved worlds), [0020](0020-light-sight-and-memory.md) (lights), [0025](0025-visual-particles-and-wind.md) (visual particles), [0039](0039-trigger-volumes.md) (trigger volumes) |
@@ -365,6 +366,58 @@ the shelter of D4, and the effects in turn.
 - A redefinition takes effect for the effects in flight.
 - The same plays give the same world.
 - A bad table is refused, with the field named.
+
+## Implementation notes
+
+"Implement design 0040: effects" (2026-12-29):
+
+- **Every ray of a blast reads the world as it was before the blast.** The first version
+  carved as each ray went, so a ray found the cells an earlier one had carved near the
+  centre already air, and went on through them for nothing: a blast of strength 100 in
+  stone carved more than twice the 5 cells deep it should, and went through a wall that
+  should have sheltered what was behind it. The rays now mark what they carve, and the
+  cells are carved after, each once, in the order of the grid.
+- **A carved cell is thrown as a body throws what it pushes aside** (design 0005, D7): a
+  powder thrown slower than 4 cells a second is put back at once rather than flown.
+- **A cell in flight could be lost.** One that landed where the grid had filled its cell,
+  buried in a heap that had fallen over it, found no free cell within 8, and went. A
+  blast in sand lost 13 of the 249 grains it threw. It now goes to the first air above it
+  through powders and liquids, or failing that the nearest air within 64 cells; this
+  helps the cells bodies throw too.
+- **Hardness.** `MaterialDef::hardness` is 0 unless set, which carves freely; infinity,
+  `math.huge` in Lua, never carves. Whether a cell is carved at all goes by its state:
+  liquids and gases aren't, whatever their hardness. The standard materials' values are
+  as the design gave them; the roguelike's brick is 30, so a fire bolt's blast of
+  strength 60 bites 2 cells into a wall, and its gold 40 and drains 60. The roguelike's
+  map fills its world, and the world's edge stops a ray, so no material needs a hardness
+  past any strength.
+- **Directions.** Only a `projectile` and an `effect` part take their effect's
+  direction. The others are as written, so a blast's sparks rise whichever way the bolt
+  that set it off was flying.
+- **Units.** `push` is a speed, in cells a second at the centre, not the impulse the
+  design's example had (4000); `throw_speed` is the speed of a thrown cell at the centre,
+  120 by default.
+- **A projectile already fired keeps the part that fired it,** when its definition is
+  given again: it holds the old definition, which isn't copied. Effects in flight run
+  their parts from the new one, as D7 says.
+- **What an effect starts starts at the next tick,** whether from `world.play`, a part, a
+  hit or an end, so a chain can't run away within one. `times = 0` repeats a part until
+  its effect is stopped, and a part that runs more than once needs an `every`. At most
+  4096 effects and 4096 projectiles are in flight; past that, a play or a shot does
+  nothing.
+- **A projectile isn't drawn.** It is seen by its trail and its light; the showcase's
+  bomblets had neither at first, and couldn't be seen.
+- **`world.play`'s `angle`** takes a `speed` of 1 if none is given, as the effect's
+  direction is kept as its velocity.
+- **The showcase's third storey.** Its eight bays filled its world, so it is 9 chunks
+  high, not 6, and the Effects bay is the first of a third storey; the others stay where
+  they were.
+- **The roguelike.** The scroll of fire is `effects/fire_burst.lua`: sixteen flames that
+  fly out about twelve cells, leaving fire, which misses the reader but whose fire
+  doesn't. A new scroll of fire bolts fires `effects/fire_bolt.lua` toward the pointer;
+  its hits hurt a creature by 4 in the game's `on_effect`. A sixth kind of scroll
+  changes which items a floor is dealt.
+- **Not measured:** the cost of a big blast, the first open question.
 
 ## Alternatives considered
 

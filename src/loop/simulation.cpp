@@ -59,6 +59,11 @@ void Simulation::step()
                                             d->world.trigger_events().end());
     for (const TriggerEvent &change : changes)
         d->scripts.on_trigger(change);
+    // As triggers' changes are (design 0040, D6).
+    const std::vector<EffectEvent> effects(d->world.effect_events().begin(),
+                                           d->world.effect_events().end());
+    for (const EffectEvent &effect : effects)
+        d->scripts.on_effect(effect);
     d->scripts.on_tick();
     MOTE_MARK("tick.scripts_done", d->world.tick());
 }

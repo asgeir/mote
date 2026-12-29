@@ -432,6 +432,62 @@ Sonde::PortObject triggers(World &world)
     return object;
 }
 
+/// The effects (design 0040, D9): a row for each in flight, in the order of their ids; the
+/// names of those defined; and a method to play one.
+Sonde::PortObject effects(World &world)
+{
+    Sonde::PortObject object{ "mote::Effects", "effects", [&world] {
+                                 std::string names;
+                                 for (const std::string &name : world.effect_names())
+                                     names += (names.empty() ? "" : " ") + name;
+                                 return Sonde::Values{
+                                     { "count", world.effect_count() },
+                                     { "projectiles", world.projectile_count() },
+                                     { "events", world.effect_events().size() },
+                                     { "defined", names },
+                                 };
+                             } };
+    object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
+        Sonde::PortRows rows{ static_cast<int>(world.effect_count()),
+                              { "id", "name", "x", "y", "age", "projectiles" } };
+        const auto number = [](float v) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.1f", static_cast<double>(v));
+            return std::string(text);
+        };
+        int i = 0;
+        world.for_each_effect([&](EffectId id, const EffectState &e) {
+            if (i >= first && i < first + count) {
+                rows.rows.push_back(
+                        { { std::to_string(static_cast<std::uint32_t>(id)), e.name, number(e.x),
+                            number(e.y), std::to_string(e.age), std::to_string(e.projectiles) } });
+            }
+            ++i;
+        });
+        return rows;
+    };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "play",
+          { "name", "x", "y", "vx", "vy" },
+          [&world](Args a) {
+              const auto *name = std::get_if<std::string>(&argument(a, "name").variant());
+              if (!name)
+                  throw std::invalid_argument("\"name\" must be a string");
+              if (world.effect_def(*name) == nullptr)
+                  throw std::invalid_argument("no effect \"" + *name + "\"");
+              PlayAt at;
+              at.x = float_argument(a, "x");
+              at.y = float_argument(a, "y");
+              at.vx = float_argument(a, "vx");
+              at.vy = float_argument(a, "vy");
+              const EffectId id = world.play(*name, at);
+              return Sonde::Value(static_cast<std::int64_t>(static_cast<std::uint32_t>(id)));
+          } },
+    };
+    return object;
+}
+
 /// The characters (design 0008, D7): a row each, in the order World::for_each_character
 /// gives.
 Sonde::PortObject characters(World &world)
@@ -995,6 +1051,7 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(pixel_bodies(world));
     d->port.addObject(characters(world));
     d->port.addObject(triggers(world));
+    d->port.addObject(effects(world));
     d->port.addObject(lua(scripts));
     d->port.addObject(light_object(world));
     d->port.addObject(sight_object(world));

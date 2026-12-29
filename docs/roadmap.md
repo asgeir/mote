@@ -40,6 +40,11 @@ changelog and the design documents keep it.
   scripted events; the roguelike's stairs are the first ([design
   0039](design/0039-trigger-volumes.md)). Done: "Implement design 0039: trigger volumes"
   (2026-12-29).
+- Effects: spells, explosions and the like, as Noita's trailer shows them, as data in
+  Lua files that the engine runs: explosions that carve by strength against each
+  material's hardness, projectiles with trails, effects over time, and chains; the
+  roguelike's scrolls of fire and of fire bolts, and the showcase's Effects bay ([design
+  0040](design/0040-effects.md)). Done: "Implement design 0040: effects" (2026-12-29).
 - Bodies that break keep their motion: burning bodies in the showcase's Water and oil bay
   were pushed violently into the water, and once thrown into the air. A burning body is
   rebuilt almost every tick, and each rebuild gave its pieces the velocity of their
@@ -109,11 +114,8 @@ changelog and the design documents keep it.
 
 ## Next
 
-- Effects: spells, explosions and the like, as Noita's trailer shows them, as data in
-  Lua files that the engine runs: explosions that carve by strength against each
-  material's hardness, projectiles with trails, effects over time, and chains ([design
-  0040](design/0040-effects.md)). Accepted; next to implement. An editor in the engine's panel that saves the
-  format follows, in a design of its own.
+- An editor for effects, in the engine's panel, that saves the format of [design
+  0040](design/0040-effects.md) as a Lua file. A design of its own, not yet drafted.
 
 ## Later
 

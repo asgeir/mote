@@ -43,7 +43,8 @@ the entry links to it.
   the ticks ran: the tick was 600 a few seconds later, and the next calls waited behind
   it. `sonde call` has no option to wait longer. The workaround is calls of 100 ticks. A
   fix: a `--timeout` for `sonde call`, or a tool's own longer wait for a method that
-  says it is slow.
+  says it is slow. Checking design 0040 in the showcase, with its third storey, a step of
+  120 ticks also passed the 5 seconds; steps of 5 ticks each answered in time.
 
 - **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
   design 0031 in the roguelike, the pool was out of the player's view, so it was drawn

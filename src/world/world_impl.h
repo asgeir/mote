@@ -21,6 +21,7 @@
 #include <unordered_map>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -209,6 +210,51 @@ struct Trigger
     bool filled = false;
 };
 
+/// A light an effect made (design 0040): its light's id, and the ticks it has left.
+struct EffectLight
+{
+    std::uint32_t light = 0;
+    int left = 0;
+    LightPart def;
+};
+
+/// An effect in flight (design 0040): its definition, by name, and where it is.
+struct Effect
+{
+    std::string name;
+    float x = 0;
+    float y = 0;
+    float vx = 0;
+    float vy = 0;
+    int age = 0;
+    std::uint32_t by = 0; ///< The body that played it.
+    std::vector<EffectLight> lights;
+};
+
+/// A projectile in flight (D3): a point the world moves, with the part it was fired by.
+struct Projectile
+{
+    std::uint32_t effect = 0; ///< Its effect's id.
+    std::shared_ptr<const ProjectilePart> def;
+    float x = 0;
+    float y = 0;
+    float vx = 0;
+    float vy = 0;
+    int age = 0;
+    int bounces = 0;
+    std::uint32_t by = 0;
+    bool clear_of_by = false; ///< It has been out of the cells of the body that played it.
+    std::uint32_t light = 0; ///< Its light's id, or 0.
+    std::vector<float> trail; ///< Cells along its path until each trail part runs next.
+};
+
+/// An effect to start at the end of the tick.
+struct Play
+{
+    std::string name;
+    PlayAt at;
+};
+
 struct SavedBody
 {
     std::uint32_t slot = 0;
@@ -254,6 +300,10 @@ struct World::Saved::Data
     // Design 0039: the triggers, with what was in them.
     std::map<std::uint32_t, detail::Trigger> triggers;
     std::uint32_t next_trigger = 1;
+    // Design 0040, D7: the effects in flight, with their projectiles.
+    std::map<std::uint32_t, detail::Effect> effects;
+    std::vector<detail::Projectile> projectiles;
+    std::uint32_t next_effect = 1;
 };
 
 struct World::Impl
@@ -342,6 +392,17 @@ struct World::Impl
     std::uint32_t next_trigger = 1;
     std::vector<TriggerEvent> trigger_events;
     std::vector<std::uint32_t> trigger_found; ///< Reused by check_triggers().
+    /// Effects (design 0040): the definitions by name, which a clear or a load keeps (D7);
+    /// the effects in flight by id, and their projectiles; those to start at the end of
+    /// the tick; and what the scripts hear of them from the last tick.
+    std::map<std::string, std::shared_ptr<const EffectDef>, std::less<>> effect_defs;
+    std::map<std::uint32_t, detail::Effect> effects;
+    std::vector<detail::Projectile> projectiles;
+    std::vector<detail::Projectile> fired; ///< This tick's, until they are moved in.
+    std::uint32_t next_effect = 1;
+    std::vector<detail::Play> plays;
+    std::vector<EffectEvent> effect_events;
+    std::uint64_t effect_draws = 0; ///< Tells apart the draws within a tick.
 
     bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
     int index(int x, int y) const noexcept { return y * width + x; }
@@ -502,6 +563,37 @@ struct World::Impl
     void stamp_bodies();
     /// Finds what is in each trigger, and the changes since the last tick (design 0039).
     void check_triggers();
+    // Effects (design 0040), in effects.cpp.
+    void step_effects();
+    void run_due_parts();
+    void step_projectiles();
+    /// Fades the effects' lights, and ends the effects that are done.
+    void end_effects();
+    void fade_lights(detail::Effect &effect);
+    detail::LightSlot *light_slot(std::uint32_t id) noexcept;
+    EffectId start_effect(const detail::Play &play);
+    /// Runs a part's action for an effect at (x, y), in the direction (vx, vy); `owner`
+    /// keeps the definition the part is in alive, for the projectiles it fires.
+    void run_part(const EffectPart::Action &action, const std::shared_ptr<const void> &owner,
+                  std::uint32_t effect, float x, float y, float vx, float vy);
+    void explode(const ExplodePart &part, float x, float y, std::uint32_t effect);
+    /// Adds the cells a ray from (x, y) along (dx, dy) carves, and how far out each is.
+    void cast_ray(const ExplodePart &part, float x, float y, float dx, float dy,
+                  std::vector<std::pair<int, float>> &carved) const;
+    void throw_cell(const ExplodePart &part, int cx, int cy, detail::Cell cell, float x, float y,
+                    float t, std::uint32_t effect);
+    void push_round(float x, float y, float radius, float speed);
+    void spawn_part(const SpawnPart &part, float x, float y, std::uint32_t effect);
+    void fire(std::shared_ptr<const ProjectilePart> part, std::uint32_t effect, float x, float y,
+              float vx, float vy);
+    void move_projectile(detail::Projectile &p, bool &gone);
+    void bounce(detail::Projectile &p, int cx, int cy, int nx, int ny) const;
+    void hit(detail::Projectile &p, int cx, int cy, int nx, int ny);
+    void run_trail(detail::Projectile &p, int x, int y);
+    bool blocks(const detail::Projectile &p, int x, int y) const noexcept;
+    float effect_unit(std::uint32_t effect) noexcept;
+    std::uint32_t new_light(const Light &light);
+    void drop_light(std::uint32_t id);
     void stamp(std::uint32_t slot);
     void buoy(std::uint32_t slot, int x0, int y0, int x1, int y1);
     void touch(std::uint32_t slot);

@@ -157,6 +157,7 @@ void World::Impl::step()
     step_particles();
     stamp_bodies();
     MOTE_MARK("tick.stamp_done", tick);
+    step_effects(); // design 0040: on the stamped world, before the triggers look
     check_triggers(); // once the cells are where they will be drawn (design 0039)
     light_step();
     MOTE_MARK("tick.light_done", tick);
@@ -485,10 +486,33 @@ void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy, s
                           static_cast<float>(spot->second) + 0.5f, vx, vy });
 }
 
-/// Into the first free cell from (x, y), as free_spot() finds it. Lost when there is none.
+/// Into the first free cell from (x, y), as free_spot() finds it; failing that, the first
+/// air above it through powders and liquids, so a cell buried in a heap that has fallen
+/// over it comes out on top; failing that, the nearest air within 64 cells (design 0040,
+/// implementation notes). Lost only when there is none.
 void World::Impl::place(int x, int y, const Cell &cell, std::uint32_t from)
 {
-    const std::optional<std::pair<int, int>> spot = free_spot(x, y, from);
+    std::optional<std::pair<int, int>> spot = free_spot(x, y, from);
+    for (int k = 0; !spot && inside(x, y - k); ++k) {
+        const Cell &above = at(x, y - k);
+        if (above.material == 0) {
+            spot = std::pair{ x, y - k };
+        } else if (detail::slot_of(above) != 0
+                   || compiled.def(above.material).state == State::solid) {
+            break;
+        }
+    }
+    for (int r = 9; !spot && r <= 64; ++r) {
+        for (int dy = -r; dy <= r && !spot; ++dy) {
+            for (int dx = -r; dx <= r; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dy)) == r && inside(x + dx, y + dy)
+                    && at(x + dx, y + dy).material == 0) {
+                    spot = std::pair{ x + dx, y + dy };
+                    break;
+                }
+            }
+        }
+    }
     if (spot)
         put(spot->first, spot->second, cell);
 }

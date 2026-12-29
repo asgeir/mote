@@ -52,6 +52,8 @@ public:
     void on_hit(const Hit &hit);
     /// on_trigger(e) for a change in a trigger volume (design 0039, D5).
     void on_trigger(const TriggerEvent &event);
+    /// on_effect(e) for a projectile's hit, a signal, or an effect's end (design 0040, D6).
+    void on_effect(const EffectEvent &event);
     /// on_ui(), within a Dear ImGui frame (design 0009, D6).
     void on_ui();
 
