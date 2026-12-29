@@ -218,6 +218,9 @@ TEST_CASE("the world table changes the world, with materials by name")
     CHECK(world.count(sand) == 0);
     run(simulation, "world.fill_rect(0, 250, 255, 255, 'stone')");
     CHECK(world.count(world.materials().id("stone")) == 256u * 6u);
+    // With the material alone, the whole world.
+    CHECK(run(simulation, "world.count('stone')") == std::to_string(256u * 6u));
+    CHECK(run(simulation, "world.count('sand')") == "0");
     CHECK(run(simulation, "world.width() .. 'x' .. world.height()") == "256x256");
 
     const std::string box = run(simulation, "world.spawn_box(100, 100, 10, 10, 'wood')");
@@ -361,6 +364,10 @@ TEST_CASE("a mistake in a call to the world names the function and the argument"
                ContainsSubstring("world.spawn_circle: x must be a number, not string"));
     CHECK_THAT(error("world.carve_circle(1.5, 2, 3)"),
                ContainsSubstring("world.carve_circle: x must be a whole number"));
+    CHECK_THAT(error("world.count(1, 2, 'sand')"),
+               ContainsSubstring("world.count: takes 1 or 4 arguments, not 3"));
+    CHECK_THAT(error("world.count('snad')"),
+               ContainsSubstring("world.count: no material \"snad\""));
     CHECK_THAT(error("world.carve_circle(1, 2)"),
                ContainsSubstring("world.carve_circle: takes 3 arguments, not 2"));
     CHECK_THAT(error("world.spawn_body(1, 2, { 'x' }, { ['#'] = 'wood' })"),
