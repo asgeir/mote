@@ -166,18 +166,10 @@ void World::Impl::step_grid()
         chunk.current = chunk.next;
         chunk.next = detail::Rect{ };
     }
-    // The checkerboard's four passes (D5), on one thread for now.
-    for (int pass = 0; pass < 4; ++pass) {
-        for (int cy = pass / 2; cy < chunks_y; cy += 2) {
-            for (int cx = pass % 2; cx < chunks_x; cx += 2) {
-                detail::Chunk &chunk = chunks[static_cast<std::size_t>(cy * chunks_x + cx)];
-                if (chunk.current.empty())
-                    continue;
-                ++awake;
-                visit(chunk);
-            }
-        }
-    }
+    // Design 0033: what falls moves first, for the whole world, then what rises (D2).
+    // On one thread for now.
+    sweep(false);
+    sweep(true);
     for (detail::Chunk &chunk : chunks) {
         for (const int i : chunk.moved) {
             cells[static_cast<std::size_t>(i)].flags &=
@@ -187,11 +179,33 @@ void World::Impl::step_grid()
     }
 }
 
-void World::Impl::visit(detail::Chunk &chunk)
+/// One of the tick's two sweeps (design 0033, D2): what falls from the bottom chunk row
+/// up, or the gases from the top chunk row down. Within a chunk row the checkerboard's
+/// two passes go one column parity, then the other, the even first on even ticks (D1);
+/// no two chunks of a pass are adjacent (design 0003, D5).
+void World::Impl::sweep(bool gases)
+{
+    const int first = static_cast<int>(tick & 1U);
+    for (int i = 0; i < chunks_y; ++i) {
+        const int cy = gases ? i : chunks_y - 1 - i;
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int cx = (first + pass) % 2; cx < chunks_x; cx += 2) {
+                detail::Chunk &chunk = chunks[static_cast<std::size_t>(cy * chunks_x + cx)];
+                if (chunk.current.empty())
+                    continue;
+                if (!gases)
+                    ++awake;
+                visit(chunk, gases);
+            }
+        }
+    }
+}
+
+void World::Impl::visit(detail::Chunk &chunk, bool gases)
 {
     const detail::Rect r = chunk.current;
     // The direction along a row alternates by row and tick (design 0003, D3).
-    const auto row = [&](int y, bool gases) {
+    const auto row = [&](int y) {
         if (((static_cast<std::uint64_t>(y) + tick) & 1U) == 0) {
             for (int x = r.x0; x <= r.x1; ++x)
                 update(x, y, chunk, gases);
@@ -200,13 +214,16 @@ void World::Impl::visit(detail::Chunk &chunk)
                 update(x, y, chunk, gases);
         }
     };
-    // What falls goes bottom row first, so it moves into space already settled; then the
+    // What falls goes bottom row first, so it moves into space already settled; the
     // gases top row first, so a gas finds the cell above it already gone (design 0022,
     // D3).
-    for (int y = r.y1; y >= r.y0; --y)
-        row(y, false);
-    for (int y = r.y0; y <= r.y1; ++y)
-        row(y, true);
+    if (gases) {
+        for (int y = r.y0; y <= r.y1; ++y)
+            row(y);
+    } else {
+        for (int y = r.y1; y >= r.y0; --y)
+            row(y);
+    }
 }
 
 void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)

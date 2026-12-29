@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
@@ -203,6 +204,61 @@ TEST_CASE("A heap of water under oil levels out")
     // Within 2, and at rest, as one liquid under air (design 0028, D5).
     CHECK(lowest - highest <= 2);
     CHECK(world.awake_chunks() == 0);
+}
+
+/// The biggest difference in the height of `material`'s top between neighbouring
+/// columns from x0 to x1, over `floor`.
+int steepest_step(const mote::World &world, int x0, int x1, int floor, mote::MaterialId material)
+{
+    int steepest = 0;
+    int previous = -1;
+    for (int x = x0; x < x1; ++x) {
+        const int top = top_of(world, x, material);
+        const int height = top < 0 ? 0 : floor - top;
+        if (previous >= 0)
+            steepest = std::max(steepest, std::abs(height - previous));
+        previous = height;
+    }
+    return steepest;
+}
+
+TEST_CASE("Water against a chunk's edge spreads as it does inside a chunk")
+{
+    // A block of water collapsing against the edge at x 128 used to keep a cliff 20
+    // cells high there, where inside a chunk it slumps (design 0033, D1).
+    const auto collapse = [](int x0) {
+        mote::World world = basin(4, 3);
+        const int floor = world.height() - 4;
+        world.fill_rect(x0, floor - 60, x0 + 19, floor - 1, id("water"));
+        run(world, 60);
+        return steepest_step(world, 40, 200, floor, id("water"));
+    };
+    const int inside = collapse(80);
+    const int at_edge = collapse(108);
+    INFO("the steepest step is " << inside << " inside a chunk and " << at_edge << " at its edge");
+    CHECK(std::abs(at_edge - inside) <= 2);
+}
+
+TEST_CASE("Sand falls through a chunk row's edge as one stream")
+{
+    // Sand poured as the sandbox's brush does in the dev build, at 4 ticks a frame: a
+    // disc every 4 ticks. It used to break into stepped bars below the edge at y 64
+    // (design 0033, D2).
+    mote::World world = basin(4, 3);
+    for (int t = 0; t < 80; ++t) {
+        if (t % 4 == 0)
+            world.spawn_circle(100, 20, 6, id("sand"));
+        world.step();
+    }
+    int empty = 0;
+    for (int y = 30; y < 160; ++y) {
+        bool any = false;
+        for (int x = 70; x < 130; ++x)
+            any = any || world.material_at(x, y) == id("sand");
+        empty += any ? 0 : 1;
+    }
+    INFO(empty << " of the stream's 130 rows are empty");
+    CHECK(empty <= 20);
 }
 
 TEST_CASE("Fire burns a box of wood away, and its smoke clears")

@@ -14,11 +14,12 @@ changelog and the design documents keep it.
   0032](design/0032-a-showcase-scene.md)). Done: "Implement design 0032: a showcase
   scene" (2026-12-29). The first thing it found, that water under oil rested in heaps,
   is fixed: "Level water under oil" (2026-12-29).
-- The order of the chunks: a chunk's edge should be invisible, but water piles up
-  against it and falling sand breaks into steps below it, because the checkerboard's
-  passes always go in the same order ([design 0033](design/0033-the-order-of-the-chunks.md),
-  accepted). Found in the sandbox with other things to fix: fire on water makes flames,
-  oil burns all at once, wood too fast, and steam looks like specks.
+- The order of the chunks: water piled up against a chunk's edge, and falling sand broke
+  into steps below one, because the checkerboard's passes always went in the same order
+  ([design 0033](design/0033-the-order-of-the-chunks.md)). Done: "Implement design
+  0033: the order of the chunks" (2026-12-29). Found in the sandbox with it, still to
+  do: fire on water makes flames, oil burns all at once, wood burns too fast, and steam
+  looks like specks.
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design

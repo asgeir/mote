@@ -357,7 +357,8 @@ struct World::Impl
 
     // The grid (world.cpp).
     void step_grid();
-    void visit(detail::Chunk &chunk);
+    void sweep(bool gases);
+    void visit(detail::Chunk &chunk, bool gases);
     void update(int x, int y, detail::Chunk &chunk, bool gases);
     bool react(int x, int y, detail::Chunk &chunk);
     // Coatings (design 0024), in coatings.cpp.

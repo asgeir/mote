@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0033: the order of the chunks" (2026-12-29) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D5: the order of the checkerboard's passes), [0022](0022-how-gases-rise.md) (D3: gases go top row first, now across chunks too) |
 | **Related** | [0028](0028-liquids-that-settle.md) (liquids that settle), [0032](0032-a-showcase-scene.md) (the showcase) |
 
@@ -189,10 +190,30 @@ at chunk edges, and falling sand no longer breaks into steps.
 - **Overlapping or shifting the chunk grid by tick:** moves the edges about rather than
   making them invisible, and complicates the dirty rectangles.
 
+## Implementation notes
+
+"Implement design 0033: the order of the chunks" (2026-12-29):
+
+- `step_grid` calls a new `sweep` twice, for what falls and then for gases; `sweep`
+  goes over the chunk rows and their two passes. It is a function of its own because
+  clang-tidy found `step_grid` too complex with the loops inside it. `visit` takes which
+  sweep it is in: it moves what falls bottom row first, or gases top row first, where it
+  did both in turn.
+- The tests of D4, against the code before the change and after: the block's steepest
+  step at a chunk's edge was 20 and is 5, against 4 inside a chunk; the sand stream had
+  80 empty rows in 130 and has 15. All 245 tests pass.
+- Checked by use, through Sonde:
+  - In the sandbox, sand poured for 40 frames at x 320, itself a chunk's edge, falls as
+    one column through the chunk rows' edges at y 64, 128, 192 and 256, where it broke
+    into bars before.
+  - In the showcase, after 600 ticks, the Water and oil, Fire, Burning and Acid bays
+    look as they did. Nothing was tuned to the old order, which settles this
+    document's open question.
+
 ## Open questions
 
-- Is any behaviour tuned to the old order? The test suite passes unchanged with both
-  new orders (243 tests), but the showcase's bays should be looked at by eye.
+- None left: whether any behaviour was tuned to the old order is answered in the
+  implementation notes.
 
 ## References
 

@@ -383,6 +383,12 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A chunk's edge showed ([design 0033](docs/design/0033-the-order-of-the-chunks.md)).
+  Water poured in one place piled up into a tower whose walls were the edges of its
+  64×64 chunk, and falling sand broke into stepped bars below the edge between two
+  chunk rows. The tick now moves what falls for the whole world first, from the bottom
+  chunk row up, then gases from the top down, and alternates by tick which column of
+  chunks goes first. A world plays out differently from the same seed than before.
 - Water under oil rested in heaps at 45°, as sand does, and never levelled out: a liquid
   spread sideways only into gases, though design 0003 says into lighter liquids too, and
   oil filling the place water left didn't wake the water resting beside it. Both are
