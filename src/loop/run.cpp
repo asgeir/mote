@@ -5,6 +5,7 @@
 
 #include "introspection/introspection.h"
 #include "loop/loop_state.h"
+#include "loop/effects_editor.h"
 #include "loop/point_to_cell.h"
 #include "render/renderer.h"
 #include "scripting/scripts.h"
@@ -54,7 +55,7 @@ void scripts_panel(Scripts &scripts)
 }
 
 void engine_panel(const World &world, LoopState &state, const Introspection &introspection,
-                  Scripts &scripts, std::string_view backend)
+                  Scripts &scripts, EffectsEditor &editor, std::string_view backend)
 {
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::Begin("Mote");
@@ -81,6 +82,10 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
         state.paused = true;
         state.step();
     }
+    // The effects editor (design 0041, D1), on this row, so the panel keeps its height.
+    ImGui::SameLine();
+    if (ImGui::Button("Effects..."))
+        editor.open = !editor.open;
     ImGui::Checkbox("Show the chunks' dirty rectangles", &state.show_chunks);
     ImGui::Checkbox("Show the bodies' shapes and the terrain's chains", &state.show_shapes);
     ImGui::Checkbox("Show the triggers", &state.show_triggers);
@@ -271,6 +276,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     watch_readbacks(window, renderer);
     Camera &camera = simulation.camera();
     PointToCell mapping;
+    EffectsEditor editor;
     std::uint64_t laid_out = SDL_GetTicksNS();
     float frame_seconds = 0;
     // The camera moves once a frame, by the frame's time (design 0019, D4).
@@ -306,6 +312,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         window.poll_readbacks();
         introspection.pump();
         const bool open = window.poll_events([&](const SDL_Event &in) {
+            if (editor.take(in, mapping))
+                return;
             Event event;
             if (to_event(in, mapping, event))
                 dispatch(event, simulation, game);
@@ -331,7 +339,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         state.ticks_last_frame = ticks;
 
         window.begin_frame();
-        engine_panel(world, state, introspection, scripts, window.backend());
+        engine_panel(world, state, introspection, scripts, editor, window.backend());
+        editor.draw(world, scripts, mapping);
         simulation.ui();
         game.on_ui(world);
         overlays(world, state, mapping);

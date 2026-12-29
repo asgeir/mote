@@ -25,6 +25,8 @@ struct Colour
     float r = 0;
     float g = 0;
     float b = 0;
+
+    bool operator==(const Colour &) const = default;
 };
 
 /// How a glow or a light wavers (design 0020, D4): smooth noise in time and space, from

@@ -432,9 +432,19 @@ Sonde::PortObject triggers(World &world)
     return object;
 }
 
+/// A method's "name" argument: an effect's name.
+std::string effect_name(const Sonde::Values &a)
+{
+    const auto *name = std::get_if<std::string>(&argument(a, "name").variant());
+    if (!name)
+        throw std::invalid_argument("\"name\" must be a string");
+    return *name;
+}
+
 /// The effects (design 0040, D9): a row for each in flight, in the order of their ids; the
-/// names of those defined; and a method to play one.
-Sonde::PortObject effects(World &world)
+/// names of those defined; and methods to play one, and to read and save its source
+/// (design 0041, D9).
+Sonde::PortObject effects(World &world, const Scripts &scripts)
 {
     Sonde::PortObject object{ "mote::Effects", "effects", [&world] {
                                  std::string names;
@@ -483,6 +493,15 @@ Sonde::PortObject effects(World &world)
               at.vy = float_argument(a, "vy");
               const EffectId id = world.play(*name, at);
               return Sonde::Value(static_cast<std::int64_t>(static_cast<std::uint32_t>(id)));
+          } },
+        // Design 0041, D9: the text the effects editor would save, and the save.
+        { "source",
+          { "name" },
+          [&world](Args a) { return Sonde::Value(effect_source(world, effect_name(a))); } },
+        { "save",
+          { "name" },
+          [&scripts](Args a) {
+              return Sonde::Value(scripts.save_effect(effect_name(a)).string());
           } },
     };
     return object;
@@ -1051,7 +1070,7 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(pixel_bodies(world));
     d->port.addObject(characters(world));
     d->port.addObject(triggers(world));
-    d->port.addObject(effects(world));
+    d->port.addObject(effects(world, scripts));
     d->port.addObject(lua(scripts));
     d->port.addObject(light_object(world));
     d->port.addObject(sight_object(world));

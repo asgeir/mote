@@ -188,7 +188,19 @@ effects defined in `defined`, gives a row for each effect in flight: its id, nam
 it was played, its age and its projectiles; and `play(name, x, y, vx, vy)` starts one. In
 the showcase's Effects bay, 45 ticks in, `defined` was `blast bolt bomblet bomblets
 cluster pop`, and its one row was effect 1, `bolt`, at 18.0, 511.0, 15 ticks old, with 1
-projectile. `world_debug`'s `coating_at(x,
+projectile. Its `source(name)` gives the file the effects editor would write for an
+effect (design 0041), and `save(name)` writes it to `effects/NAME.lua` in the scripts
+folder and gives the path. In the showcase, after `world.define_effect("spark_test", {
+{ emit = { particle = "spark", n = 30, vy = -40, spread = 60 } } })` through `lua.run`,
+`save` gave `.../examples/sandbox/showcase/effects/spark_test.lua`, which held:
+
+```lua
+-- Written by Mote's effects editor (design 0041).
+return {
+    { emit = { particle = "spark", n = 30, vy = -40, spread = 60 } },
+}
+```
+ `world_debug`'s `coating_at(x,
 y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, amount)`
 puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
 `emit(x, y, particle, n)` emits specks.

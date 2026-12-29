@@ -45,6 +45,11 @@ changelog and the design documents keep it.
   material's hardness, projectiles with trails, effects over time, and chains; the
   roguelike's scrolls of fire and of fire bolts, and the showcase's Effects bay ([design
   0040](design/0040-effects.md)). Done: "Implement design 0040: effects" (2026-12-29).
+- An effects editor, in the engine's panel: an outline of an effect's parts and their
+  fields, edits used at once, Play at a spot picked in the world, undo, and Save as
+  `effects/NAME.lua`, which `world.load_effects()` defines ([design
+  0041](design/0041-an-effects-editor.md)). Done: "Implement design 0041: an effects
+  editor" (2026-12-29).
 - Bodies that break keep their motion: burning bodies in the showcase's Water and oil bay
   were pushed violently into the water, and once thrown into the air. A burning body is
   rebuilt almost every tick, and each rebuild gave its pieces the velocity of their
@@ -114,9 +119,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- An editor for effects, in the engine's panel, that saves the format of [design
-  0040](design/0040-effects.md) as a Lua file ([design
-  0041](design/0041-an-effects-editor.md)). Accepted; next to implement.
+Nothing is chosen yet: the next thing comes from "Later".
 
 ## Later
 

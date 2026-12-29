@@ -8,10 +8,13 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 namespace mote {
+
+class World;
 
 /// An effect in flight's id: stable while it runs, never reused. 0 is none.
 enum class EffectId : std::uint32_t { none = 0 };
@@ -30,6 +33,8 @@ struct ExplodePart
     float throw_speed = 120; ///< Cells a second, at the centre.
     MaterialId leave = 0; ///< Air for none.
     float leave_chance = 0;
+
+    bool operator==(const ExplodePart &) const = default;
 };
 
 /// Fills the cells within `radius` with `material`, each with `chance`: only air cells, or
@@ -40,6 +45,8 @@ struct SpawnPart
     int radius = 0;
     float chance = 1;
     std::vector<MaterialId> over = { };
+
+    bool operator==(const SpawnPart &) const = default;
 };
 
 /// Visual particles, as World::emit.
@@ -50,6 +57,8 @@ struct EmitPart
     float vx = 0; ///< Cells a second.
     float vy = 0;
     float spread = 0;
+
+    bool operator==(const EmitPart &) const = default;
 };
 
 /// A light for `ticks`, fading to nothing if `fade`.
@@ -59,6 +68,8 @@ struct LightPart
     float radius = 32; ///< Cells.
     int ticks = 10;
     bool fade = true;
+
+    bool operator==(const LightPart &) const = default;
 };
 
 /// Pushes the bodies and characters within `radius` away from the centre, `speed` cells a
@@ -67,6 +78,8 @@ struct PushPart
 {
     float radius = 8;
     float speed = 30;
+
+    bool operator==(const PushPart &) const = default;
 };
 
 /// Another effect, by name: `count` of them, their directions fanned over `spread`
@@ -78,12 +91,16 @@ struct PlayPart
     float angle = 0;
     float spread = 0;
     float speed = 0; ///< Cells a second; 0 keeps this effect's.
+
+    bool operator==(const PlayPart &) const = default;
 };
 
 /// Calls the scripts' on_effect with this name (D6).
 struct SignalPart
 {
     std::string name = { };
+
+    bool operator==(const SignalPart &) const = default;
 };
 
 struct EffectPart;
@@ -121,6 +138,8 @@ struct ProjectilePart
     std::vector<EffectPart> trail;
     std::string on_hit = { }; ///< An effect played where it hits; none if empty.
     std::string on_end = { }; ///< One played where its lifetime ends.
+
+    bool operator==(const ProjectilePart &) const;
 };
 
 /// One part of an effect: what it does, and when (D2). A part runs at tick `at` of its
@@ -136,6 +155,8 @@ struct EffectPart
     int every = 0;
     int times = 1;
     float chance = 1;
+
+    bool operator==(const EffectPart &) const = default;
 };
 
 inline ProjectilePart::ProjectilePart() = default;
@@ -144,11 +165,14 @@ inline ProjectilePart::ProjectilePart(ProjectilePart &&) noexcept = default;
 inline ProjectilePart &ProjectilePart::operator=(const ProjectilePart &) = default;
 inline ProjectilePart &ProjectilePart::operator=(ProjectilePart &&) noexcept = default;
 inline ProjectilePart::~ProjectilePart() = default;
+inline bool ProjectilePart::operator==(const ProjectilePart &) const = default;
 
 /// An effect (D2): parts, run by the world.
 struct EffectDef
 {
     std::vector<EffectPart> parts = { };
+
+    bool operator==(const EffectDef &) const = default;
 };
 
 /// Where and how an effect is played.
@@ -188,5 +212,13 @@ struct EffectEvent
     BodyId body = BodyId::none;
     MaterialId material = 0;
 };
+
+/// The effect's definition as design 0040's Lua: what the effects editor saves (design
+/// 0041, D5), with each field at its default left out, and materials, particles and
+/// effects by name. Throws std::out_of_range if no effect has that name.
+std::string effect_source(const World &world, std::string_view name);
+
+/// The first line of a file effect_source's text was saved to.
+inline constexpr std::string_view effect_source_mark = "-- Written by Mote's effects editor";
 
 } // namespace mote

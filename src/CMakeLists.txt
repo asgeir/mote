@@ -17,6 +17,7 @@ add_library(mote_engine STATIC
     bodies/outline.cpp
     introspection/introspection.cpp
     light/light.cpp
+    loop/effects_editor.cpp
     loop/run.cpp
     loop/simulation.cpp
     render/camera.cpp
@@ -35,6 +36,7 @@ add_library(mote_engine STATIC
     world/specks.cpp
     world/surface.cpp
     world/effects.cpp
+    world/effect_source.cpp
     world/triggers.cpp
     world/wind.cpp
     world/world.cpp

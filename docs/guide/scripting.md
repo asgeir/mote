@@ -95,6 +95,7 @@ cells, from the top left; y grows downwards.
 | `world.remove_trigger(id)` | Takes the trigger away, with no events; false if it was gone |
 | `world.trigger(id)` | A table: `bodies` (their ids, in order), `count`, `filled`, and its shape, `x0`, `y0`, `x1`, `y1` or `x`, `y`, `radius`; or nil once it is gone |
 | `world.define_effect(name, def)` | Keeps an effect's definition by name, replacing one of that name (below) |
+| `world.load_effects()` | Defines each file `effects/NAME.lua` of the scripts folder as the effect NAME, in order of name, reading the files again each call. Returns the names; none if there is no such folder. A file that fails is an error that names it |
 | `world.play(name, x, y [, opts])` | Starts the effect from the next tick; `opts` may give `vx` and `vy`, or `angle` and `speed` (1 by default), for its direction, and `by`, the body that played it. Returns its id, or 0 with 4096 in flight |
 | `world.stop_effect(id)` | Ends the effect, its projectiles and its lights, with no event; false if it had ended |
 | `world.effect(id)` | A table: `name`, `x`, `y` (where it was played), `age` in ticks, and `projectiles`; or nil once it has ended |
@@ -242,14 +243,14 @@ return {
 }
 ```
 
-`world.define_effect(name, def)` keeps it by name. Define the effects at the start and
-again in `on_reload`, so a changed file is used at once: `require` reads the file again
-after a reload, since a reload starts a new Lua state.
+`world.define_effect(name, def)` keeps it by name. `world.load_effects()` defines every
+file in the scripts folder's `effects/`, each by its file's name, and reads them again
+each time. Call it at the start and again in `on_reload`, so a changed file is used at
+once:
 
 ```lua
-for _, name in ipairs({ "fire_bolt", "blast" }) do
-    world.define_effect(name, require("effects." .. name))
-end
+function on_start() world.load_effects() end
+function on_reload() world.load_effects() end
 ```
 
 Each part does one thing:
@@ -315,7 +316,28 @@ Each material has a `hardness`, set where the game makes its materials in C++: i
 standard ones, sand 2, embers and wood 5, stone 20, and 0, carved freely, for the rest.
 `math.huge` is never carved. The roguelike's scrolls of fire and of fire bolts are
 effects, in `scripts/effects/`; the showcase's Effects bay keeps its effects in
-`bays.lua`.
+`showcase/effects/`.
+
+### The effects editor
+
+The Mote panel's **Effects...** button opens the effects editor (design 0041). It lists
+the effects defined, the parts of the one selected, with a projectile's trail under it,
+and the fields of the part selected. An edit is given to the world at once, so an
+effect playing already uses it; a value the world refuses is shown in orange under the fields, and the last
+good one stays. Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac) undo and redo, up to 100 edits
+for each effect.
+
+To see an effect, tick **Pick**, then press in the world where it should play and drag
+for its direction and speed, 4 cells a second for each cell dragged. **Play** plays it
+there; with **again every** ticked it plays again every so many ticks. **New** makes an
+effect of the name typed (letters, digits and `_`), with one light.
+
+**Save** writes the effect to `effects/NAME.lua` in the scripts folder, the file
+`world.load_effects()` reads. The editor writes the file itself, with only the values
+that aren't the defaults; its first line says the editor wrote it. Before replacing a
+file without that line, a file written by hand, it asks, since the comments and layout
+would be lost. **Revert** reads the file again. The editor never deletes a file: to
+remove an effect, delete its file.
 
 ## The ui table
 

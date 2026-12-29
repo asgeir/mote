@@ -12,6 +12,16 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-29: Sonde can't type into the effects editor's name field.** Design 0007, D4
+  refused Sonde's text events "until something in Mote takes text", and the effects
+  editor's New field (design 0041) is the first thing that does. Checking it in the
+  showcase, `sonde --app showcase call input_text '{"window":"window","text":"spark_test"}'`
+  answered "The application didn't take: text", and New then refused an empty name. The
+  workaround was to make the effect from Lua and save it with `effects.save`. A fix:
+  D4's option B, pushing `SDL_EVENT_TEXT_INPUT` from `push()` in
+  `src/introspection/introspection.cpp`, with each string kept alive until the frame has
+  read it; how SDL3 wants a pushed event's text owned needs checking first.
+
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the
@@ -21,7 +31,10 @@ the entry links to it.
   not yet known; one guess is that ImGui's SDL3 backend reads the real cursor
   position each frame and overrides the pushed one. Two things to find out: why
   ImGui doesn't see the click, and whether a person's click on a panel also paints
-  under it (the sandbox's `on_event` doesn't check `WantCaptureMouse`).
+  under it (the sandbox's `on_event` doesn't check `WantCaptureMouse`). Later the same day, checking design
+  0041 in the showcase, `input_click` and `input_drag` on the effects editor's buttons,
+  drags, checkboxes and combos all reached ImGui, and a click on the panel painted
+  nothing under it: so the Brush panel's case is narrower than "ImGui's panels".
 
 - **2026-12-29: A game's C++ can't hand its scripts a setting.** The sandbox's
   `--scene showcase` is parsed in C++, but the scene is built in Lua, and nothing in

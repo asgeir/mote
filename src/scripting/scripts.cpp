@@ -5,6 +5,7 @@
 #include "scripting/lua_light.h"
 #include "scripting/lua_world.h"
 
+#include <mote/effects.h>
 #include <mote/game.h>
 #include <mote/world.h>
 
@@ -15,12 +16,19 @@
 #  include <sonde/log.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
+#include <vector>
 
 namespace mote {
 
@@ -186,6 +194,92 @@ int lua_require(lua_State *L)
     return 1;
 }
 
+/// Whether an effect's file name, without ".lua", is a name: letters, digits and _.
+bool effect_file_name(std::string_view name)
+{
+    return valid_module(name) && name.find('.') == std::string_view::npos;
+}
+
+/// Defines the effect in the scripts' effects/<name>.lua (design 0041, D4). Upvalue 1 is
+/// the scripts' folder, 2 world.define_effect.
+void define_from_file(lua_State *L, const std::string &name)
+{
+    const std::string relative = "effects/" + name + ".lua";
+    const std::filesystem::path path =
+            std::filesystem::path(lua_tostring(L, lua_upvalueindex(1))) / relative;
+    std::string text;
+    if (!read_file(path, text))
+        luaL_error(L, "world.load_effects: no file %s", path.c_str());
+    const std::string chunk = "@" + relative;
+    if (luaL_loadbufferx(L, text.data(), text.size(), chunk.c_str(), "t") != 0)
+        lua_error(L);
+    lua_call(L, 0, 1);
+    lua_pushvalue(L, lua_upvalueindex(2));
+    lua_pushstring(L, name.c_str());
+    lua_pushvalue(L, -3);
+    if (lua_pcall(L, 2, 0, 0) != 0) {
+        const char *message = lua_tostring(L, -1);
+        luaL_error(L, "world.load_effects: %s: %s", relative.c_str(),
+                   message != nullptr ? message : "(an error with no message)");
+    }
+    lua_pop(L, 1);
+}
+
+/// world.load_effects(): defines each effects/*.lua, by its name, in the order of the
+/// names, and returns the names (design 0041, D4). No folder is no effects.
+int lua_load_effects(lua_State *L)
+{
+    const std::filesystem::path folder =
+            std::filesystem::path(lua_tostring(L, lua_upvalueindex(1))) / "effects";
+    std::vector<std::string> names;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end;
+         it.increment(error)) {
+        const std::filesystem::path &path = it->path();
+        if (path.extension() != ".lua" || !it->is_regular_file(error))
+            continue;
+        const std::string name = path.stem().string();
+        if (!effect_file_name(name)) {
+            return luaL_error(L,
+                              "world.load_effects: effects/%s.lua: an effect's name is letters, "
+                              "digits and _",
+                              name.c_str());
+        }
+        names.push_back(name);
+    }
+    if (error && error != std::errc::no_such_file_or_directory)
+        return luaL_error(L, "world.load_effects: %s: %s", folder.c_str(), error.message().c_str());
+    std::sort(names.begin(), names.end());
+    for (const std::string &name : names)
+        define_from_file(L, name);
+    lua_createtable(L, static_cast<int>(names.size()), 0);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        lua_pushstring(L, names[i].c_str());
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    return 1;
+}
+
+/// One effect's file, by name: the effects editor's Revert.
+int lua_load_effect(lua_State *L)
+{
+    const std::string name = luaL_checkstring(L, 1);
+    if (!effect_file_name(name))
+        return luaL_error(L, "\"%s\" isn't an effect's name: letters, digits and _", name.c_str());
+    define_from_file(L, name);
+    return 0;
+}
+
+/// Pushes a closure of `f` over the scripts' folder and world.define_effect.
+void push_effect_loader(lua_State *L, const std::filesystem::path &folder, lua_CFunction f)
+{
+    lua_pushstring(L, folder.c_str());
+    lua_getglobal(L, "world");
+    lua_getfield(L, -1, "define_effect");
+    lua_remove(L, -2);
+    lua_pushcclosure(L, f, 2);
+}
+
 /// print's way out: standard output, and Sonde's log. Flushed at once: written to a file,
 /// as `sonde start` does, standard output is buffered, and `sonde log` showed nothing.
 int lua_log(lua_State *L)
@@ -296,6 +390,10 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     lua_newtable(L);
     lua_pushcclosure(L, lua_require, 2);
     lua_setglobal(L, "require");
+    lua_getglobal(L, "world");
+    push_effect_loader(L, m_folder, lua_load_effects);
+    lua_setfield(L, -2, "load_effects");
+    lua_pop(L, 1);
 
     if (luaL_loadbufferx(L, prelude.data(), prelude.size(), "=prelude", "t") != 0) {
         error = lua_tostring(L, -1);
@@ -500,6 +598,49 @@ void Scripts::on_ui()
     *m_ui = UiFrame{ };
     if (!ok)
         report("on_ui", error);
+}
+
+Scripts::EffectFile Scripts::effect_file(std::string_view name) const
+{
+    std::string text;
+    if (!read_file(m_folder / "effects" / (std::string(name) + ".lua"), text))
+        return EffectFile::none;
+    return text.starts_with(effect_source_mark) ? EffectFile::ours : EffectFile::theirs;
+}
+
+std::filesystem::path Scripts::save_effect(std::string_view name) const
+{
+    if (!effect_file_name(name)) {
+        throw std::invalid_argument("\"" + std::string(name)
+                                    + "\" isn't an effect's name: letters, digits and _");
+    }
+    const std::string text = effect_source(m_world, name);
+    if (m_folder.empty())
+        throw std::runtime_error("there is no scripts' folder to save effects in");
+    const std::filesystem::path folder = m_folder / "effects";
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    if (error)
+        throw std::runtime_error("can't make " + folder.string() + ": " + error.message());
+    const std::filesystem::path path = folder / (std::string(name) + ".lua");
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out << text;
+    out.close();
+    if (!out)
+        throw std::runtime_error("can't write " + path.string());
+    return path;
+}
+
+bool Scripts::load_effect(std::string_view name, std::string &error)
+{
+    if (!m_state) {
+        error = "no scripts are loaded";
+        return false;
+    }
+    lua_State *L = m_state->lua.lua_state();
+    push_effect_loader(L, m_folder, lua_load_effect);
+    lua_pushstring(L, std::string(name).c_str());
+    return protected_call(L, 1, 0, error);
 }
 
 Scripts::Result Scripts::run(std::string_view code)

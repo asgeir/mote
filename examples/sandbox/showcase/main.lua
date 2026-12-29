@@ -44,7 +44,7 @@ function on_start()
 end
 
 function on_reload()
-    bays.define_effects()
+    world.load_effects()
     showcase.go(state.bay)
 end
 

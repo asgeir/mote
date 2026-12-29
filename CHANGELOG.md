@@ -7,6 +7,22 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- An effects editor ([design 0041](docs/design/0041-an-effects-editor.md)), opened by the
+  Mote panel's Effects... button: the effects defined, an outline of the selected one's
+  parts, with a projectile's trail and the effects it plays, and the fields of the part
+  selected. An edit is used at once, by effects in flight too; a value the world refuses
+  is shown, and the last good one kept. Pick a spot and a direction by dragging in the
+  world, Play there, once or again every so many ticks; add, copy, remove and reorder
+  parts; make a new effect; undo and redo, 100 edits deep for each effect. Save writes
+  `effects/NAME.lua` in the scripts folder, asking before it replaces a file written by
+  hand, and Revert reads it again.
+- `world.load_effects()`: defines each `effects/NAME.lua` of the scripts folder as the
+  effect NAME, reading the files again each call, and returns the names.
+- `mote::effect_source(world, name)`, the Lua file for an effect's definition, with only
+  what isn't a default, and `mote::effect_source_mark`, its first line.
+- `operator==` on `EffectDef`, each of its parts, and `Colour`.
+- Sonde's `effects` object: `source(name)`, the file the editor would write, and
+  `save(name)`, which writes it.
 - Effects ([design 0040](docs/design/0040-effects.md)): spells, explosions and the like,
   as data the world runs each tick. An effect is a Lua table of parts, best kept in a
   file of its own: `explode`, which carves along rays against each material's hardness,
@@ -295,6 +311,9 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The roguelike and the showcase define their effects with `world.load_effects()`. The
+  showcase's effects moved from `bays.lua` to files of their own, in
+  `examples/sandbox/showcase/effects/`.
 - The roguelike's scroll of fire is an effect: flames thrown out all round the reader,
   each leaving fire, in place of a ring of fire made at once.
 - The showcase's world is 9 chunks high, not 6, for its third storey.

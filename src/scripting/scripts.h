@@ -66,6 +66,22 @@ public:
     /// statements. Its errors are returned, not reported.
     Result run(std::string_view code);
 
+    /// Defines the effect in the scripts' effects/<name>.lua again, as world.load_effects
+    /// does (design 0041, D7: the editor's Revert). Its errors are returned, not reported.
+    bool load_effect(std::string_view name, std::string &error);
+
+    /// What is at an effect's file (design 0041, D5).
+    enum class EffectFile : std::uint8_t {
+        none, ///< No file.
+        ours, ///< One effect_source wrote, by its first line.
+        theirs ///< One written by hand, whose comments a save would lose.
+    };
+    EffectFile effect_file(std::string_view name) const;
+    /// Writes effect_source's text to effects/<name>.lua, making the folder, and returns
+    /// its path. Throws std::runtime_error if it can't, std::out_of_range for no effect,
+    /// and std::invalid_argument for a name that isn't letters, digits and _.
+    std::filesystem::path save_effect(std::string_view name) const;
+
     /// The worlds the scripts saved, by name (design 0016, D2); a reload keeps them.
     const SavedWorlds &saves() const noexcept { return m_saves; }
 
