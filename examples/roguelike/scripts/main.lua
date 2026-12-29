@@ -165,17 +165,10 @@ local function stands_in(trigger)
     return false
 end
 
--- The effects (design 0040), each a file in effects/: defined at the start, and again at
--- each reload, so a changed file is used at once.
-local effect_names = { "fire_burst", "flame", "flame_burst", "fire_bolt", "blast" }
-local function define_effects()
-    for _, name in ipairs(effect_names) do
-        world.define_effect(name, require("effects." .. name))
-    end
-end
-
 function on_start()
-    define_effects()
+    -- The effects, each a file in effects/ (designs 0040 and 0041): again at each
+    -- reload, so a changed or saved file is used at once.
+    world.load_effects()
     -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
     for depth = 0, amulet.depth do
         world.forget(saved(depth))
@@ -205,7 +198,7 @@ function on_start()
 end
 
 function on_reload()
-    define_effects()
+    world.load_effects()
     if game.stairs and not game.stairs_at then
         mark_stairs() -- a run from before the stairs were triggers
     end

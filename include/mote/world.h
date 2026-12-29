@@ -362,7 +362,8 @@ public:
     /// empty name or a part out of range, and std::out_of_range for an id that isn't a
     /// material or a kind of particle.
     void define_effect(std::string_view name, EffectDef def);
-    /// The definition of that name, or none.
+    /// The definition of that name, or none. Defining that name again frees it: copy what
+    /// you need before calling define_effect.
     const EffectDef *effect_def(std::string_view name) const;
     /// The names of the definitions, in order.
     std::vector<std::string> effect_names() const;

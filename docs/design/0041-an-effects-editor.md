@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0041: an effects editor" (2026-12-29) |
 | **Related** | [0006](0006-scripting.md) (scripts, their folder and reloads), [0010](0010-state-that-survives-a-reload.md) (what a reload keeps), [0040](0040-effects.md) (effects, and the format this saves) |
 
 ## Summary
@@ -299,6 +300,34 @@ the effect's file and gives its path.
   is for the first game that ships.
 - Should Play draw the projectile's path before it is fired, as a preview of where a
   bolt with gravity lands?
+
+## Implementation notes
+
+"Implement design 0041: an effects editor" (2026-12-29):
+
+- **The writer names an explode `carve`** when it pushes nothing, throws nothing, leaves
+  nothing and keeps the default throw speed, since that is what `carve` reads as. A
+  `leave` chance with no material to leave isn't written: the reader can't take one.
+- **A projectile's light is written as the reader takes it:** its colour and radius
+  only, since the reader gives a projectile's light design 0040's other defaults.
+- **The parts compare with `==`,** defaulted on each part, on `EffectDef` and on
+  `Colour`: the editor uses it to tell an edit from none, and the round-trip test to
+  check that a file read back is the definition written.
+- **`world.load_effects()` reads each file again each call,** reading the file itself
+  rather than through `require`, which keeps what it has read, so a call in `on_reload` after Save or Revert sees the file as it is now.
+  Revert reads the one file the same way, through `Scripts::load_effect`.
+- **A drag in the world gives 4 cells a second for each cell dragged.**
+- **The Effects... button is on the panel's Pause and Step row,** not a row of its own:
+  a row more pushed the Mote panel over the showcase's panel.
+- **Undo kept a freed definition.** The first version passed the world's own definition
+  to the code that keeps the one before an edit, and `define_effect` frees that when it
+  replaces it, so an undo could put back garbage: in the showcase, undoing a drag of
+  blast's radius left it with no parts. It is now copied first, and
+  `World::effect_def`'s comment says the pointer goes with the next definition of the
+  name.
+- **Sonde can't type into the New field,** since Sonde's text events are still refused
+  (design 0007, D4). It is in [the rough edges](../rough-edges.md); the check made its
+  effect with `lua.run` instead, and saved it with `effects.save`.
 
 ## References
 

@@ -38,60 +38,6 @@ local function feed(x0, y0, x1, y1)
     end
 end
 
--- The effects bay's effects (design 0040): kept here as data, and defined at each build
--- and reload, so an edit shows at F5.
-bays.effects = {
-    -- A lit bolt that leaves fire and sparks, and blasts where it hits.
-    bolt = {
-        { projectile = {
-            speed = 160, gravity = 0.05, lifetime = 120,
-            light = { colour = { r = 1, g = 0.55, b = 0.2 }, radius = 30 },
-            trail = {
-                { every = 3, spawn = { material = "fire", chance = 0.5 } },
-                { emit = { particle = "spark", n = 1, spread = 15 } },
-            },
-            on_hit = "blast", on_end = "blast",
-        } },
-    },
-    blast = {
-        { explode = { radius = 12, strength = 70, push = 60, throw = 0.35, throw_speed = 100,
-                      leave = { material = "fire", chance = 0.1 } } },
-        { emit = { particle = "spark", n = 50, vy = -20, spread = 100 } },
-        { light = { colour = { r = 1, g = 0.75, b = 0.45 }, radius = 90, ticks = 16 } },
-    },
-    -- A lobbed shell that breaks into five bomblets, which bounce once and pop.
-    cluster = {
-        { projectile = {
-            speed = 120, gravity = 0.5, lifetime = 40,
-            trail = { { emit = { particle = "spark", n = 1, spread = 10 } } },
-            on_hit = "bomblets", on_end = "bomblets",
-        } },
-    },
-    bomblets = {
-        { effect = { name = "bomblet", count = 5, spread = math.pi * 1.6 } },
-        { light = { colour = { r = 1, g = 0.8, b = 0.5 }, radius = 50, ticks = 8 } },
-    },
-    bomblet = {
-        { projectile = {
-            speed = 70, gravity = 1, lifetime = 60, bounces = 1,
-            light = { colour = { r = 1, g = 0.6, b = 0.3 }, radius = 14 },
-            trail = { { every = 2, emit = { particle = "spark", n = 1, spread = 6 } } },
-            on_hit = "pop", on_end = "pop",
-        } },
-    },
-    pop = {
-        { explode = { radius = 5, strength = 25, throw = 0.3, throw_speed = 60 } },
-        { emit = { particle = "spark", n = 12, vy = -10, spread = 40 } },
-        { light = { colour = { r = 1, g = 0.75, b = 0.45 }, radius = 40, ticks = 8 } },
-    },
-}
-
-function bays.define_effects()
-    for name, def in pairs(bays.effects) do
-        world.define_effect(name, def)
-    end
-end
-
 -- Each bay, in the order of its key. `at` is filled in from its column and storey.
 local list = {
     {
@@ -292,7 +238,8 @@ end
 
 --- The scene, from air: the stone, then each bay.
 function bays.build()
-    bays.define_effects()
+    -- The Effects bay's effects, each a file in effects/ (designs 0040 and 0041).
+    world.load_effects()
     local w, h = world.width(), world.height()
     world.fill_rect(0, 0, w - 1, h - 1, "stone")
     world.set_ambient(ambient)

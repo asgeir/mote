@@ -14,8 +14,11 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <numbers>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 using Catch::Matchers::ContainsSubstring;
@@ -1009,4 +1012,166 @@ TEST_CASE("light and sight from Lua, and their mistakes say what is wrong", "[li
     CHECK_THAT(error("sight.wall_clarity = 2"), ContainsSubstring("sight.wall_clarity"));
     CHECK_THAT(error("sight.outside = 'grey'"),
                ContainsSubstring("sight.outside must be \"remembered\" or \"dimmed\""));
+}
+
+namespace {
+
+mote::EffectPart part_of(mote::EffectPart::Action action, int at = 0, int every = 0, int times = 1,
+                         float chance = 1)
+{
+    mote::EffectPart part;
+    part.action = std::move(action);
+    part.at = at;
+    part.every = every;
+    part.times = times;
+    part.chance = chance;
+    return part;
+}
+
+/// Every kind of part, with fields away from their defaults, and at them.
+mote::EffectDef every_kind(const mote::Materials &m)
+{
+    mote::ProjectilePart bolt;
+    bolt.speed = 180;
+    bolt.angle = -0.25f;
+    bolt.spread = 0.1f;
+    bolt.gravity = 0.1f;
+    bolt.drag = 0.02f;
+    bolt.lifetime = 90;
+    bolt.bounces = 2;
+    bolt.bounce = 0.5f;
+    bolt.liquids = true;
+    bolt.through = { m.id("sand"), m.id("water") };
+    bolt.light = { .colour = { 1, 0.55f, 0.2f }, .radius = 30, .ticks = 10, .fade = true };
+    mote::ProjectilePart inner; // a trail's own projectile, at its defaults
+    bolt.trail = { part_of(mote::SpawnPart{ .material = m.id("fire"), .chance = 0.5f }, 0, 3),
+                   part_of(mote::EmitPart{ .particle = m.particle("spark"), .spread = 15 }),
+                   part_of(inner, 0, 0, 1, 0.25f) };
+    bolt.on_hit = "blast";
+    bolt.on_end = "say \"bye\"";
+    return { { part_of(mote::ExplodePart{ .radius = 9,
+                                          .strength = 60,
+                                          .push = 50,
+                                          .throw_fraction = 0.3f,
+                                          .throw_speed = 100,
+                                          .leave = m.id("fire"),
+                                          .leave_chance = 0.15f }),
+               part_of(mote::ExplodePart{ .radius = 3, .strength = 100 }, 2),
+               part_of(mote::ExplodePart{ }),
+               part_of(mote::SpawnPart{ .material = m.id("oil"),
+                                        .radius = 4,
+                                        .chance = 0.75f,
+                                        .over = { m.id("sand") } },
+                       1, 2, 3, 0.5f),
+               part_of(mote::EmitPart{ .particle = m.particle("spark"),
+                                       .n = 12,
+                                       .vx = -3.5f,
+                                       .vy = 1e-3f,
+                                       .spread = 40 }),
+               part_of(mote::LightPart{
+                       .colour = { 0.2f, 0.4f, 1 }, .radius = 48, .ticks = 20, .fade = false }),
+               part_of(mote::LightPart{ }), part_of(mote::PushPart{ .radius = 12, .speed = -40 }),
+               part_of(mote::PushPart{ }), part_of(bolt, 5), part_of(mote::ProjectilePart{ }),
+               part_of(mote::PlayPart{ .name = "bomblet",
+                                       .count = 5,
+                                       .angle = std::numbers::pi_v<float>,
+                                       .spread = 1.6f,
+                                       .speed = 70 }),
+               part_of(mote::PlayPart{ .name = "pop" }, 0, 4, 0),
+               part_of(mote::SignalPart{ .name = "shake" }) } };
+}
+
+} // namespace
+
+TEST_CASE("an effect's source reads back as the same definition, for every kind of part")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    mote::World &world = simulation.world();
+    world.define_effect("every_kind", every_kind(standard()));
+    const std::string source = mote::effect_source(world, "every_kind");
+    INFO(source);
+    CHECK(source.starts_with(mote::effect_source_mark));
+    folder.write("effects/copy.lua", source);
+    CHECK(run(simulation, "table.concat(world.load_effects(), ' ')") == "copy");
+    REQUIRE(world.effect_def("copy") != nullptr);
+    CHECK(*world.effect_def("copy") == *world.effect_def("every_kind"));
+    CHECK_THROWS_AS(mote::effect_source(world, "nothing"), std::out_of_range);
+}
+
+TEST_CASE("an effect's source leaves out the defaults, and writes a projectile a field a line")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, R"(world.define_effect("fire_bolt", {
+        { projectile = {
+            speed = 180, gravity = 0.1, lifetime = 90,
+            light = { colour = { r = 1, g = 0.55, b = 0.2 }, radius = 30 },
+            trail = {
+                { every = 3, spawn = { material = "fire", chance = 0.5 } },
+                { emit = { particle = "spark", spread = 15 } },
+            },
+            on_hit = "blast", on_end = "blast",
+        } },
+        { carve = { radius = 4 }, at = 2 },
+        { effect = "pop", every = 4, times = 0 },
+    }))");
+    CHECK(mote::effect_source(simulation.world(), "fire_bolt")
+          == R"(-- Written by Mote's effects editor (design 0041).
+return {
+    { projectile = {
+        speed = 180,
+        gravity = 0.1,
+        lifetime = 90,
+        light = { colour = { r = 1, g = 0.55, b = 0.2 }, radius = 30 },
+        trail = {
+            { spawn = { material = "fire", chance = 0.5 }, every = 3 },
+            { emit = { particle = "spark", spread = 15 } },
+        },
+        on_hit = "blast",
+        on_end = "blast",
+    } },
+    { carve = { radius = 4 }, at = 2 },
+    { effect = "pop", every = 4, times = 0 },
+}
+)");
+}
+
+TEST_CASE("world.load_effects defines each file in effects/, by name, in order")
+{
+    const Folder folder({ { "main.lua", "" },
+                          { "effects/zap.lua", "return { { signal = 'zap' } }" },
+                          { "effects/boom.lua", "return { { carve = { radius = 2 } } }" },
+                          { "effects/notes.txt", "not an effect" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "table.concat(world.load_effects(), ' ')") == "boom zap");
+    CHECK(simulation.world().effect_names() == std::vector<std::string>{ "boom", "zap" });
+
+    // A file read again: what was saved is what is loaded.
+    folder.write("effects/zap.lua", "return { { signal = 'zip' } }");
+    run(simulation, "world.load_effects()");
+    const auto &zap =
+            std::get<mote::SignalPart>(simulation.world().effect_def("zap")->parts[0].action);
+    CHECK(zap.name == "zip");
+
+    // Mistakes name the file.
+    folder.write("effects/bad.lua", "return { { explode = { radius = 'big' } } }");
+    CHECK_THAT(attempt(simulation, "world.load_effects()").text,
+               ContainsSubstring("world.load_effects: effects/bad.lua: world.define_effect: part "
+                                 "1, explode: radius must be a number"));
+    std::filesystem::remove(folder.path() / "effects/bad.lua");
+    folder.write("effects/bad name.lua", "return { }");
+    CHECK_THAT(attempt(simulation, "world.load_effects()").text,
+               ContainsSubstring("effects/bad name.lua: an effect's name is letters"));
+}
+
+TEST_CASE("world.load_effects with no effects folder defines nothing")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "#world.load_effects()") == "0");
 }
