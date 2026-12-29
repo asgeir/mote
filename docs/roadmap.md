@@ -137,6 +137,16 @@ Each needs a design document of its own.
   are drawn and stored (images from files need a new dependency, as design 0023 noted),
   how they become cells, and the Lua API. Look first at how Aseprite's tags and Godot's AnimatedSprite2D name and time
   frames, and at how Noita animates its characters over the grid.
+- **A background layer:** something drawn behind the grid where its cells are air, in
+  place of the plain dark behind them now. Two kinds: a close layer, at the grid's own
+  scale and moving with it, for the walls of a tight dungeon or a settlement; and a
+  parallax layer, further back and moving slower than the camera, for giant caverns and
+  outside spaces. Design 0023 left the background layer for later. Questions for the
+  design: whether a layer is a picture, made by the game or loaded from files (a new
+  dependency, as design 0023 noted), or cells of its own that can burn and be carved;
+  how light falls on it, and whether it blocks the light behind it; how many layers,
+  and how a game sets them from Lua. Look first at how Noita draws its backgrounds, and
+  at Terraria's background walls and parallax.
 - **Sound:** sound as part of the game, as light is: noise that spreads through the grid
   and round corners, which monsters hear (footsteps, a breaking potion, an explosion),
   and the sound the player hears. Starts with a discussion of the requirements, after
