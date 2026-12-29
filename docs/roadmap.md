@@ -156,11 +156,31 @@ Each needs a design document of its own.
   mountaintop temples, lost cities overgrown by jungle, and settlements. In small steps,
   each with its own document:
   1. the requirements, discussed first, as the renderer's were: the map's scale, how
-     the player travels across it, and what is kept of a place once left;
+     the player travels across it, and what is kept of a place once left. Two questions
+     to settle there: whether a place is a world of its own, at a fixed size as now, or
+     part of a larger world loaded near the player and asleep elsewhere, as in Noita;
+     and how places left behind are kept, which needs saving to disk (below);
   2. a world map, generated from the seed, and travel between places on it;
   3. the dungeon as the first kind of place, entered from the map;
   4. settlements, with the people of design 0018;
   5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle.
+- **Saving to disk:** a save file the game writes and reads, so a player can quit and
+  go on later. `world.save` keeps a world in memory only, through a reload but not past
+  quitting ([design 0016](design/0016-the-game-loop.md)). The scripts' `keep` table, and
+  settings such as the volume and the keys, go in it too, or beside it.
+- **Input as actions:** a game names its actions (walk, jump, swing), binds keys, mouse
+  buttons and gamepad buttons and sticks to them, and lets the player change the
+  bindings. Scripts now get SDL's raw key and mouse events, and no gamepad.
+- **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
+  look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
+  panels, not a game.
+- **Temperature:** heat in the grid that spreads through materials and changes them, so
+  ice melts, water freezes and boils, metal glows and melts, and lava cools into rock as
+  it gives its heat away, as in The Powder Toy and Noita. Materials now change only by
+  reactions with the cells beside them.
+- **Pathfinding:** the engine answers whether, and how, a walker that jumps so high, a
+  swimmer or a flier gets from one place to another, as the grid changes. Monsters now
+  steer straight at their goal in Lua, jumping what is in the way.
 
 ## Waiting
 
