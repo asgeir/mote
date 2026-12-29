@@ -6,6 +6,7 @@
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Implemented in** | "Implement design 0033: the order of the chunks" (2026-12-29) |
+| **Updated by** | [0034](0034-falling-and-spreading.md) (D1 and D3: the order within a chunk row, and what it leaves threads) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D5: the order of the checkerboard's passes), [0022](0022-how-gases-rise.md) (D3: gases go top row first, now across chunks too) |
 | **Related** | [0028](0028-liquids-that-settle.md) (liquids that settle), [0032](0032-a-showcase-scene.md) (the showcase) |
 

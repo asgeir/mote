@@ -44,3 +44,4 @@ new one that updates or supersedes it.
 | [0031](0031-liquids-and-gases-drawn-as-a-medium.md) | Liquids and gases drawn as a medium | Implemented | 2026-12-28 |
 | [0032](0032-a-showcase-scene.md) | A showcase scene | Implemented | 2026-12-29 |
 | [0033](0033-the-order-of-the-chunks.md) | The order of the chunks | Implemented | 2026-12-29 |
+| [0034](0034-falling-and-spreading.md) | Falling and spreading | Accepted | |
