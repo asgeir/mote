@@ -1,4 +1,4 @@
--- An acid slime's look (design 0043, D9): 8 cells by 8 over a capsule of 6 by 8, drawn
+-- An acid slime's figure (design 0043, D9): 8 cells by 8 over a capsule of 6 by 8, drawn
 -- facing right. It squashes and stretches as it creeps.
 
 return {

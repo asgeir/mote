@@ -205,7 +205,7 @@ y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, a
 puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
 `emit(x, y, particle, n)` emits specks.
 
-Looks ([design 0043](../design/0043-animated-characters.md)): `characters`' rows show
+Figures ([design 0043](../design/0043-animated-characters.md)): `characters`' rows show
 each character's animation, its frame and which way it faces, and `world_debug`'s
 `animate(id, name)` plays one, as `world.animate` does; an empty name gives the engine
 its choice back. On the roguelike's first level, the player is body 3:

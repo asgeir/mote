@@ -121,16 +121,17 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
                                     "its air_steer from 0 to 1");
     }
 
-    // Its look's frames, in a box as big as the frames and the capsule, both centred along
+    // Its figure's frames, in a box as big as the frames and the capsule, both centred along
     // its bottom (design 0043, D7).
-    const std::shared_ptr<const detail::Look> look = look_of(def);
-    const int box_width = look != nullptr ? std::max(def.width, look->def.width) : def.width;
-    const int box_height = look != nullptr ? std::max(def.height, look->def.height) : def.height;
+    const std::shared_ptr<const detail::Figure> figure = figure_of(def);
+    const int box_width = figure != nullptr ? std::max(def.width, figure->def.width) : def.width;
+    const int box_height =
+            figure != nullptr ? std::max(def.height, figure->def.height) : def.height;
     const int ox = (box_width - def.width) / 2;
     const int oy = box_height - def.height;
 
     // Its cells: the capsule's, then legs a cell in from each side. They give it its mass
-    // and its shape, as without a look; the look's frames take their place after.
+    // and its shape, as without a figure; the figure's frames take their place after.
     const Capsule capsule = capsule_of(def);
     const int x0 = x - def.width / 2 - ox;
     const int y0 = y - box_height;
@@ -163,8 +164,8 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
     make_character(slot, def, ox, oy);
     Character &character = *bodies[slot].character;
     character.last_x = b2Body_GetWorldCenter(bodies[slot].b2).x;
-    if (look != nullptr) {
-        character.animated = animated(look, box_width, box_height, x0, y0);
+    if (figure != nullptr) {
+        character.animated = animated(figure, box_width, box_height, x0, y0);
         animate(slot, character); // its first frame, from the start
     }
     stamp(slot);
@@ -461,12 +462,12 @@ CharacterState state_of(const Body &body)
     state.touching = body.character->touching;
     state.facing = body.character->facing;
     if (const auto &animated = body.character->animated; animated && animated->animation >= 0) {
-        const detail::Look &look = *animated->look;
-        state.animation = look.def.animations[static_cast<std::size_t>(animated->animation)].name;
-        const detail::Look::Animation &a =
-                look.animations[static_cast<std::size_t>(animated->animation)];
+        const detail::Figure &figure = *animated->figure;
+        state.animation = figure.def.animations[static_cast<std::size_t>(animated->animation)].name;
+        const detail::Figure::Animation &a =
+                figure.animations[static_cast<std::size_t>(animated->animation)];
         const int frame = a.steps[static_cast<std::size_t>(animated->step)].frame;
-        state.frame = look.def.frames[static_cast<std::size_t>(frame)].name;
+        state.frame = figure.def.frames[static_cast<std::size_t>(frame)].name;
     }
     return state;
 }

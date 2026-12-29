@@ -8,8 +8,8 @@ What changed in each release of Mote. The design documents in
 ### Added
 
 - Animated characters ([design 0043](docs/design/0043-animated-characters.md)): a
-  character's `look`, defined with `world.define_look(name, def)` or from the files
-  `looks/NAME.lua` with `world.load_looks()`, gives it frames drawn as rows with a legend
+  character's `figure`, defined with `world.define_figure(name, def)` or from the files
+  `figures/NAME.lua` with `world.load_figures()`, gives it frames drawn as rows with a legend
   of solid materials. Before each stamp its cells are replaced by its frame's, mirrored
   when it faces left; its capsule, its mass and how it moves don't change. The engine
   plays `stand`, `walk`, `jump`, `fall` and `swim` by its state, a walk timed by the
@@ -19,8 +19,8 @@ What changed in each release of Mote. The design documents in
   gains `facing`, `animation` and `frame`. A save keeps each character's animation.
 - Sonde: `characters`' rows gain `animation`, `frame` and `facing`, and `world_debug`
   gains `animate(id, name)`.
-- The roguelike's player, rat, goblin, acid slime and people have looks, in
-  `examples/roguelike/scripts/looks/`, with five new materials to draw them in: cloth,
+- The roguelike's player, rat, goblin, acid slime and people have figures, in
+  `examples/roguelike/scripts/figures/`, with five new materials to draw them in: cloth,
   leather, eye, goblin skin and fur. The player's sword cuts from its swing's "hit"
   frame, and a monster plays its attack as it bites. The showcase's Bodies bay has a
   walker on a ledge, with a lamp under it.
@@ -352,7 +352,7 @@ What changed in each release of Mote. The design documents in
 ### Changed
 
 - `world.load_effects()`'s error for a file whose name isn't one now says "a name is
-  letters, digits and _", as `world.load_looks()`'s does.
+  letters, digits and _", as `world.load_figures()`'s does.
 - The roguelike paints brick behind its dungeon floors, wood behind a shop, and stone
   behind its first level; its moss and glowcaps grow onto those walls. The showcase has a
   sky and far mountains behind its top storey, a far cave wall behind the two below, and

@@ -1226,23 +1226,23 @@ TEST_CASE("world.load_effects defines each file in effects/, by name, in order")
                ContainsSubstring("effects/bad name.lua: a name is letters"));
 }
 
-TEST_CASE("a look from looks/ animates a character, and on_animation hears its events")
+TEST_CASE("a figure from figures/ animates a character, and on_animation hears its events")
 {
     // Design 0043, D8.
     const Folder folder({ { "main.lua", R"(
         seen = {}
         function on_start()
             world.fill_rect(0, 100, 255, 110, "stone")
-            world.load_looks()
+            world.load_figures()
             hero = world.spawn_character(60, 100, { material = "wood", width = 4, height = 8,
-                                                    step = 2, look = "hero" })
+                                                    step = 2, figure = "hero" })
         end
         function on_animation(e)
             seen[#seen + 1] = e.type .. ":" .. e.animation .. ":" .. (e.event or "") .. ":"
                               .. (e.body == hero and "hero" or "?")
         end
     )" },
-                          { "looks/hero.lua", R"(
+                          { "figures/hero.lua", R"(
         local body = { " ww ", " wsw", " ww ", " ww ", " ww ", " ww " }
         local function with(legs)
             local rows = {}
@@ -1264,7 +1264,7 @@ TEST_CASE("a look from looks/ animates a character, and on_animation hears its e
     )" } });
     mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
     REQUIRE(simulation.start());
-    CHECK(simulation.world().look_names() == std::vector<std::string>{ "hero" });
+    CHECK(simulation.world().figure_names() == std::vector<std::string>{ "hero" });
     for (int i = 0; i < 60; ++i)
         simulation.step();
     CHECK(run(simulation, "local c = world.character(hero) return c.animation, c.frame, c.facing")
@@ -1284,7 +1284,7 @@ TEST_CASE("a look from looks/ animates a character, and on_animation hears its e
     CHECK(run(simulation, "world.character(hero).animation") == "stand");
 }
 
-TEST_CASE("world.define_look names what is wrong with its table")
+TEST_CASE("world.define_figure names what is wrong with its table")
 {
     const Folder folder({ { "main.lua", "" } });
     mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
@@ -1295,30 +1295,30 @@ TEST_CASE("world.define_look names what is wrong with its table")
         return result.text;
     };
     const std::string ok = "width = 2, height = 2, legend = { w = 'wood' }, ";
-    CHECK_THAT(fails("world.define_look('x', { " + ok
+    CHECK_THAT(fails("world.define_figure('x', { " + ok
                      + "frames = { a = { 'ww', 'wq' } }, animations = { stand = { frames = { 'a' "
                        "} } } })"),
-               ContainsSubstring("world.define_look: frame \"a\" row 2 has \"q\", which the "
+               ContainsSubstring("world.define_figure: frame \"a\" row 2 has \"q\", which the "
                                  "legend doesn't name"));
-    CHECK_THAT(fails("world.define_look('x', { " + ok
+    CHECK_THAT(fails("world.define_figure('x', { " + ok
                      + "frames = { a = { 'ww', 'www' } }, animations = { stand = { frames = { "
                        "'a' } } } })"),
                ContainsSubstring("frame \"a\" row 2 is 3 wide, not 2"));
-    CHECK_THAT(fails("world.define_look('x', { " + ok
+    CHECK_THAT(fails("world.define_figure('x', { " + ok
                      + "frames = { a = { 'ww', 'ww' } }, animations = { stand = { frames = { 'a' "
                        "}, play = 'twice' } } })"),
                ContainsSubstring("play must be \"loop\", \"ping_pong\" or \"once\""));
-    CHECK_THAT(fails("world.define_look('x', { " + ok
+    CHECK_THAT(fails("world.define_figure('x', { " + ok
                      + "frames = { a = { 'ww', 'ww' } }, animations = { walk = { frames = { 'a' "
                        "} } } })"),
                ContainsSubstring("has no \"stand\" animation"));
     CHECK_THAT(
-            fails("world.define_look('x', { " + ok + "frames = {}, animations = {}, hats = 1 })"),
+            fails("world.define_figure('x', { " + ok + "frames = {}, animations = {}, hats = 1 })"),
             ContainsSubstring("def has no field \"hats\""));
-    CHECK_THAT(fails("world.spawn_character(10, 10, { material = 'wood', look = 'nobody' })"),
-               ContainsSubstring("no look \"nobody\""));
+    CHECK_THAT(fails("world.spawn_character(10, 10, { material = 'wood', figure = 'nobody' })"),
+               ContainsSubstring("no figure \"nobody\""));
     CHECK_THAT(fails("world.animate(1, '')"), ContainsSubstring("nil gives the engine its choice"));
-    CHECK(simulation.world().look_names().empty());
+    CHECK(simulation.world().figure_names().empty());
 }
 
 TEST_CASE("world.load_effects with no effects folder defines nothing")

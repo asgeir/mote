@@ -1,4 +1,4 @@
--- The people's look (design 0043, D9): 8 cells by 14 over a capsule of 6 by 14, drawn
+-- The people's figure (design 0043, D9): 8 cells by 14 over a capsule of 6 by 14, drawn
 -- facing right: an adventurer or a shopkeeper in leather.
 
 local figure = {

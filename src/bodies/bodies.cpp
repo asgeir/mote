@@ -139,7 +139,7 @@ bool overlaps(const b2AABB &a, const b2AABB &b)
 }
 
 /// A character's frames hold other cells than its capsule, whose mass it keeps: scaled by
-/// this, their buoyancy is the capsule's, so a look doesn't change how it floats (design
+/// this, their buoyancy is the capsule's, so a figure doesn't change how it floats (design
 /// 0043). 1 for any other body.
 float buoyancy_scale(const detail::Body &body)
 {

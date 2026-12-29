@@ -200,9 +200,9 @@ bool effect_file_name(std::string_view name)
     return valid_module(name) && name.find('.') == std::string_view::npos;
 }
 
-/// Defines the effect in the scripts' effects/<name>.lua (design 0041, D4), or the look in
-/// looks/<name>.lua (design 0043). Upvalue 1 is the scripts' folder, 2 world.define_effect
-/// or world.define_look, and 3 the folder's name, "effects" or "looks".
+/// Defines the effect in the scripts' effects/<name>.lua (design 0041, D4), or the figure in
+/// figures/<name>.lua (design 0043). Upvalue 1 is the scripts' folder, 2 world.define_effect
+/// or world.define_figure, and 3 the folder's name, "effects" or "figures".
 void define_from_file(lua_State *L, const std::string &name)
 {
     const std::string kind = lua_tostring(L, lua_upvalueindex(3));
@@ -230,7 +230,7 @@ void define_from_file(lua_State *L, const std::string &name)
 
 /// world.load_effects(): defines each effects/*.lua, by its name, in the order of the
 /// names, and returns the names (design 0041, D4). No folder is no effects. And
-/// world.load_looks(), the same for looks/*.lua (design 0043).
+/// world.load_figures(), the same for figures/*.lua (design 0043).
 int lua_load_effects(lua_State *L)
 {
     const std::string kind = lua_tostring(L, lua_upvalueindex(3));
@@ -274,14 +274,14 @@ int lua_load_effect(lua_State *L)
     return 0;
 }
 
-/// Pushes a closure of `f` over the scripts' folder, world.define_effect (or define_look)
-/// and the folder's name, "effects" (or "looks").
+/// Pushes a closure of `f` over the scripts' folder, world.define_effect (or define_figure)
+/// and the folder's name, "effects" (or "figures").
 void push_effect_loader(lua_State *L, const std::filesystem::path &folder, lua_CFunction f,
                         const char *kind = "effects")
 {
     lua_pushstring(L, folder.c_str());
     lua_getglobal(L, "world");
-    lua_getfield(L, -1, std::string(kind) == "looks" ? "define_look" : "define_effect");
+    lua_getfield(L, -1, std::string(kind) == "figures" ? "define_figure" : "define_effect");
     lua_remove(L, -2);
     lua_pushstring(L, kind);
     lua_pushcclosure(L, f, 3);
@@ -400,8 +400,8 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     lua_getglobal(L, "world");
     push_effect_loader(L, m_folder, lua_load_effects);
     lua_setfield(L, -2, "load_effects");
-    push_effect_loader(L, m_folder, lua_load_effects, "looks");
-    lua_setfield(L, -2, "load_looks");
+    push_effect_loader(L, m_folder, lua_load_effects, "figures");
+    lua_setfield(L, -2, "load_figures");
     lua_pop(L, 1);
 
     if (luaL_loadbufferx(L, prelude.data(), prelude.size(), "=prelude", "t") != 0) {

@@ -386,3 +386,8 @@ Implemented in "Implement design 0043: animated characters" (2026-12-29).
   turned to face the player and the rat bit it, with no script errors. In the showcase
   the walker paced between x = 554 and 614, turning at each end, and showed `fall` after
   each jump.
+- **Renamed to figure.** "Look" already named the camera's colour grading,
+  `camera:look` (design 0026), so a character's look is now its **figure**:
+  `world.define_figure`, `world.load_figures`, `figures/NAME.lua`, the definition's
+  `figure` field, and `FigureDef` and its parts in C++. This document keeps the name it
+  was decided under. "Rename a character's look to figure" (2026-12-29).

@@ -156,7 +156,7 @@ mote::Materials materials()
             .colours = { mote::rgb(224, 172, 138), mote::rgb(214, 160, 128),
                          mote::rgb(232, 182, 150) },
             .hardness = 4 });
-    // What the characters' looks are drawn in (design 0043), besides flesh and slime: the
+    // What the characters' figures are drawn in (design 0043), besides flesh and slime: the
     // player's tunic, the people's leather, the dark of eyes, hair and boots, a goblin's
     // skin and a rat's fur. A character's cells are its capsule's weight whatever they
     // are; these matter once it shatters, as its pieces.

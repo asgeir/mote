@@ -86,9 +86,9 @@ struct Displaced
 
 /// What makes a body a character (design 0008): its mover's state, after Box2D's
 /// dynamic mover sample. In cells, cells a second, and y downwards.
-/// A look as the characters use it (design 0043): its definition, and its animations'
+/// A figure as the characters use it (design 0043): its definition, and its animations'
 /// frames as indices into its frames.
-struct Look
+struct Figure
 {
     struct Step
     {
@@ -102,7 +102,7 @@ struct Look
         float stride = 0;
         Playback play = Playback::loop;
     };
-    LookDef def;
+    FigureDef def;
     std::vector<Animation> animations; ///< Those of def.animations, in its order.
     /// The engine's choices (D5) in the order it tries them, swim, jump, fall, walk and
     /// stand, each as an index into `animations`, or the next it has.
@@ -111,17 +111,17 @@ struct Look
     int find(std::string_view name) const;
 };
 
-/// The engine's choices, as indices into Look::chosen.
+/// The engine's choices, as indices into Figure::chosen.
 enum Chosen : std::uint8_t { swim, jump, fall, walk, stand };
 
 /// A character's animation (design 0043).
 struct Animated
 {
-    std::shared_ptr<const Look> look;
-    /// Each frame of its look as this character's cells, in a grid the size of its body:
+    std::shared_ptr<const Figure> figure;
+    /// Each frame of its figure as this character's cells, in a grid the size of its body:
     /// the variants are its own, fixed where it was made, so a speckle doesn't crawl.
     std::vector<std::vector<Cell>> frames;
-    int animation = -1; ///< Shown, as an index into look->animations.
+    int animation = -1; ///< Shown, as an index into figure->animations.
     int played = -1; ///< The game's (world.animate), or -1 for the engine's choice.
     int step = 0; ///< Into the animation's steps.
     int ticks = 0; ///< Into the step.
@@ -134,8 +134,8 @@ struct Animated
 struct Character
 {
     CharacterDef def;
-    /// Where its capsule's box of cells sits in its body's grid: (0, 0) without a look,
-    /// and centred along the bottom of a look bigger than the capsule (design 0043, D7).
+    /// Where its capsule's box of cells sits in its body's grid: (0, 0) without a figure,
+    /// and centred along the bottom of a figure bigger than the capsule (design 0043, D7).
     int offset_x = 0;
     int offset_y = 0;
     /// Its mass, its capsule's cells' (design 0008, D2), whatever its frames hold; and the
@@ -144,7 +144,7 @@ struct Character
     std::size_t capsule_cells = 0;
     int facing = 1; ///< 1 to the right, -1 to the left (design 0043, D6).
     float last_x = 0; ///< Its centre at the last tick's animation.
-    std::optional<Animated> animated; ///< None without a look.
+    std::optional<Animated> animated; ///< None without a figure.
     b2JointId mover = b2_nullJointId;
     b2JointId pogo = b2_nullJointId;
     float pogo_impulse = 0;
@@ -472,9 +472,9 @@ struct World::Impl
     std::vector<detail::Play> plays;
     std::vector<EffectEvent> effect_events;
     std::uint64_t effect_draws = 0; ///< Tells apart the draws within a tick.
-    /// Looks (design 0043): the definitions by name, which a clear or a load keeps; and
+    /// Figures (design 0043): the definitions by name, which a clear or a load keeps; and
     /// what the scripts hear of the animations from the last tick.
-    std::map<std::string, std::shared_ptr<const detail::Look>, std::less<>> looks;
+    std::map<std::string, std::shared_ptr<const detail::Figure>, std::less<>> figures;
     std::vector<AnimationEvent> animation_events;
 
     bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
@@ -734,16 +734,16 @@ struct World::Impl
     void jump(detail::Body &body, detail::Character &character);
     void dive(detail::Body &body, detail::Character &character);
     detail::Body *character_body(BodyId id);
-    // Their looks (looks.cpp, design 0043): each character's animation for this tick, and
+    // Their figures (figures.cpp, design 0043): each character's animation for this tick, and
     // its frame in its cells, before the stamp.
     void animate_characters();
     void animate(std::uint32_t slot, detail::Character &character);
-    /// The character's look, or null for none. Throws std::invalid_argument for one that
+    /// The character's figure, or null for none. Throws std::invalid_argument for one that
     /// isn't defined, or whose width and the capsule's aren't both odd or both even.
-    std::shared_ptr<const detail::Look> look_of(const CharacterDef &def) const;
-    /// A character's animation with `look`'s frames as its cells, in a box of `box_width`
+    std::shared_ptr<const detail::Figure> figure_of(const CharacterDef &def) const;
+    /// A character's animation with `figure`'s frames as its cells, in a box of `box_width`
     /// by `box_height` whose top left corner is at (x0, y0) in the world.
-    detail::Animated animated(std::shared_ptr<const detail::Look> look, int box_width,
+    detail::Animated animated(std::shared_ptr<const detail::Figure> figure, int box_width,
                               int box_height, int x0, int y0) const;
     void destroy_body(std::uint32_t slot);
     void destroy_all_bodies();
