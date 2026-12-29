@@ -14,6 +14,11 @@ changelog and the design documents keep it.
   0032](design/0032-a-showcase-scene.md)). Done: "Implement design 0032: a showcase
   scene" (2026-12-29). The first thing it found, that water under oil rested in heaps,
   is fixed: "Level water under oil" (2026-12-29).
+- The order of the chunks: a chunk's edge should be invisible, but water piles up
+  against it and falling sand breaks into steps below it, because the checkerboard's
+  passes always go in the same order ([design 0033](design/0033-the-order-of-the-chunks.md),
+  accepted). Found in the sandbox with other things to fix: fire on water makes flames,
+  oil burns all at once, wood too fast, and steam looks like specks.
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design
@@ -82,8 +87,8 @@ changelog and the design documents keep it.
 
 Each needs a design document of its own.
 
-- **Threads for the tick:** run the checkerboard's four passes ([design
-  0003](design/0003-the-pixel-grid.md), D5) on a pool, once the timing marks show the
+- **Threads for the tick:** run the checkerboard's passes ([design
+  0003](design/0003-the-pixel-grid.md), D5; [design 0033](design/0033-the-order-of-the-chunks.md), D3) on a pool, once the timing marks show the
   tick needs it, with ThreadSanitizer in CI. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
 - **Animated characters:** a character is a still block of one material, its kind's,

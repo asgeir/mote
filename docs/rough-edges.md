@@ -12,6 +12,17 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
+  pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
+  '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the
+  radio button unchanged and painted sand under the panel instead. `push()` in
+  `src/introspection/introspection.cpp` queues real SDL events, and
+  `Window::poll_events` hands each to `ImGui_ImplSDL3_ProcessEvent`, so the cause is
+  not yet known; one guess is that ImGui's SDL3 backend reads the real cursor
+  position each frame and overrides the pushed one. Two things to find out: why
+  ImGui doesn't see the click, and whether a person's click on a panel also paints
+  under it (the sandbox's `on_event` doesn't check `WantCaptureMouse`).
+
 - **2026-12-29: A game's C++ can't hand its scripts a setting.** The sandbox's
   `--scene showcase` is parsed in C++, but the scene is built in Lua, and nothing in
   `mote::Game` or `RunConfig` reaches the scripts: no call into Lua, and no value they can
