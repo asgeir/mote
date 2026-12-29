@@ -91,7 +91,7 @@ struct Sound::Impl
         std::string name;
         MIX_Group *group = nullptr; ///< None for the master, the mixer's own mix.
         std::unique_ptr<audio::BusMix> mix = std::make_unique<audio::BusMix>();
-        BusFields from, to, now;
+        BusFields from{ }, to{ }, now{ };
         float seconds = 0;
         float time = 0;
         Ease ease = Ease::linear;

@@ -275,9 +275,9 @@ void bind_playing(sol::table &t, Sound &sound, const std::filesystem::path &fold
     t.set_function("load", [&sound, folder](sol::this_state s, const sol::object &names) {
         std::vector<std::string> list;
         if (names.get_type() == sol::type::table) {
-            const sol::table t = names.as<sol::table>();
-            for (std::size_t i = 1; i <= t.size(); ++i)
-                list.push_back(text(s, t[i], "sound.load: a name"));
+            const sol::table given_names = names.as<sol::table>();
+            for (std::size_t i = 1; i <= given_names.size(); ++i)
+                list.push_back(text(s, given_names[i], "sound.load: a name"));
         } else {
             list.push_back(text(s, names, "sound.load: the name"));
         }
