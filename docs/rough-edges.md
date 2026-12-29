@@ -12,16 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-29: Sonde can't type into the effects editor's name field.** Design 0007, D4
-  refused Sonde's text events "until something in Mote takes text", and the effects
-  editor's New field (design 0041) is the first thing that does. Checking it in the
-  showcase, `sonde --app showcase call input_text '{"window":"window","text":"spark_test"}'`
-  answered "The application didn't take: text", and New then refused an empty name. The
-  workaround was to make the effect from Lua and save it with `effects.save`. A fix:
-  D4's option B, pushing `SDL_EVENT_TEXT_INPUT` from `push()` in
-  `src/introspection/introspection.cpp`, with each string kept alive until the frame has
-  read it; how SDL3 wants a pushed event's text owned needs checking first.
-
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the
@@ -35,6 +25,13 @@ the entry links to it.
   0041 in the showcase, `input_click` and `input_drag` on the effects editor's buttons,
   drags, checkboxes and combos all reached ImGui, and a click on the panel painted
   nothing under it: so the Brush panel's case is narrower than "ImGui's panels".
+  Sonde 1.30.2's guide names the cause: while the window has the keyboard focus and the
+  real mouse is outside it, ImGui's SDL3 backend puts the real cursor's place in each
+  frame, over the pushed one. "Upgrade to Sonde 1.30.2" (2026-12-29) gives ImGui Sonde's pointer again after the
+  backend's `NewFrame()`, as the guide does. Left open, as the failure didn't come back
+  to check it against: in the sandbox, the same click chose water with the change and
+  without it, with the sandbox behind other windows and in front of them, and the real
+  mouse wherever it was.
 
 - **2026-12-29: A game's C++ can't hand its scripts a setting.** The sandbox's
   `--scene showcase` is parsed in C++, but the scene is built in Lua, and nothing in
@@ -77,13 +74,6 @@ the entry links to it.
   drawn as its own colour, and gives no speeds. A fix: bind `world.specks(x0, y0, x1,
   y1)` in Lua, giving each speck's place, speed, kind and life, as `World::specks` does,
   so `lua.run` reaches it from Sonde too.
-- **2026-12-28: Sonde: `sonde marks` gives negative times when a mark's id repeats,
-  and doesn't say why.** Timing `World::shown` for design 0026, temporary marks all used
-  the id 0; `sonde --app roguelike marks --legs extra.start,extra.glow,extra.done --for 2`
-  reported "extra.start → extra.glow 1 -57 ms" as its p50, since it paired one frame's
-  start with another's end. With an id a frame, the same call gave 44 pairs and 11 ms. A
-  fix: when a leg ends before it starts, or an id comes again before its leg ended, say
-  so (as the "unmatched" line does), and leave such pairs out of the times.
 - **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
   roguelike was to mist over its pools, but water comes from `standard_materials()`, and
   `Materials` can only add: there is no way to give the standard water an `emits`. So
@@ -139,6 +129,30 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-29: Sonde can't type into the effects editor's name field.** Design 0007, D4
+  refused Sonde's text events "until something in Mote takes text", and the effects
+  editor's New field (design 0041) is the first thing that does. Checking it in the
+  showcase, `sonde --app showcase call input_text '{"window":"window","text":"spark_test"}'`
+  answered "The application didn't take: text", and New then refused an empty name. The
+  workaround was to make the effect from Lua and save it with `effects.save`. A fix:
+  D4's option B, pushing `SDL_EVENT_TEXT_INPUT` from `push()` in
+  `src/introspection/introspection.cpp`, with each string kept alive until the frame has
+  read it; how SDL3 wants a pushed event's text owned needs checking first.
+  Fixed by "Upgrade to Sonde 1.30.2" (2026-12-29): Sonde 1.30.2's guide settles how SDL owns a pushed text's
+  string, and `push()` now pushes `SDL_EVENT_TEXT_INPUT`, keeping each string until
+  SDL's queue has no text event left. In the showcase, a click on the New field,
+  `sonde --app showcase call input_text '{"window":"window","text":"spark_test"}'`
+  ("The application took each") and a click on New made the effect, "Made spark_test;
+  Save writes it".
+- **2026-12-28: Sonde: `sonde marks` gives negative times when a mark's id repeats,
+  and doesn't say why.** Timing `World::shown` for design 0026, temporary marks all used
+  the id 0; `sonde --app roguelike marks --legs extra.start,extra.glow,extra.done --for 2`
+  reported "extra.start → extra.glow 1 -57 ms" as its p50, since it paired one frame's
+  start with another's end. With an id a frame, the same call gave 44 pairs and 11 ms. A
+  fix: when a leg ends before it starts, or an id comes again before its leg ended, say
+  so (as the "unmatched" line does), and leave such pairs out of the times.
+  Fixed in Sonde 1.30.2, by its release notes: such a pair is left out, on a line that
+  says so. Not run again here: the marks that showed it were temporary, and are gone.
 - **2026-12-29: Lua's `world.count` counts only within a circle.** Checking burning oil in
   the sandbox through Sonde, `return world.count("oil")` failed with "world.count: takes
   4 arguments, not 1", though C++ has `World::count(MaterialId)` for the whole world. A

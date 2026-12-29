@@ -369,6 +369,11 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Mote needs Sonde 1.30.2 in the `dev` preset. Sonde's `input_text` now reaches the
+  game, as SDL text events, so an agent can type into the effects editor's name field
+  ([design 0007](docs/design/0007-input-from-sonde.md), D4); and Dear ImGui is given
+  Sonde's pointer each frame, so its SDL3 backend doesn't put the real cursor in its
+  place while the real mouse is outside the window.
 - Mote needs SDL3_mixer, from vcpkg, built with its own WAV and Ogg Vorbis decoders.
 
 - `world.load_effects()`'s error for a file whose name isn't one now says "a name is

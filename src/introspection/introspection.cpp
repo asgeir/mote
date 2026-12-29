@@ -21,6 +21,7 @@
 #  include <cmath>
 #  include <cstdio>
 #  include <cstring>
+#  include <deque>
 #  include <functional>
 #  include <numbers>
 #  include <optional>
@@ -741,13 +742,22 @@ SDL_Keycode keycode(const std::string &name)
     return SDL_GetKeyFromName(name.c_str());
 }
 
+/// What Sonde's input left for the frame: where the pointer is, and the text events'
+/// strings, which SDL_PushEvent() doesn't copy.
+struct Pushed
+{
+    std::optional<Vec> pointer;
+    std::deque<std::string> texts; ///< A deque, so that each stays where it is.
+};
+
 /// Pushes @p event onto SDL's queue, at point (x, y) of @p window, as real input would
-/// come. Returns false for what it doesn't take: text (design 0007, D4), and a key SDL
-/// doesn't know.
-bool push(std::uint32_t window, const Sonde::InputEvent &event, float x, float y)
+/// come. Returns false for what it doesn't take: a key SDL doesn't know.
+bool push(Pushed &pushed, std::uint32_t window, const Sonde::InputEvent &event, float x, float y)
 {
     using Kind = Sonde::InputEvent::Kind;
     SDL_Event in{ };
+    if (event.kind == Kind::Move || event.kind == Kind::Press || event.kind == Kind::Release)
+        pushed.pointer = Vec{ x, y };
     switch (event.kind) {
     case Kind::Move:
         in.type = SDL_EVENT_MOUSE_MOTION;
@@ -789,7 +799,16 @@ bool push(std::uint32_t window, const Sonde::InputEvent &event, float x, float y
         break;
     }
     case Kind::Text:
-        return false;
+        // Design 0007, D4: taken now that the effects editor has a text field. The pump
+        // runs before the frame polls, so with none left in the queue every one pushed
+        // has been read.
+        if (!SDL_HasEvent(SDL_EVENT_TEXT_INPUT))
+            pushed.texts.clear();
+        pushed.texts.push_back(event.text);
+        in.type = SDL_EVENT_TEXT_INPUT;
+        in.text.windowID = window;
+        in.text.text = pushed.texts.back().c_str();
+        break;
     }
     return SDL_PushEvent(&in);
 }
@@ -1173,6 +1192,7 @@ struct Introspection::Private
     std::optional<Sonde::PortObjectId> camera; ///< Design 0019, D9.
     std::optional<Sonde::PortObjectId> renderer;
     std::optional<Sonde::PortObjectId> backdrops; ///< Design 0042, D10.
+    Pushed pushed;
 };
 
 Introspection::Introspection(std::string name, std::string version)
@@ -1264,8 +1284,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                                                    .devicePixelRatio = mapping.density };
                     },
             .input =
-                    [id](const Sonde::InputEvent &event) {
-                        return push(id, event, static_cast<float>(event.x),
+                    [id, pushed = &d->pushed](const Sonde::InputEvent &event) {
+                        return push(*pushed, id, event, static_cast<float>(event.x),
                                     static_cast<float>(event.y));
                     },
             .frame =
@@ -1291,11 +1311,11 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                                                            mapping.view.scale) };
                     },
             .input =
-                    [id, &mapping](const Sonde::InputEvent &event) {
+                    [id, &mapping, pushed = &d->pushed](const Sonde::InputEvent &event) {
                         using Kind = Sonde::InputEvent::Kind;
                         // A key has no place: only the pointer's events are checked.
                         if (event.kind == Kind::KeyDown || event.kind == Kind::KeyUp)
-                            return push(id, event, 0, 0);
+                            return push(*pushed, id, event, 0, 0);
                         const float cx = static_cast<float>(event.x) + 0.5f;
                         const float cy = static_cast<float>(event.y) + 0.5f;
                         if (!mapping.shows(cx, cy)) {
@@ -1306,7 +1326,7 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         float x = 0;
                         float y = 0;
                         mapping.unmap(cx, cy, x, y);
-                        return push(id, event, x, y);
+                        return push(*pushed, id, event, x, y);
                     },
             // The whole world, at a pixel a cell: an agent's map (D9).
             .frame =
@@ -1464,6 +1484,11 @@ void Introspection::pump()
     d->port.pump();
 }
 
+std::optional<Vec> Introspection::pointer() const
+{
+    return d->pushed.pointer;
+}
+
 #else
 
 struct Introspection::Private
@@ -1493,6 +1518,11 @@ void Introspection::show(Window & /*window*/, WorldRenderer & /*renderer*/, Came
 void Introspection::hide_surfaces() { }
 
 void Introspection::pump() { }
+
+std::optional<Vec> Introspection::pointer() const
+{
+    return std::nullopt;
+}
 
 #endif
 
