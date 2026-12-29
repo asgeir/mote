@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0044: sound" (2026-12-29) |
 | **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the camera, whose easing the buses copy), [0026](0026-post-processing.md) (`camera:look`, fields eased over seconds), [0030](0030-a-structure-for-the-source-files.md) (the source's directories), [0040](0040-effects.md) (definitions in files of their own, loaded by name), [0042](0042-a-background-layer.md) (files beside the scripts), [0043](0043-animated-characters.md) (a figure's events, for footsteps and a swing) |
 
 ## Summary
@@ -309,6 +310,48 @@ the old fades out over the same time.
 - **A sound definition and a music definition as one kind.** Music loops, crossfades
   and later changes on the beat; an effect varies and is placed. They share a file
   format and little else.
+
+## Implementation notes
+
+All in "Implement design 0044: sound" (2026-12-29).
+
+- **Only WAV and Ogg Vorbis.** D2 and D6 counted on SDL3_mixer decoding FLAC and MP3
+  with nothing else. Its own build does, with dr_flac and dr_mp3, but vcpkg's port turns
+  both off and offers libflac and mpg123 as features instead. Rather than two more
+  libraries, a name finds `NAME.ogg` or `NAME.wav`, and a definition may name any file
+  that one of SDL3_mixer's decoders reads.
+- **The master bus is the mixer's own mix.** SDL3_mixer's groups don't nest: each mixes
+  into the final mix. So `music`, `effects` and the game's buses are groups, and
+  `master` is the callback on the whole mix (`MIX_SetPostMixCallback`). A bus's gain is
+  applied in its callback with its low-pass, ramped across each buffer so that a change
+  doesn't click, not by `MIX_SetTagGain`. The low-pass is the second-order Butterworth
+  of Robert Bristow-Johnson's "Audio EQ Cookbook". Denormals in its tail are flushed to
+  0: through Sonde, a paused bus's peak read 5.6e-45.
+- **Where the sound lives.** `Simulation` owns the `Sound`, as it owns the camera, mixed
+  into memory, so that tests and tools hear it through the meters with no device.
+  `run()` moves it to the default device before the scripts start. In memory, each
+  `update()` mixes its frame's seconds, so sounds end and the meters move as they would.
+- **A sound asked for while the loop is paused starts paused** (D8), with the rest of
+  its bus, rather than playing alone.
+- **A definition may give one `file`** instead of a list of `files`.
+- **Sonde's `play`** finds a definition only once a script has used its name, or a file.
+  Reading `sounds/NAME.lua` needs the scripts' state, which the `sound` object doesn't
+  have.
+- **`eased` is public,** in `camera.h`: the buses ease by the camera's curves (D4).
+- **The roguelike's sounds are WAV.** Python's standard library writes WAV and no Ogg,
+  and `tools/make_sounds.py` needs nothing else. They take 1.1 MB, most of it the two
+  pieces of music, at 22 050 Hz and mono. Footsteps are a `step` event on the walk
+  frames of the player, people, goblins and rats; the combat piece plays while any
+  creature's foe is the player, and for 300 ticks after.
+- **Checked through Sonde,** with `SDL_AUDIO_DRIVER=dummy`, so the checks made no sound
+  on the machine. In the roguelike:
+  - the dungeon piece played from the start;
+  - walking played footsteps, and the swing, a goblin's bites and a blast were heard,
+    counted by wrapping `sound.play` in Lua: "bite=2 step=3 swing=1" in two seconds;
+  - with an awake goblin after the player, the music changed to `combat`;
+  - diving in a walled pool took the effects bus's low-pass to 600 Hz;
+  - paused, a blast asked for through Sonde left the effects bus's peak at 0 and the
+    music's at 0.25; unpaused, the blast's peak was 0.64.
 
 ## Open questions
 

@@ -54,8 +54,25 @@ void scripts_panel(Scripts &scripts)
     }
 }
 
+/// The sound's part of the panel (design 0044, D8): whether it reaches a device, and each
+/// bus's level.
+void sound_panel(const Sound &sound)
+{
+    if (sound.has_device()) {
+        ImGui::TextUnformatted("Sound:");
+    } else {
+        ImGui::Text("Sound: silent (%s)", sound.device_error().c_str());
+        return;
+    }
+    for (const Sound::BusState &bus : sound.buses()) {
+        ImGui::SameLine();
+        ImGui::Text("%s %.2f", bus.name.c_str(), static_cast<double>(bus.peak));
+    }
+}
+
 void engine_panel(const World &world, LoopState &state, const Introspection &introspection,
-                  Scripts &scripts, EffectsEditor &editor, std::string_view backend)
+                  Scripts &scripts, const Sound &sound, EffectsEditor &editor,
+                  std::string_view backend)
 {
     ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
     ImGui::Begin("Mote");
@@ -70,6 +87,7 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
         sonde = "didn't start";
     }
     ImGui::Text("Sonde: %s; GPU: %.*s", sonde, static_cast<int>(backend.size()), backend.data());
+    sound_panel(sound);
     ImGui::Separator();
     ImGui::Text("Tick %llu, %d this frame", static_cast<unsigned long long>(world.tick()),
                 state.ticks_last_frame);
@@ -271,6 +289,17 @@ void overlays(const World &world, const LoopState &state, const PointToCell &map
         trigger_overlay(world, mapping);
 }
 
+/// The simulation's sound, moved to a device, or left silent in memory if none opens
+/// (design 0044, D8), and shown to Sonde. Updated once a frame, after the ticks.
+Sound &open_sound(Simulation &simulation, Introspection &introspection)
+{
+    Sound &sound = simulation.sound();
+    if (!sound.open_device())
+        (void)std::fprintf(stderr, "mote: no sound: %s\n", sound.device_error().c_str());
+    introspection.show(sound);
+    return sound;
+}
+
 int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 {
     Simulation simulation(materials, config.chunks_x, config.chunks_y, config.seed, config.scripts);
@@ -286,6 +315,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     // Sonde starts before the window, and stops after it (Sonde's design 0068).
     Introspection introspection(config.name, std::string(version()));
     introspection.show(world, state, scripts);
+    Sound &sound = open_sound(simulation, introspection);
 
     Window window(
             { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
@@ -356,9 +386,10 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         }
         last = now;
         state.ticks_last_frame = ticks;
+        sound.update(frame_seconds, state.paused, camera.view().centre); // design 0044, D8
 
         window.begin_frame();
-        engine_panel(world, state, introspection, scripts, editor, window.backend());
+        engine_panel(world, state, introspection, scripts, sound, editor, window.backend());
         editor.draw(world, scripts, mapping);
         simulation.ui();
         game.on_ui(world);

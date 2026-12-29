@@ -9,6 +9,7 @@ namespace mote {
 
 class Camera;
 class Scripts;
+class Sound;
 class Window;
 class World;
 class WorldRenderer;
@@ -30,6 +31,9 @@ public:
     /// Shows `world`, `state` and `scripts` to agents, until the Introspection ends. They
     /// must outlive it.
     void show(World &world, LoopState &state, Scripts &scripts);
+    /// The object `sound` (design 0044, D9): its buses, what plays, and the music. `sound`
+    /// must outlive the Introspection.
+    void show(Sound &sound);
     /// Gives Sonde's input tools the window (design 0007): the surface "window", in
     /// points, and "world", in cells through `mapping`. Their events go onto SDL's queue.
     /// Their screenshots are the window as shown and the whole world at a pixel a cell,

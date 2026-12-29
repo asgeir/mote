@@ -325,6 +325,7 @@ end
 
 -- A bottle broke at (x, y): seeing what it spilled identifies its kind (D4).
 local function broke(item, x, y)
+    sound.play("shatter", { x = x, y = y })
     game.broken = { x = x, y = y, potion = item.kind }
     if item.owner and item.by == game.player then
         people.charge(game, item) -- the shop's, thrown by the player (design 0018, D7)
@@ -446,20 +447,54 @@ function on_hit(e)
 end
 
 -- What the effects tell the game (design 0040, D6): a fire bolt hurts what it hits, and
--- a blast shakes the camera.
+-- a blast shakes the camera and is heard from far off (design 0044).
 function on_effect(e)
     if e.type == "signal" and e.signal == "shake" then
         camera:shake(0.6)
+        sound.play("explosion", { x = e.x, y = e.y, range = 700 })
     elseif e.type == "hit" and e.name == "fire_bolt" and e.body ~= 0 then
         creatures.hurt(game, e.body, 4, game.player)
     end
 end
 
 -- What the figures tell the game (design 0043, D8): the player's sword cuts from its swing's
--- "hit" frame, toward where it aimed when F was pressed.
+-- "hit" frame, toward where it aimed when F was pressed; and a foot that lands is heard
+-- (design 0044), the player's louder than the creatures'.
 function on_animation(e)
-    if e.type == "event" and e.event == "hit" and e.body == game.player and alive() then
+    if e.type ~= "event" then
+        return
+    end
+    local c = world.character(e.body)
+    if e.event == "hit" and e.body == game.player and alive() then
         game.swing = sword.start(game.swing, game.aim or aim())
+        sound.play("swing", { x = c.x, y = c.y })
+    elseif e.event == "step" and c and c.on_ground then
+        sound.play("step", { x = c.x, y = c.y, gain = e.body == game.player and 1 or 0.6,
+                             range = 250 })
+    end
+end
+
+-- What the player hears (design 0044): from where they are; the world muffled while they
+-- are under water; and the music of a fight while a monster is after them, and for a while
+-- after.
+local fight_lingers = 300 -- ticks
+local function hear(me)
+    sound.listener(me.x, me.y)
+    local under = me.submerged > 0.5
+    if under ~= (game.under_water or false) then
+        game.under_water = under
+        sound.bus("effects", { low_pass = under and 600 or 20000 }, 0.3, "out")
+    end
+    for _, c in pairs(game.creatures or {}) do
+        if c.foe == "player" then
+            game.fought = world.tick()
+        end
+    end
+    local fighting = game.fought and world.tick() - game.fought < fight_lingers
+    local piece = fighting and "combat" or "dungeon"
+    if piece ~= game.music then
+        game.music = piece
+        sound.music(piece, { fade = fighting and 0.5 or 3 })
     end
 end
 
@@ -487,6 +522,7 @@ function on_tick()
     if not me then
         return
     end
+    hear(me)
     sight.darkvision = sight_of_player.darkvision + sight_of_player.potion * game.stains.darkvision
     camera:look(look_of(game.depth, game.stains.darkvision))
     -- Back on the first level with the amulet, the run is won (design 0016, D1).

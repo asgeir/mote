@@ -59,7 +59,9 @@ return {
     },
     animations = {
         stand = { frames = { "stand" } },
-        walk = { frames = { "walk1", "walk2", "walk3", "walk4" }, stride = 3 },
+        -- A footstep's sound as each foot lands (design 0044).
+        walk = { frames = { { "walk1", event = "step" }, "walk2", { "walk3", event = "step" }, "walk4" },
+                 stride = 3 },
         jump = { frames = { "jump" } },
         fall = { frames = { "fall" } },
         swim = { frames = { "swim", "stand" }, ticks = 10 },

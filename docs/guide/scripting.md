@@ -563,6 +563,65 @@ camera:look({ saturation = 0.8, tint = { r = 0.9, g = 0.95, b = 1.05 },
 The camera moves once a frame, not once a tick, so it doesn't change the world: a
 script may read it, but what a tick does shouldn't depend on it.
 
+## Sound
+
+The `sound` table is what the player hears ([design 0044](../design/0044-sound.md)).
+Sound plays on SDL's audio thread; what a script asks for is carried out once a frame,
+after the ticks. While the loop is paused, all but the music bus are paused too. With no
+audio device, as on a server, the game runs the same, silent.
+
+| Call | What it does |
+|---|---|
+| `sound.play(name, opts)` | Plays the sound `name` (below); gives its id, or nil and a message if there is no such sound. `opts`: `x` and `y`, where it is; `gain` and `pitch`, which multiply the definition's; `loop`; and `range`, the cells at which it falls silent (400) |
+| `sound.stop(id, fade)` | Stops it, fading out over `fade` seconds (0) |
+| `sound.move(id, x, y)` | Moves a sound played with a place |
+| `sound.music(name, opts)` | Plays the piece `name`, fading the one before out and this one in over `opts.fade` seconds (0); nil fades to silence. Gives true, or nil and a message |
+| `sound.bus(name, fields, seconds, ease)` | Eases the bus's fields given from where they are over `seconds`, as `camera:look` does, making the bus if it is new. `ease` is `"linear"` (the default), `"in"`, `"out"` or `"in_out"` |
+| `sound.bus(name)` | The bus's fields now, as a table; nil if there is no such bus |
+| `sound.listener(x, y)` | Where sounds with a place are heard from; `sound.listener()` gives it back to the camera's centre |
+| `sound.load(names)` | Loads a sound, or a list of them, now rather than when first played; fails naming what is wrong |
+
+**Sounds.** `sound.play("step")` plays the definition `sounds/step.lua` of the scripts
+folder, if there is one, else the file `sounds/step.ogg` or `sounds/step.wav`. A
+definition is read the first time its name is used, and again after a reload:
+
+```lua
+-- sounds/step.lua
+return {
+    files = { "step1.wav", "step2.wav", "step3.wav" }, -- or file = "step.wav"
+    bus = "effects",       -- the default
+    gain = 0.5,
+    pitch = { 0.85, 1.15 }, -- picked between the two each time, or one number
+    voices = 6,             -- at most this many at once; one more stops the oldest (8)
+}
+```
+
+A file is picked, and a pitch, from the sound's own random numbers, seeded from the
+world's seed: the world's own are untouched.
+
+A sound with a place is panned by where it is across the listener, and quieter with
+distance, to silence at its `range`. Without one, it is heard as it is.
+
+**Music.** `sound.music("dungeon")` plays the definition `music/dungeon.lua`, if there
+is one, else `music/dungeon.ogg` or `.wav`, looping. One piece plays at a time:
+
+```lua
+-- music/combat.lua
+return { file = "combat.ogg", gain = 0.8, loop_from = 4.0 } -- seconds into the file
+```
+
+A definition's `tempo`, `metre`, `layers` and `transitions` are for later, and are
+refused as not done yet.
+
+**Buses.** Every sound plays on a bus: `master`, which all go through, `music`,
+`effects`, or one the game makes by naming it. A bus has a `gain` (1) and a `low_pass`
+cutoff in hertz (20 000, which filters nothing). Under water, for example:
+
+```lua
+sound.bus("effects", { low_pass = 600 }, 0.3, "out") -- muffled
+sound.bus("effects", { low_pass = 20000 }, 0.3, "out") -- clear again
+```
+
 ## Light and sight
 
 Light is worked out at the end of each tick, from that tick's world ([design

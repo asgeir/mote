@@ -2,6 +2,7 @@
 # include/mote/; this directory is PRIVATE, so an example that reaches past the public
 # API doesn't compile.
 find_package(SDL3 CONFIG REQUIRED)
+find_package(SDL3_mixer CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(box2d CONFIG REQUIRED)
 find_package(earcut_hpp CONFIG REQUIRED)
@@ -11,6 +12,8 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LUAJIT REQUIRED IMPORTED_TARGET luajit)
 
 add_library(mote_engine STATIC
+    audio/bus_mix.cpp
+    audio/sound.cpp
     base/version.cpp
     bodies/bodies.cpp
     bodies/characters.cpp
@@ -29,6 +32,7 @@ add_library(mote_engine STATIC
     scripting/keep.cpp
     scripting/lua_camera.cpp
     scripting/lua_light.cpp
+    scripting/lua_sound.cpp
     scripting/lua_world.cpp
     scripting/scripts.cpp
     world/back.cpp
@@ -66,7 +70,9 @@ target_compile_definitions(mote_engine
 # imgui is public: games draw their debug panels and HUD with it.
 target_link_libraries(mote_engine
     PUBLIC imgui::imgui
-    PRIVATE SDL3::SDL3 box2d::box2d earcut_hpp::earcut_hpp PkgConfig::LUAJIT
+    PRIVATE SDL3::SDL3
+            $<IF:$<TARGET_EXISTS:SDL3_mixer::SDL3_mixer>,SDL3_mixer::SDL3_mixer,SDL3_mixer::SDL3_mixer-static>
+            box2d::box2d earcut_hpp::earcut_hpp PkgConfig::LUAJIT
             sol2::sol2
 )
 # sol2 checks every argument from Lua (design 0006, D7): Lua runs per tick and per

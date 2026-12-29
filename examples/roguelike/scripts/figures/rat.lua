@@ -49,7 +49,7 @@ return {
     },
     animations = {
         stand = { frames = { "stand" } },
-        walk = { frames = { "walk1", "walk2" }, stride = 2 },
+        walk = { frames = { { "walk1", event = "step" }, "walk2" }, stride = 2 },
         jump = { frames = { "leap" } },
         fall = { frames = { "leap" } },
         attack = { frames = { "bite" }, ticks = 8, play = "once" },

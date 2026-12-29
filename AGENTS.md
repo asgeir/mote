@@ -15,7 +15,7 @@ other documents link to them.
 | Path | What |
 |---|---|
 | `include/mote/` | The engine's public API |
-| `src/` | The engine's implementation, by subsystem: `world/`, `bodies/`, `light/` (the simulation, which includes nothing from the rest), `render/`, `scripting/`, `loop/`, `introspection/`, `base/` ([0030](docs/design/0030-a-structure-for-the-source-files.md)) |
+| `src/` | The engine's implementation, by subsystem: `world/`, `bodies/`, `light/` (the simulation, which includes nothing from the rest), `render/`, `audio/`, `scripting/`, `loop/`, `introspection/`, `base/` ([0030](docs/design/0030-a-structure-for-the-source-files.md), [0044](docs/design/0044-sound.md)) |
 | `tests/` | Unit tests |
 | `examples/roguelike/` | The example game: its C++ entry point and Lua content |
 | `cmake/` | CMake modules, and vcpkg's triplets with Mote's settings (`cmake/triplets/`) |

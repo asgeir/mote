@@ -13,25 +13,6 @@ namespace {
 /// How fast the lead catches up with the target's velocity: a half-life in seconds.
 constexpr float lead_smoothing = 0.25f;
 
-float eased(Ease ease, float t) noexcept
-{
-    t = std::clamp(t, 0.0f, 1.0f);
-    switch (ease) {
-    case Ease::linear:
-        return t;
-    case Ease::in:
-        return t * t * t;
-    case Ease::out:
-        return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
-    case Ease::in_out:
-        break;
-    }
-    if (t < 0.5f)
-        return 4.0f * t * t * t;
-    const float u = -2.0f * t + 2.0f;
-    return 1.0f - u * u * u / 2.0f;
-}
-
 /// The fraction of the way to close in `seconds` with a half-life `half_life`.
 float closing(float seconds, float half_life) noexcept
 {
@@ -68,6 +49,25 @@ float radians(float degrees) noexcept
 }
 
 } // namespace
+
+float eased(Ease ease, float t) noexcept
+{
+    t = std::clamp(t, 0.0f, 1.0f);
+    switch (ease) {
+    case Ease::linear:
+        return t;
+    case Ease::in:
+        return t * t * t;
+    case Ease::out:
+        return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+    case Ease::in_out:
+        break;
+    }
+    if (t < 0.5f)
+        return 4.0f * t * t * t;
+    const float u = -2.0f * t + 2.0f;
+    return 1.0f - u * u * u / 2.0f;
+}
 
 std::optional<Ease> ease_named(std::string_view name) noexcept
 {

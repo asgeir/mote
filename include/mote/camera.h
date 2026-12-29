@@ -31,6 +31,10 @@ enum class Ease : std::uint8_t { linear, in, out, in_out };
 /// "linear", "in", "out" or "in_out"; nullopt for anything else.
 std::optional<Ease> ease_named(std::string_view name) noexcept;
 
+/// The ease's curve at `t`, clamped to 0 to 1: how far along a move is (design 0019, D7),
+/// and a sound's bus (design 0044, D4).
+float eased(Ease ease, float t) noexcept;
+
 /// What the camera looks at, or moves to: a body, or a point.
 struct Target
 {
