@@ -6,7 +6,7 @@
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0022: how gases rise" (2026-12-28) |
-| **Updated by** | [0027](0027-fire-that-holds-together.md) (how fire and smoke look), [0033](0033-the-order-of-the-chunks.md) (D3: gases go top row first across chunks too) |
+| **Updated by** | [0027](0027-fire-that-holds-together.md) (how fire and smoke look), [0033](0033-the-order-of-the-chunks.md) (D3: gases go top row first across chunks too), [0035](0035-fire-water-oil-and-steam.md) (D4: steam's and smoke's numbers) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D2, how a gas moves; D3, the update order) |
 | **Related** | [0021](0021-firelight-and-the-edges-of-sight.md) (firelight), the [roadmap](../roadmap.md#next)'s wind field |
 

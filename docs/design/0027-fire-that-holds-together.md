@@ -6,6 +6,7 @@
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0027: fire that holds together" (2026-12-28) |
+| **Updated by** | [0035](0035-fire-water-oil-and-steam.md) (how oil and wood burn) |
 | **Updates** | [0022](0022-how-gases-rise.md) (how fire looks: its colours, and its smoke's), [0026](0026-post-processing.md) (D1, the composite, and D2, the glow's source) |
 | **Related** | [0020](0020-light-sight-and-memory.md) and [0021](0021-firelight-and-the-edges-of-sight.md) (the light fire gives), [0025](0025-visual-particles-and-wind.md) (sparks) |
 

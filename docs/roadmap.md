@@ -19,10 +19,12 @@ changelog and the design documents keep it.
   ([design 0033](design/0033-the-order-of-the-chunks.md)); and falling and spreading had
   faults of their own: a ladder of U shapes under a pour, bars on heaps of sand, and
   liquids that heaped like a solid ([design 0034](design/0034-falling-and-spreading.md)).
-  Done, not yet merged: "Implement design 0033: the order of the chunks" and "Implement
-  design 0034: falling and spreading" (2026-12-29). Found in the sandbox with them,
-  still to do: fire on water makes flames, oil burns all at once, wood burns too fast,
-  and steam looks like specks.
+  Done: "Implement designs 0033 and 0034: the order of the chunks, falling and
+  spreading" (2026-12-29).
+- Fire, water, oil and steam: fire painted into water sent up flames, oil burnt all at
+  once or not at all, wood burnt too fast, and steam fluttered apart into specks ([design
+  0035](design/0035-fire-water-oil-and-steam.md), accepted). Drawing a gas as a cloud
+  rather than as cells is for a design of its own.
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design
