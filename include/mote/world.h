@@ -3,7 +3,7 @@
 #include <mote/effects.h>
 #include <mote/ids.h>
 #include <mote/light.h>
-#include <mote/looks.h>
+#include <mote/figures.h>
 #include <mote/materials.h>
 #include <mote/sight.h>
 
@@ -80,8 +80,8 @@ struct CharacterDef
     float jump_speed = 55;
     /// The fraction of its ground force it has in the air.
     float air_steer = 0.3f;
-    /// Its look's name (design 0043), or empty to be drawn as its capsule's cells.
-    std::string look = { };
+    /// Its figure's name (design 0043), or empty to be drawn as its capsule's cells.
+    std::string figure = { };
 };
 
 /// How a character stands and moves, in cells and cells a second.
@@ -97,7 +97,7 @@ struct CharacterState
     /// The cells beside its cells at its last stamp (design 0009, D2), counted by
     /// material, in the order of their ids; air and its own cells left out.
     std::vector<std::pair<MaterialId, std::uint32_t>> touching;
-    /// Its animation and the name of the frame it shows (design 0043); empty without a look.
+    /// Its animation and the name of the frame it shows (design 0043); empty without a figure.
     std::string animation;
     std::string frame;
     int facing = 1; ///< 1 to the right, -1 to the left.
@@ -369,7 +369,7 @@ public:
     /// A character (design 0008), the middle of its feet at (x, y): it stands on the
     /// ground whose top row is y. Its id is a body's: body() and push_body() take it.
     /// Throws std::invalid_argument for a material that isn't solid, a shape whose
-    /// capsule doesn't fit over its legs, a look that isn't defined, or one whose width
+    /// capsule doesn't fit over its legs, a figure that isn't defined, or one whose width
     /// and the capsule's aren't both odd or both even (design 0043, D7); and
     /// std::out_of_range for an unknown material.
     BodyId spawn_character(int x, int y, const CharacterDef &def);
@@ -383,21 +383,21 @@ public:
     /// Each character, in an order that depends only on the world.
     void for_each_character(const std::function<void(BodyId, const CharacterState &)> &f) const;
 
-    /// Looks (design 0043): a character's frames, swapped into its cells before each stamp.
-    /// Keeps a look by name, replacing one of that name; a character keeps the look it was
+    /// Figures (design 0043): a character's frames, swapped into its cells before each stamp.
+    /// Keeps a figure by name, replacing one of that name; a character keeps the figure it was
     /// made with. A clear or a load keeps the definitions. Throws std::invalid_argument for
     /// an empty name, a size out of range, a frame of the wrong size or with no cells, a
     /// name used twice, a step naming no frame, or no `stand`; and std::out_of_range for a
     /// cell that isn't a material, or std::invalid_argument for one that isn't solid.
-    void define_look(std::string_view name, LookDef def);
+    void define_figure(std::string_view name, FigureDef def);
     /// The definition of that name, or none. Defining that name again frees it.
-    const LookDef *look_def(std::string_view name) const;
+    const FigureDef *figure_def(std::string_view name) const;
     /// The names of the definitions, in order.
-    std::vector<std::string> look_names() const;
+    std::vector<std::string> figure_names() const;
     /// Plays the character's animation of that name over the engine's choice, from its
     /// first frame (D5): a `once` one until it ends, others until animated again; an empty
     /// name gives the choice back to the engine. False if the id isn't a character's with
-    /// a look, or its look has no such animation.
+    /// a figure, or its figure has no such animation.
     bool animate(BodyId id, std::string_view name);
     /// Turns the character to the right (`dir` > 0) or left (< 0) (D6). False if the id
     /// isn't a character's, or `dir` is 0.

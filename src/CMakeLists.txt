@@ -14,7 +14,7 @@ add_library(mote_engine STATIC
     base/version.cpp
     bodies/bodies.cpp
     bodies/characters.cpp
-    bodies/looks.cpp
+    bodies/figures.cpp
     bodies/outline.cpp
     introspection/introspection.cpp
     light/light.cpp

@@ -1,4 +1,4 @@
--- The player's look (design 0043): 8 cells by 16 over its capsule of 6 by 16, drawn facing
+-- The player's figure (design 0043): 8 cells by 16 over its capsule of 6 by 16, drawn facing
 -- right. Each frame is the figure below with some rows changed and its arms put in.
 
 local figure = {

@@ -1,4 +1,4 @@
--- A goblin's look (design 0043, D9): 8 cells by 14 over a capsule of 6 by 14, drawn facing
+-- A goblin's figure (design 0043, D9): 8 cells by 14 over a capsule of 6 by 14, drawn facing
 -- right: green, with a pointed ear, a long nose and a loincloth.
 
 local figure = {

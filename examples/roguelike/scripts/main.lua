@@ -48,7 +48,7 @@ local player = {
     width = 6,
     height = 16,
     step = 4,
-    look = "player", -- looks/player.lua (design 0043)
+    figure = "player", -- figures/player.lua (design 0043)
 }
 creatures.player = player
 
@@ -170,7 +170,7 @@ function on_start()
     -- The effects, each a file in effects/ (designs 0040 and 0041): again at each
     -- reload, so a changed or saved file is used at once.
     world.load_effects()
-    world.load_looks() -- the characters' looks, each a file in looks/ (design 0043)
+    world.load_figures() -- the characters' figures, each a file in figures/ (design 0043)
     -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
     for depth = 0, amulet.depth do
         world.forget(saved(depth))
@@ -201,7 +201,7 @@ end
 
 function on_reload()
     world.load_effects()
-    world.load_looks() -- for the characters made from now on
+    world.load_figures() -- for the characters made from now on
     if game.stairs and not game.stairs_at then
         mark_stairs() -- a run from before the stairs were triggers
     end
@@ -455,7 +455,7 @@ function on_effect(e)
     end
 end
 
--- What the looks tell the game (design 0043, D8): the player's sword cuts from its swing's
+-- What the figures tell the game (design 0043, D8): the player's sword cuts from its swing's
 -- "hit" frame, toward where it aimed when F was pressed.
 function on_animation(e)
     if e.type == "event" and e.event == "hit" and e.body == game.player and alive() then

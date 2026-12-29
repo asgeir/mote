@@ -108,7 +108,7 @@ TEST_CASE("the sword kills a monster, which breaks into its cells", "[roguelike]
     const std::string goblin = spawn(game, "goblin", 42);
     game.run(5);
     game.lua("game.creatures[" + goblin + "].health = 15");
-    // Its cells as it dies: a look's frames hold more or fewer (design 0043).
+    // Its cells as it dies: a figure's frames hold more or fewer (design 0043).
     game.lua("local creatures = require('creatures') local die = creatures.die "
              "creatures.die = function(g, id, m) dying = world.body(id).cells die(g, id, m) end");
     const double gx = game.number("world.character(" + goblin + ").x");
@@ -119,7 +119,7 @@ TEST_CASE("the sword kills a monster, which breaks into its cells", "[roguelike]
     CHECK(game.lua("game.creatures[" + goblin + "]") == "nil");
     CHECK(game.lua("world.body(" + goblin + ")") == "nil");
     CHECK(game.lua("game.message") == "You kill the goblin.");
-    // Its cells fly off, and land, every one: the loose cells of a goblin's look's
+    // Its cells fly off, and land, every one: the loose cells of a goblin's figure's
     // materials in the world (design 0043).
     REQUIRE(game.run_until(
             [&](const auto &) { return game.simulation().world().particle_count() == 0; }, 600));

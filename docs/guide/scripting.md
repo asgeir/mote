@@ -92,10 +92,10 @@ cells, from the top left; y grows downwards.
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
 | `world.steer(id, throttle, jump, dive)` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, and whether to dive; false if it isn't a character |
-| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a look `animation` and `frame`, by name; or nil if it isn't a character |
-| `world.define_look(name, def)` | Keeps a character's look by name, replacing one of that name (below) |
-| `world.load_looks()` | As `world.load_effects()`, for the files `looks/NAME.lua` |
-| `world.animate(id, name)` | Plays the character's animation of that name over the engine's choice, from its first frame; `nil` gives the choice back. False if it has no look, or its look no such animation |
+| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `animation` and `frame`, by name; or nil if it isn't a character |
+| `world.define_figure(name, def)` | Keeps a character's figure by name, replacing one of that name (below) |
+| `world.load_figures()` | As `world.load_effects()`, for the files `figures/NAME.lua` |
+| `world.animate(id, name)` | Plays the character's animation of that name over the engine's choice, from its first frame; `nil` gives the choice back. False if it has no figure, or its figure no such animation |
 | `world.face(id, dir)` | Turns the character: `1` right, `-1` left; false if it isn't a character |
 | `world.watch_hits(id, speed)` | Calls `on_hit` for the body's impacts at `speed` cells a second or faster; 0 stops it. False if the body is gone |
 | `world.shatter_body(id)` | Breaks the body into its cells, which fly off and land; false if it is gone |
@@ -211,19 +211,19 @@ come from it: the roguelike's `stains.lua` makes the player wet from `touching.w
 
 The roguelike's `examples/roguelike/scripts/main.lua` is a whole example.
 
-### Looks
+### Figures
 
-A character with no look is drawn as its capsule's cells, in its material. A **look**
+A character with no figure is drawn as its capsule's cells, in its material. A **figure**
 (design 0043) gives it frames: before each stamp, its cells are replaced by its frame's.
 Its capsule, its mass and how it moves stay as they are; only what its cells are
 changes. A frame's cells are cells like any other: lit, seen, remembered, and pushed
 through water and sand.
 
-A look is a table, best kept in a file `looks/NAME.lua` of the scripts folder and
-defined with `world.load_looks()`; a character's `def` names it with `look = "NAME"`.
+A figure is a table, best kept in a file `figures/NAME.lua` of the scripts folder and
+defined with `world.load_figures()`; a character's `def` names it with `figure = "NAME"`.
 
 ```lua
--- looks/rat.lua
+-- figures/rat.lua
 return {
     width = 8, height = 6, -- every frame's size
     legend = { u = "fur", f = "flesh", e = "eye" },
@@ -243,7 +243,7 @@ return {
 - **Frames** are rows of characters, each `width` long, `height` of them: a space is
   air, and every other character must be in the legend and name a solid. They are drawn
   facing right, and mirrored when the character faces left. A frame's bottom middle is
-  the capsule's: a frame may be wider or taller, for an arm's swing or a hat. A look's
+  the capsule's: a frame may be wider or taller, for an arm's swing or a hat. A figure's
   width and its capsule's must both be odd or both even, so it mirrors about its middle.
 - **Animations** name their frames in order: a name, or `{ "name", ticks = 3, event =
   "hit" }` for one with its own length or an event. `ticks` is a frame's length (6
@@ -252,7 +252,7 @@ return {
   so its feet keep pace at any speed.
 - **The engine picks** each tick, in this order: `swim` with half its cells or more in
   liquid; `jump` in the air going up; `fall` in the air coming down; `walk` on the ground
-  faster than 2 cells a second; `stand` otherwise. `stand` is needed; a look missing
+  faster than 2 cells a second; `stand` otherwise. `stand` is needed; a figure missing
   another uses the next in that order that it has. A new animation starts at its first
   frame; a walk keeps its distance.
 - **The game plays** its own with `world.animate(id, name)`: a `once` one until it ends,

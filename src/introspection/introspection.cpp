@@ -308,7 +308,7 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
               }
               return Sonde::Value(text);
           } },
-        // Looks (design 0043, D8): play a character's animation, as world.animate does; an
+        // Figures (design 0043, D8): play a character's animation, as world.animate does; an
         // empty name gives the choice back to the engine.
         { "animate",
           { "id", "name" },
@@ -1118,7 +1118,7 @@ Introspection::Introspection(std::string name, std::string version)
             "how they move, and whether each is a character. characters' table lists the "
             "characters: where they are, how they move, their input (throttle, from -1 to 1), "
             "whether they stand on ground they can walk on, the fraction of their cells "
-            "in liquid, the cells they touch, counted by material, and, for one with a look, "
+            "in liquid, the cells they touch, counted by material, and, for one with a figure, "
             "its animation and frame, and which way it faces. sim_stats' hits counts "
             "the last tick's impacts of the bodies the scripts watch. lua shows the game's Lua "
             "scripts: whether they are loaded, how "

@@ -1,4 +1,4 @@
--- A rat's look (design 0043, D9): 8 cells by 6 over a capsule of 4 by 6, drawn facing
+-- A rat's figure (design 0043, D9): 8 cells by 6 over a capsule of 4 by 6, drawn facing
 -- right: long and low, with a pink tail behind.
 
 return {

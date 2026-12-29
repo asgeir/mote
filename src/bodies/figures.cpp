@@ -1,4 +1,4 @@
-// Looks (design 0043): a character's frames, picked by its state or by the game, timed in
+// Figures (design 0043): a character's frames, picked by its state or by the game, timed in
 // ticks or by its stride, mirrored to face its way, and swapped into its cells before the
 // stamp. Its capsule, its mover and its mass stay as design 0008 made them.
 
@@ -17,7 +17,7 @@ using detail::Animated;
 using detail::Body;
 using detail::Cell;
 using detail::Character;
-using detail::Look;
+using detail::Figure;
 
 namespace {
 
@@ -25,22 +25,23 @@ namespace {
 constexpr float moving = 2.0f;
 /// Half or more of its cells beside liquid, it swims (as characters.cpp's swimming).
 constexpr float swimming = 0.5f;
-/// The most cells a look's frame has each way, as a character's height.
-constexpr int max_look_size = 256;
+/// The most cells a figure's frame has each way, as a character's height.
+constexpr int max_figure_size = 256;
 
 [[noreturn]] void refuse(std::string_view name, const std::string &what)
 {
-    throw std::invalid_argument("mote::World::define_look: \"" + std::string(name) + "\" " + what);
+    throw std::invalid_argument("mote::World::define_figure: \"" + std::string(name) + "\" "
+                                + what);
 }
 
-void check_frames(std::string_view name, const LookDef &def,
+void check_frames(std::string_view name, const FigureDef &def,
                   const detail::CompiledMaterials &compiled)
 {
     if (def.frames.empty())
         refuse(name, "has no frames");
     std::set<std::string, std::less<>> names;
     const auto size = static_cast<std::size_t>(def.width) * static_cast<std::size_t>(def.height);
-    for (const LookFrame &frame : def.frames) {
+    for (const FigureFrame &frame : def.frames) {
         if (frame.name.empty())
             refuse(name, "has a frame with no name");
         if (!names.insert(frame.name).second)
@@ -57,13 +58,13 @@ void check_frames(std::string_view name, const LookDef &def,
                 continue;
             any = true;
             if (m >= compiled.count()) {
-                throw std::out_of_range("mote::World::define_look: \"" + std::string(name)
+                throw std::out_of_range("mote::World::define_figure: \"" + std::string(name)
                                         + "\" frame \"" + frame.name + "\": no material "
                                         + std::to_string(m));
             }
             if (compiled.def(m).state != State::solid) {
                 refuse(name,
-                       "frame \"" + frame.name + "\": a look's cells must be solid, and "
+                       "frame \"" + frame.name + "\": a figure's cells must be solid, and "
                                + compiled.def(m).name + " isn't");
             }
         }
@@ -72,14 +73,14 @@ void check_frames(std::string_view name, const LookDef &def,
     }
 }
 
-/// An animation's steps, as indices into the look's frames.
-std::vector<Look::Step> compile_steps(std::string_view name, const LookDef &def,
-                                      const LookAnimation &animation)
+/// An animation's steps, as indices into the figure's frames.
+std::vector<Figure::Step> compile_steps(std::string_view name, const FigureDef &def,
+                                        const FigureAnimation &animation)
 {
     const std::string what = "animation \"" + animation.name + "\" ";
-    std::vector<Look::Step> steps;
-    for (const LookStep &step : animation.frames) {
-        const auto found = std::ranges::find(def.frames, step.frame, &LookFrame::name);
+    std::vector<Figure::Step> steps;
+    for (const FigureStep &step : animation.frames) {
+        const auto found = std::ranges::find(def.frames, step.frame, &FigureFrame::name);
         if (found == def.frames.end())
             refuse(name, what + "names no frame \"" + step.frame + "\"");
         if (step.ticks < 0)
@@ -90,12 +91,12 @@ std::vector<Look::Step> compile_steps(std::string_view name, const LookDef &def,
     return steps;
 }
 
-/// The look's animations' steps, as indices into its frames.
-std::vector<Look::Animation> compile_animations(std::string_view name, const LookDef &def)
+/// The figure's animations' steps, as indices into its frames.
+std::vector<Figure::Animation> compile_animations(std::string_view name, const FigureDef &def)
 {
-    std::vector<Look::Animation> animations;
+    std::vector<Figure::Animation> animations;
     std::set<std::string, std::less<>> names;
-    for (const LookAnimation &animation : def.animations) {
+    for (const FigureAnimation &animation : def.animations) {
         const std::string what = "animation \"" + animation.name + "\" ";
         if (animation.name.empty())
             refuse(name, "has an animation with no name");
@@ -134,7 +135,7 @@ int step_at(long long p, int n, Playback play)
 
 } // namespace
 
-int Look::find(std::string_view name) const
+int Figure::find(std::string_view name) const
 {
     for (std::size_t k = 0; k < def.animations.size(); ++k) {
         if (def.animations[k].name == name)
@@ -143,33 +144,33 @@ int Look::find(std::string_view name) const
     return -1;
 }
 
-std::shared_ptr<const Look> World::Impl::look_of(const CharacterDef &def) const
+std::shared_ptr<const Figure> World::Impl::figure_of(const CharacterDef &def) const
 {
-    if (def.look.empty())
+    if (def.figure.empty())
         return nullptr;
-    const auto found = looks.find(def.look);
-    if (found == looks.end())
-        throw std::invalid_argument("mote::World: no look \"" + def.look + "\"");
+    const auto found = figures.find(def.figure);
+    if (found == figures.end())
+        throw std::invalid_argument("mote::World: no figure \"" + def.figure + "\"");
     // Mirrored about its middle, a frame must share the capsule's (D6, D7).
     if ((found->second->def.width - def.width) % 2 != 0) {
-        throw std::invalid_argument("mote::World: look \"" + def.look + "\" is "
+        throw std::invalid_argument("mote::World: figure \"" + def.figure + "\" is "
                                     + std::to_string(found->second->def.width)
-                                    + " wide, and a character's look and capsule must both be "
+                                    + " wide, and a character's figure and capsule must both be "
                                       "odd or both even in width, so it mirrors about its "
                                       "middle");
     }
     return found->second;
 }
 
-Animated World::Impl::animated(std::shared_ptr<const Look> look, int box_width, int box_height,
+Animated World::Impl::animated(std::shared_ptr<const Figure> figure, int box_width, int box_height,
                                int x0, int y0) const
 {
     Animated a;
-    const LookDef &def = look->def;
+    const FigureDef &def = figure->def;
     // Centred along the bottom of the box (D7).
     const int fx = (box_width - def.width) / 2;
     const int fy = box_height - def.height;
-    for (const LookFrame &frame : def.frames) {
+    for (const FigureFrame &frame : def.frames) {
         std::vector<Cell> grid(static_cast<std::size_t>(box_width)
                                * static_cast<std::size_t>(box_height));
         for (int j = 0; j < def.height; ++j) {
@@ -183,7 +184,7 @@ Animated World::Impl::animated(std::shared_ptr<const Look> look, int box_width, 
         }
         a.frames.push_back(std::move(grid));
     }
-    a.look = std::move(look);
+    a.figure = std::move(figure);
     return a;
 }
 
@@ -217,7 +218,7 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
         return;
     Body &body = bodies[slot];
     Animated &a = *c.animated;
-    const Look &look = *a.look;
+    const Figure &figure = *a.figure;
     const b2Vec2 v = b2Body_GetLinearVelocity(body.b2);
     if (c.on_ground)
         a.walked += std::fabs(b2Body_GetWorldCenter(body.b2).x - c.last_x);
@@ -231,7 +232,7 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
         } else if (std::fabs(v.x) > moving) {
             k = detail::walk;
         }
-        return look.chosen[k];
+        return figure.chosen[k];
     };
     const auto start = [&](int animation) {
         a.animation = animation;
@@ -241,7 +242,7 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
     };
     const auto steps = [&] {
         return static_cast<int>(
-                look.animations[static_cast<std::size_t>(a.animation)].steps.size());
+                figure.animations[static_cast<std::size_t>(a.animation)].steps.size());
     };
 
     const int wanted = a.played >= 0 ? a.played : chosen();
@@ -253,7 +254,7 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
         a.ticks = 0; // started by World::animate, between ticks
         entered = true;
     }
-    const Look::Animation *animation = &look.animations[static_cast<std::size_t>(a.animation)];
+    const Figure::Animation *animation = &figure.animations[static_cast<std::size_t>(a.animation)];
     if (animation->stride > 0) {
         // By distance (D4): its step is how far it has walked, in strides.
         const auto p = static_cast<long long>(std::floor(a.walked / animation->stride));
@@ -272,11 +273,11 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
                 animation_events.push_back(
                         { AnimationEvent::Type::end,
                           BodyId{ body.id },
-                          look.def.animations[static_cast<std::size_t>(a.animation)].name,
+                          figure.def.animations[static_cast<std::size_t>(a.animation)].name,
                           { } });
                 a.played = -1;
                 start(chosen());
-                animation = &look.animations[static_cast<std::size_t>(a.animation)];
+                animation = &figure.animations[static_cast<std::size_t>(a.animation)];
                 if (animation->stride > 0) {
                     const auto p = static_cast<long long>(std::floor(a.walked / animation->stride));
                     a.step = step_at(p, steps(), animation->play);
@@ -293,11 +294,11 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
             }
         }
     }
-    const Look::Step &step = animation->steps[static_cast<std::size_t>(a.step)];
+    const Figure::Step &step = animation->steps[static_cast<std::size_t>(a.step)];
     if (entered && !step.event.empty()) {
         animation_events.push_back(
                 { AnimationEvent::Type::event, BodyId{ body.id },
-                  look.def.animations[static_cast<std::size_t>(a.animation)].name, step.event });
+                  figure.def.animations[static_cast<std::size_t>(a.animation)].name, step.event });
     }
 
     // Its cells: the frame's, mirrored when it faces left (D6).
@@ -322,42 +323,42 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
 
 // ---- The API ----
 
-void World::define_look(std::string_view name, LookDef def)
+void World::define_figure(std::string_view name, FigureDef def)
 {
     if (name.empty())
-        throw std::invalid_argument("mote::World::define_look: a look needs a name");
-    if (def.width < 1 || def.height < 1 || def.width > max_look_size
-        || def.height > max_look_size) {
-        refuse(name, "must be from 1 to " + std::to_string(max_look_size) + " cells each way");
+        throw std::invalid_argument("mote::World::define_figure: a figure needs a name");
+    if (def.width < 1 || def.height < 1 || def.width > max_figure_size
+        || def.height > max_figure_size) {
+        refuse(name, "must be from 1 to " + std::to_string(max_figure_size) + " cells each way");
     }
     check_frames(name, def, d->compiled);
-    auto look = std::make_shared<Look>();
-    look->animations = compile_animations(name, def);
-    look->def = std::move(def);
+    auto figure = std::make_shared<Figure>();
+    figure->animations = compile_animations(name, def);
+    figure->def = std::move(def);
     // The engine's choices (D5): each the next it has, in the order it tries them.
     constexpr std::array<std::string_view, 5> order{ "swim", "jump", "fall", "walk", "stand" };
-    int next = look->find("stand");
+    int next = figure->find("stand");
     if (next < 0)
-        refuse(name, "has no \"stand\" animation, which every look needs");
+        refuse(name, "has no \"stand\" animation, which every figure needs");
     for (std::size_t k = order.size(); k-- > 0;) {
-        const int found = look->find(order[k]);
+        const int found = figure->find(order[k]);
         next = found >= 0 ? found : next;
-        look->chosen[k] = next;
+        figure->chosen[k] = next;
     }
-    d->looks.insert_or_assign(std::string(name), std::move(look));
+    d->figures.insert_or_assign(std::string(name), std::move(figure));
 }
 
-const LookDef *World::look_def(std::string_view name) const
+const FigureDef *World::figure_def(std::string_view name) const
 {
-    const auto found = d->looks.find(name);
-    return found == d->looks.end() ? nullptr : &found->second->def;
+    const auto found = d->figures.find(name);
+    return found == d->figures.end() ? nullptr : &found->second->def;
 }
 
-std::vector<std::string> World::look_names() const
+std::vector<std::string> World::figure_names() const
 {
     std::vector<std::string> names;
-    names.reserve(d->looks.size());
-    for (const auto &[name, look] : d->looks)
+    names.reserve(d->figures.size());
+    for (const auto &[name, figure] : d->figures)
         names.push_back(name);
     return names;
 }
@@ -372,7 +373,7 @@ bool World::animate(BodyId id, std::string_view name)
         a.played = -1;
         return true;
     }
-    const int animation = a.look->find(name);
+    const int animation = a.figure->find(name);
     if (animation < 0)
         return false;
     // From its first frame, its event sent at the next tick; even if it is playing already.

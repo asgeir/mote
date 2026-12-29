@@ -1,4 +1,4 @@
-// Looks: animated characters (design 0043), through the public API.
+// Figures: animated characters (design 0043), through the public API.
 
 #include <mote/world.h>
 
@@ -16,7 +16,7 @@ using mote::AnimationEvent;
 using mote::BodyId;
 using mote::CharacterDef;
 using mote::CharacterState;
-using mote::LookDef;
+using mote::FigureDef;
 using mote::Materials;
 using mote::Playback;
 using mote::World;
@@ -50,9 +50,9 @@ World world_with_floor()
 }
 
 /// A frame of 8 × 16 cells from rows: f is flesh, w wood (its eye, on its right).
-mote::LookFrame frame(const std::string &name, const std::vector<std::string> &rows)
+mote::FigureFrame frame(const std::string &name, const std::vector<std::string> &rows)
 {
-    mote::LookFrame f{ name, { } };
+    mote::FigureFrame f{ name, { } };
     for (const std::string &row : rows) {
         for (const char c : row) {
             mote::MaterialId m = 0;
@@ -76,11 +76,11 @@ std::vector<std::string> body_rows(const char *legs)
     return rows;
 }
 
-/// A look a cell wider each side than the capsule, and as tall: stand, a walk of four
+/// A figure a cell wider each side than the capsule, and as tall: stand, a walk of four
 /// frames, jump, fall, swim, and a swing played once with a hit.
-LookDef look()
+FigureDef figure()
 {
-    LookDef def;
+    FigureDef def;
     def.width = 8;
     def.height = 16;
     def.frames = { frame("stand", body_rows(" ff  ff ")), frame("step1", body_rows("ff    ff")),
@@ -110,9 +110,9 @@ LookDef look()
     return def;
 }
 
-CharacterDef player(const char *with_look = "")
+CharacterDef player(const char *with_figure = "")
 {
-    return { .material = id("flesh"), .look = with_look };
+    return { .material = id("flesh"), .figure = with_figure };
 }
 
 void run(World &world, int ticks)
@@ -147,34 +147,34 @@ std::optional<std::pair<int, int>> columns(const World &world, const char *mater
 
 } // namespace
 
-TEST_CASE("a look doesn't change how a character moves", "[looks]")
+TEST_CASE("a figure doesn't change how a character moves", "[figures]")
 {
     World plain = world_with_floor();
-    World looked = world_with_floor();
-    looked.define_look("p", look());
+    World posed = world_with_floor();
+    posed.define_figure("p", figure());
     const BodyId a = plain.spawn_character(100, floor_y, player());
-    const BodyId b = looked.spawn_character(100, floor_y, player("p"));
+    const BodyId b = posed.spawn_character(100, floor_y, player("p"));
     run(plain, 60);
-    run(looked, 60);
+    run(posed, 60);
     for (int tick = 0; tick < 120; ++tick) {
         const float throttle = tick < 60 ? 1.0f : -0.5f;
         const bool jump = tick == 30;
         plain.steer(a, throttle, jump, false);
-        looked.steer(b, throttle, jump, false);
+        posed.steer(b, throttle, jump, false);
         plain.step();
-        looked.step();
-        CHECK(state(plain, a).x == state(looked, b).x);
-        CHECK(state(plain, a).y == state(looked, b).y);
+        posed.step();
+        CHECK(state(plain, a).x == state(posed, b).x);
+        CHECK(state(plain, a).y == state(posed, b).y);
     }
     CHECK(state(plain, a).animation.empty());
     CHECK(state(plain, a).frame.empty());
-    CHECK(plain.body(a)->mass == looked.body(b)->mass);
+    CHECK(plain.body(a)->mass == posed.body(b)->mass);
 }
 
-TEST_CASE("a look's frame is its cells, mirrored when it faces left", "[looks]")
+TEST_CASE("a figure's frame is its cells, mirrored when it faces left", "[figures]")
 {
     World world = world_with_floor();
-    world.define_look("p", look());
+    world.define_figure("p", figure());
     const BodyId p = world.spawn_character(100, floor_y, player("p"));
     run(world, 60);
     CHECK(state(world, p).facing == 1);
@@ -207,10 +207,10 @@ TEST_CASE("a look's frame is its cells, mirrored when it faces left", "[looks]")
     CHECK_FALSE(world.face(p, 0));
 }
 
-TEST_CASE("the engine picks a look's animation by the character's state", "[looks]")
+TEST_CASE("the engine picks a figure's animation by the character's state", "[figures]")
 {
     World world = world_with_floor();
-    world.define_look("p", look());
+    world.define_figure("p", figure());
     const BodyId p = world.spawn_character(100, floor_y, player("p"));
     run(world, 60);
     CHECK(state(world, p).animation == "stand");
@@ -240,13 +240,13 @@ TEST_CASE("the engine picks a look's animation by the character's state", "[look
     CHECK(state(world, swimmer).animation == "swim");
 }
 
-TEST_CASE("a look missing an animation uses the next it has", "[looks]")
+TEST_CASE("a figure missing an animation uses the next it has", "[figures]")
 {
     World world = world_with_floor();
-    LookDef def = look();
+    FigureDef def = figure();
     std::erase_if(def.animations,
                   [](const auto &a) { return a.name == "fall" || a.name == "walk"; });
-    world.define_look("p", def);
+    world.define_figure("p", def);
     const BodyId p = world.spawn_character(100, floor_y, player("p"));
     run(world, 60);
     world.steer(p, 1, false, false);
@@ -261,11 +261,11 @@ TEST_CASE("a look missing an animation uses the next it has", "[looks]")
     CHECK(state(world, p).animation == "stand"); // falling, with no fall
 }
 
-TEST_CASE("a walk's frame goes by the distance walked, at any speed", "[looks]")
+TEST_CASE("a walk's frame goes by the distance walked, at any speed", "[figures]")
 {
     for (const float throttle : { 1.0f, 0.4f }) {
         World world = world_with_floor();
-        world.define_look("p", look());
+        world.define_figure("p", figure());
         const BodyId p = world.spawn_character(100, floor_y, player("p"));
         run(world, 60);
         const float x0 = state(world, p).x;
@@ -287,10 +287,10 @@ TEST_CASE("a walk's frame goes by the distance walked, at any speed", "[looks]")
     }
 }
 
-TEST_CASE("an animation played once ends, with its events, and gives the choice back", "[looks]")
+TEST_CASE("an animation played once ends, with its events, and gives the choice back", "[figures]")
 {
     World world = world_with_floor();
-    world.define_look("p", look());
+    world.define_figure("p", figure());
     const BodyId p = world.spawn_character(100, floor_y, player("p"));
     run(world, 60);
     CHECK_FALSE(world.animate(p, "dance"));
@@ -326,42 +326,42 @@ TEST_CASE("an animation played once ends, with its events, and gives the choice 
     CHECK(state(world, p).animation == "stand");
 }
 
-TEST_CASE("looks are checked", "[looks]")
+TEST_CASE("figures are checked", "[figures]")
 {
     World world = world_with_floor();
-    const auto refused = [&world](LookDef def, const char *why) {
-        CHECK_THROWS_WITH(world.define_look("bad", std::move(def)), ContainsSubstring(why));
+    const auto refused = [&world](FigureDef def, const char *why) {
+        CHECK_THROWS_WITH(world.define_figure("bad", std::move(def)), ContainsSubstring(why));
     };
-    LookDef def = look();
+    FigureDef def = figure();
     def.frames[1].cells.pop_back();
     refused(def, R"(frame "step1" has 127 cells, not 8 by 16)");
-    def = look();
+    def = figure();
     def.frames[0].cells.assign(def.frames[0].cells.size(), 0);
     refused(def, R"(frame "stand" has no cells)");
-    def = look();
+    def = figure();
     def.frames[0].cells[0] = id("water");
-    refused(def, "a look's cells must be solid, and water isn't");
-    def = look();
+    refused(def, "a figure's cells must be solid, and water isn't");
+    def = figure();
     def.animations.erase(def.animations.begin());
     refused(def, R"(has no "stand" animation)");
-    def = look();
+    def = figure();
     def.animations[0].frames[0].frame = "sit";
     refused(def, R"(animation "stand" names no frame "sit")");
-    def = look();
+    def = figure();
     def.frames[2].name = "stand";
     refused(def, R"(has two frames named "stand")");
-    def = look();
+    def = figure();
     def.animations[1].stride = std::nanf("");
     refused(def, "must have a stride of 0 or more");
-    CHECK_THROWS_AS(world.define_look("", look()), std::invalid_argument);
-    CHECK(world.look_names().empty());
+    CHECK_THROWS_AS(world.define_figure("", figure()), std::invalid_argument);
+    CHECK(world.figure_names().empty());
 
-    // A character's look must be known, and mirror about its capsule's middle.
+    // A character's figure must be known, and mirror about its capsule's middle.
     CHECK_THROWS_WITH(world.spawn_character(100, floor_y, player("nobody")),
-                      ContainsSubstring(R"(no look "nobody")"));
-    def = look();
+                      ContainsSubstring(R"(no figure "nobody")"));
+    def = figure();
     def.width = 7;
-    for (mote::LookFrame &f : def.frames) {
+    for (mote::FigureFrame &f : def.frames) {
         std::vector<mote::MaterialId> cells;
         for (std::size_t k = 0; k < f.cells.size(); ++k) {
             if (k % 8 != 7)
@@ -369,15 +369,15 @@ TEST_CASE("looks are checked", "[looks]")
         }
         f.cells = cells;
     }
-    world.define_look("odd", def);
+    world.define_figure("odd", def);
     CHECK_THROWS_WITH(world.spawn_character(100, floor_y, player("odd")),
                       ContainsSubstring("both be odd or both even"));
 }
 
-TEST_CASE("a save keeps a character's animation, and a replay plays the same frames", "[looks]")
+TEST_CASE("a save keeps a character's animation, and a replay plays the same frames", "[figures]")
 {
     World world = world_with_floor();
-    world.define_look("p", look());
+    world.define_figure("p", figure());
     const BodyId p = world.spawn_character(100, floor_y, player("p"));
     run(world, 60);
     world.steer(p, -1, false, false);
@@ -406,22 +406,22 @@ TEST_CASE("a save keeps a character's animation, and a replay plays the same fra
     CHECK(replay() == first);
 }
 
-TEST_CASE("a look doesn't change how deep a character floats", "[looks]")
+TEST_CASE("a figure doesn't change how deep a character floats", "[figures]")
 {
     // Its frame holds fewer cells than its capsule, whose mass it keeps: unscaled, their
     // buoyancy floated it lower (design 0043, implementation notes).
     World plain = world_with_floor();
-    World looked = world_with_floor();
-    looked.define_look("p", look());
-    for (World *w : { &plain, &looked }) {
+    World posed = world_with_floor();
+    posed.define_figure("p", figure());
+    for (World *w : { &plain, &posed }) {
         w->fill_rect(0, floor_y - 100, w->width() - 1, floor_y - 1, id("water"));
         run(*w, 60);
     }
     const BodyId a = plain.spawn_character(100, floor_y - 50, player());
-    const BodyId b = looked.spawn_character(100, floor_y - 50, player("p"));
+    const BodyId b = posed.spawn_character(100, floor_y - 50, player("p"));
     run(plain, 600);
-    run(looked, 600);
-    INFO("without a look at " << state(plain, a).y << ", with one at " << state(looked, b).y);
+    run(posed, 600);
+    INFO("without a figure at " << state(plain, a).y << ", with one at " << state(posed, b).y);
     CHECK(state(plain, a).y < floor_y - 90); // afloat
-    CHECK(std::fabs(state(plain, a).y - state(looked, b).y) < 0.25f);
+    CHECK(std::fabs(state(plain, a).y - state(posed, b).y) < 0.25f);
 }

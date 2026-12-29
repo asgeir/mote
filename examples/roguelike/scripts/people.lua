@@ -13,7 +13,7 @@ people.reach = 20 -- how near the player must be to talk, from middle to middle,
 people.adventurer_chance = 0.35 -- that a floor has a lost adventurer
 people.clear_of_start = 96 -- no person this near where the player arrives, in cells
 
-local person = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 55, look = "person" }
+local person = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 55, figure = "person" }
 
 -- ---- The shop (D7) ----
 
@@ -144,7 +144,7 @@ people.kinds = {
     },
     shopkeeper = {
         name = "shopkeeper",
-        def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 50, look = "person" },
+        def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 50, figure = "person" },
         side = "people", gold = 100, verb = "hits",
         health = 80, reach = 3, harm = 15, sight = 200, darkvision = 10, flee = 0, drop = 14,
         mind = {

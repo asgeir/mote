@@ -331,11 +331,11 @@ CharacterDef character_def(const World &world, const Arguments &a, const sol::ta
     def.max_speed = static_cast<float>(a.field(t, "max_speed", 1e6, def.max_speed));
     def.jump_speed = static_cast<float>(a.field(t, "jump_speed", 1e6, def.jump_speed));
     def.air_steer = static_cast<float>(a.field(t, "air_steer", 1, def.air_steer));
-    const sol::object look = t["look"];
-    if (look.get_type() != sol::type::lua_nil) {
-        if (look.get_type() != sol::type::string)
-            a.fail("def.look must be a look's name");
-        def.look = look.as<std::string>();
+    const sol::object figure = t["figure"];
+    if (figure.get_type() != sol::type::lua_nil) {
+        if (figure.get_type() != sol::type::string)
+            a.fail("def.figure must be a figure's name");
+        def.figure = figure.as<std::string>();
     }
     return def;
 }
@@ -938,18 +938,18 @@ EffectId effect_id(const Arguments &a, int i)
     return EffectId{ static_cast<std::uint32_t>(n) };
 }
 
-/// world.define_look's table (design 0043, D3): frames as rows of characters with a legend
+/// world.define_figure's table (design 0043, D3): frames as rows of characters with a legend
 /// of materials, and animations over them by name. Frames and animations are kept in the
-/// order of their names, so a look doesn't depend on the order Lua walks a table in.
-class LookReader
+/// order of their names, so a figure doesn't depend on the order Lua walks a table in.
+class FigureReader
 {
 public:
-    LookReader(const Arguments &a, const World &world) : m_a(a), m_world(world) { }
+    FigureReader(const Arguments &a, const World &world) : m_a(a), m_world(world) { }
 
-    LookDef read(const sol::table &t) const
+    FigureDef read(const sol::table &t) const
     {
         only(t, { "width", "height", "legend", "frames", "animations" }, "def");
-        LookDef def;
+        FigureDef def;
         def.width = m_a.whole_field(t, "width", 0);
         def.height = m_a.whole_field(t, "height", 0);
         if (def.width < 1 || def.height < 1 || def.width > 256 || def.height > 256)
@@ -1003,8 +1003,8 @@ private:
         return out;
     }
 
-    LookFrame frame(const std::string &name, const sol::object &value, const sol::table &legend,
-                    const LookDef &def) const
+    FigureFrame frame(const std::string &name, const sol::object &value, const sol::table &legend,
+                      const FigureDef &def) const
     {
         const std::string where = "frame \"" + name + "\"";
         const sol::table rows = table(value, where);
@@ -1012,9 +1012,9 @@ private:
             m_a.fail(where + " has " + std::to_string(rows.size()) + " rows, not "
                      + std::to_string(def.height));
         }
-        LookFrame frame{ name,
-                         std::vector<MaterialId>(static_cast<std::size_t>(def.width)
-                                                 * static_cast<std::size_t>(def.height)) };
+        FigureFrame frame{ name,
+                           std::vector<MaterialId>(static_cast<std::size_t>(def.width)
+                                                   * static_cast<std::size_t>(def.height)) };
         for (int y = 0; y < def.height; ++y) {
             const sol::object row = rows[y + 1];
             const std::string at = where + " row " + std::to_string(y + 1);
@@ -1041,12 +1041,12 @@ private:
         return frame;
     }
 
-    LookAnimation animation(const std::string &name, const sol::object &value) const
+    FigureAnimation animation(const std::string &name, const sol::object &value) const
     {
         const std::string where = "animation \"" + name + "\"";
         const sol::table t = table(value, where);
         only(t, { "frames", "ticks", "stride", "play" }, where);
-        LookAnimation animation;
+        FigureAnimation animation;
         animation.name = name;
         animation.ticks = m_a.whole_field(t, "ticks", animation.ticks);
         animation.stride = static_cast<float>(m_a.field(t, "stride", 1e6, 0));
@@ -1088,7 +1088,7 @@ private:
     }
 };
 
-/// Characters (design 0008, D5), and their looks (design 0043).
+/// Characters (design 0008, D5), and their figures (design 0043).
 void bind_characters(sol::table &t, World *w)
 {
     using A = const Arguments &;
@@ -1110,13 +1110,13 @@ void bind_characters(sol::table &t, World *w)
                            return sol::lua_nil;
                        return character_table(state, *w, *c);
                    }));
-    // Looks (design 0043).
-    t.set_function("define_look", bound("world.define_look", 2, [w](A a, S) {
+    // Figures (design 0043).
+    t.set_function("define_figure", bound("world.define_figure", 2, [w](A a, S) {
                        const std::string name = a.string(0, "name");
                        if (name.empty())
                            a.fail("name must not be empty");
-                       LookDef def = LookReader(a, *w).read(a.table(1, "def"));
-                       a.guard([&] { w->define_look(name, std::move(def)); });
+                       FigureDef def = FigureReader(a, *w).read(a.table(1, "def"));
+                       a.guard([&] { w->define_figure(name, std::move(def)); });
                    }));
     t.set_function("animate", bound_between("world.animate", 1, 2, [w](A a, S, int count) {
                        const BodyId id = a.body(0, "id");
