@@ -88,9 +88,9 @@ change takes effect, and the world stays. `--scripts DIR` runs another folder of
 [scripting.md](scripting.md) describes the Lua API.
 
 **The showcase** ([design 0032](../design/0032-a-showcase-scene.md)) is the sandbox's
-second scene: `mote-sandbox --scene showcase`. In place of the basin it has eight bays in
-two storeys, each set up to show one thing the engine does: water and oil, fire, burning,
-acid, steam, surfaces, light and bodies. Keys 1 to 8 frame a bay, `[` and `]` step
+second scene: `mote-sandbox --scene showcase`. In place of the basin it has nine bays in
+three storeys, each set up to show one thing the engine does: water and oil, fire, burning,
+acid, steam, surfaces, light, bodies and effects. Keys 1 to 9 frame a bay, `[` and `]` step
 through them, 0 shows the whole scene, and Backspace builds it again; the "Showcase"
 panel has the same as buttons. Its scripts are in `examples/sandbox/showcase/`, and the
 sandbox's tools work in it too. A change to how something looks or moves adds a bay or
@@ -128,8 +128,8 @@ options.
 `sonde start --app roguelike` the roguelike: `.sonde/config.json` names both, and they
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
-eight objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
-`light`, `sight` and `lua`, and two more once the window is open: `camera` and
+nine objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
+`effects`, `light`, `sight` and `lua`, and two more once the window is open: `camera` and
 `renderer`. Sonde 1.30 or later is needed.
 
 ```bash
@@ -183,7 +183,12 @@ its `show_shapes`, `show_chunks` and `show_triggers` turn the overlays on.
 `model_read` of `triggers` gives a row for each trigger volume (design 0039): its id,
 shape, mask, materials and `at_least`, the bodies in it, its count, and whether it is
 filled. In the roguelike, with the player at the stairs, its one row was trigger 1, `rect
-623,337 to 629,343`, mask 4, with body 13 in it. `world_debug`'s `coating_at(x,
+623,337 to 629,343`, mask 4, with body 13 in it. `effects` (design 0040) names the
+effects defined in `defined`, gives a row for each effect in flight: its id, name, where
+it was played, its age and its projectiles; and `play(name, x, y, vx, vy)` starts one. In
+the showcase's Effects bay, 45 ticks in, `defined` was `blast bolt bomblet bomblets
+cluster pop`, and its one row was effect 1, `bolt`, at 18.0, 511.0, 15 ticks old, with 1
+projectile. `world_debug`'s `coating_at(x,
 y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, amount)`
 puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
 `emit(x, y, particle, n)` emits specks.

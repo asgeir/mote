@@ -118,6 +118,29 @@ Materials::Materials()
                             .colours = { rgb(18, 18, 24) } });
 }
 
+namespace {
+
+/// What a material's surface does to what touches it: its covering, its friction, and its
+/// hardness against an explosion (design 0040, D4). Written so that NaN fails each.
+void check_contact(const MaterialDef &material)
+{
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    if (!within(material.covering, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s covering must be from 0 to 1");
+    }
+    if (!within(material.friction, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s friction must be from 0 to 1");
+    }
+    if (!(material.hardness >= 0)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s hardness must be 0 or more");
+    }
+}
+
+} // namespace
+
 MaterialId Materials::add(MaterialDef material)
 {
     if (contains(material.name)) {
@@ -154,14 +177,7 @@ MaterialId Materials::add(MaterialDef material)
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s ageing must be above 0 and at most 1");
     }
-    if (!within(material.covering, 0, 1)) {
-        throw std::invalid_argument("mote::Materials: \"" + material.name
-                                    + "\"'s covering must be from 0 to 1");
-    }
-    if (!within(material.friction, 0, 1)) {
-        throw std::invalid_argument("mote::Materials: \"" + material.name
-                                    + "\"'s friction must be from 0 to 1");
-    }
+    check_contact(material);
     const Flicker &f = material.flicker;
     if (!within(f.amount, 0, 1) || !finite_non_negative(f.rate)
         || !within(f.size, 1, std::numeric_limits<float>::max())) {
@@ -659,7 +675,8 @@ Materials standard_materials()
             .density = 1.6f,
             .colours = { rgb(214, 184, 112), rgb(201, 170, 99), rgb(224, 196, 128),
                          rgb(190, 160, 95) },
-            .friction = 0.1f });
+            .friction = 0.1f,
+            .hardness = 2 });
     m.add({ .name = "water",
             .state = State::liquid,
             .density = 1.0f,
@@ -684,11 +701,13 @@ Materials standard_materials()
             .heights = { 0.8f, 0.65f, 1, 0.55f },
             .relief = 0.3f,
             .rim = { .top = { .tint = { 1.15f, 1.15f, 1.12f }, .depth = 1 },
-                     .bottom = { .tint = { 0.8f, 0.8f, 0.82f }, .depth = 1 } } });
+                     .bottom = { .tint = { 0.8f, 0.8f, 0.82f }, .depth = 1 } },
+            .hardness = 20 });
     m.add({ .name = "wood",
             .state = State::solid,
             .density = 0.7f,
-            .colours = { rgb(112, 76, 42), rgb(122, 84, 46), rgb(102, 70, 38) } });
+            .colours = { rgb(112, 76, 42), rgb(122, 84, 46), rgb(102, 70, 38) },
+            .hardness = 5 });
     m.add({ .name = "acid",
             .state = State::liquid,
             .density = 1.1f,
@@ -733,7 +752,8 @@ Materials standard_materials()
             .glow = { 0.7f, 0.28f, 0.06f },
             .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
             .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -4, .spread = 3 },
-            .heat = 0.5f });
+            .heat = 0.5f,
+            .hardness = 5 });
     add_gases(m);
     add_burning_oil(m);
     add_reactions(m);

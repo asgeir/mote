@@ -65,6 +65,9 @@ World::Saved World::save() const
     data->memory = SightAccess::memory(d->sight);
     data->triggers = d->triggers;
     data->next_trigger = d->next_trigger;
+    data->effects = d->effects; // design 0040, D7
+    data->projectiles = d->projectiles;
+    data->next_effect = d->next_effect;
     for (std::uint32_t slot = 1; slot < d->bodies.size(); ++slot) {
         const Body &body = d->bodies[slot];
         if (body.id == 0)
@@ -152,6 +155,12 @@ void World::load(const Saved &saved)
     d->triggers = data.triggers;
     d->next_trigger = std::max(d->next_trigger, data.next_trigger);
     d->trigger_events.clear();
+    d->effects = data.effects; // design 0040, D7: their lights are among the lights
+    d->projectiles = data.projectiles;
+    d->next_effect = std::max(d->next_effect, data.next_effect);
+    d->fired.clear();
+    d->plays.clear();
+    d->effect_events.clear();
     d->lighting.lights = data.lights;
     d->lighting.next_id = std::max(d->lighting.next_id, data.next_light);
     d->lighting.ambient = data.ambient;

@@ -174,6 +174,10 @@ struct MaterialDef
     float heat = 0;
     /// Drawn as flame (design 0027); a material with one needs a `lifetime`.
     std::optional<Flame> flame = { };
+    /// How hard a solid or powder is to carve by an explosion (design 0040, D4): the
+    /// strength a ray loses carving one of its cells. 0 carves it freely, and infinity
+    /// never; liquids and gases are never carved.
+    float hardness = 0;
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

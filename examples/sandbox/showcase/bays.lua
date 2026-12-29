@@ -1,5 +1,6 @@
--- The showcase's bays (design 0032, D3 and D4): two storeys of four, walled in stone, each
--- 150 × 176 cells inside. x and y are cells, y downwards. A bay's `build` makes it from
+-- The showcase's bays (design 0032, D3 and D4): storeys of four, walled in stone, each
+-- 150 × 176 cells inside; a third storey holds the effects (design 0040). x and y are
+-- cells, y downwards. A bay's `build` makes it from
 -- air; its `tick`, if it has one, keeps it going, given the ticks since the scene was
 -- built.
 
@@ -9,7 +10,6 @@ local wall = 8 -- the outer walls, the walls between bays, and the shelf between
 bays.width = 150
 bays.height = 176
 
-local storeys = 2
 local across = 4
 
 -- The ambient light is the first level's daylight, a little less, and each bay but the one
@@ -35,6 +35,60 @@ local function feed(x0, y0, x1, y1)
                 world.fill_rect(x, y, x, y, "embers")
             end
         end
+    end
+end
+
+-- The effects bay's effects (design 0040): kept here as data, and defined at each build
+-- and reload, so an edit shows at F5.
+bays.effects = {
+    -- A lit bolt that leaves fire and sparks, and blasts where it hits.
+    bolt = {
+        { projectile = {
+            speed = 160, gravity = 0.05, lifetime = 120,
+            light = { colour = { r = 1, g = 0.55, b = 0.2 }, radius = 30 },
+            trail = {
+                { every = 3, spawn = { material = "fire", chance = 0.5 } },
+                { emit = { particle = "spark", n = 1, spread = 15 } },
+            },
+            on_hit = "blast", on_end = "blast",
+        } },
+    },
+    blast = {
+        { explode = { radius = 12, strength = 70, push = 60, throw = 0.35, throw_speed = 100,
+                      leave = { material = "fire", chance = 0.1 } } },
+        { emit = { particle = "spark", n = 50, vy = -20, spread = 100 } },
+        { light = { colour = { r = 1, g = 0.75, b = 0.45 }, radius = 90, ticks = 16 } },
+    },
+    -- A lobbed shell that breaks into five bomblets, which bounce once and pop.
+    cluster = {
+        { projectile = {
+            speed = 120, gravity = 0.5, lifetime = 40,
+            trail = { { emit = { particle = "spark", n = 1, spread = 10 } } },
+            on_hit = "bomblets", on_end = "bomblets",
+        } },
+    },
+    bomblets = {
+        { effect = { name = "bomblet", count = 5, spread = math.pi * 1.6 } },
+        { light = { colour = { r = 1, g = 0.8, b = 0.5 }, radius = 50, ticks = 8 } },
+    },
+    bomblet = {
+        { projectile = {
+            speed = 70, gravity = 1, lifetime = 60, bounces = 1,
+            light = { colour = { r = 1, g = 0.6, b = 0.3 }, radius = 14 },
+            trail = { { every = 2, emit = { particle = "spark", n = 1, spread = 6 } } },
+            on_hit = "pop", on_end = "pop",
+        } },
+    },
+    pop = {
+        { explode = { radius = 5, strength = 25, throw = 0.3, throw_speed = 60 } },
+        { emit = { particle = "spark", n = 12, vy = -10, spread = 40 } },
+        { light = { colour = { r = 1, g = 0.75, b = 0.45 }, radius = 40, ticks = 8 } },
+    },
+}
+
+function bays.define_effects()
+    for name, def in pairs(bays.effects) do
+        world.define_effect(name, def)
     end
 end
 
@@ -191,6 +245,30 @@ local list = {
             }, { ["#"] = "wood" })
         end,
     },
+    {
+        name = "Effects", -- design 0040
+        build = function(b)
+            local floor = b.y1
+            -- A wall of stone with softer wood behind it, and a bed of sand.
+            world.fill_rect(b.x0 + 80, floor - 70, b.x0 + 83, floor, "stone")
+            world.fill_rect(b.x0 + 84, floor - 70, b.x0 + 120, floor, "wood")
+            world.fill_rect(b.x0, floor - 8, b.x0 + 50, floor, "sand")
+        end,
+        -- The effects in turn, every six seconds, and the bay built again before them.
+        tick = function(b, t)
+            local floor, k = b.y1, t % 360
+            if k == 0 and t > 0 then
+                world.fill_rect(b.x0, b.y0, b.x1, b.y1, "air")
+                b.build(b)
+            elseif k == 30 then
+                world.play("bolt", b.x0 + 10, floor - 40, { vx = 1, vy = 0 }) -- at the wall
+            elseif k == 150 then
+                world.play("cluster", b.x0 + 20, floor - 100, { vx = 1, vy = -0.6 })
+            elseif k == 270 then
+                world.play("blast", b.x0 + 25, floor - 6) -- in the sand
+            end
+        end,
+    },
 }
 
 for i, bay in ipairs(list) do
@@ -214,6 +292,7 @@ end
 
 --- The scene, from air: the stone, then each bay.
 function bays.build()
+    bays.define_effects()
     local w, h = world.width(), world.height()
     world.fill_rect(0, 0, w - 1, h - 1, "stone")
     world.set_ambient(ambient)

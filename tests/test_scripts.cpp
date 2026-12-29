@@ -384,6 +384,84 @@ TEST_CASE("world.add_trigger names what is wrong with its table")
     CHECK(simulation.world().trigger_count() == 0);
 }
 
+TEST_CASE("on_effect runs for a projectile's hit, a signal and an end, after on_trigger and "
+          "before on_tick")
+{
+    // Design 0040, D6.
+    const Folder folder({ { "main.lua", R"(
+        order = {}
+        seen = {}
+        function on_start()
+            world.fill_rect(60, 90, 60, 110, "stone")
+            world.fill_rect(0, 110, 255, 115, "stone")
+            -- Sand where the bolt starts, in a trigger, in the tick of its signal.
+            world.add_trigger({ x0 = 17, y0 = 97, x1 = 24, y1 = 104, materials = { "sand" } })
+            world.define_effect("bolt", {
+                { spawn = { material = "sand", radius = 1 } },
+                { signal = "loosed" },
+                { projectile = { speed = 120, lifetime = 60, through = { "sand" },
+                                 trail = { { every = 5, spawn = { material = "sand" } } },
+                                 on_hit = "flash" } },
+            })
+            world.define_effect("flash", { { light = { radius = 20, ticks = 2 } } })
+            bolt = world.play("bolt", 20.5, 100.5, { angle = 0 })
+        end
+        function on_trigger(e) order[#order + 1] = "trigger" end
+        function on_effect(e)
+            order[#order + 1] = "effect"
+            local what = e.type
+            if e.type == "signal" then what = what .. ":" .. e.signal end
+            if e.type == "hit" then what = what .. ":" .. e.material .. ":" .. e.body .. ":" .. e.x end
+            seen[#seen + 1] = e.name .. ":" .. what
+        end
+        function on_tick()
+            if order[#order] ~= "tick" then order[#order + 1] = "tick" end
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "local e = world.effect(bolt) return e.name, e.age, e.projectiles")
+          == "bolt, 0, 0");
+    for (int i = 0; i < 40; ++i)
+        simulation.step();
+    CHECK(simulation.script_status().errors == 0);
+    CHECK(run(simulation, "table.concat(seen, ' ')")
+          == "bolt:signal:loosed bolt:hit:stone:0:60.5 bolt:end flash:end");
+    // In the first tick, the trigger fills as the bolt signals: on_trigger runs first.
+    CHECK(run(simulation, "table.concat(order, ' ')").starts_with("trigger effect tick"));
+    CHECK(run(simulation, "world.effect(bolt)") == "nil");
+    CHECK(run(simulation, "world.stop_effect(bolt)") == "false");
+}
+
+TEST_CASE("world.define_effect names what is wrong with its table")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    const auto fails = [&](const std::string &code) {
+        const Result result = attempt(simulation, code);
+        CHECK_FALSE(result.ok);
+        return result.text;
+    };
+    CHECK_THAT(fails("world.define_effect('x', { { explode = { radiuss = 3 } } })"),
+               ContainsSubstring("world.define_effect: part 1, explode: has no field \"radiuss\""));
+    CHECK_THAT(fails("world.define_effect('x', { { signal = 's' }, { spawn = { material = 'lava!' "
+                     "} } })"),
+               ContainsSubstring("part 2, spawn: no material \"lava!\""));
+    CHECK_THAT(fails("world.define_effect('x', { { emit = { particle = 'spark' }, light = {} } })"),
+               ContainsSubstring("part 1: has both emit and light"));
+    CHECK_THAT(
+            fails("world.define_effect('x', { { projectile = { trail = { { carve = { radius = "
+                  "'big' } } } } } })"),
+            ContainsSubstring("part 1, projectile, trail part 1, carve: radius must be a number"));
+    CHECK_THAT(fails("world.define_effect('x', { { signal = 's', times = 3 } })"),
+               ContainsSubstring("a part that runs more than once needs an every of 1 or more"));
+    CHECK_THAT(fails("world.define_effect('x', { { wobble = 1 } })"),
+               ContainsSubstring("needs one of explode, spawn, carve"));
+    CHECK_THAT(fails("world.play('nothing', 1, 1)"), ContainsSubstring("no effect \"nothing\""));
+    CHECK(simulation.world().effect_names().empty());
+}
+
 TEST_CASE("on_hit runs for each hit of a watched body, before on_tick")
 {
     const Folder folder({ { "main.lua", R"(

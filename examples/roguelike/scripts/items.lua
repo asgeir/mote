@@ -25,7 +25,8 @@ items.reach = 14 -- how near an item must be to pick up, in cells
 -- price says something of an item not yet known. A shop buys for half.
 items.prices = {
     potion = { water = 5, oil = 20, poison = 25, acid = 30, darkvision = 40 },
-    scroll = { identify = 20, fire = 30, teleportation = 60, magic_mapping = 50, clairvoyance = 40 },
+    scroll = { identify = 20, fire = 30, teleportation = 60, magic_mapping = 50, clairvoyance = 40,
+        fire_bolt = 40 },
     torch = { torch = 10 },
 }
 

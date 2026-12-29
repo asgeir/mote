@@ -1,7 +1,7 @@
 // The material sandbox (milestones 1 and 2): paint the standard materials into a stone
 // basin and watch them settle, burn and dissolve; drop boxes and balls of the solids and
 // watch them fall, float, burn and break. The engine's panel pauses and steps the world.
-// The showcase scene (design 0032) has eight bays instead of the basin, each set up to
+// The showcase scene (design 0032) has nine bays instead of the basin, each set up to
 // show one thing the engine does; its script in showcase/ builds them.
 //
 //     mote-sandbox [--scene basin|showcase] [--paused] [--frames N] [--seed S]
@@ -109,8 +109,10 @@ Options parse(int argc, char *const *argv)
     if (scripts.empty())
         scripts = options.showcase ? MOTE_SANDBOX_SHOWCASE : MOTE_SANDBOX_SCRIPTS;
     config.scripts = scripts;
-    if (options.showcase)
+    if (options.showcase) {
         config.title = "Mote showcase";
+        config.chunks_y = 9; // a third storey, for the effects (design 0040)
+    }
     return options;
 }
 

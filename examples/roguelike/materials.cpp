@@ -17,7 +17,8 @@ void add_brazier(mote::Materials &m)
             // Now and then a spark flies up off them (design 0025, D10): the engine's,
             // a visual particle that glows, rises on their heat and dies out.
             .emits = mote::Emits{ .particle = "spark", .chance = 1, .vy = -8, .spread = 4 },
-            .heat = 0.6f });
+            .heat = 0.6f,
+            .hardness = 3 });
     m.add({ .material = "coals",
             .neighbour = "air",
             .neighbour_becomes = "fire",
@@ -84,7 +85,8 @@ void add_brick(mote::Materials &m)
             .rim = { .top = { .tint = { 1.12f, 1.1f, 1.08f }, .depth = 1 },
                      .bottom = { .tint = { 0.75f, 0.75f, 0.78f }, .depth = 1 } },
             // Dust motes drift off its faces (design 0025, D10), seen only in the light.
-            .emits = mote::Emits{ .particle = "mote", .chance = 0.02f, .spread = 0.5f } });
+            .emits = mote::Emits{ .particle = "mote", .chance = 0.02f, .spread = 0.5f },
+            .hardness = 30 });
     m.add({ .material = "acid",
             .neighbour = "brick",
             .material_becomes = "air",
@@ -152,7 +154,8 @@ mote::Materials materials()
             .state = mote::State::solid,
             .density = 0.9f,
             .colours = { mote::rgb(224, 172, 138), mote::rgb(214, 160, 128),
-                         mote::rgb(232, 182, 150) } });
+                         mote::rgb(232, 182, 150) },
+            .hardness = 4 });
     // Potion bottles (design 0009, D7): they shatter into shards that stay. Light passes
     // them (design 0020).
     m.add({ .name = "glass",
@@ -160,7 +163,8 @@ mote::Materials materials()
             .density = 2.5f,
             .colours = { mote::rgb(176, 214, 226), mote::rgb(196, 228, 236),
                          mote::rgb(160, 200, 214) },
-            .clarity = 0.9f });
+            .clarity = 0.9f,
+            .hardness = 4 });
     // A torch's head (design 0020): it glows and flickers like fire, and never burns away.
     m.add({ .name = "pitch",
             .state = mote::State::solid,
@@ -171,7 +175,8 @@ mote::Materials materials()
             .flicker = { .amount = 0.5f,
                          .colour = mote::Colour{ 1.2f, 0.4f, 0.1f },
                          .rate = 6,
-                         .size = 4 } });
+                         .size = 4 },
+            .hardness = 3 });
     add_particles(m);
     add_brazier(m);
     add_brick(m);
@@ -200,7 +205,8 @@ mote::Materials materials()
             .state = mote::State::solid,
             .density = 0.8f,
             .colours = { mote::rgb(232, 224, 196), mote::rgb(222, 212, 182),
-                         mote::rgb(240, 234, 210) } });
+                         mote::rgb(240, 234, 210) },
+            .hardness = 1 });
     m.add({ .material = "paper",
             .neighbour = "fire",
             .material_becomes = "fire",
@@ -219,19 +225,22 @@ mote::Materials materials()
             .state = mote::State::solid,
             .density = 1.1f,
             .colours = { mote::rgb(150, 214, 96), mote::rgb(136, 200, 84),
-                         mote::rgb(164, 226, 110) } });
+                         mote::rgb(164, 226, 110) },
+            .hardness = 2 });
     // Drains (design 0014, D4): iron grates in the floor that liquid beside them drains
     // into. Nothing eats or burns them.
     m.add({ .name = "drain",
             .state = mote::State::solid,
             .density = 7.8f,
-            .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) } });
+            .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) },
+            .hardness = 60 });
     // The amulet (design 0016, D5): heavy, and nothing eats or burns it.
     m.add({ .name = "gold",
             .state = mote::State::solid,
             .density = 19.3f,
             .colours = { mote::rgb(230, 190, 60), mote::rgb(244, 210, 90),
-                         mote::rgb(210, 168, 44) } });
+                         mote::rgb(210, 168, 44) },
+            .hardness = 40 });
     for (const char *liquid : { "water", "oil", "acid" }) {
         m.add({ .material = "drain",
                 .neighbour = liquid,

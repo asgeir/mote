@@ -34,6 +34,7 @@ add_library(mote_engine STATIC
     world/saved.cpp
     world/specks.cpp
     world/surface.cpp
+    world/effects.cpp
     world/triggers.cpp
     world/wind.cpp
     world/world.cpp

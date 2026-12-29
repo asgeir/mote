@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <exception>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -335,6 +336,7 @@ void bind_coatings(sol::table &t, World *w);
 void bind_particles(sol::table &t, World *w);
 void bind_sight(sol::table &t, World *w);
 void bind_triggers(sol::table &t, World *w);
+void bind_effects(sol::table &t, World *w);
 
 } // namespace
 
@@ -458,6 +460,7 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
     bind_tools(t, w);
     bind_sight(t, w);
     bind_triggers(t, w);
+    bind_effects(t, w);
 }
 
 namespace {
@@ -626,6 +629,372 @@ void bind_triggers(sol::table &t, World *w)
                    }));
 }
 
+/// Reads an effect's table into an EffectDef (design 0040, D2), naming where a mistake is:
+/// "part 2, explode: radius must be a number".
+class EffectReader
+{
+public:
+    EffectReader(const Arguments &a, const World &world) : m_a(a), m_world(world) { }
+
+    std::vector<EffectPart> parts(const sol::object &value, const std::string &where,
+                                  bool trail) const
+    {
+        if (value.get_type() != sol::type::table)
+            fail(where, "must be a list of parts");
+        const sol::table list = value.as<sol::table>();
+        std::vector<EffectPart> out;
+        const std::size_t n = list.size();
+        for (std::size_t i = 1; i <= n; ++i) {
+            const std::string at = (where.empty() ? std::string() : where + ", ")
+                    + (trail ? "trail part " : "part ") + std::to_string(i);
+            const sol::object part = list[i];
+            if (part.get_type() != sol::type::table)
+                fail(at, "must be a table");
+            out.push_back(this->part(part.as<sol::table>(), at));
+        }
+        return out;
+    }
+
+private:
+    [[noreturn]] void fail(const std::string &where, const std::string &problem) const
+    {
+        m_a.fail(where.empty() ? problem : where + ": " + problem);
+    }
+
+    /// Fails for a key that isn't one of `known`, so a misspelt field isn't quietly unused.
+    void only(const sol::table &t, std::initializer_list<std::string_view> known,
+              const std::string &where) const
+    {
+        for (const auto &[key, value] : t) {
+            if (key.get_type() != sol::type::string)
+                fail(where, "has a field that isn't a name");
+            const std::string name = key.as<std::string>();
+            if (std::ranges::find(known, name) == known.end())
+                fail(where, "has no field \"" + name + "\"");
+        }
+    }
+
+    double number(const sol::table &t, const char *name, double fallback,
+                  const std::string &where) const
+    {
+        const sol::object value = t[name];
+        if (value.get_type() == sol::type::lua_nil)
+            return fallback;
+        if (value.get_type() != sol::type::number)
+            fail(where, std::string(name) + " must be a number");
+        const double n = value.as<double>();
+        if (std::isnan(n))
+            fail(where, std::string(name) + " must be a number");
+        return n;
+    }
+
+    float real(const sol::table &t, const char *name, double fallback,
+               const std::string &where) const
+    {
+        return static_cast<float>(number(t, name, fallback, where));
+    }
+
+    int whole(const sol::table &t, const char *name, int fallback, const std::string &where) const
+    {
+        const double n = number(t, name, fallback, where);
+        if (std::floor(n) != n || std::fabs(n) > 1'000'000)
+            fail(where, std::string(name) + " must be a whole number");
+        return static_cast<int>(n);
+    }
+
+    bool flag(const sol::table &t, const char *name, bool fallback, const std::string &where) const
+    {
+        const sol::object value = t[name];
+        if (value.get_type() == sol::type::lua_nil)
+            return fallback;
+        if (value.get_type() != sol::type::boolean)
+            fail(where, std::string(name) + " must be a boolean");
+        return value.as<bool>();
+    }
+
+    std::string name(const sol::object &value, const char *what, const std::string &where) const
+    {
+        if (value.get_type() != sol::type::string)
+            fail(where, std::string(what) + " must be a string");
+        return value.as<std::string>();
+    }
+
+    std::string text(const sol::table &t, const char *field, const std::string &where) const
+    {
+        const sol::object value = t[field];
+        if (value.get_type() == sol::type::lua_nil)
+            return { };
+        return name(value, field, where);
+    }
+
+    MaterialId material(const sol::object &value, const char *what, const std::string &where) const
+    {
+        const std::string n = name(value, what, where);
+        if (!m_world.materials().contains(n))
+            fail(where, "no material \"" + n + "\"");
+        return m_world.materials().id(n);
+    }
+
+    std::vector<MaterialId> materials(const sol::table &t, const char *field,
+                                      const std::string &where) const
+    {
+        std::vector<MaterialId> out;
+        const sol::object value = t[field];
+        if (value.get_type() == sol::type::lua_nil)
+            return out;
+        if (value.get_type() != sol::type::table)
+            fail(where, std::string(field) + " must be a list of materials");
+        const sol::table list = value.as<sol::table>();
+        for (std::size_t i = 1; i <= list.size(); ++i)
+            out.push_back(material(list[i], field, where));
+        return out;
+    }
+
+    sol::table table(const sol::object &value, const std::string &where) const
+    {
+        if (value.get_type() != sol::type::table)
+            fail(where, "must be a table");
+        return value.as<sol::table>();
+    }
+
+    Colour colour(const sol::table &t, const std::string &where, Colour fallback) const
+    {
+        const sol::object value = t["colour"];
+        if (value.get_type() == sol::type::lua_nil)
+            return fallback;
+        const std::string at = where + ", colour";
+        const sol::table c = table(value, at);
+        only(c, { "r", "g", "b" }, at);
+        return { real(c, "r", 0, at), real(c, "g", 0, at), real(c, "b", 0, at) };
+    }
+
+    /// Which of the actions the part's table has: one, and only one.
+    std::string_view action_of(const sol::table &t, const std::string &where) const
+    {
+        static constexpr std::array<std::string_view, 9> actions = {
+            "explode", "spawn", "carve", "emit", "light", "push", "projectile", "effect", "signal"
+        };
+        std::string_view action;
+        for (const std::string_view a : actions) {
+            const sol::object value = t[a];
+            if (value.get_type() == sol::type::lua_nil)
+                continue;
+            if (!action.empty())
+                fail(where, "has both " + std::string(action) + " and " + std::string(a));
+            action = a;
+        }
+        if (action.empty()) {
+            fail(where,
+                 "needs one of explode, spawn, carve, emit, light, push, projectile, "
+                 "effect or signal");
+        }
+        return action;
+    }
+
+    EffectPart part(const sol::table &t, const std::string &where) const
+    {
+        const std::string_view action = action_of(t, where);
+        only(t, { action, "at", "every", "times", "chance" }, where);
+        EffectPart part;
+        part.at = whole(t, "at", 0, where);
+        part.every = whole(t, "every", 0, where);
+        part.times = whole(t, "times", 1, where);
+        part.chance = real(t, "chance", 1, where);
+        const sol::object value = t[action];
+        const std::string at = where + ", " + std::string(action);
+        // `effect = "name"` and `signal = "name"`, for short.
+        if (action == "signal" && value.get_type() == sol::type::string) {
+            part.action = SignalPart{ value.as<std::string>() };
+        } else if (action == "effect" && value.get_type() == sol::type::string) {
+            part.action = PlayPart{ .name = value.as<std::string>() };
+        } else {
+            part.action = this->action(action, table(value, at), at);
+        }
+        return part;
+    }
+
+    ExplodePart explosion(const sol::table &f, const std::string &at, bool carve) const
+    {
+        ExplodePart p;
+        if (carve) {
+            only(f, { "radius", "strength" }, at);
+        } else {
+            only(f, { "radius", "strength", "push", "throw", "throw_speed", "leave" }, at);
+            p.push = real(f, "push", 0, at);
+            p.throw_fraction = real(f, "throw", 0, at);
+            p.throw_speed = real(f, "throw_speed", p.throw_speed, at);
+            const sol::object leave = f["leave"];
+            if (leave.get_type() != sol::type::lua_nil) {
+                const std::string lat = at + ", leave";
+                const sol::table l = table(leave, lat);
+                only(l, { "material", "chance" }, lat);
+                p.leave = material(l["material"], "material", lat);
+                p.leave_chance = real(l, "chance", 1, lat);
+            }
+        }
+        p.radius = real(f, "radius", p.radius, at);
+        p.strength = real(f, "strength", p.strength, at);
+        return p;
+    }
+
+    EffectPart::Action action(std::string_view action, const sol::table &f,
+                              const std::string &at) const
+    {
+        if (action == "explode" || action == "carve")
+            return explosion(f, at, action == "carve");
+        if (action == "spawn") {
+            only(f, { "material", "radius", "chance", "over" }, at);
+            return SpawnPart{ .material = material(f["material"], "material", at),
+                              .radius = whole(f, "radius", 0, at),
+                              .chance = real(f, "chance", 1, at),
+                              .over = materials(f, "over", at) };
+        }
+        if (action == "emit") {
+            only(f, { "particle", "n", "vx", "vy", "spread" }, at);
+            const std::string kind = name(f["particle"], "particle", at);
+            if (!m_world.materials().contains_particle(kind))
+                fail(at, "no particle \"" + kind + "\"");
+            return EmitPart{ .particle = m_world.materials().particle(kind),
+                             .n = whole(f, "n", 1, at),
+                             .vx = real(f, "vx", 0, at),
+                             .vy = real(f, "vy", 0, at),
+                             .spread = real(f, "spread", 0, at) };
+        }
+        if (action == "light")
+            return light(f, at, true);
+        if (action == "push") {
+            only(f, { "radius", "speed" }, at);
+            return PushPart{ .radius = real(f, "radius", 8, at),
+                             .speed = real(f, "speed", 30, at) };
+        }
+        if (action == "projectile")
+            return projectile(f, at);
+        if (action == "effect") {
+            only(f, { "name", "count", "angle", "spread", "speed" }, at);
+            return PlayPart{ .name = name(f["name"], "name", at),
+                             .count = whole(f, "count", 1, at),
+                             .angle = real(f, "angle", 0, at),
+                             .spread = real(f, "spread", 0, at),
+                             .speed = real(f, "speed", 0, at) };
+        }
+        only(f, { "name" }, at);
+        return SignalPart{ name(f["name"], "name", at) };
+    }
+
+    LightPart light(const sol::table &f, const std::string &at, bool timed) const
+    {
+        if (timed) {
+            only(f, { "colour", "radius", "ticks", "fade" }, at);
+        } else {
+            only(f, { "colour", "radius" }, at);
+        }
+        LightPart p;
+        p.colour = colour(f, at, p.colour);
+        p.radius = real(f, "radius", p.radius, at);
+        if (timed) {
+            p.ticks = whole(f, "ticks", p.ticks, at);
+            p.fade = flag(f, "fade", p.fade, at);
+        }
+        return p;
+    }
+
+    ProjectilePart projectile(const sol::table &f, const std::string &at) const
+    {
+        only(f,
+             { "speed", "angle", "spread", "gravity", "drag", "lifetime", "bounces", "bounce",
+               "liquids", "through", "light", "trail", "on_hit", "on_end" },
+             at);
+        ProjectilePart p;
+        p.speed = real(f, "speed", 0, at);
+        p.angle = real(f, "angle", 0, at);
+        p.spread = real(f, "spread", 0, at);
+        p.gravity = real(f, "gravity", 0, at);
+        p.drag = real(f, "drag", 0, at);
+        p.lifetime = whole(f, "lifetime", p.lifetime, at);
+        p.bounces = whole(f, "bounces", 0, at);
+        p.bounce = real(f, "bounce", p.bounce, at);
+        p.liquids = flag(f, "liquids", false, at);
+        p.through = materials(f, "through", at);
+        const sol::object light = f["light"];
+        if (light.get_type() != sol::type::lua_nil)
+            p.light = this->light(table(light, at + ", light"), at + ", light", false);
+        const sol::object trail = f["trail"];
+        if (trail.get_type() != sol::type::lua_nil)
+            p.trail = parts(trail, at, true);
+        p.on_hit = text(f, "on_hit", at);
+        p.on_end = text(f, "on_end", at);
+        return p;
+    }
+
+    const Arguments &m_a;
+    const World &m_world;
+};
+
+EffectId effect_id(const Arguments &a, int i)
+{
+    const double n = a.number(i, "id", 4'294'967'295.0);
+    if (std::floor(n) != n || n < 0)
+        a.fail("id must be an effect's id: a whole number");
+    return EffectId{ static_cast<std::uint32_t>(n) };
+}
+
+/// Effects (design 0040).
+void bind_effects(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("define_effect", bound("world.define_effect", 2, [w](A a, S) {
+                       const std::string name = a.string(0, "name");
+                       if (name.empty())
+                           a.fail("name must not be empty");
+                       EffectDef def;
+                       def.parts = EffectReader(a, *w).parts(a.table(1, "def"), "", false);
+                       a.guard([&] { w->define_effect(name, std::move(def)); });
+                   }));
+    t.set_function("play", bound_between("world.play", 3, 4, [w](A a, S, int count) {
+                       const std::string name = a.string(0, "name");
+                       if (w->effect_def(name) == nullptr)
+                           a.fail("no effect \"" + name + "\"");
+                       PlayAt at;
+                       at.x = static_cast<float>(a.number(1, "x", 1'000'000));
+                       at.y = static_cast<float>(a.number(2, "y", 1'000'000));
+                       if (count == 4) {
+                           const sol::table o = a.table(3, "opts");
+                           constexpr double fastest = 1'000'000;
+                           const sol::object angle = o["angle"];
+                           if (angle.get_type() != sol::type::lua_nil) {
+                               const double r = a.field(o, "angle", fastest, 0);
+                               const double speed = a.field(o, "speed", fastest, 1);
+                               at.vx = static_cast<float>(std::cos(r) * speed);
+                               at.vy = static_cast<float>(std::sin(r) * speed);
+                           } else {
+                               at.vx = static_cast<float>(a.field(o, "vx", fastest, 0));
+                               at.vy = static_cast<float>(a.field(o, "vy", fastest, 0));
+                           }
+                           const double by = a.field(o, "by", 4'294'967'295.0, 0);
+                           if (std::floor(by) != by || by < 0)
+                               a.fail("by must be a body's id: a whole number, 0 for none");
+                           at.by = BodyId{ static_cast<std::uint32_t>(by) };
+                       }
+                       return static_cast<double>(static_cast<std::uint32_t>(
+                               a.guard([&] { return w->play(name, at); })));
+                   }));
+    t.set_function("stop_effect", bound("world.stop_effect", 1, [w](A a, S) {
+                       return w->stop_effect(effect_id(a, 0));
+                   }));
+    t.set_function("effect", bound("world.effect", 1, [w](A a, S state) -> sol::object {
+                       const std::optional<EffectState> e = w->effect(effect_id(a, 0));
+                       if (!e)
+                           return sol::lua_nil;
+                       sol::table out = sol::state_view(state).create_table(0, 5);
+                       out["name"] = e->name;
+                       out["x"] = e->x;
+                       out["y"] = e->y;
+                       out["age"] = e->age;
+                       out["projectiles"] = e->projectiles;
+                       return out;
+                   }));
+}
 } // namespace
 
 void bind_ui(sol::state_view lua, UiFrame &frame)

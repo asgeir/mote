@@ -674,6 +674,11 @@ void World::clear()
     d->specks.clear();
     d->triggers.clear(); // design 0039, D6
     d->trigger_events.clear();
+    d->effects.clear(); // design 0040, D7: the definitions stay
+    d->projectiles.clear();
+    d->fired.clear();
+    d->plays.clear();
+    d->effect_events.clear();
     for (detail::Chunk &chunk : d->chunks) {
         chunk.next = detail::Rect{ };
         chunk.terrain_changed = true;

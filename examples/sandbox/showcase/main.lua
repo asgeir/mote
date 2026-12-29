@@ -1,7 +1,7 @@
--- The showcase (design 0032): eight bays in two storeys, each set up to show one thing the
+-- The showcase (design 0032): nine bays in three storeys, each set up to show one thing the
 -- engine does, built with the public Lua API. Run it with `mote-sandbox --scene showcase`.
 --
--- Keys 1 to 8 frame a bay, [ and ] step through them, 0 shows the whole scene, and
+-- Keys 1 to 9 frame a bay, [ and ] step through them, 0 shows the whole scene, and
 -- Backspace builds the scene again. From Sonde, the lua object's run frames a bay by
 -- name: showcase.go("Fire").
 --
@@ -44,6 +44,7 @@ function on_start()
 end
 
 function on_reload()
+    bays.define_effects()
     showcase.go(state.bay)
 end
 

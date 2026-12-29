@@ -165,7 +165,17 @@ local function stands_in(trigger)
     return false
 end
 
+-- The effects (design 0040), each a file in effects/: defined at the start, and again at
+-- each reload, so a changed file is used at once.
+local effect_names = { "fire_burst", "flame", "flame_burst", "fire_bolt", "blast" }
+local function define_effects()
+    for _, name in ipairs(effect_names) do
+        world.define_effect(name, require("effects." .. name))
+    end
+end
+
 function on_start()
+    define_effects()
     -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
     for depth = 0, amulet.depth do
         world.forget(saved(depth))
@@ -195,6 +205,7 @@ function on_start()
 end
 
 function on_reload()
+    define_effects()
     if game.stairs and not game.stairs_at then
         mark_stairs() -- a run from before the stairs were triggers
     end
@@ -356,7 +367,7 @@ local function use()
     else
         items.learn(game, item)
         game.message = "You read " .. was .. ". "
-            .. scrolls.read(item.kind, game, spawn_player, items)
+            .. scrolls.read(item.kind, game, spawn_player, items, aim())
     end
 end
 
@@ -431,6 +442,16 @@ function on_hit(e)
         broke(item, e.x, e.y)
         -- A bottle that hits a creature: a grudge against who threw it (design 0018, D9).
         creatures.wrong(game, e.other, item.by)
+    end
+end
+
+-- What the effects tell the game (design 0040, D6): a fire bolt hurts what it hits, and
+-- a blast shakes the camera.
+function on_effect(e)
+    if e.type == "signal" and e.signal == "shake" then
+        camera:shake(0.6)
+    elseif e.type == "hit" and e.name == "fire_bolt" and e.body ~= 0 then
+        creatures.hurt(game, e.body, 4, game.player)
     end
 end
 
