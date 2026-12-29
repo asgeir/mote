@@ -6,6 +6,7 @@
 | **Implemented in** | "Implement design 0035: fire, water, oil and steam" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Updated by** | [0037](0037-steam-and-smoke-in-a-room.md) (D5: steam and smoke spread again, under a ceiling; fire leaves no smoke) |
 | **Updates** | [0032](0032-a-showcase-scene.md) (the Burning bay: a trough of oil, added in the implementation), [0003](0003-the-pixel-grid.md) (D3: which cells a swap marks as moved), [0022](0022-how-gases-rise.md) (D4: steam's and smoke's numbers), [0027](0027-fire-that-holds-together.md) (how oil and wood burn) |
 | **Related** | [0031](0031-liquids-and-gases-drawn-as-a-medium.md) (smoke still reads as specks), [0032](0032-a-showcase-scene.md) (the showcase), [0034](0034-falling-and-spreading.md) (the last of the maintainer's sandbox findings) |
 

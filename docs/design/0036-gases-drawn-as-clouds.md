@@ -6,6 +6,7 @@
 | **Implemented in** | "Implement design 0036: gases drawn as clouds" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Updated by** | [0037](0037-steam-and-smoke-in-a-room.md) (a cloud churns; smoke is lighter) |
 | **Updates** | [0031](0031-liquids-and-gases-drawn-as-a-medium.md) (D4: how a gas's covering is drawn) |
 | **Related** | [0022](0022-how-gases-rise.md) (how gases move), [0026](0026-post-processing.md) (the composite and its passes), [0027](0027-fire-that-holds-together.md) (fire drawn as one body, its cells as air), [0035](0035-fire-water-oil-and-steam.md) (steam kept together; "steam still specks") |
 
