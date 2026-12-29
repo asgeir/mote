@@ -200,16 +200,19 @@ bool effect_file_name(std::string_view name)
     return valid_module(name) && name.find('.') == std::string_view::npos;
 }
 
-/// Defines the effect in the scripts' effects/<name>.lua (design 0041, D4). Upvalue 1 is
-/// the scripts' folder, 2 world.define_effect.
+/// Defines the effect in the scripts' effects/<name>.lua (design 0041, D4), or the look in
+/// looks/<name>.lua (design 0043). Upvalue 1 is the scripts' folder, 2 world.define_effect
+/// or world.define_look, and 3 the folder's name, "effects" or "looks".
 void define_from_file(lua_State *L, const std::string &name)
 {
-    const std::string relative = "effects/" + name + ".lua";
+    const std::string kind = lua_tostring(L, lua_upvalueindex(3));
+    const std::string loader = "world.load_" + kind;
+    const std::string relative = kind + "/" + name + ".lua";
     const std::filesystem::path path =
             std::filesystem::path(lua_tostring(L, lua_upvalueindex(1))) / relative;
     std::string text;
     if (!read_file(path, text))
-        luaL_error(L, "world.load_effects: no file %s", path.c_str());
+        luaL_error(L, "%s: no file %s", loader.c_str(), path.c_str());
     const std::string chunk = "@" + relative;
     if (luaL_loadbufferx(L, text.data(), text.size(), chunk.c_str(), "t") != 0)
         lua_error(L);
@@ -219,18 +222,21 @@ void define_from_file(lua_State *L, const std::string &name)
     lua_pushvalue(L, -3);
     if (lua_pcall(L, 2, 0, 0) != 0) {
         const char *message = lua_tostring(L, -1);
-        luaL_error(L, "world.load_effects: %s: %s", relative.c_str(),
+        luaL_error(L, "%s: %s: %s", loader.c_str(), relative.c_str(),
                    message != nullptr ? message : "(an error with no message)");
     }
     lua_pop(L, 1);
 }
 
 /// world.load_effects(): defines each effects/*.lua, by its name, in the order of the
-/// names, and returns the names (design 0041, D4). No folder is no effects.
+/// names, and returns the names (design 0041, D4). No folder is no effects. And
+/// world.load_looks(), the same for looks/*.lua (design 0043).
 int lua_load_effects(lua_State *L)
 {
+    const std::string kind = lua_tostring(L, lua_upvalueindex(3));
+    const std::string loader = "world.load_" + kind;
     const std::filesystem::path folder =
-            std::filesystem::path(lua_tostring(L, lua_upvalueindex(1))) / "effects";
+            std::filesystem::path(lua_tostring(L, lua_upvalueindex(1))) / kind;
     std::vector<std::string> names;
     std::error_code error;
     for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end;
@@ -240,15 +246,13 @@ int lua_load_effects(lua_State *L)
             continue;
         const std::string name = path.stem().string();
         if (!effect_file_name(name)) {
-            return luaL_error(L,
-                              "world.load_effects: effects/%s.lua: an effect's name is letters, "
-                              "digits and _",
-                              name.c_str());
+            return luaL_error(L, "%s: %s/%s.lua: a name is letters, digits and _", loader.c_str(),
+                              kind.c_str(), name.c_str());
         }
         names.push_back(name);
     }
     if (error && error != std::errc::no_such_file_or_directory)
-        return luaL_error(L, "world.load_effects: %s: %s", folder.c_str(), error.message().c_str());
+        return luaL_error(L, "%s: %s: %s", loader.c_str(), folder.c_str(), error.message().c_str());
     std::sort(names.begin(), names.end());
     for (const std::string &name : names)
         define_from_file(L, name);
@@ -270,14 +274,17 @@ int lua_load_effect(lua_State *L)
     return 0;
 }
 
-/// Pushes a closure of `f` over the scripts' folder and world.define_effect.
-void push_effect_loader(lua_State *L, const std::filesystem::path &folder, lua_CFunction f)
+/// Pushes a closure of `f` over the scripts' folder, world.define_effect (or define_look)
+/// and the folder's name, "effects" (or "looks").
+void push_effect_loader(lua_State *L, const std::filesystem::path &folder, lua_CFunction f,
+                        const char *kind = "effects")
 {
     lua_pushstring(L, folder.c_str());
     lua_getglobal(L, "world");
-    lua_getfield(L, -1, "define_effect");
+    lua_getfield(L, -1, std::string(kind) == "looks" ? "define_look" : "define_effect");
     lua_remove(L, -2);
-    lua_pushcclosure(L, f, 2);
+    lua_pushstring(L, kind);
+    lua_pushcclosure(L, f, 3);
 }
 
 /// print's way out: standard output, and Sonde's log. Flushed at once: written to a file,
@@ -393,6 +400,8 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     lua_getglobal(L, "world");
     push_effect_loader(L, m_folder, lua_load_effects);
     lua_setfield(L, -2, "load_effects");
+    push_effect_loader(L, m_folder, lua_load_effects, "looks");
+    lua_setfield(L, -2, "load_looks");
     lua_pop(L, 1);
 
     if (luaL_loadbufferx(L, prelude.data(), prelude.size(), "=prelude", "t") != 0) {
@@ -584,6 +593,29 @@ void Scripts::on_effect(const EffectEvent &event)
     std::string error;
     if (!call_hook(m_state->lua.lua_state(), "on_effect", push, error))
         report("on_effect", error);
+}
+
+void Scripts::on_animation(const AnimationEvent &event)
+{
+    if (!m_state)
+        return;
+    const auto push = [&event](lua_State *L) {
+        lua_createtable(L, 0, 4);
+        lua_pushstring(L, event.type == AnimationEvent::Type::end ? "end" : "event");
+        lua_setfield(L, -2, "type");
+        lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(event.body)));
+        lua_setfield(L, -2, "body");
+        lua_pushstring(L, event.animation.c_str());
+        lua_setfield(L, -2, "animation");
+        if (event.type == AnimationEvent::Type::event) {
+            lua_pushstring(L, event.event.c_str());
+            lua_setfield(L, -2, "event");
+        }
+        return 1;
+    };
+    std::string error;
+    if (!call_hook(m_state->lua.lua_state(), "on_animation", push, error))
+        report("on_animation", error);
 }
 
 void Scripts::on_ui()

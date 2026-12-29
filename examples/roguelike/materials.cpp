@@ -156,6 +156,22 @@ mote::Materials materials()
             .colours = { mote::rgb(224, 172, 138), mote::rgb(214, 160, 128),
                          mote::rgb(232, 182, 150) },
             .hardness = 4 });
+    // What the characters' looks are drawn in (design 0043), besides flesh and slime: the
+    // player's tunic, the people's leather, the dark of eyes, hair and boots, a goblin's
+    // skin and a rat's fur. A character's cells are its capsule's weight whatever they
+    // are; these matter once it shatters, as its pieces.
+    const auto cloth = [&m](const char *name, std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+        m.add({ .name = name,
+                .state = mote::State::solid,
+                .density = 0.9f,
+                .colours = { a, b, c },
+                .hardness = 4 });
+    };
+    cloth("cloth", mote::rgb(70, 96, 168), mote::rgb(62, 86, 156), mote::rgb(80, 108, 180));
+    cloth("leather", mote::rgb(132, 92, 56), mote::rgb(120, 82, 50), mote::rgb(144, 102, 64));
+    cloth("eye", mote::rgb(40, 30, 28), mote::rgb(34, 26, 24), mote::rgb(46, 36, 32));
+    cloth("goblin skin", mote::rgb(118, 156, 76), mote::rgb(106, 144, 68), mote::rgb(128, 168, 86));
+    cloth("fur", mote::rgb(124, 112, 100), mote::rgb(112, 100, 90), mote::rgb(136, 124, 110));
     // Potion bottles (design 0009, D7): they shatter into shards that stay. Light passes
     // them (design 0020).
     m.add({ .name = "glass",

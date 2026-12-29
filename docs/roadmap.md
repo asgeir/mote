@@ -55,6 +55,12 @@ changelog and the design documents keep it.
   that scroll slower than the camera, for giant caverns and outside spaces ([design
   0042](design/0042-a-background-layer.md)). Done: "Implement design 0042: a background
   layer" (2026-12-29).
+- Animated characters: frames for a character's cells, stand, walk, jump, fall and swim
+  picked from its state, a walk timed by its stride, facing by mirroring, and
+  animations the game plays, with events ([design
+  0043](design/0043-animated-characters.md)). Done: "Implement design 0043: animated
+  characters" (2026-12-29). Climbing, which needs a vertical input, is for a design of
+  its own.
 - Bodies that break keep their motion: burning bodies in the showcase's Water and oil bay
   were pushed violently into the water, and once thrown into the air. A burning body is
   rebuilt almost every tick, and each rebuild gave its pieces the velocity of their
@@ -124,10 +130,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- Animated characters: frames for a character's cells, stand, walk, jump, fall and swim
-  picked from its state, a walk timed by its stride, facing by mirroring, and
-  animations the game plays, with events ([design
-  0043](design/0043-animated-characters.md)). Accepted; next to implement.
+Nothing yet: the next is picked from Later.
 
 ## Later
 

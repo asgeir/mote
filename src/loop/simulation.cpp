@@ -64,6 +64,11 @@ void Simulation::step()
                                            d->world.effect_events().end());
     for (const EffectEvent &effect : effects)
         d->scripts.on_effect(effect);
+    // As effects' are (design 0043, D8).
+    const std::vector<AnimationEvent> animations(d->world.animation_events().begin(),
+                                                 d->world.animation_events().end());
+    for (const AnimationEvent &animation : animations)
+        d->scripts.on_animation(animation);
     d->scripts.on_tick();
     MOTE_MARK("tick.scripts_done", d->world.tick());
 }

@@ -205,6 +205,24 @@ y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, a
 puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
 `emit(x, y, particle, n)` emits specks.
 
+Looks ([design 0043](../design/0043-animated-characters.md)): `characters`' rows show
+each character's animation, its frame and which way it faces, and `world_debug`'s
+`animate(id, name)` plays one, as `world.animate` does; an empty name gives the engine
+its choice back. On the roguelike's first level, the player is body 3:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"animate","args":{"id":3,"name":"attack"}}'
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"animate","args":{"id":3,"name":"dance"}}'
+sonde --app roguelike call model_read '{"object":"characters"}'
+```
+
+```text
+Invoked animate -> true
+Invoked animate -> false
+```
+
+and the player's row ends `"attack"`, `"strike"`, `"right"`.
+
 The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
 `back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,
 material)` paints it and `coat_back(x, y, coating, amount)` coats it. On a dungeon floor

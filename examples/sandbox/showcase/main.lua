@@ -45,6 +45,7 @@ end
 
 function on_reload()
     world.load_effects()
+    world.load_looks()
     showcase.go(state.bay)
 end
 

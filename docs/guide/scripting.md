@@ -38,6 +38,7 @@ on the loop's thread:
 | `on_event(e)` | For each input event, before the game's `on_event`. `e.type` is `"mouse_down"`, `"mouse_up"`, `"mouse_move"`, `"key_down"` or `"key_up"`; `e.x` and `e.y` are in cells, `e.button` is 1, 2 or 3, and `e.key` is the key's name, as SDL gives it (`"R"`, `"Space"`) |
 | `on_hit(e)` | For each impact of a watched body in the last tick, after the tick and before `on_tick` (design 0009). `e.body` is the watched body, `e.other` the body it hit or 0 for the terrain, `e.x` and `e.y` where, and `e.speed` how fast, in cells a second |
 | `on_trigger(e)` | For each change in a trigger volume in the last tick, after `on_hit` and before `on_tick` (design 0039). `e.trigger` is the trigger, and `e.type` is `"enter"`, `"leave"`, `"filled"` or `"emptied"`; `e.body` is the body that entered or left, and `e.count` the count that filled or emptied it |
+| `on_animation(e)` | For each frame with an event that a character's animation showed in the last tick, and each `once` animation that ended, after `on_effect` and before `on_tick` (design 0043). `e.type` is `"event"` or `"end"`; `e.body` is the character, `e.animation` the animation's name, and an event has `e.event`, its name |
 | `on_effect(e)` | For each thing an effect did in the last tick that the scripts hear of, after `on_trigger` and before `on_tick` (design 0040). `e.type` is `"hit"`, `"signal"` or `"end"`; `e.effect` is the effect's id, `e.name` its name, and `e.x` and `e.y` where. A hit has `e.body`, the body it hit or 0, and `e.material`, the material's name; a signal has `e.signal`, its name |
 | `on_ui()` | Each frame, while Dear ImGui draws, before the game's `on_ui`: the only place the `ui` table works. Not called without a window |
 | `on_reload()` | After a reload, in place of `on_start` |
@@ -91,7 +92,11 @@ cells, from the top left; y grows downwards.
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
 | `world.steer(id, throttle, jump, dive)` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, and whether to dive; false if it isn't a character |
-| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`, `touching`; or nil if it isn't a character |
+| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a look `animation` and `frame`, by name; or nil if it isn't a character |
+| `world.define_look(name, def)` | Keeps a character's look by name, replacing one of that name (below) |
+| `world.load_looks()` | As `world.load_effects()`, for the files `looks/NAME.lua` |
+| `world.animate(id, name)` | Plays the character's animation of that name over the engine's choice, from its first frame; `nil` gives the choice back. False if it has no look, or its look no such animation |
+| `world.face(id, dir)` | Turns the character: `1` right, `-1` left; false if it isn't a character |
 | `world.watch_hits(id, speed)` | Calls `on_hit` for the body's impacts at `speed` cells a second or faster; 0 stops it. False if the body is gone |
 | `world.shatter_body(id)` | Breaks the body into its cells, which fly off and land; false if it is gone |
 | `world.remove_body(id)` | Takes the body and its cells away; false if it is gone |
@@ -205,6 +210,66 @@ tick: `{ stone = 4, water = 12 }`. Air and its own cells aren't in it. A game's 
 come from it: the roguelike's `stains.lua` makes the player wet from `touching.water`.
 
 The roguelike's `examples/roguelike/scripts/main.lua` is a whole example.
+
+### Looks
+
+A character with no look is drawn as its capsule's cells, in its material. A **look**
+(design 0043) gives it frames: before each stamp, its cells are replaced by its frame's.
+Its capsule, its mass and how it moves stay as they are; only what its cells are
+changes. A frame's cells are cells like any other: lit, seen, remembered, and pushed
+through water and sand.
+
+A look is a table, best kept in a file `looks/NAME.lua` of the scripts folder and
+defined with `world.load_looks()`; a character's `def` names it with `look = "NAME"`.
+
+```lua
+-- looks/rat.lua
+return {
+    width = 8, height = 6, -- every frame's size
+    legend = { u = "fur", f = "flesh", e = "eye" },
+    frames = {
+        stand = { "     u  ", "    uuu ", "f uuuuue", " fuuuuu ", "  u  u  ", "  u  u  " },
+        walk1 = { ... }, walk2 = { ... }, leap = { ... }, bite = { ... },
+    },
+    animations = {
+        stand = { frames = { "stand" } },
+        walk = { frames = { "walk1", "walk2" }, stride = 2 },
+        jump = { frames = { "leap" } },
+        attack = { frames = { "bite" }, ticks = 8, play = "once" },
+    },
+}
+```
+
+- **Frames** are rows of characters, each `width` long, `height` of them: a space is
+  air, and every other character must be in the legend and name a solid. They are drawn
+  facing right, and mirrored when the character faces left. A frame's bottom middle is
+  the capsule's: a frame may be wider or taller, for an arm's swing or a hat. A look's
+  width and its capsule's must both be odd or both even, so it mirrors about its middle.
+- **Animations** name their frames in order: a name, or `{ "name", ticks = 3, event =
+  "hit" }` for one with its own length or an event. `ticks` is a frame's length (6
+  unless set); `play` is `"loop"` (the default), `"ping_pong"` or `"once"`. A `stride`
+  times it by distance instead: a frame for every `stride` cells walked over the ground,
+  so its feet keep pace at any speed.
+- **The engine picks** each tick, in this order: `swim` with half its cells or more in
+  liquid; `jump` in the air going up; `fall` in the air coming down; `walk` on the ground
+  faster than 2 cells a second; `stand` otherwise. `stand` is needed; a look missing
+  another uses the next in that order that it has. A new animation starts at its first
+  frame; a walk keeps its distance.
+- **The game plays** its own with `world.animate(id, name)`: a `once` one until it ends,
+  and `on_animation` hears `"end"`; another until `world.animate(id, nil)`. A frame's
+  `event` is sent to `on_animation` each time the frame is shown.
+- **Facing:** the way it steers, else the way it moves when faster than 2 cells a
+  second, else the way it last faced. `world.face(id, dir)` turns it.
+
+The roguelike's player swings its sword from its `attack`'s `"hit"` frame:
+
+```lua
+function on_animation(e)
+    if e.type == "event" and e.event == "hit" and e.body == game.player then
+        game.swing = sword.start(game.swing, game.aim)
+    end
+end
+```
 
 ## Impacts, breaking and cutting
 

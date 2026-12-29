@@ -191,6 +191,25 @@ local list = {
                 " ##    ## ",
                 " ##    ## ",
             }, { ["#"] = "wood" })
+            -- A character on a ledge, walking to and fro, and jumping now and then: its
+            -- look's frames (design 0043).
+            world.fill_rect(b.x0 + 60, floor - 100, b.x1, floor - 97, "stone")
+            -- A lamp under it, for the bodies in its shadow.
+            world.add_light({ x = b.cx, y = floor - 80, radius = 140 })
+            b.walker = world.spawn_character(b.x0 + 100, floor - 100,
+                { material = "wood", width = 6, height = 16, step = 4, max_speed = 30,
+                  look = "walker" })
+            b.dir = 1
+        end,
+        tick = function(b, t)
+            local me = world.character(b.walker)
+            if not me then
+                return
+            end
+            if (b.dir > 0 and me.x > b.x1 - 10) or (b.dir < 0 and me.x < b.x0 + 70) then
+                b.dir = -b.dir
+            end
+            world.steer(b.walker, b.dir, t % 240 == 120, false)
         end,
     },
     {
@@ -261,6 +280,7 @@ function bays.build()
     backdrops()
     -- The Effects bay's effects, each a file in effects/ (designs 0040 and 0041).
     world.load_effects()
+    world.load_looks() -- the Bodies bay's walker's, in looks/ (design 0043)
     local w, h = world.width(), world.height()
     world.fill_rect(0, 0, w - 1, h - 1, "stone")
     world.set_ambient(ambient)
