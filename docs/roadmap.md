@@ -130,7 +130,10 @@ changelog and the design documents keep it.
 
 ## Next
 
-Nothing yet: the next is picked from Later.
+- **Sound:** what the player hears: sound effects and music on buses whose volume and
+  low-pass the game eases, so combat music can start with a fight and the world be
+  muffled under water, with room for music that changes on the beat and in layers
+  ([design 0044](design/0044-sound.md), accepted).
 
 ## Later
 
@@ -144,10 +147,19 @@ Each needs a design document of its own.
   level ticks in 1.1 ms and the showcase's whole scene in 5.4 ms, of a 16.7 ms frame. The
   light takes most of it (0.94 ms and 4.2 ms), and the grid little (36 µs and 0.77 ms):
   when threads are due, the light is the first to put on them.
-- **Sound:** sound as part of the game, as light is: noise that spreads through the grid
-  and round corners, which monsters hear (footsteps, a breaking potion, an explosion),
-  and the sound the player hears. Starts with a discussion of the requirements, after
-  the renderer's documents.
+- **Hearing:** sound as part of the game, as light is: noise that spreads through the
+  grid and round corners, which monsters hear (footsteps, a breaking potion, an
+  explosion). What the player hears is design 0044's; this is what the world hears.
+- **A world to explore:** the roguelike as a journey across a world rather than down one
+  dungeon: a generated world map with places of interest on it, such as dungeons,
+  mountaintop temples, lost cities overgrown by jungle, and settlements. In small steps,
+  each with its own document:
+  1. the requirements, discussed first, as the renderer's were: the map's scale, how
+     the player travels across it, and what is kept of a place once left;
+  2. a world map, generated from the seed, and travel between places on it;
+  3. the dungeon as the first kind of place, entered from the map;
+  4. settlements, with the people of design 0018;
+  5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle.
 
 ## Waiting
 
