@@ -146,6 +146,10 @@ struct MaterialDef
     /// For a gas, how much the breeze sways it as it rises, from 0 to 1 (design 0022,
     /// D2): 0.3 by default.
     std::optional<float> drift = { };
+    /// For a powder, the chance a tick that a grain which could slide holds instead, from
+    /// 0 (the default) to 1 (design 0034, D4). It stays awake and slides later, so a
+    /// heap's grains don't slide off it in step.
+    float friction = 0;
     /// A pattern anchored to the world (design 0023, D1, D2): rows of indices into
     /// `colours`, `0` to `9` then `a` to `z`, all of one length. A cell made at (x, y)
     /// takes the colour at (x mod width, y mod height), and keeps it as it moves. With none,

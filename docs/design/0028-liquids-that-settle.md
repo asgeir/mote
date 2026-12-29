@@ -6,6 +6,7 @@
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0028: liquids that settle" (2026-12-28) |
+| **Updated by** | [0034](0034-falling-and-spreading.md) (D4: a liquid flows past the nearest drop, before it slides) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (how a liquid moves sideways, and the cell's `vx` for a liquid) |
 | **Related** | [0015](0015-water-flows-round-bodies.md) (liquid a body displaces), [0022](0022-how-gases-rise.md) (gases, which keep their rule) |
 

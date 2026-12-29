@@ -152,6 +152,10 @@ MaterialId Materials::add(MaterialDef material)
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s covering must be from 0 to 1");
     }
+    if (!within(material.friction, 0, 1)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s friction must be from 0 to 1");
+    }
     const Flicker &f = material.flicker;
     if (!within(f.amount, 0, 1) || !finite_non_negative(f.rate)
         || !within(f.size, 1, std::numeric_limits<float>::max())) {
@@ -546,6 +550,35 @@ void add_reactions(Materials &m)
             .probability = 0.06f });
 }
 
+/// The standard table's smoke and steam, after its other materials.
+void add_gases(Materials &m)
+{
+    m.add({ .name = "smoke",
+            .state = State::gas,
+            .density = 0.0006f,
+            // Design 0027, D5: dark and neutral, apart from the flame.
+            .colours = { rgb(40, 40, 40), rgb(48, 48, 48), rgb(34, 34, 34) },
+            .spread = 2,
+            .lifetime = 120,
+            .lifetime_variation = 60,
+            .clarity = 0.85f,
+            .covering = 0.35f, // a cloud, not specks (design 0031, D4)
+            .rise = 0.5f, // it billows (design 0022, D4)
+            .drift = 0.6f });
+    m.add({ .name = "steam",
+            .state = State::gas,
+            .density = 0.0005f,
+            .colours = { rgb(200, 206, 214), rgb(186, 194, 204) },
+            .spread = 2,
+            .lifetime = 180,
+            .lifetime_variation = 60,
+            .becomes = "water",
+            .clarity = 0.85f,
+            .covering = 0.25f,
+            .rise = 0.6f,
+            .drift = 0.4f });
+}
+
 } // namespace
 
 Materials standard_materials()
@@ -569,12 +602,13 @@ Materials standard_materials()
             .state = State::powder,
             .density = 1.6f,
             .colours = { rgb(214, 184, 112), rgb(201, 170, 99), rgb(224, 196, 128),
-                         rgb(190, 160, 95) } });
+                         rgb(190, 160, 95) },
+            .friction = 0.1f });
     m.add({ .name = "water",
             .state = State::liquid,
             .density = 1.0f,
             .colours = { rgb(46, 104, 196), rgb(52, 112, 204), rgb(42, 98, 188) },
-            .spread = 5,
+            .spread = 15,
             .clarity = 0.95f,
             // Design 0031, D6: what is in it looks in it.
             .covering = 0.45f });
@@ -582,7 +616,7 @@ Materials standard_materials()
             .state = State::liquid,
             .density = 0.8f,
             .colours = { rgb(70, 52, 30), rgb(78, 58, 34), rgb(64, 48, 28) },
-            .spread = 3,
+            .spread = 9,
             .clarity = 0.5f,
             .covering = 0.7f });
     m.add({ .name = "stone",
@@ -603,7 +637,7 @@ Materials standard_materials()
             .state = State::liquid,
             .density = 1.1f,
             .colours = { rgb(110, 230, 70), rgb(96, 214, 60), rgb(124, 240, 84) },
-            .spread = 4 });
+            .spread = 12 });
     m.add({ .name = "fire",
             .state = State::gas,
             .density = 0.0004f,
@@ -642,30 +676,7 @@ Materials standard_materials()
             .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
             .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -4, .spread = 3 },
             .heat = 0.5f });
-    m.add({ .name = "smoke",
-            .state = State::gas,
-            .density = 0.0006f,
-            // Design 0027, D5: dark and neutral, apart from the flame.
-            .colours = { rgb(40, 40, 40), rgb(48, 48, 48), rgb(34, 34, 34) },
-            .spread = 2,
-            .lifetime = 120,
-            .lifetime_variation = 60,
-            .clarity = 0.85f,
-            .covering = 0.35f, // a cloud, not specks (design 0031, D4)
-            .rise = 0.5f, // it billows (design 0022, D4)
-            .drift = 0.6f });
-    m.add({ .name = "steam",
-            .state = State::gas,
-            .density = 0.0005f,
-            .colours = { rgb(200, 206, 214), rgb(186, 194, 204) },
-            .spread = 2,
-            .lifetime = 180,
-            .lifetime_variation = 60,
-            .becomes = "water",
-            .clarity = 0.85f,
-            .covering = 0.25f,
-            .rise = 0.6f,
-            .drift = 0.4f });
+    add_gases(m);
 
     add_reactions(m);
     return m;

@@ -55,6 +55,20 @@ TEST_CASE("A gas's rise and drift are from 0 to 1")
     CHECK(materials.contains("fog"));
 }
 
+TEST_CASE("A powder's friction is from 0 to 1")
+{
+    // Design 0034, D4.
+    mote::Materials materials;
+    for (const float friction : { -0.1f, 1.5f, std::numeric_limits<float>::quiet_NaN() }) {
+        CHECK_THROWS_AS(
+                materials.add(
+                        { .name = "gravel", .state = mote::State::powder, .friction = friction }),
+                std::invalid_argument);
+    }
+    materials.add({ .name = "gravel", .state = mote::State::powder, .friction = 0.4f });
+    CHECK(materials.contains("gravel"));
+}
+
 TEST_CASE("A flame needs two colours or more, finite and not negative, and a lifetime")
 {
     // Design 0027, D6.

@@ -166,18 +166,11 @@ void World::Impl::step_grid()
         chunk.current = chunk.next;
         chunk.next = detail::Rect{ };
     }
-    // The checkerboard's four passes (D5), on one thread for now.
-    for (int pass = 0; pass < 4; ++pass) {
-        for (int cy = pass / 2; cy < chunks_y; cy += 2) {
-            for (int cx = pass % 2; cx < chunks_x; cx += 2) {
-                detail::Chunk &chunk = chunks[static_cast<std::size_t>(cy * chunks_x + cx)];
-                if (chunk.current.empty())
-                    continue;
-                ++awake;
-                visit(chunk);
-            }
-        }
-    }
+    // Design 0033: what falls moves first, for the whole world, then what rises (D2).
+    for (const detail::Chunk &chunk : chunks)
+        awake += chunk.current.empty() ? 0 : 1;
+    sweep(false);
+    sweep(true);
     for (detail::Chunk &chunk : chunks) {
         for (const int i : chunk.moved) {
             cells[static_cast<std::size_t>(i)].flags &=
@@ -187,26 +180,42 @@ void World::Impl::step_grid()
     }
 }
 
-void World::Impl::visit(detail::Chunk &chunk)
+/// One of the tick's two sweeps (design 0033, D2): what falls from the bottom chunk row
+/// up, or the gases from the top chunk row down. Within a chunk row, each row of cells
+/// across the whole world, bottom row first for what falls (it moves into space already
+/// settled) and top row first for gases (a gas finds the cell above it already gone,
+/// design 0022, D3), so the world is swept as one chunk would be (design 0034, D1). A
+/// cell is visited if it is in its chunk's dirty rectangle.
+void World::Impl::sweep(bool gases)
 {
-    const detail::Rect r = chunk.current;
-    // The direction along a row alternates by row and tick (design 0003, D3).
-    const auto row = [&](int y, bool gases) {
-        if (((static_cast<std::uint64_t>(y) + tick) & 1U) == 0) {
+    for (int i = 0; i < chunks_y; ++i) {
+        const int cy = gases ? i : chunks_y - 1 - i;
+        for (int k = 0; k < World::chunk_size; ++k) {
+            const int y = cy * World::chunk_size + (gases ? k : World::chunk_size - 1 - k);
+            sweep_row(y, cy, gases);
+        }
+    }
+}
+
+/// One row of cells across the world, in the direction that alternates by row and tick
+/// (design 0003, D3), visiting the part of it in each chunk's dirty rectangle.
+void World::Impl::sweep_row(int y, int cy, bool gases)
+{
+    const bool rightwards = ((static_cast<std::uint64_t>(y) + tick) & 1U) == 0;
+    for (int j = 0; j < chunks_x; ++j) {
+        const int cx = rightwards ? j : chunks_x - 1 - j;
+        detail::Chunk &chunk = chunks[static_cast<std::size_t>(cy * chunks_x + cx)];
+        const detail::Rect r = chunk.current;
+        if (r.empty() || y < r.y0 || y > r.y1)
+            continue;
+        if (rightwards) {
             for (int x = r.x0; x <= r.x1; ++x)
                 update(x, y, chunk, gases);
         } else {
             for (int x = r.x1; x >= r.x0; --x)
                 update(x, y, chunk, gases);
         }
-    };
-    // What falls goes bottom row first, so it moves into space already settled; then the
-    // gases top row first, so a gas finds the cell above it already gone (design 0022,
-    // D3).
-    for (int y = r.y1; y >= r.y0; --y)
-        row(y, false);
-    for (int y = r.y0; y <= r.y1; ++y)
-        row(y, true);
+    }
 }
 
 void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
@@ -238,7 +247,9 @@ void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
         fall(x, y, chunk) || slide(x, y, chunk);
         return;
     case State::liquid:
-        fall(x, y, chunk) || slide(x, y, chunk) || flow(x, y, def.spread, chunk);
+        // It runs sideways before it slides, so on a slope it runs rather than stepping
+        // down as a powder does (design 0034, D3).
+        fall(x, y, chunk) || flow(x, y, def.spread, chunk) || slide(x, y, chunk);
         return;
     case State::gas:
         rise(x, y, chunk) || spread(x, y, def.spread, chunk);
@@ -288,12 +299,16 @@ bool World::Impl::react(int x, int y, detail::Chunk &chunk)
     return false;
 }
 
-/// Straight down, gathering speed, through what is lighter.
+/// Straight down, gathering speed, through what is lighter. Past a speed of 2 it falls up
+/// to 2 cells short of it, by a draw, so cells that start together drift apart rather
+/// than falling in layers (design 0034, D2).
 bool World::Impl::fall(int x, int y, detail::Chunk &chunk)
 {
     detail::Cell &cell = at(x, y);
     const MaterialId material = cell.material;
-    const int reach = std::min(max_fall, 1 + std::max(0, static_cast<int>(cell.vy)));
+    int reach = std::min(max_fall, 1 + std::max(0, static_cast<int>(cell.vy)));
+    if (reach > 2)
+        reach -= static_cast<int>(draw(x, y, Purpose::fall_short) % 3U);
     int last = 0;
     for (int k = 1; k <= reach; ++k) {
         if (!inside(x, y + k) || !compiled.sinks_into(material, at(x, y + k).material))
@@ -312,21 +327,37 @@ bool World::Impl::fall(int x, int y, detail::Chunk &chunk)
     return true;
 }
 
-/// Down and to one side, the side from the draw.
+/// Down and to one side, the side from the draw. A powder may hold instead, by its
+/// `friction`, and stays awake to slide later; and where it has room, it may go two cells
+/// sideways at even odds, which loosens a heap's face (design 0034, D4).
 bool World::Impl::slide(int x, int y, detail::Chunk &chunk)
 {
     const MaterialId material = at(x, y).material;
+    const MaterialDef &def = compiled.def(material);
+    const auto open = [&](int tx, int ty) {
+        return inside(tx, ty) && compiled.sinks_into(material, at(tx, ty).material);
+    };
     const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
-    for (const int side : { first, -first }) {
-        if (inside(x + side, y + 1)
-            && compiled.sinks_into(material, at(x + side, y + 1).material)) {
-            swap(x, y, x + side, y + 1, chunk);
-            restless(x + side, y + 1, side);
-            left_by_liquid(x, y, material);
-            return true;
-        }
+    int side = first;
+    if (!open(x + side, y + 1)) {
+        side = -first;
+        if (!open(x + side, y + 1))
+            return false;
     }
-    return false;
+    int across = 1;
+    if (def.state == State::powder) {
+        if (def.friction > 0 && detail::unit(draw(x, y, Purpose::friction)) < def.friction) {
+            wake(x, y);
+            return false;
+        }
+        if ((draw(x, y, Purpose::long_slide) & 1U) != 0 && open(x + side, y)
+            && open(x + 2 * side, y + 1))
+            across = 2;
+    }
+    swap(x, y, x + across * side, y + 1, chunk);
+    restless(x + across * side, y + 1, side);
+    left_by_liquid(x, y, material);
+    return true;
 }
 
 /// Up, then up and to one side, through what is heavier.
@@ -406,7 +437,9 @@ int World::Impl::heading(int x, int y) const noexcept
 /// Looking one way from (x, y), through gases it may displace: how far a liquid can go
 /// this tick, and the nearest place it can then fall, up to `liquid_search` cells off,
 /// past `distance` only along a surface of its own liquid (design 0028, D4 and
-/// implementation notes).
+/// implementation notes). Where that place is within `distance`, it goes on over it while
+/// it could still fall, as down a slope, up to `distance`, and falls from the last such
+/// place (design 0034, D3). Not over a dip, or it would cross it and come back for ever.
 World::Impl::Reach World::Impl::reach(int x, int y, int side, int distance) const noexcept
 {
     const MaterialId material = at(x, y).material;
@@ -417,10 +450,14 @@ World::Impl::Reach World::Impl::reach(int x, int y, int side, int distance) cons
             break;
         if (k <= distance)
             r.last = k;
-        if (inside(tx, y + 1) && compiled.sinks_into(material, at(tx, y + 1).material)) {
+        const bool falls =
+                inside(tx, y + 1) && compiled.sinks_into(material, at(tx, y + 1).material);
+        if (r.drop > 0 && !falls)
+            break; // past the place it can fall: it goes no further than that runs
+        if (falls)
             r.drop = std::min(k, distance);
+        if (r.drop > 0 && k >= distance)
             break;
-        }
         if (k > distance && (!inside(tx, y + 1) || at(tx, y + 1).material != material))
             break;
     }
@@ -449,8 +486,9 @@ void World::Impl::left_by_liquid(int x, int y, MaterialId left) noexcept
 }
 
 /// A liquid's sideways move (design 0028): up to `distance` cells, into gases it may
-/// displace. Towards the nearest place on either side where it can then fall (reach()),
-/// the side it last went looked at first (D4); else, while it is restless, as far as it
+/// displace. Towards the nearest place on either side where it can then fall, and on
+/// over it as far as it can (reach(); design 0034, D3), the side it last went looked at
+/// first (D4); else, while it is restless, as far as it
 /// can the way it last went, turning only where that side is blocked, which spends one of
 /// its moves (D1, D2); else not at all, so it rests.
 bool World::Impl::flow(int x, int y, int distance, detail::Chunk &chunk)

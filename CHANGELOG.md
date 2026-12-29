@@ -248,8 +248,14 @@ What changed in each release of Mote. The design documents in
   Sonde object `sim_stats` has a method `step {ticks}`, which runs that many ticks in one
   call. A fresh run started paused and stepped to a tick draws the same shot each time.
 
+- `MaterialDef::friction`: the chance a tick that a powder which could slide holds
+  instead, 0 by default and 0.1 for the standard sand; a column of Sonde's material
+  table ([design 0034](docs/design/0034-falling-and-spreading.md), D4).
+
 ### Changed
 
+- The standard liquids spread three times as far a tick: water 15, oil 9, acid 12
+  ([design 0034](docs/design/0034-falling-and-spreading.md), D3).
 - Liquids and gases are drawn as a medium ([design
   0031](docs/design/0031-liquids-and-gases-drawn-as-a-medium.md)): `MaterialDef::covering`,
   from 0 to 1, draws a translucent layer of the material's mean colour, smoothed, over its
@@ -383,6 +389,22 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A chunk's edge showed ([designs 0033](docs/design/0033-the-order-of-the-chunks.md) and
+  [0034](docs/design/0034-falling-and-spreading.md)). Water poured in one place piled up
+  into a mesa whose walls were the edges of its 64×64 chunk, and falling sand broke into
+  stepped bars below the edge between two chunk rows. The tick now moves what falls
+  for the whole world first, from the bottom chunk row up, then gases from the top down,
+  and sweeps each row of cells across the whole world, as one chunk is swept. A world
+  plays out differently from the same seed than before.
+- What falls came down in layers 8 rows apart, a ladder of U shapes under a pour: all
+  falling cells gained speed in step. A falling cell now falls up to 2 cells short of
+  its speed, by chance, so a pour falls as a stream ([design
+  0034](docs/design/0034-falling-and-spreading.md), D2).
+- Liquids heaped as sand does when poured, because on a slope they slid a cell a tick.
+  A liquid now runs sideways before it slides, on over the place it can fall while it
+  still could, as down a slope, so a poured liquid runs out flat (D3).
+- A heap of sand had bars down its sides, rows of grains sliding off it in step. A
+  powder now has a friction, and slides two cells where there is room (D4).
 - Water under oil rested in heaps at 45°, as sand does, and never levelled out: a liquid
   spread sideways only into gases, though design 0003 says into lighter liquids too, and
   oil filling the place water left didn't wake the water resting beside it. Both are
