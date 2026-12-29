@@ -26,6 +26,9 @@ changelog and the design documents keep it.
   0035](design/0035-fire-water-oil-and-steam.md)). Done: "Implement design 0035: fire,
   water, oil and steam" (2026-12-29). Drawing a gas as a cloud rather than as cells, so
   steam and smoke don't read as specks, is for a design of its own.
+- Gases drawn as clouds: each gas cell's covering blurred on the GPU and shaped into a
+  cloud with a soft edge, over open cells only, with the gas's own cells drawn as air
+  ([design 0036](design/0036-gases-drawn-as-clouds.md)). Accepted; next to implement.
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design
@@ -89,6 +92,14 @@ changelog and the design documents keep it.
 
 ## Next
 
+- Bodies that catch fire in water are thrown about. Found by the maintainer in the
+  showcase's Water and oil bay, on 2026-12-29, after design 0035: burning oil dropped
+  into the bay looks right at first, but when the floating wooden box and ball catch
+  fire, they are pushed violently down into the water, and in one run one was thrown a
+  long way up into the air. Not looked into yet. Where to start: a body's wooden cells
+  become embers, which stay the body's, and embers become smoke, a cell the body loses
+  (design 0005, D8); how the body's shape, mass and buoyancy change as it loses cells
+  and as fire and smoke appear in and round it.
 
 ## Later
 

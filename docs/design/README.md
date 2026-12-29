@@ -46,3 +46,4 @@ new one that updates or supersedes it.
 | [0033](0033-the-order-of-the-chunks.md) | The order of the chunks | Implemented | 2026-12-29 |
 | [0034](0034-falling-and-spreading.md) | Falling and spreading | Implemented | 2026-12-29 |
 | [0035](0035-fire-water-oil-and-steam.md) | Fire, water, oil and steam | Implemented | 2026-12-29 |
+| [0036](0036-gases-drawn-as-clouds.md) | Gases drawn as clouds | Accepted | |
