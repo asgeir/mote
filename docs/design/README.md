@@ -54,3 +54,4 @@ new one that updates or supersedes it.
 | [0041](0041-an-effects-editor.md) | An effects editor | Implemented | 2026-12-29 |
 | [0042](0042-a-background-layer.md) | A background layer | Implemented | 2026-12-29 |
 | [0043](0043-animated-characters.md) | Animated characters | Implemented | 2026-12-29 |
+| [0044](0044-sound.md) | Sound | Accepted | |
