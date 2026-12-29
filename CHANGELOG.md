@@ -444,6 +444,10 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A check step that timed out could end `tools/check.py` with a `PermissionError`
+  traceback, not the timeout's message: on macOS, `os.killpg` refused to signal what was
+  left of the step's process group. The step is now ended all the same, and the message
+  says that some of what it started refused the signal and may still be running.
 - A body that lost cells while spinning was thrown: each piece of a rebuilt body was
   given its centre's velocity as its grid corner's, and Box2D added the spin times the
   distance between them. A burning box in the showcase's Water and oil bay was driven to

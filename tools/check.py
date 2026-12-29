@@ -104,24 +104,39 @@ def step_environment(extra, keep_git_env=False):
 def kill_tree(process):
     """Ends @p process and everything it started. On POSIX it leads a process group of its
     own (execute() starts it so), which is asked to end, then killed; what is left of the
-    group after the leader exits, such as a server a test started, is killed too."""
+    group after the leader exits, such as a server a test started, is killed too. False if
+    some of the group couldn't be signalled, and may still be running."""
     if os.name == "nt":
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
         process.wait()
-        return
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
-    try:
-        process.wait(5)
-    except subprocess.TimeoutExpired:
-        pass
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+        return True
+    def signal_group(number):
+        """Signals the group: "sent", "gone" if nothing is left of it, or "refused" if some of
+        it can't be signalled, such as a process that changed its user, or one a sandbox
+        keeps from us."""
+        try:
+            os.killpg(process.pid, number)
+        except ProcessLookupError:
+            return "gone"
+        except PermissionError:
+            return "refused"
+        return "sent"
+
+    sent = signal_group(signal.SIGTERM)
+    if sent == "sent":
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            pass
+        sent = signal_group(signal.SIGKILL)
+    if sent == "refused":
+        # The leader is our own child, which can always be killed: or the wait would hang.
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
     process.wait()
+    return sent != "refused"
 
 
 def execute(command, env, timeout, stdin=None):
@@ -138,9 +153,11 @@ def execute(command, env, timeout, stdin=None):
     try:
         process.communicate(stdin, timeout=timeout)
     except subprocess.TimeoutExpired:
-        kill_tree(process)
-        print(f"    timed out after {timeout} s, and was ended with everything it started. If it "
-              "needs longer, give the step a larger `timeout` in tools/checks.toml", flush=True)
+        ended = ("was ended with everything it started" if kill_tree(process)
+                 else "was ended, but some of what it started refused the signal, and may still "
+                      "be running")
+        print(f"    timed out after {timeout} s, and {ended}. If it needs longer, give the step a "
+              "larger `timeout` in tools/checks.toml", flush=True)
         return False
     except KeyboardInterrupt:
         kill_tree(process)
