@@ -209,6 +209,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     World &world = simulation.world();
     Scripts &scripts = SimulationAccess::scripts(simulation);
     LoopState state;
+    state.paused = config.paused;
     state.step = [&] {
         simulation.step();
         game.on_tick(world);

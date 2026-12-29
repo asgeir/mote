@@ -51,6 +51,9 @@ struct RunConfig
     std::uint64_t seed = 1;
     /// Stop after this many frames; 0 runs until the window closes. For scripted runs.
     std::uint64_t frame_limit = 0;
+    /// Start with the loop paused, so that nothing has ticked when Sonde attaches: the
+    /// ticks are then stepped through Sonde's sim_stats (design 0032, D5).
+    bool paused = false;
     /// The folder of the game's Lua scripts, whose main.lua is run first (design 0006).
     /// Empty: no scripts.
     std::filesystem::path scripts = { };

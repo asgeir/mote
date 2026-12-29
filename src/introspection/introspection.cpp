@@ -145,6 +145,9 @@ MaterialId material_argument(const World &world, const Sonde::Values &arguments)
     return world.materials().id(*name);
 }
 
+/// The most ticks sim_stats's step runs in one call: an hour at 60 a second.
+constexpr int max_steps = 60 * 60 * 60;
+
 Sonde::PortObject sim_stats(World &world, LoopState &state)
 {
     Sonde::PortObject object{ "mote::SimStats", "sim_stats", [&world, &state] {
@@ -185,6 +188,17 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
     object.methods.push_back({ "step_once", { }, [&world, &state](const Sonde::Values &) {
                                   state.paused = true;
                                   state.step();
+                                  return Sonde::Value(world.tick());
+                              } });
+    // Many ticks in one call, for a shot taken at a given tick (design 0032, D5).
+    object.methods.push_back({ "step", { "ticks" }, [&world, &state](const Sonde::Values &a) {
+                                  const int ticks = int_argument(a, "ticks");
+                                  if (ticks < 1 || ticks > max_steps)
+                                      throw std::invalid_argument("\"ticks\" must be from 1 to "
+                                                                  + std::to_string(max_steps));
+                                  state.paused = true;
+                                  for (int i = 0; i < ticks; ++i)
+                                      state.step();
                                   return Sonde::Value(world.tick());
                               } });
     return object;
@@ -879,8 +893,9 @@ Introspection::Introspection(std::string name, std::string version)
             "A game built on the Mote engine. The game loop is the port \"game-loop\", which "
             "runs agents' requests once a frame, before the frame's ticks. sim_stats has the "
             "tick, whether the loop is paused, and whether the chunks' rectangles and the "
-            "bodies' shapes are drawn (all three writable), and a method step_once, which pauses "
-            "and runs one tick. world_debug's methods spawn and carve circles of a material "
+            "bodies' shapes are drawn (all three writable), and the methods step_once, which "
+            "pauses and runs one tick, and step {ticks}, which pauses and runs that many. "
+            "world_debug's methods spawn and carve circles of a material "
             "and read the world, and its value saved lists the worlds the scripts saved, with "
             "their sizes; spawn_box and spawn_ball make rigid bodies of a solid "
             "material and return their ids, and push_body gives one an impulse; its table "

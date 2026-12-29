@@ -12,6 +12,28 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-29: A game's C++ can't hand its scripts a setting.** The sandbox's
+  `--scene showcase` is parsed in C++, but the scene is built in Lua, and nothing in
+  `mote::Game` or `RunConfig` reaches the scripts: no call into Lua, and no value they can
+  read. The workaround is a scripts folder of its own for the showcase, chosen by the
+  flag, so changing scene means starting again (design 0032). A fix: `RunConfig::args`, a
+  table of strings the scripts read as a global `args`.
+
+- **2026-12-29: Sonde: `sonde start` can't pass arguments to the program.** The showcase
+  needs `--scene showcase`, and a repeatable shot needs `--paused` too (design 0032);
+  `sonde start --help` offers only `--no-build`. The workaround is an app of its own in
+  `.sonde/config.json`, `showcase`, that always starts paused, so looking at it by eye
+  takes an `object_set` of `sim_stats.paused` first. A fix: `sonde start -- ARGS...`,
+  appended to the app's `run`.
+- **2026-12-29: Sonde: a call that outlasts the 5 second wait is reported as failed, but
+  goes on.** `sonde --app showcase call object_invoke
+  '{"object":"sim_stats","method":"step","args":{"ticks":600}}'` in the `dev` build
+  answered "request started on thread game-loop but hasn't finished within 5.0 s", yet
+  the ticks ran: the tick was 600 a few seconds later, and the next calls waited behind
+  it. `sonde call` has no option to wait longer. The workaround is calls of 100 ticks. A
+  fix: a `--timeout` for `sonde call`, or a tool's own longer wait for a method that
+  says it is slow.
+
 - **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
   design 0031 in the roguelike, the pool was out of the player's view, so it was drawn
   dimmed and couldn't be judged. `sonde --app roguelike call object_set
