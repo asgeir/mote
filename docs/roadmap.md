@@ -134,7 +134,11 @@ changelog and the design documents keep it.
 
 ## Next
 
-Nothing yet: the next is picked from Later.
+- **Input as actions:** a game names its actions (walk, jump, swing) and binds keys,
+  mouse buttons and a gamepad's buttons, sticks and triggers to them; scripts read them
+  at the start of each tick, and the bindings change while the game runs. Saving them,
+  and a screen to change them, wait for saving to disk and a game's own interface
+  ([design 0045](design/0045-input-as-actions.md), accepted).
 
 ## Later
 
@@ -168,9 +172,6 @@ Each needs a design document of its own.
   go on later. `world.save` keeps a world in memory only, through a reload but not past
   quitting ([design 0016](design/0016-the-game-loop.md)). The scripts' `keep` table, and
   settings such as the volume and the keys, go in it too, or beside it.
-- **Input as actions:** a game names its actions (walk, jump, swing), binds keys, mouse
-  buttons and gamepad buttons and sticks to them, and lets the player change the
-  bindings. Scripts now get SDL's raw key and mouse events, and no gamepad.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
