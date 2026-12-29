@@ -15,14 +15,15 @@ struct Simulation::Impl
          std::filesystem::path folder)
         : world(materials, chunks_x, chunks_y, seed),
           sound(folder, seed),
-          scripts(world, camera, sound, std::move(folder))
+          scripts(world, camera, sound, input, std::move(folder))
     {
     }
 
     World world;
     Camera camera; ///< Design 0019, D4.
     Sound sound; ///< Design 0044: in memory, until run() opens a device.
-    Scripts scripts; ///< After the world, the camera and the sound, which it holds.
+    Input input; ///< Design 0045.
+    Scripts scripts; ///< After what it holds: the world, the camera, the sound and the input.
 };
 
 struct SimulationAccess

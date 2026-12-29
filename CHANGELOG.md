@@ -7,6 +7,23 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Input as actions ([design 0045](docs/design/0045-input-as-actions.md)): the global
+  `input` names what the player can do. `input.define({ walk = { axis = true, bind =
+  { "key:A-", "key:D", "pad:left_x" } }, jump = { bind = { "key:Space", "pad:south" }
+  } })` binds keys, mouse buttons and a gamepad's buttons, sticks and triggers, each
+  action with a `dead_zone` (0.2). Scripts read `input.down`, `pressed`, `released` and
+  `value` in `on_tick`: each tick takes the input first, and a press is seen by exactly
+  one tick. `input.bind` changes an action's bindings while the game runs, and
+  `input.listen()` gives the next control pressed, as a binding. Every gamepad
+  connected drives the actions; SDL's `gamecontrollerdb.txt` in the scripts folder adds
+  mappings, and `input.pads()` lists them. In C++, `Simulation::input()` is the same,
+  and tests hand it keys and buttons with `key`, `mouse`, `pad_button` and `pad_axis`.
+- Sonde: an `input` object, with a row for each action, the pads connected, and
+  methods `press(action, ticks)` and `push(action, value, ticks)` that hold an action
+  as a gamepad would.
+- The roguelike plays with a gamepad: the left stick or the d-pad walks, south jumps,
+  west swings, the right trigger throws, north uses, east picks up, the shoulders choose
+  a slot, and the right stick aims.
 - Sound ([design 0044](docs/design/0044-sound.md)): what the player hears, mixed by
   SDL3_mixer. The global `sound` plays effects with `sound.play(name, opts)`, from a
   file `sounds/NAME.ogg` or `.wav`, or a definition `sounds/NAME.lua` that picks among
@@ -369,6 +386,8 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The roguelike reads actions, not key events: its keys are as they were, and M,
+  which shows the minds, is still a key in `on_event`.
 - Mote needs Sonde 1.30.2 in the `dev` preset. Sonde's `input_text` now reaches the
   game, as SDL text events, so an agent can type into the effects editor's name field
   ([design 0007](docs/design/0007-input-from-sonde.md), D4); and Dear ImGui is given
@@ -558,6 +577,9 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A key let go while a panel had the keyboard, as after clicking into the effects
+  editor's name field with a key held, never reached the scripts' `on_event`, so a game
+  went on as if it were held. A release now always comes.
 - A cell in flight that landed where the grid had filled its cell, buried in a heap that
   had fallen over it, was lost when there was no free cell within 8. It now goes to the
   first air above it through powders and liquids, or failing that the nearest air

@@ -8,6 +8,12 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Input as actions: a game names its actions (walk, jump, swing) and binds keys, mouse
+  buttons and a gamepad's buttons, sticks and triggers to them; scripts read them at
+  the start of each tick, and the bindings change while the game runs. Saving them, and
+  a screen to change them, wait for saving to disk and a game's own interface ([design
+  0045](design/0045-input-as-actions.md)). Done: "Implement design 0045: input as
+  actions" (2026-12-29).
 - Sound: what the player hears, effects and music on buses whose volume and low-pass
   the game eases, so combat music starts with a fight and the world is muffled under
   water, with room for music that changes on the beat and in layers ([design
@@ -133,12 +139,6 @@ changelog and the design documents keep it.
   0009](design/0009-stains-weapons-and-potions.md)).
 
 ## Next
-
-- **Input as actions:** a game names its actions (walk, jump, swing) and binds keys,
-  mouse buttons and a gamepad's buttons, sticks and triggers to them; scripts read them
-  at the start of each tick, and the bindings change while the game runs. Saving them,
-  and a screen to change them, wait for saving to disk and a game's own interface
-  ([design 0045](design/0045-input-as-actions.md), accepted).
 
 ## Later
 

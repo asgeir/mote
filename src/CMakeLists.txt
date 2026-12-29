@@ -22,7 +22,9 @@ add_library(mote_engine STATIC
     introspection/introspection.cpp
     light/light.cpp
     loop/effects_editor.cpp
+    loop/input.cpp
     loop/run.cpp
+    loop/sdl_input.cpp
     loop/simulation.cpp
     render/camera.cpp
     render/gpu.cpp
@@ -32,6 +34,7 @@ add_library(mote_engine STATIC
     scripting/keep.cpp
     scripting/lua_camera.cpp
     scripting/lua_light.cpp
+    scripting/lua_input.cpp
     scripting/lua_sound.cpp
     scripting/lua_world.cpp
     scripting/scripts.cpp

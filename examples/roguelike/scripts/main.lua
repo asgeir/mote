@@ -42,6 +42,7 @@ local torches = require("torches")
 keep.game = keep.game or {}
 game = keep.game
 game.torches = game.torches or {} -- a game kept from before torches (design 0020)
+game.ignored = game.ignored or {} -- and from before actions (design 0045)
 
 local player = {
     material = "flesh",
@@ -52,20 +53,35 @@ local player = {
 }
 creatures.player = player
 
-local left = { A = true, Left = true }
-local right = { D = true, Right = true }
-local up = { Space = true, W = true, Up = true }
-local picks = {}
+-- What the player can do (design 0045), by keyboard and mouse or by a gamepad. The keys
+-- are those the game had before actions; a pad's buttons are named by place: south is
+-- Xbox's A and PlayStation's cross.
+local actions = {
+    walk = { axis = true, bind = { "key:A-", "key:D", "key:Left-", "key:Right", "pad:left_x",
+                                   "pad:dpad_left-", "pad:dpad_right" } },
+    jump = { bind = { "key:Space", "key:W", "key:Up", "pad:south" } },
+    climb = { bind = { "key:W", "key:Up", "pad:left_y-" }, dead_zone = 0.5 }, -- the way up
+    dive = { bind = { "key:S", "key:Down", "pad:left_y+" }, dead_zone = 0.5 }, -- and stairs
+    swing = { bind = { "key:F", "pad:west" } },
+    throw = { bind = { "key:Q", "pad:right_trigger" }, dead_zone = 0.5 },
+    use = { bind = { "key:E", "pad:north" } },
+    pick_up = { bind = { "key:G", "pad:east" } },
+    talk = { bind = { "key:T", "pad:dpad_up" } },
+    next = { bind = { "pad:right_shoulder" } },
+    previous = { bind = { "pad:left_shoulder" } },
+    restart = { bind = { "key:R", "pad:start" } },
+    aim_x = { axis = true, bind = { "pad:right_x" }, dead_zone = 0.3 },
+    aim_y = { axis = true, bind = { "pad:right_y" }, dead_zone = 0.3 },
+}
 for slot = 1, items.slots do
-    picks[tostring(slot)] = slot
+    actions["slot_" .. slot] = { bind = { "key:" .. slot } }
 end
-local down = { Down = true, S = true }
-local climb = { Up = true, W = true }
+input.define(actions)
 
 -- What isn't in the world: health, stains, the pack, input. The pack starts with a
 -- labelled potion of each of the first kinds (design 0012, D7).
 local function fresh()
-    game.held = {}
+    game.ignored = {} -- actions held from one floor to the next, ignored until let go
     game.health = 100
     game.stains = stains.new()
     game.pack = {}
@@ -208,9 +224,13 @@ function on_reload()
     print("roguelike reloaded at tick " .. world.tick() .. ", health " .. game.health)
 end
 
--- Toward the pointer, or ahead, as an angle (y downwards).
+-- Where the right stick points, toward the pointer, or ahead, as an angle (y downwards).
 local function aim()
     local me = world.character(game.player)
+    local x, y = input.value("aim_x"), input.value("aim_y")
+    if x ~= 0 or y ~= 0 then
+        return math.atan2(y, x)
+    end
     if game.pointer and me then
         return math.atan2(game.pointer.y - me.y, game.pointer.x - me.x)
     end
@@ -394,47 +414,74 @@ local function at_way_up()
     return stands_in(game.up_at)
 end
 
+-- The pointer aims, and M shows the minds: a key for debugging, not an action.
 function on_event(e)
     if e.type == "mouse_move" or e.type == "mouse_down" then
         game.pointer = { x = e.x, y = e.y }
-    elseif e.type == "key_down" then
-        game.held[e.key] = true
-        if e.key == "R" and (not alive() or game.won) then
-            world.clear()
-            on_start()
-            return
-        end
-        if not alive() then
-            return
-        end
-        if e.key == "M" then
-            game.show_minds = not game.show_minds
-        elseif e.key == "T" then
-            game.message = people.talk(game)
-        elseif e.key == "F" then
-            -- The swing's cut starts on its "hit" frame (on_animation).
-            if not game.swing or game.swing.tick >= sword.ticks then
-                game.aim = aim()
-                world.animate(game.player, "attack")
-            end
-        elseif picks[e.key] then
-            game.chosen = picks[e.key]
-        elseif e.key == "G" then
-            game.message = items.pick_up(game, game.player)
-        elseif e.key == "Q" then
-            throw()
-        elseif e.key == "E" then
-            use()
-        elseif down[e.key] and at_stairs() then
-            game.held[e.key] = nil -- or they would dive on arrival
-            go(game.depth + 1)
-        elseif climb[e.key] and at_way_up() then
-            game.held[e.key] = nil -- or they would jump on arrival
-            go(game.depth - 1)
-        end
-    elseif e.type == "key_up" then
-        game.held[e.key] = nil
+    elseif e.type == "key_down" and e.key == "M" then
+        game.show_minds = not game.show_minds
     end
+end
+
+-- Whether an action is down and wasn't held from the floor before.
+local function held(name)
+    if game.ignored[name] then
+        game.ignored[name] = input.down(name) or nil
+        return false
+    end
+    return input.down(name)
+end
+
+-- The player's actions at the start of a tick (design 0045, D4). False if the tick should
+-- go no further: the run was started again, or the player went to another floor.
+local function act()
+    if input.pressed("restart") and (not alive() or game.won) then
+        world.clear()
+        on_start()
+        return false
+    end
+    if not alive() then
+        return true
+    end
+    if input.pressed("talk") then
+        game.message = people.talk(game)
+    end
+    if input.pressed("swing") then
+        -- The swing's cut starts on its "hit" frame (on_animation).
+        if not game.swing or game.swing.tick >= sword.ticks then
+            game.aim = aim()
+            world.animate(game.player, "attack")
+        end
+    end
+    for slot = 1, items.slots do
+        if input.pressed("slot_" .. slot) then
+            game.chosen = slot
+        end
+    end
+    if input.pressed("next") then
+        game.chosen = game.chosen % items.slots + 1
+    elseif input.pressed("previous") then
+        game.chosen = (game.chosen - 2) % items.slots + 1
+    end
+    if input.pressed("pick_up") then
+        game.message = items.pick_up(game, game.player)
+    end
+    if input.pressed("throw") then
+        throw()
+    end
+    if input.pressed("use") then
+        use()
+    end
+    if input.pressed("dive") and at_stairs() then
+        game.ignored.dive = true -- or they would dive on arrival
+        go(game.depth + 1)
+        return false
+    elseif input.pressed("climb") and at_way_up() then
+        game.ignored.jump, game.ignored.climb = true, true -- or they would jump on arrival
+        go(game.depth - 1)
+        return false
+    end
+    return true
 end
 
 function on_hit(e)
@@ -498,16 +545,10 @@ local function hear(me)
     end
 end
 
-local function any(keys)
-    for key in pairs(keys) do
-        if game.held[key] then
-            return true
-        end
-    end
-    return false
-end
-
 function on_tick()
+    if not act() then
+        return
+    end
     if game.depth ~= 0 then
         floor.tick(game.floor)
     end
@@ -544,12 +585,13 @@ function on_tick()
         end
     end
 
-    local throttle = (any(right) and 1 or 0) - (any(left) and 1 or 0)
+    -- A stick walks as far as it is pushed; a key, at full speed.
+    local throttle = input.value("walk")
     if throttle ~= 0 then
-        game.facing = throttle
+        game.facing = throttle > 0 and 1 or -1
     end
     -- Down dives, held, away from the stairs (design 0014, D2); in the air it does nothing.
-    world.steer(game.player, throttle, any(up), any(down) and not at_stairs())
+    world.steer(game.player, throttle, held("jump"), held("dive") and not at_stairs())
     -- The sword hurts a creature once a swing (design 0013, D5), and it holds a grudge
     -- (design 0018, D9).
     for _, id in ipairs(sword.update(game.swing, game.player)) do

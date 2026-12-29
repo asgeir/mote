@@ -258,6 +258,47 @@ and its properties:
   playing = 1
 ```
 
+Input ([design 0045](../design/0045-input-as-actions.md)): the `input` object's rows are
+the game's actions, with their bindings, whether each is down and its value, and its
+`pads` names the gamepads connected. Sonde's own input tools send keys and the mouse but
+not a gamepad, so `press(action, ticks)` holds a button action down, and `push(action,
+value, ticks)` an axis at a value, for that many ticks, as a gamepad would. Just after
+the roguelike started, walking at half speed:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"input","method":"push","args":{"action":"walk","value":0.5,"ticks":30}}'
+sonde --app roguelike call model_read '{"object":"input","rows":5,"compact":true,"find":"walk"}'
+```
+
+```text
+Invoked push -> true
+@0x899217640 mote::Input#input: read on its thread, from its port: 23 row(s) x 5 column(s).
+{
+    "columnCount": 5,
+    "headers": [
+        "name",
+        "kind",
+        "bindings",
+        "down",
+        "value"
+    ],
+    "more": false,
+    "rowCount": 23,
+    "rows": [
+        {
+            "cells": [
+                "walk",
+                "axis",
+                "key:A- key:D key:Left- key:Right pad:left_x pad:dpad_left- pad:dpad_right",
+                "yes",
+                "0.50"
+            ],
+            "row": 22
+        }
+    ]
+}
+```
+
 The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
 `back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,
 material)` paints it and `coat_back(x, y, coating, amount)` coats it. On a dungeon floor

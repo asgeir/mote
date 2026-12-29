@@ -12,6 +12,18 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
+  actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and
+  triggers as well as keys. Sonde's `InputEvent` has the kinds Move, Press, Release,
+  Wheel, KeyDown, KeyUp and Text, so `input_keys` and `input_click` reach the keyboard
+  and mouse bindings, but nothing drives `pad:south`, `pad:left_x` or a gamepad being
+  plugged in or out. Mote works around it with the `input` object's `press` and `push`
+  methods, which hold an action rather than a control: they show what the game does
+  with a gamepad's input, but not that SDL's gamepad events reach the actions. A fix in
+  Sonde: input kinds for a gamepad's buttons and axes, and for one added and removed,
+  which an embedding application turns into SDL's gamepad events as Mote's `push()`
+  does for keys.
+
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the

@@ -183,6 +183,7 @@ TEST_CASE("a reload keeps the player, their health and stains, and bottles in fl
     game.press("3");
     game.press("E"); // acid: hurt, and stained
     game.release("E");
+    game.run(1); // within one tick, two slots' order would be lost
     game.press("2");
     game.point(80, 300);
     game.press("Q"); // a bottle of oil, in flight

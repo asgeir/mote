@@ -41,6 +41,16 @@ const Sound &Simulation::sound() const noexcept
     return d->sound;
 }
 
+Input &Simulation::input() noexcept
+{
+    return d->input;
+}
+
+const Input &Simulation::input() const noexcept
+{
+    return d->input;
+}
+
 const World &Simulation::world() const noexcept
 {
     return d->world;
@@ -59,6 +69,7 @@ bool Simulation::reload(std::string *error)
 void Simulation::step()
 {
     MOTE_MARK("tick.start", d->world.tick() + 1);
+    d->input.take(); // design 0045, D4
     d->world.step(); // marks tick.grid_done, lift_done, box2d_done and stamp_done
     // A copy: on_hit may clear the world, and the hits with it (design 0009, D3).
     const std::vector<Hit> hits(d->world.hits().begin(), d->world.hits().end());
