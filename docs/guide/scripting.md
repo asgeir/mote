@@ -54,6 +54,7 @@ cells, from the top left; y grows downwards.
 | `world.tick()`, `world.seed()` | The tick, and the world's seed |
 | `world.material_at(x, y)` | The material's name there: `"air"` outside the world |
 | `world.count(x, y, radius, material)` | Cells of the material within the radius |
+| `world.count(material)` | Cells of the material in the whole world |
 | `world.spawn_circle(x, y, radius, material)` | Fills a circle |
 | `world.carve_circle(x, y, radius)` | Fills a circle with air, cutting bodies too |
 | `world.fill_rect(x0, y0, x1, y1, material)` | Fills a rectangle, corners included |

@@ -12,12 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-29: Lua's `world.count` counts only within a circle.** Checking burning oil in
-  the sandbox through Sonde, `return world.count("oil")` failed with "world.count: takes
-  4 arguments, not 1", though C++ has `World::count(MaterialId)` for the whole world. A
-  circle of radius 400 round the middle stood in for it. Fix: let `world.count(material)`
-  with one argument count the whole world, in `src/scripting/`, and list it in the
-  scripting guide's table.
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the
@@ -131,6 +125,16 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-29: Lua's `world.count` counts only within a circle.** Checking burning oil in
+  the sandbox through Sonde, `return world.count("oil")` failed with "world.count: takes
+  4 arguments, not 1", though C++ has `World::count(MaterialId)` for the whole world. A
+  circle of radius 400 round the middle stood in for it. Fix: let `world.count(material)`
+  with one argument count the whole world, in `src/scripting/`, and list it in the
+  scripting guide's table.
+  Fixed by "Let Lua's world.count count the whole world" (2026-12-29): through Sonde,
+  `return world.count("stone")` gives 9088 in the sandbox, as the circle of radius 400
+  does, and `world.count(1, 2, "stone")` fails with "world.count: takes 1 or 4
+  arguments, not 3".
 - **2026-12-28: Sonde: a surface for screenshots only still needs an input function.**
   Design 0019 shows the renderer's cell image as a surface, `render.cells`, so that
   `window_screenshot` can take it; nothing should click on it. `Sonde::Surface::input`

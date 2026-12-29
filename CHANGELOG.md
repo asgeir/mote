@@ -7,6 +7,9 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Lua's `world.count(material)`: with the material alone, `world.count` counts its cells
+  in the whole world, as C++'s `World::count(MaterialId)` does. With four arguments it
+  still counts within a circle.
 - `burning oil`, a standard material: oil that has caught, which floats on oil and burns
   at its surface, giving off flames ([design
   0035](docs/design/0035-fire-water-oil-and-steam.md), D3). The showcase's Burning bay
