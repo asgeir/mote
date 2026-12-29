@@ -6,6 +6,7 @@
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0031: liquids and gases drawn as a medium" (2026-12-28) |
+| **Updated by** | [0036](0036-gases-drawn-as-clouds.md) (D4: a gas's covering drawn as a cloud) |
 | **Updates** | [0023](0023-how-materials-look.md) (a material's look gains a covering) |
 | **Related** | [0015](0015-water-flows-round-bodies.md) (what a body displaces), [0026](0026-post-processing.md) (the composite and its passes), [0027](0027-fire-that-holds-together.md) (fire drawn as one body) |
 
