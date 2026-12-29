@@ -245,8 +245,8 @@ PlayOptions play_options(sol::this_state s, const sol::object &options_object)
 void bind_playing(sol::table &t, Sound &sound, const std::filesystem::path &folder)
 {
     t.set_function("play",
-                   [&sound, folder](sol::this_state s, const sol::object &name_object,
-                                    const sol::object &options_object) -> sol::variadic_results {
+                   [&sound, &folder](sol::this_state s, const sol::object &name_object,
+                                     const sol::object &options_object) -> sol::variadic_results {
                        const std::string name = text(s, name_object, "sound.play: the name");
                        ensure_sound(s, sound, folder, name);
                        const PlayOptions options = play_options(s, options_object);
@@ -272,7 +272,7 @@ void bind_playing(sol::table &t, Sound &sound, const std::filesystem::path &fold
                         static_cast<std::uint32_t>(number(s, id, "sound.move: the id", 0)),
                         Vec{ number(s, x, "sound.move: x", 0), number(s, y, "sound.move: y", 0) });
             });
-    t.set_function("load", [&sound, folder](sol::this_state s, const sol::object &names) {
+    t.set_function("load", [&sound, &folder](sol::this_state s, const sol::object &names) {
         std::vector<std::string> list;
         if (names.get_type() == sol::type::table) {
             const sol::table given_names = names.as<sol::table>();
@@ -295,8 +295,8 @@ void bind_playing(sol::table &t, Sound &sound, const std::filesystem::path &fold
 void bind_mix(sol::table &t, Sound &sound, const std::filesystem::path &folder)
 {
     t.set_function("music",
-                   [&sound, folder](sol::this_state s, const sol::object &name_object,
-                                    const sol::object &options_object) -> sol::variadic_results {
+                   [&sound, &folder](sol::this_state s, const sol::object &name_object,
+                                     const sol::object &options_object) -> sol::variadic_results {
                        std::string name;
                        if (given(name_object))
                            name = text(s, name_object, "sound.music: the name");
@@ -361,6 +361,7 @@ void bind_mix(sol::table &t, Sound &sound, const std::filesystem::path &folder)
 
 } // namespace
 
+/// `folder` must outlive the state: the functions keep a reference to it.
 void bind_sound(sol::state_view lua, Sound &sound, const std::filesystem::path &folder)
 {
     sol::table t = lua.create_named_table("sound");
