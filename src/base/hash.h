@@ -22,7 +22,8 @@ enum class Purpose : std::uint8_t {
     shimmer, ///< Whether the air over heat wavers, and which way (design 0026, D8).
     fall_short, ///< How far short of its speed a falling cell falls (design 0034, D2).
     friction, ///< Whether a powder that could slide holds (D4).
-    long_slide ///< Whether a sliding powder goes two cells sideways (D4).
+    long_slide, ///< Whether a sliding powder goes two cells sideways (D4).
+    ageing ///< Whether a cell's lifetime counts down this tick (design 0037, D2).
 };
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.

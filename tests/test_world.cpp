@@ -549,6 +549,98 @@ TEST_CASE("A puff of steam keeps together as it rises")
     CHECK(alone * 4 < cells);
 }
 
+TEST_CASE("Steam under a ceiling spreads into a layer, rather than heaping")
+{
+    // Design 0037, D1: it spreads only when it has no room above, as a liquid flows only
+    // when it can't fall. With no spread it piled up as a drift, upside down.
+    mote::World world = basin(4, 3);
+    const int ceiling = 40;
+    world.fill_rect(4, ceiling - 4, world.width() - 5, ceiling, id("stone"));
+    world.spawn_circle(128, 100, 12, id("steam"));
+    run(world, 300);
+    int wide = 0;
+    int deepest = 0;
+    for (int x = 4; x < world.width() - 4; ++x) {
+        if (world.material_at(x, ceiling + 1) != id("steam"))
+            continue;
+        ++wide;
+        int y = ceiling + 1;
+        while (y < world.height() && world.material_at(x, y) == id("steam"))
+            ++y;
+        deepest = std::max(deepest, y - ceiling - 1);
+    }
+    INFO(wide << " columns touch the ceiling; the deepest is " << deepest);
+    CHECK(wide > 6 * deepest);
+}
+
+TEST_CASE("A lifetime counts down by its material's ageing")
+{
+    // Design 0037, D2: 100 ticks of life, counted down a quarter of the ticks, lasts 400
+    // ticks on average; at 1, it would all be gone after 101.
+    mote::Materials materials;
+    materials.add({ .name = "stone", .state = mote::State::solid });
+    materials.add(
+            { .name = "slow", .state = mote::State::solid, .lifetime = 100, .ageing = 0.25f });
+    mote::World world(materials, 1, 1, 1);
+    const mote::MaterialId slow = materials.id("slow");
+    world.fill_rect(0, 0, 63, 63, slow);
+    run(world, 300);
+    const std::size_t left = world.count(slow);
+    run(world, 200);
+    const std::size_t later = world.count(slow);
+    INFO(left << " cells after 300 ticks, " << later << " after 500");
+    CHECK(left > 64 * 64 * 95 / 100);
+    CHECK(later < 64 * 64 * 5 / 100);
+}
+
+TEST_CASE("Two reactions with one neighbour each have their own chance")
+{
+    // A rarer reaction after a likelier one with the same neighbour never fired: they
+    // shared one draw (design 0037, implementation notes).
+    mote::Materials materials;
+    materials.add({ .name = "fuel", .state = mote::State::solid });
+    materials.add({ .name = "flame", .state = mote::State::solid });
+    materials.add({ .name = "fume", .state = mote::State::solid });
+    materials.add({ .material = "fuel",
+                    .neighbour = "air",
+                    .neighbour_becomes = "flame",
+                    .probability = 0.5f });
+    materials.add({ .material = "fuel",
+                    .neighbour = "air",
+                    .neighbour_becomes = "fume",
+                    .probability = 0.1f });
+    mote::World world(materials, 1, 1, 1);
+    for (int y = 1; y < 64; y += 4)
+        world.fill_rect(0, y, 63, y, materials.id("fuel"));
+    world.step();
+    const std::size_t flames = world.count(materials.id("flame"));
+    const std::size_t fumes = world.count(materials.id("fume"));
+    INFO(flames << " flames, " << fumes << " fumes");
+    // 1024 cells of fuel, each with air above and below: about 75% light one neighbour as
+    // flame, and about 7% one as fume.
+    CHECK(flames > 600);
+    CHECK(fumes > 30);
+    CHECK(fumes < 120);
+}
+
+TEST_CASE("Fire leaves no smoke of its own; what burns gives it off")
+{
+    // Design 0037, D4: so a brazier's flames don't fill a room with smoke, but a wood fire
+    // does.
+    mote::World alone = basin(2, 2);
+    alone.fill_rect(40, 60, 80, 80, id("fire"));
+    run(alone, 60);
+    CHECK(alone.count(id("fire")) == 0);
+    CHECK(alone.count(id("smoke")) == 0);
+
+    mote::World burning = basin(2, 2);
+    burning.fill_rect(40, 60, 80, 100, id("wood"));
+    burning.spawn_circle(60, 58, 2, id("fire"));
+    run(burning, 600);
+    CHECK(burning.count(id("embers")) > 0);
+    CHECK(burning.count(id("smoke")) > 100);
+}
+
 namespace {
 
 /// The standard materials and a still gas, "vapour", that doesn't spread sideways and

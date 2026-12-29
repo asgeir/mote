@@ -22,6 +22,12 @@ void add_brazier(mote::Materials &m)
             .neighbour = "air",
             .neighbour_becomes = "fire",
             .probability = 0.35f });
+    // A wisp of smoke now and then, rather than a room full of it: the fuel gives off
+    // smoke, not the fire (design 0037, D4).
+    m.add({ .material = "coals",
+            .neighbour = "air",
+            .neighbour_becomes = "smoke",
+            .probability = 0.002f });
     m.add({ .material = "coals",
             .neighbour = "water",
             .material_becomes = "stone",

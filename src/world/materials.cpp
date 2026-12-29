@@ -148,6 +148,12 @@ MaterialId Materials::add(MaterialDef material)
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s haze must be from 0 to 1");
     }
+    // Not 0: a cell that never ages would keep its chunk awake for ever.
+    const bool ages = material.ageing > 0 && material.ageing <= 1; // NaN fails
+    if (!ages) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\"'s ageing must be above 0 and at most 1");
+    }
     if (!within(material.covering, 0, 1)) {
         throw std::invalid_argument("mote::Materials: \"" + material.name
                                     + "\"'s covering must be from 0 to 1");
@@ -513,9 +519,10 @@ Flame fire_flame()
 /// The standard materials' reactions: what burns, what puts fire out, and what acid eats.
 void add_reactions(Materials &m)
 {
-    // Fire spreads into what burns, and leaves smoke (its lifetime). Wood smoulders as
-    // embers, which spread through it and give off flames; slowly, so a block of wood
-    // burns for the better part of a minute (design 0035, D4).
+    // Fire spreads into what burns. Wood smoulders as embers, which spread through it and
+    // give off flames; slowly, so a block of wood burns for the better part of a minute
+    // (design 0035, D4). What burns gives off the smoke, not the fire, so a fire's smoke
+    // is as much as its fuel's (design 0037, D4).
     m.add({ .material = "wood",
             .neighbour = "fire",
             .material_becomes = "embers",
@@ -528,6 +535,10 @@ void add_reactions(Materials &m)
             .neighbour = "air",
             .neighbour_becomes = "fire",
             .probability = 0.05f });
+    m.add({ .material = "embers",
+            .neighbour = "air",
+            .neighbour_becomes = "smoke",
+            .probability = 0.03f });
     m.add({ .material = "embers",
             .neighbour = "water",
             .material_becomes = "smoke",
@@ -546,6 +557,10 @@ void add_reactions(Materials &m)
             .neighbour = "air",
             .neighbour_becomes = "fire",
             .probability = 0.1f });
+    m.add({ .material = "burning oil",
+            .neighbour = "air",
+            .neighbour_becomes = "smoke",
+            .probability = 0.03f });
     // Water puts fire out, at once (D2).
     m.add({ .material = "fire",
             .neighbour = "water",
@@ -570,13 +585,16 @@ void add_gases(Materials &m)
     m.add({ .name = "smoke",
             .state = State::gas,
             .density = 0.0006f,
-            // Design 0027, D5: dark and neutral, apart from the flame.
-            .colours = { rgb(40, 40, 40), rgb(48, 48, 48), rgb(34, 34, 34) },
-            // Design 0035, D5: it doesn't spread sideways as it waits to rise, which
-            // scattered it into specks.
-            .spread = 0,
-            .lifetime = 120,
-            .lifetime_variation = 60,
+            // Design 0027, D5: neutral, apart from the flame; design 0037, D5: light enough
+            // to see against dark air.
+            .colours = { rgb(84, 84, 86), rgb(96, 96, 98), rgb(74, 74, 76) },
+            // Design 0037, D1: it spreads only under a ceiling, which a gas waiting to rise
+            // doesn't, so a puff keeps together (design 0035, D5).
+            .spread = 4,
+            // Design 0037, D2: about 8 seconds.
+            .lifetime = 200,
+            .lifetime_variation = 55,
+            .ageing = 0.4f,
             .clarity = 0.85f,
             .covering = 0.6f, // a cloud, not specks (design 0031, D4)
             .rise = 0.5f, // it billows (design 0022, D4)
@@ -585,9 +603,12 @@ void add_gases(Materials &m)
             .state = State::gas,
             .density = 0.0005f,
             .colours = { rgb(200, 206, 214), rgb(186, 194, 204) },
-            .spread = 0, // as smoke (design 0035, D5)
-            .lifetime = 180,
-            .lifetime_variation = 60,
+            .spread = 4, // as smoke (design 0037, D1)
+            // Design 0037, D3: about 15 seconds, so it fills the top of a room before it
+            // rains back down.
+            .lifetime = 200,
+            .lifetime_variation = 55,
+            .ageing = 0.25f,
             .becomes = "water",
             .clarity = 0.85f,
             .covering = 0.5f,
@@ -680,7 +701,9 @@ Materials standard_materials()
                          rgb(255, 210, 90) },
             .lifetime = 16,
             .lifetime_variation = 16,
-            .becomes = "smoke",
+            // Design 0037, D4: what burns gives off the smoke, so a brazier's flames don't
+            // fill a room with it.
+            .becomes = "air",
             // Design 0020: it lights what is round it, and wavers, dipping towards red;
             // design 0021, D5: in patches the size of a crowd's tile, so a flame wavers
             // as a whole. Design 0027, D4: more, and by its age.

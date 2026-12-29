@@ -116,6 +116,15 @@ Cell World::Impl::new_cell(int x, int y, MaterialId material) const noexcept
     } else {
         cell.variant = static_cast<std::uint8_t>(draw(x, y, Purpose::variant) % def.colours.size());
     }
+    if (compiled.clouds(material)) {
+        // Its churn: smooth noise in patches of 6 cells, changing every few seconds, so a
+        // puff made at once churns in patches, and a stream made over time in bands
+        // (design 0037, D6).
+        constexpr std::uint64_t salt = 0x636875726eULL;
+        const float n = detail::noise(seed ^ salt, tick, static_cast<float>(x),
+                                      static_cast<float>(y), 6, 0.2f);
+        cell.vx = static_cast<std::int8_t>(1 + std::lround(n * (detail::churn_most - 1)));
+    }
     if (def.lifetime > 0) {
         const auto extra = draw(x, y, Purpose::lifetime) % (def.lifetime_variation + 1U);
         cell.life = static_cast<std::uint8_t>(
@@ -247,7 +256,10 @@ void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
             changed(x, y);
             return;
         }
-        --cell.life;
+        // By chance, for a material that lives longer than its byte can count (design
+        // 0037, D2).
+        if (def.ageing >= 1 || detail::unit(draw(x, y, Purpose::ageing)) < def.ageing)
+            --cell.life;
         changed(x, y); // keeps the chunk awake while the cell lives
     }
     if (react_coating(x, y, chunk) || react(x, y, chunk))
@@ -264,7 +276,11 @@ void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
         fall(x, y, chunk) || flow(x, y, def.spread, chunk) || slide(x, y, chunk);
         return;
     case State::gas:
-        rise(x, y, chunk) || spread(x, y, def.spread, chunk);
+        // It spreads only when it has no room above, as a liquid flows only when it can't
+        // fall: one that only waits its turn to rise stays put, so a puff keeps together,
+        // and one under a ceiling spreads along it (design 0037, D1).
+        if (rise(x, y, chunk) == Rise::blocked)
+            spread(x, y, def.spread, chunk);
         return;
     }
 }
@@ -284,11 +300,15 @@ bool World::Impl::react(int x, int y, detail::Chunk &chunk)
         if (!inside(nx, ny))
             continue;
         const MaterialId neighbour = at(nx, ny).material;
-        for (const detail::CompiledMaterials::Rule &rule : rules) {
+        for (std::size_t r = 0; r < rules.size(); ++r) {
+            const detail::CompiledMaterials::Rule &rule = rules[r];
             if (rule.neighbour != neighbour)
                 continue;
             possible = true;
-            if (detail::unit(detail::mix(base + i)) >= rule.probability)
+            // A draw for each rule and neighbour, so two rules with one neighbour each
+            // have their own chance (design 0037, implementation notes).
+            const std::uint64_t which = i + detail::neighbours.size() * r;
+            if (detail::unit(detail::mix(base + which)) >= rule.probability)
                 continue;
             if (rule.neighbour_becomes != detail::CompiledMaterials::unchanged) {
                 make(nx, ny, rule.neighbour_becomes);
@@ -375,8 +395,9 @@ bool World::Impl::slide(int x, int y, detail::Chunk &chunk)
 /// Up, then up and to one side, through what is heavier.
 /// A gas rises with a chance a tick, its material's `rise` (design 0022, D1), and the
 /// breeze sways it to one side, as much as its `drift` (D2): straight up, or a diagonal,
-/// into what it may displace.
-bool World::Impl::rise(int x, int y, detail::Chunk &chunk)
+/// into what it may displace. Whether it rose, waited its turn, or had no room above
+/// (design 0037, D1).
+World::Impl::Rise World::Impl::rise(int x, int y, detail::Chunk &chunk)
 {
     const MaterialId material = at(x, y).material;
     const auto open = [&](int dx) {
@@ -391,18 +412,20 @@ bool World::Impl::rise(int x, int y, detail::Chunk &chunk)
     const float chance = compiled.rise(material);
     if (chance < 1 && detail::unit(draw(x, y, Purpose::rise)) >= chance) {
         // It waits this tick; while it has room to rise, its chunk mustn't sleep.
-        if (open(0) || open(-1) || open(1))
+        if (open(0) || open(-1) || open(1)) {
             wake(x, y);
-        return false;
+            return Rise::waited;
+        }
+        return Rise::blocked;
     }
     const float lean = breeze(x, y);
     const float sway = compiled.drift(material) * std::fabs(lean);
     if (sway > 0 && detail::unit(draw(x, y, Purpose::drift)) < sway) {
         const int side = lean < 0 ? -1 : 1;
-        return into(side) || into(0) || into(-side);
+        return into(side) || into(0) || into(-side) ? Rise::rose : Rise::blocked;
     }
     const int first = (draw(x, y, Purpose::side) & 1U) != 0 ? 1 : -1;
-    return into(0) || into(first) || into(-first);
+    return into(0) || into(first) || into(-first) ? Rise::rose : Rise::blocked;
 }
 
 /// The breeze at (x, y) this tick, from −1 (to the left) to 1 (design 0022, D2): smooth

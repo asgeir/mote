@@ -1128,6 +1128,23 @@ void World::Impl::drawn_as_air(int x0, int y0, int w, int h, std::span<std::uint
     }
 }
 
+/// From 0.15 to 1.85, by a pulse of the cell's churn, so the blur (design 0036, D2) turns
+/// cells that started near each other into a patch of denser or thinner cloud, which moves
+/// with the gas and breaks up as it mixes (design 0037, D6). A cell with no churn yet
+/// weighs 1.
+float World::Impl::churn(const detail::Cell &cell) const noexcept
+{
+    if (cell.vx <= 0)
+        return 1;
+    constexpr float turn = 6.2831853f;
+    // Two turns across the churn's range, so neighbours a little apart differ.
+    constexpr float across = 2 * turn;
+    const float phase = static_cast<float>(cell.vx) / detail::churn_most * across
+            + turn * static_cast<float>(tick % detail::churn_ticks) / detail::churn_ticks;
+    const float pulse = 0.5f + 0.5f * std::sin(phase);
+    return 0.15f + 1.7f * pulse;
+}
+
 void World::Impl::shown_cloud(int x0, int y0, int w, int h, bool on,
                               std::span<std::uint16_t> cloud) const
 {
@@ -1158,7 +1175,7 @@ void World::Impl::shown_cloud(int x0, int y0, int w, int h, bool on,
                 continue;
             const Colour mean = compiled.cover_colour(cell.material);
             const Colour light = lighting.at(at);
-            const float covering = compiled.covering(cell.material);
+            const float covering = compiled.covering(cell.material) * churn(cell);
             px[0] = detail::to_half(mean.r * light.r * covering);
             px[1] = detail::to_half(mean.g * light.g * covering);
             px[2] = detail::to_half(mean.b * light.b * covering);

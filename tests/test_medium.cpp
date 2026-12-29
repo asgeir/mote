@@ -8,6 +8,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
@@ -150,8 +151,11 @@ TEST_CASE("a gas that covers is drawn as a cloud: its cells as air, its covering
     mote::World world = pool();
     world.fill_rect(100, 50, 110, 60, id("fog"));
     const Clouded fog = clouded(world, 105, 55);
-    CHECK(fog.cloud.a == Approx(0.2).margin(0.001));
-    CHECK(fog.cloud.r == Approx(0.2).margin(0.001)); // white, lit by the ambient, by 0.2
+    // Its covering, 0.2, churned: from 0.15 to 1.85 times it (design 0037, D6).
+    CHECK(fog.cloud.a >= Approx(0.2 * 0.15).margin(0.001));
+    CHECK(fog.cloud.a <= Approx(0.2 * 1.85).margin(0.001));
+    // White, lit by the ambient, by its covering.
+    CHECK(fog.cloud.r == Approx(fog.cloud.a).margin(0.001));
     CHECK(fog.rgba == (materials()[0].colours.front() & 0x00ffffffU)); // as air (D2)
     // Air is open, and so is a body's cell: 0. The terrain, and a liquid, are not: −1 (D4).
     CHECK(clouded(world, 105, 40).cloud.a == 0);
@@ -181,9 +185,82 @@ TEST_CASE("a cloud is drawn where seen, and not where only remembered", "[medium
     REQUIRE(world.material_at(x, y) == id("fog"));
     REQUIRE_FALSE(world.sight().seen(x, y));
     CHECK(clouded(world, x, y).cloud.a == 0);
-    // Out of view on a lit floor, as it is now.
+    // Out of view on a lit floor, as it is now: its covering, churned (design 0037, D6).
     world.sight().outside = mote::Outside::dimmed;
-    CHECK(clouded(world, x, y).cloud.a == Approx(0.2).margin(0.001));
+    CHECK(clouded(world, x, y).cloud.a >= Approx(0.2 * 0.15).margin(0.001));
+}
+
+TEST_CASE("a cloud's cell churns: its covering pulses, and over a pulse it is its covering",
+          "[medium][cloud]")
+{
+    // Design 0037, D6: a closed room full of fog, so no cell can move.
+    mote::World world(materials(), 1, 1, 3);
+    world.fill_rect(0, 0, 63, 63, id("stone"));
+    world.fill_rect(10, 10, 30, 30, id("fog"));
+    float least = 1;
+    float most = 0;
+    double total = 0;
+    constexpr int pulse = 126; // ticks
+    for (int i = 0; i < pulse; ++i) {
+        const float a = clouded(world, 20, 20).cloud.a;
+        least = std::min(least, a);
+        most = std::max(most, a);
+        total += a;
+        world.step();
+    }
+    REQUIRE(world.material_at(20, 20) == id("fog"));
+    CHECK(least == Approx(0.2 * 0.15).margin(0.002));
+    CHECK(most == Approx(0.2 * 1.85).margin(0.004));
+    CHECK(total / pulse == Approx(0.2).margin(0.001));
+}
+
+TEST_CASE("a cloud's churn starts alike in cells near each other, and not far apart",
+          "[medium][cloud]")
+{
+    // Design 0037, D6: across a block of fog made at once, cells side by side pulse nearly
+    // together, so the blur shows patches; ones far apart don't.
+    mote::World world(materials(), 2, 1, 5);
+    world.fill_rect(0, 0, 127, 63, id("stone"));
+    world.fill_rect(2, 2, 125, 30, id("fog"));
+    double near = 0;
+    double far = 0;
+    int n = 0;
+    for (int y = 4; y <= 28; y += 4) {
+        for (int x = 4; x + 40 <= 124; ++x) {
+            const float here = clouded(world, x, y).cloud.a;
+            near += std::fabs(clouded(world, x + 1, y).cloud.a - here);
+            far += std::fabs(clouded(world, x + 40, y).cloud.a - here);
+            ++n;
+        }
+    }
+    CHECK(far / n > 0.05);
+    CHECK(near / n < far / n / 2);
+}
+
+TEST_CASE("a cloud's cell carries its churn as it moves", "[medium][cloud]")
+{
+    // Design 0037, D6: a cell of fog made at the foot of a shaft rises up it; the same cell,
+    // made at the same place and tick under a lid, stays. They pulse alike wherever each is,
+    // as the churn is the cell's, not the place's.
+    const auto shaft = [](bool lid) {
+        mote::World world(materials(), 1, 1, 9);
+        world.fill_rect(0, 0, 63, 63, id("stone"));
+        world.fill_rect(30, 5, 30, 50, 0);
+        if (lid)
+            world.fill_rect(30, 49, 30, 49, id("stone"));
+        world.fill_rect(30, 50, 30, 50, id("fog"));
+        for (int i = 0; i < 60; ++i)
+            world.step();
+        return world;
+    };
+    const mote::World rose = shaft(false);
+    const mote::World held = shaft(true);
+    int y = 5;
+    while (y < 50 && rose.material_at(30, y) != id("fog"))
+        ++y;
+    REQUIRE(y < 40);
+    REQUIRE(held.material_at(30, 50) == id("fog"));
+    CHECK(clouded(rose, 30, y).cloud.a == Approx(clouded(held, 30, 50).cloud.a).margin(0.0005));
 }
 
 TEST_CASE("a body's cells are covered where the medium is on both sides of their row, or on "

@@ -407,6 +407,8 @@ struct World::Impl
     void drawn_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const;
     /// World::shown's cloud image (design 0036).
     void shown_cloud(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> cloud) const;
+    /// How much a cloud's cell weighs in it this tick, by its churn (design 0037, D6).
+    float churn(const detail::Cell &cell) const noexcept;
     /// What covers each cell from (x0, y0), w × h, for World::shown's medium image (design
     /// 0031): the medium's material, or `no_medium`; whether the cell is at a liquid's
     /// surface, with no medium of its own above it; and the x of the cell of the medium on
@@ -433,7 +435,13 @@ struct World::Impl
     std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;
     bool fall(int x, int y, detail::Chunk &chunk);
     bool slide(int x, int y, detail::Chunk &chunk);
-    bool rise(int x, int y, detail::Chunk &chunk);
+    /// What a gas did when it tried to rise (design 0037, D1).
+    enum class Rise : std::uint8_t {
+        rose,
+        waited, ///< It had room, but not its turn.
+        blocked ///< It had no room above.
+    };
+    Rise rise(int x, int y, detail::Chunk &chunk);
     float breeze(int x, int y) const noexcept;
     // How a surface is drawn (design 0023), in surface.cpp.
     bool open_to_eye(int x, int y) const noexcept;
