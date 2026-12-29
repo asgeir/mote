@@ -52,3 +52,4 @@ new one that updates or supersedes it.
 | [0039](0039-trigger-volumes.md) | Trigger volumes | Implemented | 2026-12-29 |
 | [0040](0040-effects.md) | Effects | Implemented | 2026-12-29 |
 | [0041](0041-an-effects-editor.md) | An effects editor | Implemented | 2026-12-29 |
+| [0042](0042-a-background-layer.md) | A background layer | Accepted | |
