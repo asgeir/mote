@@ -16,13 +16,13 @@ changelog and the design documents keep it.
   is fixed: "Level water under oil" (2026-12-29).
 - The order of the chunks: water piled up against a chunk's edge, and falling sand broke
   into steps below one, because the checkerboard's passes always went in the same order
-  ([design 0033](design/0033-the-order-of-the-chunks.md)). Done: "Implement design
-  0033: the order of the chunks" (2026-12-29), not yet merged. It left water piling at
-  chunk edges, and falling and spreading had faults of their own: a ladder of U shapes
-  under a pour, bars on heaps of sand, and liquids that heap like a solid ([design
-  0034](design/0034-falling-and-spreading.md), accepted). Found in the sandbox with it,
-  still to do: fire on water makes flames, oil burns all at once, wood burns too fast, and steam
-  looks like specks.
+  ([design 0033](design/0033-the-order-of-the-chunks.md)); and falling and spreading had
+  faults of their own: a ladder of U shapes under a pour, bars on heaps of sand, and
+  liquids that heaped like a solid ([design 0034](design/0034-falling-and-spreading.md)).
+  Done, not yet merged: "Implement design 0033: the order of the chunks" and "Implement
+  design 0034: falling and spreading" (2026-12-29). Found in the sandbox with them,
+  still to do: fire on water makes flames, oil burns all at once, wood burns too fast,
+  and steam looks like specks.
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design

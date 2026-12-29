@@ -211,6 +211,11 @@ at chunk edges, and falling sand no longer breaks into steps.
     look as they did. Nothing was tuned to the old order, which settles this
     document's open question.
 
+"Implement design 0034: falling and spreading" (2026-12-29) replaces D1 and D3: each row
+of cells is swept across the whole world, so there are no passes left. `visit` is gone.
+The sand stream test counts bars rather than empty rows ([design
+0034](0034-falling-and-spreading.md), implementation notes).
+
 ## Open questions
 
 - None left: whether any behaviour was tuned to the old order is answered in the

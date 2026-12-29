@@ -242,23 +242,115 @@ TEST_CASE("Water against a chunk's edge spreads as it does inside a chunk")
 TEST_CASE("Sand falls through a chunk row's edge as one stream")
 {
     // Sand poured as the sandbox's brush does in the dev build, at 4 ticks a frame: a
-    // disc every 4 ticks. It used to break into stepped bars below the edge at y 64
-    // (design 0033, D2).
+    // disc every 4 ticks. Below the edge at y 64 it used to break into bars, a row of 7 to
+    // 16 grains with empty rows above and below it, 8 rows apart (design 0033, D2). The
+    // discs fall as puffs, with gaps between them, which are the brush's rhythm (design
+    // 0034, D2): count the bars.
     mote::World world = basin(4, 3);
     for (int t = 0; t < 80; ++t) {
         if (t % 4 == 0)
             world.spawn_circle(100, 20, 6, id("sand"));
         world.step();
     }
-    int empty = 0;
-    for (int y = 30; y < 160; ++y) {
-        bool any = false;
+    const auto grains = [&](int y) {
+        int n = 0;
         for (int x = 70; x < 130; ++x)
-            any = any || world.material_at(x, y) == id("sand");
+            n += world.material_at(x, y) == id("sand") ? 1 : 0;
+        return n;
+    };
+    int bars = 0;
+    for (int y = 30; y < 160; ++y)
+        bars += grains(y) >= 5 && grains(y - 1) == 0 && grains(y + 1) == 0 ? 1 : 0;
+    INFO(bars << " bars in the stream's 130 rows");
+    CHECK(bars == 0);
+}
+
+/// How many of the `rows` below `y0` have no `material` from x0 to x1.
+int empty_rows(const mote::World &world, int y0, int rows, int x0, int x1,
+               mote::MaterialId material)
+{
+    int empty = 0;
+    for (int y = y0; y < y0 + rows; ++y) {
+        bool any = false;
+        for (int x = x0; x <= x1; ++x)
+            any = any || world.material_at(x, y) == material;
         empty += any ? 0 : 1;
     }
-    INFO(empty << " of the stream's 130 rows are empty");
-    CHECK(empty <= 20);
+    return empty;
+}
+
+TEST_CASE("A stream poured every tick falls as a stream, not in layers")
+{
+    // Every falling cell gained speed in step, so a steady pour fell as layers 8 rows
+    // apart: 97 of these 260 rows were empty (design 0034, D2).
+    mote::World world = basin(10, 6);
+    for (int t = 0; t < 120; ++t) {
+        world.spawn_circle(320, 20, 6, id("water"));
+        world.step();
+    }
+    const int empty = empty_rows(world, 40, 260, 300, 340, id("water"));
+    INFO(empty << " of the stream's 260 rows are empty");
+    CHECK(empty <= 50);
+}
+
+TEST_CASE("Poured water runs out flat as it lands")
+{
+    // It heaped as sand does: 31 cells higher 8 cells from the stream than 40 from it
+    // (design 0034, D3).
+    mote::World world = basin(10, 6);
+    const int floor = world.height() - 4;
+    for (int t = 0; t < 300; ++t) {
+        world.spawn_circle(160, 60, 6, id("water"));
+        world.step();
+    }
+    const int near = floor - top_of(world, 168, id("water"));
+    const int far = floor - top_of(world, 200, id("water"));
+    INFO("8 cells from the stream it is " << near << " deep, 40 cells from it " << far);
+    CHECK(near - far <= 6);
+}
+
+TEST_CASE("Water poured in a chunk levels across its edges")
+{
+    // Water poured in the middle of the chunk from x 128 to 191 stood as a mesa on it,
+    // with a drop of 10 at x 192, 100 ticks after the pour (design 0034, D1).
+    mote::World world = basin(10, 6);
+    const int floor = world.height() - 4;
+    for (int t = 0; t < 500; ++t) {
+        if (t < 300)
+            world.spawn_circle(160, 60, 6, id("water"));
+        world.step();
+    }
+    const int steepest = steepest_step(world, 100, 230, floor, id("water"));
+    INFO("the steepest step is " << steepest);
+    CHECK(steepest <= 2);
+}
+
+TEST_CASE("A poured heap of sand is loose, with no bars down its sides")
+{
+    // Grains slid off a heap in step, a row at a time, and left bars: 22 of a heap's 44
+    // rows stepped out by 3 cells or more (design 0034, D4).
+    mote::World world = basin(10, 6);
+    const int floor = world.height() - 4;
+    for (int t = 0; t < 300; ++t) {
+        world.spawn_circle(320, 40, 4, id("sand"));
+        world.step();
+    }
+    int top = 0;
+    while (world.material_at(320, floor - 1 - top) == id("sand"))
+        ++top;
+    std::vector<int> edge; // the heap's right edge, row by row, from its top down
+    for (int y = floor - top + 2; y < floor - 2; ++y) {
+        int x = 320;
+        while (world.material_at(x + 1, y) == id("sand"))
+            ++x;
+        edge.push_back(x);
+    }
+    int bars = 0;
+    for (std::size_t i = 1; i < edge.size(); ++i)
+        bars += edge[i] - edge[i - 1] >= 3 ? 1 : 0;
+    INFO(bars << " of the heap's " << edge.size() << " rows step out by 3 or more");
+    REQUIRE(edge.size() > 20);
+    CHECK(bars <= 12);
 }
 
 TEST_CASE("Fire burns a box of wood away, and its smoke clears")

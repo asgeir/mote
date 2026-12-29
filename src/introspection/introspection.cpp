@@ -231,14 +231,15 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
     object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
         const auto &all = world.materials().all();
         Sonde::PortRows rows{ static_cast<int>(all.size()),
-                              { "id", "name", "state", "density", "spread", "lifetime",
+                              { "id", "name", "state", "density", "spread", "friction", "lifetime",
                                 "becomes" } };
         for (int i = std::max(0, first); i < static_cast<int>(all.size()) && i < first + count;
              ++i) {
             const MaterialDef &m = all[static_cast<std::size_t>(i)];
-            rows.rows.push_back({ { std::to_string(i), m.name, state_name(m.state),
-                                    std::to_string(m.density), std::to_string(m.spread),
-                                    std::to_string(m.lifetime), m.lifetime ? m.becomes : "" } });
+            rows.rows.push_back(
+                    { { std::to_string(i), m.name, state_name(m.state), std::to_string(m.density),
+                        std::to_string(m.spread), std::to_string(m.friction),
+                        std::to_string(m.lifetime), m.lifetime ? m.becomes : "" } });
         }
         return rows;
     };

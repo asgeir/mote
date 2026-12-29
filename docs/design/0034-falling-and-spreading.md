@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0034: falling and spreading" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D2: how powders and liquids move), [0028](0028-liquids-that-settle.md) (D4: where a liquid goes sideways), [0033](0033-the-order-of-the-chunks.md) (D1 and D3: the order within a chunk row, and what it leaves threads) |
@@ -226,14 +227,48 @@ The new draws use new `Purpose`s, so they don't correlate with the others.
 - **Fixing it in the brush:** spawning a sparse spray rather than a disc. It would hide
   the U shapes in the sandbox and nowhere else.
 
+## Implementation notes
+
+"Implement design 0034: falling and spreading" (2026-12-29):
+
+- `sweep` goes over the rows of cells, and a new `sweep_row` across a row's chunks,
+  visiting the cells of each that are in its dirty rectangle. `visit`, and the
+  checkerboard's passes with it, are gone.
+- D3 as first built, on past the drop as far as the spread allows, kept a level pool
+  awake: a cell would cross a dip and land beyond it, and come back. `reach` now goes on
+  past the place it can fall only while it still could fall from each cell, as down a
+  slope, and stops at the first cell it couldn't. The water under oil test and two
+  others that check a pool sleeps found it.
+- The roguelike's test of the crate in oil checked that its middle was above the floor
+  of the oil's room, which held only because oil heaped. With oil spreading three times
+  as far the pool is lower, and the crate floats in it, its middle a cell under the old
+  line. The test now checks what it means: that the crate's top is above the oil's
+  surface.
+- 0033's sand stream test counted empty rows. A varied fall leaves gaps between the
+  brush's discs, which are its rhythm, not a ladder; the test now counts bars, a row of
+  grains with empty rows above and below it. There are none.
+- The tests of D5, before (with 0033) and after: a stream poured every tick had 97
+  empty rows in 260 and has 34; poured water is 5 cells deeper 8 cells from the stream
+  than 40 from it, where it was 31; the steepest step of water poured in a chunk is 1,
+  where it was 10; 8 of a heap's 56 rows step out by 3 or more, where 22 of 44 did. All
+  250 tests pass.
+- Checked by use, through Sonde:
+  - In the sandbox, water, sand and oil poured for 250 ticks: the water and oil fall as
+    sprays and run out flat as they land; the sand's heap is ragged while it is poured,
+    and settles at 45°. At tick 800 the water and oil are level and every chunk sleeps.
+  - In the showcase, after 600 ticks, the Water and oil, Burning and Bodies bays look as
+    they did.
+  - In the roguelike, the open question: water filling a box with a drain for a floor,
+    as the drain test does, drains from 392 cells to 12 in 300 ticks, and a fountain over
+    the first floor's pool falls as a stream. Neither runs too fast.
+
 ## Open questions
 
-- Is a liquid's run past the drop too fast in narrow places, such as the roguelike's
-  drains and fountains? To be looked at in the game during the implementation.
+- None left: the drains and fountains are answered in the implementation notes.
 
 ## References
 
-- `src/world/world.cpp`: `step_grid`, `sweep`, `visit`, `update`, `fall`, `slide`,
+- `src/world/world.cpp`: `step_grid`, `sweep`, `sweep_row`, `update`, `fall`, `slide`,
   `reach`, `flow`.
 - `include/mote/materials.h`: `MaterialDef`; `src/world/materials.cpp`: the standard
   materials.

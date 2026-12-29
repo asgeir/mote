@@ -177,7 +177,16 @@ TEST_CASE("the player pushes the crate into the oil, where it floats, and sinks 
                            400));
     game.release("D");
     game.run(240);
-    CHECK(game.number(where + ".y") < floor_y);
+    // Wood in oil floats with 7/8 of it under, so the crate's top, 6 cells above its
+    // middle, stays above the oil's surface; sunk, it would go down past floor_y + 15, as
+    // the player does below.
+    const double surface = game.number(
+            "(function() for y = 300, 400 do if world.material_at(560, y) == 'oil' then "
+            "return y end end return 0 end)()");
+    REQUIRE(surface > 0);
+    INFO("the crate's middle is at " << game.number(where + ".y") << ", the oil's top at "
+                                     << surface);
+    CHECK(game.number(where + ".y") - 6 < surface);
     // The player, of flesh, sinks to the bottom.
     game.press("D");
     REQUIRE(game.run_until([](const Player &p) { return p.x > oil_x0 + 10; }, 400));

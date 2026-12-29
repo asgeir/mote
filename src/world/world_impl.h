@@ -358,7 +358,7 @@ struct World::Impl
     // The grid (world.cpp).
     void step_grid();
     void sweep(bool gases);
-    void visit(detail::Chunk &chunk, bool gases);
+    void sweep_row(int y, int cy, bool gases);
     void update(int x, int y, detail::Chunk &chunk, bool gases);
     bool react(int x, int y, detail::Chunk &chunk);
     // Coatings (design 0024), in coatings.cpp.
@@ -453,7 +453,9 @@ struct World::Impl
     struct Reach
     {
         int last = 0; ///< As far as it can go this tick.
-        int drop = 0; ///< How far it goes towards the nearest place it can fall, or 0.
+        /// How far it goes, to the nearest place it can fall and on while it still could
+        /// (design 0034, D3), or 0 where there is none.
+        int drop = 0;
     };
     Reach reach(int x, int y, int side, int distance) const noexcept;
     void left_by_liquid(int x, int y, MaterialId left) noexcept;
