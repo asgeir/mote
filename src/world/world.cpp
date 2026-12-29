@@ -308,7 +308,7 @@ bool World::Impl::fall(int x, int y, detail::Chunk &chunk)
     swap(x, y, x, y + last, chunk);
     at(x, y + last).vy = speed;
     restless(x, y + last, 0);
-    left_by_liquid(x, y);
+    left_by_liquid(x, y, material);
     return true;
 }
 
@@ -322,7 +322,7 @@ bool World::Impl::slide(int x, int y, detail::Chunk &chunk)
             && compiled.sinks_into(material, at(x + side, y + 1).material)) {
             swap(x, y, x + side, y + 1, chunk);
             restless(x + side, y + 1, side);
-            left_by_liquid(x, y);
+            left_by_liquid(x, y, material);
             return true;
         }
     }
@@ -427,12 +427,18 @@ World::Impl::Reach World::Impl::reach(int x, int y, int side, int distance) cons
     return r;
 }
 
-/// A liquid left (x, y), which a resting liquid in the row above, as far off as a liquid
+/// `left` left (x, y), which a resting liquid in the row above, as far off as a liquid
 /// looks, may now reach to fall through (design 0028, D4 and implementation notes): those
-/// cells are visited next tick. The 3 × 3 round it are already.
-void World::Impl::left_by_liquid(int x, int y) noexcept
+/// cells are visited next tick. The 3 × 3 round it are already. Not if what took its
+/// place is a liquid, unless a liquid left and could sink into it, as when oil fills the
+/// place water left under it.
+void World::Impl::left_by_liquid(int x, int y, MaterialId left) noexcept
 {
-    if (y < 1 || compiled.def(at(x, y).material).state == State::liquid)
+    if (y < 1)
+        return;
+    const MaterialId now = at(x, y).material;
+    if (compiled.def(now).state == State::liquid
+        && (compiled.def(left).state != State::liquid || !compiled.sinks_into(left, now)))
         return;
     for (int k = 2; k <= detail::liquid_search; ++k) {
         for (const int side : { -1, 1 }) {
@@ -463,7 +469,7 @@ bool World::Impl::flow(int x, int y, int distance, detail::Chunk &chunk)
             const int side = sides.at(i);
             cell.vx = static_cast<std::int8_t>(side * moves);
             swap(x, y, x + side * found.at(i).drop, y, chunk);
-            left_by_liquid(x, y);
+            left_by_liquid(x, y, at(x + side * found.at(i).drop, y).material);
             return true;
         }
     }
@@ -474,7 +480,7 @@ bool World::Impl::flow(int x, int y, int distance, detail::Chunk &chunk)
             const int side = sides.at(i);
             cell.vx = static_cast<std::int8_t>(side * (moves - 1));
             swap(x, y, x + side * found.at(i).last, y, chunk);
-            left_by_liquid(x, y);
+            left_by_liquid(x, y, at(x + side * found.at(i).last, y).material);
             return true;
         }
     }

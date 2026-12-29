@@ -248,7 +248,8 @@ All in "Implement design 0032: a showcase scene" (2026-12-29).
   always starts paused, and a call can't wait longer than 5 seconds.
 - **What the showcase found first.** In the Water and oil bay, the water still pokes up
   into the oil in peaks 4,300 ticks after it was built: two liquids, one over the other,
-  don't settle flat, as design 0028 meant one liquid to. Left for a change of its own.
+  don't settle flat, as design 0028 meant one liquid to. Fixed after, in "Level water under oil" (2026-12-29): see
+  [0028](0028-liquids-that-settle.md)'s implementation notes.
 
 ## Open questions
 

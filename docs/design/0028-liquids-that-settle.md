@@ -297,6 +297,23 @@ as decided.
   about 360. A drop let fall from (440, 300) onto the dry stone came to rest at
   (440, 340), and 36 cells of oil poured beside it spread into a film one cell deep, in
   runs of 20 and 11 cells with a few lone cells beyond, and stayed so.
+- **Found after: water under oil rested in heaps.** "Level water under oil" (2026-12-29).
+  The showcase's Water and oil bay (design 0032) kept peaks of water in its oil 4,300
+  ticks after it was built. Two causes, both older than this design's tests could show,
+  which checked one liquid under air, and oil above water only column by column:
+  - A liquid spread sideways only into gases. Design 0003 says "into air or a lighter
+    liquid or gas", but the table, `spreads_into`, was built for gases only, so water
+    under oil could only go down, and a heap of it rested at 45°, as sand does. It now
+    spreads into lighter liquids too.
+  - `left_by_liquid` woke the resting liquid near a place a liquid left only when no
+    liquid took the place, as air does. Under oil, oil takes it, so the water resting on
+    a low mound was never looked at again: with the first fix alone, a heap 20 cells high
+    sank to a mound 5 high and stopped. It now wakes them too when the liquid that left
+    could sink into what took its place.
+
+  The test "A heap of water under oil levels out" builds a heap 20 cells high: it rested
+  unchanged before, and is within 2 and asleep after 2400 ticks now. In the showcase at
+  tick 601, the water's top across the bay is on rows 138 to 139.
 
 ## Open questions
 

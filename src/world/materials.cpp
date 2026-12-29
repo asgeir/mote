@@ -314,6 +314,18 @@ Colour mean_colour(const std::vector<std::uint32_t> &colours) noexcept
     return { sum.r / n, sum.g / n, sum.b / n };
 }
 
+/// Whether `moving` may move sideways into a cell of `target`. A liquid moves into lighter
+/// liquids and gases, air included, as design 0003 says, so water under oil levels out
+/// rather than resting in heaps (design 0028, implementation notes); a gas into heavier
+/// gases.
+bool spreads(const MaterialDef &moving, const MaterialDef &target) noexcept
+{
+    if (moving.state == State::gas)
+        return target.state == State::gas && moving.density < target.density;
+    return (target.state == State::gas || target.state == State::liquid)
+            && moving.density > target.density;
+}
+
 float clarity_of(const MaterialDef &def) noexcept
 {
     if (def.clarity)
@@ -406,9 +418,7 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
             const float theirs = m_defs[t].density;
             m_sinks[m * m_count + t] = mine > theirs;
             m_rises[m * m_count + t] = mine < theirs;
-            // A liquid spreads into lighter gases; a gas into heavier ones, air included.
-            m_spreads[m * m_count + t] = m_defs[t].state == State::gas
-                    && (m_defs[m].state == State::gas ? mine < theirs : mine > theirs);
+            m_spreads[m * m_count + t] = spreads(m_defs[m], m_defs[t]);
         }
     }
     const auto resolve = [&](const std::string &name) {
