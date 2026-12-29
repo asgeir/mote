@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <deque>
+#include <map>
 #include <memory>
 #include <unordered_map>
 #include <optional>
@@ -197,6 +198,17 @@ constexpr std::size_t max_particles = 20000;
 
 /// A body as World::save() keeps it (design 0016, D2): what Mote holds of it, and what
 /// Box2D does that a new Box2D body needs to be the same.
+/// A trigger volume (design 0039), and what was in it at the last tick.
+struct Trigger
+{
+    TriggerDef def;
+    /// Whether each material is one it counts, by id.
+    std::vector<std::uint8_t> counts;
+    std::vector<std::uint32_t> bodies; ///< Their ids, in order.
+    std::uint32_t count = 0;
+    bool filled = false;
+};
+
 struct SavedBody
 {
     std::uint32_t slot = 0;
@@ -239,6 +251,9 @@ struct World::Saved::Data
     std::uint32_t next_light = 1;
     Colour ambient = { 1, 1, 1 };
     std::vector<std::uint32_t> memory;
+    // Design 0039: the triggers, with what was in them.
+    std::map<std::uint32_t, detail::Trigger> triggers;
+    std::uint32_t next_trigger = 1;
 };
 
 struct World::Impl
@@ -322,6 +337,11 @@ struct World::Impl
     b2BodyId anchor = b2_nullBodyId;
     detail::Lighting lighting; ///< Design 0020.
     Sight sight;
+    /// The trigger volumes by id, and their changes in the last tick (design 0039).
+    std::map<std::uint32_t, detail::Trigger> triggers;
+    std::uint32_t next_trigger = 1;
+    std::vector<TriggerEvent> trigger_events;
+    std::vector<std::uint32_t> trigger_found; ///< Reused by check_triggers().
 
     bool inside(int x, int y) const noexcept { return x >= 0 && y >= 0 && x < width && y < height; }
     int index(int x, int y) const noexcept { return y * width + x; }
@@ -480,6 +500,8 @@ struct World::Impl
     void update_terrain();
     void step_particles();
     void stamp_bodies();
+    /// Finds what is in each trigger, and the changes since the last tick (design 0039).
+    void check_triggers();
     void stamp(std::uint32_t slot);
     void buoy(std::uint32_t slot, int x0, int y0, int x1, int y1);
     void touch(std::uint32_t slot);

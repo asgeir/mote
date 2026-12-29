@@ -37,6 +37,7 @@ on the loop's thread:
 | `on_tick()` | After each tick of the world, before the game's `on_tick` |
 | `on_event(e)` | For each input event, before the game's `on_event`. `e.type` is `"mouse_down"`, `"mouse_up"`, `"mouse_move"`, `"key_down"` or `"key_up"`; `e.x` and `e.y` are in cells, `e.button` is 1, 2 or 3, and `e.key` is the key's name, as SDL gives it (`"R"`, `"Space"`) |
 | `on_hit(e)` | For each impact of a watched body in the last tick, after the tick and before `on_tick` (design 0009). `e.body` is the watched body, `e.other` the body it hit or 0 for the terrain, `e.x` and `e.y` where, and `e.speed` how fast, in cells a second |
+| `on_trigger(e)` | For each change in a trigger volume in the last tick, after `on_hit` and before `on_tick` (design 0039). `e.trigger` is the trigger, and `e.type` is `"enter"`, `"leave"`, `"filled"` or `"emptied"`; `e.body` is the body that entered or left, and `e.count` the count that filled or emptied it |
 | `on_ui()` | Each frame, while Dear ImGui draws, before the game's `on_ui`: the only place the `ui` table works. Not called without a window |
 | `on_reload()` | After a reload, in place of `on_start` |
 
@@ -88,6 +89,10 @@ cells, from the top left; y grows downwards.
 | `world.remove_body(id)` | Takes the body and its cells away; false if it is gone |
 | `world.bodies_in(x, y, radius)` | The ids of the bodies, characters included, with a cell in the circle, smallest first |
 | `world.cut_circle(x, y, radius)` | Carves the bodies' cells in the circle, but not the terrain's or a character's |
+| `world.add_trigger(def)` | A trigger volume (below); returns its id |
+| `world.move_trigger(id, x, y)` | Puts the trigger's first corner, or its centre, at (x, y), from the next tick; false if it is gone |
+| `world.remove_trigger(id)` | Takes the trigger away, with no events; false if it was gone |
+| `world.trigger(id)` | A table: `bodies` (their ids, in order), `count`, `filled`, and its shape, `x0`, `y0`, `x1`, `y1` or `x`, `y`, `radius`; or nil once it is gone |
 
 A body's materials must be solid (stone, wood). In `spawn_body`, each character of the
 rows is a cell. The legend names the material of each character, and a space is air:
@@ -163,6 +168,52 @@ end
 ```
 
 The roguelike's `sword.lua` and `potions.lua` are whole examples.
+
+## Trigger volumes
+
+A trigger volume (design 0039) is an area that tells the scripts what comes into it and
+goes out of it: a pressure plate, a room that wakes its monsters, a pit that floods.
+`world.add_trigger(def)` makes one. `def` gives its shape, and may set the rest:
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| `x0`, `y0`, `x1`, `y1` | | A rectangle, corners included |
+| `x`, `y`, `radius` | | Or a circle, as `spawn_circle` fills |
+| `mask` | 6 | The categories of the bodies it sees: 2 bodies, 4 characters |
+| `materials` | none | The materials it counts, by name |
+| `at_least` | 1 | It is filled while it holds at least this many of them |
+
+After each tick, each trigger finds the bodies with a cell in it, and counts its
+materials' cells; the cells of bodies aren't counted. What changed since the tick before
+calls `on_trigger(e)`:
+
+- `"enter"` and `"leave"`, with `e.body`. A body that is taken away, burnt away or cleared
+  leaves. A body that breaks keeps its id in its biggest piece, which stays in; its other
+  pieces enter as new bodies.
+- `"filled"` when the count reaches `at_least`, and `"emptied"` when it falls below it,
+  with `e.count`. Cells flying as particles count once they land.
+
+What is in a trigger when it is made enters at the next tick. The events come in the
+order of the triggers' ids; within one, its bodies that left, then those that entered,
+each in the order of their ids, then filled or emptied. Between events,
+`world.trigger(id)` says what is in it.
+
+Triggers belong to the world, as bodies do: a reload keeps them, `world.save` keeps them
+with what was in them, and `world.clear()` takes them away. Keep their ids where the
+scripts keep the bodies', in `keep` or with a saved world's other state.
+
+```lua
+local plate = world.add_trigger({ x0 = 200, y0 = 298, x1 = 215, y1 = 299, mask = 4 })
+local pit = world.add_trigger({ x = 420, y = 330, radius = 12, materials = { "water" },
+                                at_least = 200 })
+function on_trigger(e)
+    if e.trigger == plate and e.type == "enter" then open_the_door() end
+    if e.trigger == pit and e.type == "filled" then print("the pit is flooded") end
+end
+```
+
+The roguelike's stairs down and way up are triggers, made with their floor in
+`main.lua`'s `mark_stairs`, from `floor.stairs_area`.
 
 ## The ui table
 

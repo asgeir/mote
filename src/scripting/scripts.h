@@ -50,6 +50,8 @@ public:
     void on_event(const Event &event);
     /// on_hit(e) for a watched body's impact (design 0009, D3).
     void on_hit(const Hit &hit);
+    /// on_trigger(e) for a change in a trigger volume (design 0039, D5).
+    void on_trigger(const TriggerEvent &event);
     /// on_ui(), within a Dear ImGui frame (design 0009, D6).
     void on_ui();
 

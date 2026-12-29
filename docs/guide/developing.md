@@ -128,8 +128,9 @@ options.
 `sonde start --app roguelike` the roguelike: `.sonde/config.json` names both, and they
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
-five objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters` and `lua`, and two
-more once the window is open: `camera` and `renderer`. Sonde 1.30 or later is needed.
+eight objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
+`light`, `sight` and `lua`, and two more once the window is open: `camera` and
+`renderer`. Sonde 1.30 or later is needed.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -178,7 +179,11 @@ weighs 1, wood 0.7, stone 2.5) moves 50 cells a second faster for 5000.
 the cells picked and grown last tick for their coatings (`coatings_picked`,
 `coatings_grown`), and the visual particles: how many there are, and how many were
 emitted and dropped at the cap last tick (`specks`, `specks_emitted`, `specks_dropped`);
-its `show_shapes` and `show_chunks` turn the overlays on. `world_debug`'s `coating_at(x,
+its `show_shapes`, `show_chunks` and `show_triggers` turn the overlays on.
+`model_read` of `triggers` gives a row for each trigger volume (design 0039): its id,
+shape, mask, materials and `at_least`, the bodies in it, its count, and whether it is
+filled. In the roguelike, with the player at the stairs, its one row was trigger 1, `rect
+623,337 to 629,343`, mask 4, with body 13 in it. `world_debug`'s `coating_at(x,
 y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, amount)`
 puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
 `emit(x, y, particle, n)` emits specks.

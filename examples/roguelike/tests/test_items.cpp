@@ -31,7 +31,7 @@ void give(Game &game, int slot, const std::string &cls, const std::string &kind)
 /// Down to floor 1, by bringing its stairs to the player.
 void descend(Game &game)
 {
-    game.lua("local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 }");
+    game.stairs_to_player();
     key(game, "Down");
     REQUIRE(game.lua("game.depth") == "1");
 }

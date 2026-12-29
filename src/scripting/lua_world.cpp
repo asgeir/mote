@@ -334,6 +334,7 @@ void bind_saves(sol::table &t, World *w, SavedWorlds &saves);
 void bind_coatings(sol::table &t, World *w);
 void bind_particles(sol::table &t, World *w);
 void bind_sight(sol::table &t, World *w);
+void bind_triggers(sol::table &t, World *w);
 
 } // namespace
 
@@ -456,6 +457,7 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
                    }));
     bind_tools(t, w);
     bind_sight(t, w);
+    bind_triggers(t, w);
 }
 
 namespace {
@@ -524,6 +526,103 @@ void bind_sight(sol::table &t, World *w)
                        const BodyId id = a.body(0, "id");
                        return w->set_category(
                                id, category_bits(a, a.number(1, "bits", 4'294'967'295.0), "bits"));
+                   }));
+}
+
+TriggerId trigger_id(const Arguments &a, int i)
+{
+    const double n = a.number(i, "id", 4'294'967'295.0);
+    if (std::floor(n) != n || n < 0)
+        a.fail("id must be a trigger's id: a whole number");
+    return TriggerId{ static_cast<std::uint32_t>(n) };
+}
+
+/// world.add_trigger's table: x0, y0, x1, y1, or x, y, radius; mask, materials, at_least.
+TriggerDef trigger_def(const World &world, const Arguments &a, const sol::table &t)
+{
+    TriggerDef def;
+    const sol::object radius = t["radius"];
+    if (radius.get_type() != sol::type::lua_nil) {
+        def.x0 = a.whole_field(t, "x", 0);
+        def.y0 = a.whole_field(t, "y", 0);
+        def.x1 = def.x0;
+        def.y1 = def.y0;
+        def.radius = a.whole_field(t, "radius", 0);
+        if (def.radius < 1)
+            a.fail("radius must be 1 or more");
+    } else {
+        for (const char *name : { "x0", "y0", "x1", "y1" }) {
+            const sol::object corner = t[name];
+            if (corner.get_type() == sol::type::lua_nil) {
+                a.fail(std::string("a trigger needs x0, y0, x1 and y1, or x, y and radius: no ")
+                       + name);
+            }
+        }
+        def.x0 = a.whole_field(t, "x0", 0);
+        def.y0 = a.whole_field(t, "y0", 0);
+        def.x1 = a.whole_field(t, "x1", 0);
+        def.y1 = a.whole_field(t, "y1", 0);
+    }
+    def.mask = category_bits(a, a.field(t, "mask", 4'294'967'295.0, def.mask), "mask");
+    const sol::object materials = t["materials"];
+    if (materials.get_type() != sol::type::lua_nil) {
+        if (materials.get_type() != sol::type::table)
+            a.fail("materials must be a table of names");
+        const sol::table names = materials.as<sol::table>();
+        for (std::size_t i = 1; i <= names.size(); ++i) {
+            const sol::object name = names[i];
+            if (name.get_type() != sol::type::string)
+                a.fail("materials must be a table of names");
+            def.materials.push_back(a.material(world, name.as<std::string>()));
+        }
+    }
+    const double at_least = a.field(t, "at_least", 4'294'967'295.0, 1);
+    if (std::floor(at_least) != at_least || at_least < 1)
+        a.fail("at_least must be a whole number, 1 or more");
+    def.at_least = static_cast<std::uint32_t>(at_least);
+    return def;
+}
+
+/// Trigger volumes (design 0039).
+void bind_triggers(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("add_trigger", bound("world.add_trigger", 1, [w](A a, S) {
+                       const TriggerDef def = trigger_def(*w, a, a.table(0, "def"));
+                       return static_cast<double>(static_cast<std::uint32_t>(
+                               a.guard([&] { return w->add_trigger(def); })));
+                   }));
+    t.set_function("move_trigger", bound("world.move_trigger", 3, [w](A a, S) {
+                       return w->move_trigger(trigger_id(a, 0), a.integer(1, "x"),
+                                              a.integer(2, "y"));
+                   }));
+    t.set_function("remove_trigger", bound("world.remove_trigger", 1, [w](A a, S) {
+                       return w->remove_trigger(trigger_id(a, 0));
+                   }));
+    t.set_function("trigger", bound("world.trigger", 1, [w](A a, S state) -> sol::object {
+                       const std::optional<TriggerState> s = w->trigger(trigger_id(a, 0));
+                       if (!s)
+                           return sol::lua_nil;
+                       sol::state_view lua(state);
+                       sol::table bodies = lua.create_table(static_cast<int>(s->bodies.size()), 0);
+                       for (std::size_t i = 0; i < s->bodies.size(); ++i)
+                           bodies[i + 1] = id_number(s->bodies[i]);
+                       sol::table out = lua.create_table(0, 4);
+                       out["bodies"] = bodies;
+                       out["count"] = s->count;
+                       out["filled"] = s->filled;
+                       if (s->def.radius > 0) {
+                           out["x"] = s->def.x0;
+                           out["y"] = s->def.y0;
+                           out["radius"] = s->def.radius;
+                       } else {
+                           out["x0"] = s->def.x0;
+                           out["y0"] = s->def.y0;
+                           out["x1"] = s->def.x1;
+                           out["y1"] = s->def.y1;
+                       }
+                       return out;
                    }));
 }
 

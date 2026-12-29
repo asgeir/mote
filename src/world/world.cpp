@@ -672,6 +672,8 @@ void World::clear()
     d->lighting.look_everywhere = true;
     d->sight.forget();
     d->specks.clear();
+    d->triggers.clear(); // design 0039, D6
+    d->trigger_events.clear();
     for (detail::Chunk &chunk : d->chunks) {
         chunk.next = detail::Rect{ };
         chunk.terrain_changed = true;

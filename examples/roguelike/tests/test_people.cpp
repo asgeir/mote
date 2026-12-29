@@ -279,7 +279,7 @@ TEST_CASE("a follower near the player comes down the stairs; one waiting stays",
                "game.creatures["
              + far + "].waiting = true");
     // The stairs to the player, so the near one is still near.
-    game.lua("local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 }");
+    game.stairs_to_player();
     key(game, "Down");
     REQUIRE(game.lua("game.depth") == "1");
     CHECK(game.lua("(function() local n = 0 for _, c in pairs(game.creatures) do if c.kind == "

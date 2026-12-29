@@ -46,8 +46,7 @@ double health(Game &game)
 void descend(Game &game, int depth)
 {
     while (game.number("game.depth") < depth) {
-        game.lua(
-                "local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 }");
+        game.stairs_to_player();
         game.press("Down");
         game.release("Down");
         game.run(1);
