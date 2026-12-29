@@ -45,3 +45,4 @@ new one that updates or supersedes it.
 | [0032](0032-a-showcase-scene.md) | A showcase scene | Implemented | 2026-12-29 |
 | [0033](0033-the-order-of-the-chunks.md) | The order of the chunks | Implemented | 2026-12-29 |
 | [0034](0034-falling-and-spreading.md) | Falling and spreading | Implemented | 2026-12-29 |
+| [0035](0035-fire-water-oil-and-steam.md) | Fire, water, oil and steam | Accepted | |
