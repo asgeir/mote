@@ -105,8 +105,8 @@ struct CompiledMaterials
     {
         return m_rises[moving * m_count + target] != 0;
     }
-    /// Sideways, a liquid moves only into lighter gases (air included), so liquids don't mix
-    /// by spreading, and a gas only into heavier gases.
+    /// Sideways, a liquid moves into lighter liquids and gases (air included), and a gas only
+    /// into heavier gases.
     bool spreads_into(MaterialId moving, MaterialId target) const noexcept
     {
         return m_spreads[moving * m_count + target] != 0;

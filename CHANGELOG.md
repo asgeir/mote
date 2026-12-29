@@ -383,6 +383,10 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- Water under oil rested in heaps at 45°, as sand does, and never levelled out: a liquid
+  spread sideways only into gases, though design 0003 says into lighter liquids too, and
+  oil filling the place water left didn't wake the water resting beside it. Both are
+  fixed, and a heap of water under oil now levels within 2 cells and sleeps.
 - Sonde's key presses to the `world` surface were refused when the camera didn't show
   cell 0, 0: a key was checked as a click on a cell.
 - The scripts' `print()` reached `sonde log` only once 4 KB of it had built up: written

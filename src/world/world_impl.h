@@ -455,7 +455,7 @@ struct World::Impl
         int drop = 0; ///< How far it goes towards the nearest place it can fall, or 0.
     };
     Reach reach(int x, int y, int side, int distance) const noexcept;
-    void left_by_liquid(int x, int y) noexcept;
+    void left_by_liquid(int x, int y, MaterialId left) noexcept;
 
     // Bodies and particles (bodies.cpp).
     void step();

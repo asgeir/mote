@@ -175,6 +175,36 @@ TEST_CASE("Oil poured under water ends above it")
     }
 }
 
+TEST_CASE("A heap of water under oil levels out")
+{
+    // The showcase's Water and oil bay kept peaks of water in its oil for 4,300 ticks
+    // (design 0032, implementation notes): a heap of water under oil, here.
+    mote::World world = basin(2, 2);
+    const int w = world.width();
+    const int floor = world.height() - 4;
+    world.fill_rect(4, floor - 20, w - 5, floor - 1, id("water"));
+    world.fill_rect(4, floor - 50, w - 5, floor - 21, id("oil"));
+    for (int i = 0; i < 20; ++i) // a heap of water 20 high, its sides at 45°
+        world.fill_rect(60 - i, floor - 40 + i, 60 + i, floor - 40 + i, id("water"));
+    world.fill_rect(4, floor - 50, w - 5, floor - 41, id("oil"));
+    run(world, 2400);
+    int highest = world.height();
+    int lowest = 0;
+    for (int x = 4; x < w - 4; ++x) {
+        const int top = top_of(world, x, id("water"));
+        highest = std::min(highest, top);
+        lowest = std::max(lowest, top);
+    }
+    INFO("the water's top is from row " << highest << " to row " << lowest);
+    std::string tops;
+    for (int x = 4; x < w - 4; ++x)
+        tops += std::to_string(top_of(world, x, id("water")) - highest) + " ";
+    INFO(tops);
+    // Within 2, and at rest, as one liquid under air (design 0028, D5).
+    CHECK(lowest - highest <= 2);
+    CHECK(world.awake_chunks() == 0);
+}
+
 TEST_CASE("Fire burns a box of wood away, and its smoke clears")
 {
     mote::World world = basin(2, 2);
