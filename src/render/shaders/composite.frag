@@ -3,7 +3,8 @@
 // any scale and offset. It draws into the scene, lit and not yet toned, and the cells' own
 // glow into a second target, for the glow's passes (design 0026, D1, D2), and the kept
 // flame image over both, smoothly, as one body (design 0027, D1), with the medium the cells
-// are in mixed over them before (design 0031). SDL's GPU API
+// are in mixed over them before (design 0031), and the clouds over that (design 0036).
+// SDL's GPU API
 // puts a fragment shader's samplers in set 2 and its uniform buffers in set 3.
 #version 450
 
@@ -20,6 +21,18 @@ layout(set = 2, binding = 3) uniform sampler2D offsets;
 layout(set = 2, binding = 4) uniform sampler2D flames;
 // What covers each cell (design 0031): its colour, lit, times its covering, and its covering.
 layout(set = 2, binding = 5) uniform sampler2D medium;
+// The clouds, blurred (design 0036, D1): the mean over the 5 × 5 cells round each of the
+// gases' lit colours times their coverings, and of their coverings; and how much of those
+// cells is gas. And the cloud image as World::shown gave it, −1 in alpha where a cloud
+// doesn't lie (D4).
+layout(set = 2, binding = 6) uniform sampler2D cloud_sum;
+layout(set = 2, binding = 7) uniform sampler2D cloud_count;
+layout(set = 2, binding = 8) uniform sampler2D cloud_cells;
+
+// How much of the cells round a texel must be gas for a cloud to begin, and for it to be
+// whole (design 0036, D3).
+const float cloud_begins = 0.05;
+const float cloud_whole = 0.4;
 
 layout(set = 3, binding = 0, std140) uniform Composite
 {
@@ -110,7 +123,16 @@ void main()
     const float m_grey = dot(m.rgb, vec3(0.2126, 0.7152, 0.0722));
     const vec3 m_remembered =
             mix(m.rgb, vec3(m_grey), u.memory.y) * u.memory.x * u.memory_tint.rgb;
-    const vec3 base = mix(remembered, lit, seen) * (1.0 - m.a) + mix(m_remembered, m.rgb, seen);
+    vec3 base = mix(remembered, lit, seen) * (1.0 - m.a) + mix(m_remembered, m.rgb, seen);
+    // The clouds over that (design 0036): where enough of the cells round are gas, the
+    // gases' mean colour, by their mean covering, over open cells (D4) that are seen.
+    const vec4 cs = smooth_at(cloud_sum, place);
+    const float amount = smooth_at(cloud_count, place).r;
+    if (cs.a > 1e-4 && amount > 1e-4 && texelFetch(cloud_cells, at, 0).a > -0.5) {
+        const float k = smoothstep(cloud_begins, cloud_whole, amount) * min(cs.a / amount, 1.0)
+                * seen;
+        base = mix(base, cs.rgb / cs.a, k);
+    }
     // The flames are drawn over what is there, hiding it where they cover it, so smoke in
     // a flame doesn't show through (design 0027, D1, D5); and added to the glow's source,
     // so the halo follows their body (D4). A lone flame cell's B-spline covers less than

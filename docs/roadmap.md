@@ -28,7 +28,8 @@ changelog and the design documents keep it.
   steam and smoke don't read as specks, is for a design of its own.
 - Gases drawn as clouds: each gas cell's covering blurred on the GPU and shaped into a
   cloud with a soft edge, over open cells only, with the gas's own cells drawn as air
-  ([design 0036](design/0036-gases-drawn-as-clouds.md)). Accepted; next to implement.
+  ([design 0036](design/0036-gases-drawn-as-clouds.md)). Done: "Implement design 0036:
+  gases drawn as clouds" (2026-12-29).
 - Liquids and gases drawn as a medium: a translucent covering of a liquid's or a thick
   gas's colour over its own cells and over the cells of a body inside it ([design
   0031](design/0031-liquids-and-gases-drawn-as-a-medium.md)). Done: "Implement design

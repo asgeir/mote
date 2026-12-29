@@ -1066,6 +1066,9 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
     d->port.addSurface(pass("render.flames", renderer.flames(), in_cells));
     // What covers each cell, premultiplied by its covering (design 0031).
     d->port.addSurface(pass("render.medium", renderer.medium(), in_cells));
+    // The clouds, blurred: the mean of the gases' lit colours times their coverings, and
+    // of their coverings in alpha (design 0036, D1).
+    d->port.addSurface(pass("render.cloud", renderer.cloud(), in_cells));
     // Relief's shading, grey, from the CPU's copy (design 0023, D6).
     d->port.addSurface(Sonde::Surface{
             .name = "render.relief",

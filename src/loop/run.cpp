@@ -189,6 +189,7 @@ void watch_readbacks(Window &window, WorldRenderer &renderer)
     window.watch(renderer.glow());
     window.watch(renderer.flames());
     window.watch(renderer.medium());
+    window.watch(renderer.cloud());
 }
 
 /// Removes Sonde's surfaces of the window when it goes.

@@ -1,5 +1,7 @@
 #include "render/renderer.h"
 
+#include "cloud_across_frag.h"
+#include "cloud_down_frag.h"
 #include "composite_frag.h"
 #include "flame_keep_frag.h"
 #include "fullscreen_vert.h"
@@ -50,6 +52,12 @@ struct Level
 {
     Vec4 target;
     Vec4 extra;
+};
+
+/// The cloud's blurs' uniforms (cloud_across.frag's and cloud_down.frag's blocks).
+struct Blur
+{
+    Vec4 size;
 };
 
 /// The flame image's keeping's uniforms (flame_keep.frag's block).
@@ -154,21 +162,31 @@ void release(SDL_GPUDevice *device, SDL_GPUTexture *&t) noexcept
     t = nullptr;
 }
 
-/// A render pass that draws one fullscreen triangle into `target`.
-void fullscreen(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *target,
+/// A render pass that draws one fullscreen triangle into `targets`.
+void fullscreen(SDL_GPUCommandBuffer *commands, std::span<SDL_GPUTexture *const> targets,
                 SDL_GPUGraphicsPipeline *pipe, std::span<const SDL_GPUTextureSamplerBinding> from,
                 const void *uniforms, std::uint32_t bytes)
 {
-    SDL_GPUColorTargetInfo colour{ };
-    colour.texture = target;
-    colour.load_op = SDL_GPU_LOADOP_DONT_CARE;
-    colour.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &colour, 1, nullptr);
+    std::array<SDL_GPUColorTargetInfo, 2> colours{ };
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        colours.at(i).texture = targets[i];
+        colours.at(i).load_op = SDL_GPU_LOADOP_DONT_CARE;
+        colours.at(i).store_op = SDL_GPU_STOREOP_STORE;
+    }
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, colours.data(),
+                                                     static_cast<Uint32>(targets.size()), nullptr);
     SDL_BindGPUGraphicsPipeline(pass, pipe);
     SDL_BindGPUFragmentSamplers(pass, 0, from.data(), static_cast<Uint32>(from.size()));
     SDL_PushGPUFragmentUniformData(commands, 0, uniforms, bytes);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
+}
+
+void fullscreen(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *target,
+                SDL_GPUGraphicsPipeline *pipe, std::span<const SDL_GPUTextureSamplerBinding> from,
+                const void *uniforms, std::uint32_t bytes)
+{
+    fullscreen(commands, std::span(&target, 1), pipe, from, uniforms, bytes);
 }
 
 } // namespace
@@ -180,11 +198,12 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
       m_scene_readback(std::make_unique<Readback>(device)),
       m_glow_readback(std::make_unique<Readback>(device)),
       m_flames_readback(std::make_unique<Readback>(device)),
-      m_medium_readback(std::make_unique<Readback>(device))
+      m_medium_readback(std::make_unique<Readback>(device)),
+      m_cloud_readback(std::make_unique<Readback>(device))
 {
     const std::array<SDL_GPUTextureFormat, 2> two{ hdr, hdr };
     m_composite =
-            pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl, 6, two);
+            pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl, 9, two);
     m_down_pipeline = pipeline(device, shaders::glow_down_frag_spv, shaders::glow_down_frag_msl, 1,
                                std::span(two).first(1));
     m_up_pipeline = pipeline(device, shaders::glow_up_frag_spv, shaders::glow_up_frag_msl, 2,
@@ -193,6 +212,10 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
                       std::span(&format, 1));
     m_keep = pipeline(device, shaders::flame_keep_frag_spv, shaders::flame_keep_frag_msl, 2,
                       std::span(two).first(1));
+    m_cloud_across = pipeline(device, shaders::cloud_across_frag_spv,
+                              shaders::cloud_across_frag_msl, 1, two);
+    m_cloud_down =
+            pipeline(device, shaders::cloud_down_frag_spv, shaders::cloud_down_frag_msl, 2, two);
 
     SDL_GPUSamplerCreateInfo sampler{ };
     sampler.min_filter = SDL_GPU_FILTER_LINEAR; // sharp bilinear's blend, at the edges
@@ -217,20 +240,23 @@ WorldRenderer::~WorldRenderer()
     m_glow_readback.reset();
     m_flames_readback.reset();
     m_medium_readback.reset();
+    m_cloud_readback.reset();
     for (SDL_GPUTransferBuffer *b : { m_upload, m_light_upload, m_glow_upload, m_offsets_upload,
-                                      m_flame_upload, m_medium_upload }) {
+                                      m_flame_upload, m_medium_upload, m_cloud_upload }) {
         if (b != nullptr)
             SDL_ReleaseGPUTransferBuffer(m_device, b);
     }
     release_targets();
     for (SDL_GPUTexture **t : { &m_texture, &m_light, &m_glow_cells, &m_offsets, &m_flame_cells,
-                                &m_medium, m_kept.data(), &m_kept[1], &m_black }) {
+                                &m_medium, &m_cloud, m_kept.data(), &m_kept[1], &m_black }) {
         release(m_device, *t);
     }
+    for (SDL_GPUTexture *&t : m_clouds)
+        release(m_device, t);
     if (m_sampler != nullptr)
         SDL_ReleaseGPUSampler(m_device, m_sampler);
-    for (SDL_GPUGraphicsPipeline *p :
-         { m_composite, m_down_pipeline, m_up_pipeline, m_post, m_keep }) {
+    for (SDL_GPUGraphicsPipeline *p : { m_composite, m_down_pipeline, m_up_pipeline, m_post, m_keep,
+                                        m_cloud_across, m_cloud_down }) {
         if (p != nullptr)
             SDL_ReleaseGPUGraphicsPipeline(m_device, p);
     }
@@ -246,9 +272,11 @@ void WorldRenderer::grow(int width, int height)
     const int w = std::max(m_capacity_w, round_up(width));
     const int h = std::max(m_capacity_h, round_up(height));
     for (SDL_GPUTexture **t : { &m_texture, &m_light, &m_glow_cells, &m_offsets, &m_flame_cells,
-                                &m_medium, m_kept.data(), &m_kept[1] }) {
+                                &m_medium, &m_cloud, m_kept.data(), &m_kept[1] }) {
         release(m_device, *t);
     }
+    for (SDL_GPUTexture *&t : m_clouds)
+        release(m_device, t);
     m_texture = texture(m_device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
                         SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
     m_light = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
@@ -257,6 +285,11 @@ void WorldRenderer::grow(int width, int height)
             texture(m_device, SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
     m_flame_cells = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
     m_medium = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+    m_cloud = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h);
+    for (SDL_GPUTexture *&t : m_clouds) {
+        t = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+                    w, h);
+    }
     for (SDL_GPUTexture *&t : m_kept) {
         t = texture(m_device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
                     w, h);
@@ -313,8 +346,10 @@ int WorldRenderer::glow_high() const noexcept
 void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View &view,
                            int pixels_wide, int pixels_high)
 {
-    // The cells under the target's corners, through the view's shake and turn, and one
-    // more all round: what the composite may sample (D3, D8).
+    // The cells under the target's corners, through the view's shake and turn, and
+    // `margin` more all round: what the composite may sample (D3, D8), and the cells a
+    // cloud's blur reaches from outside it (design 0036, D1).
+    constexpr int margin = 3;
     const auto w = static_cast<float>(pixels_wide);
     const auto h = static_cast<float>(pixels_high);
     float x0 = INFINITY;
@@ -328,10 +363,10 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
         x1 = std::fmax(x1, corner.x);
         y1 = std::fmax(y1, corner.y);
     }
-    const int left = std::max(0, static_cast<int>(std::floor(x0)) - 1);
-    const int top = std::max(0, static_cast<int>(std::floor(y0)) - 1);
-    const int right = std::min(world.width(), static_cast<int>(std::ceil(x1)) + 1);
-    const int bottom = std::min(world.height(), static_cast<int>(std::ceil(y1)) + 1);
+    const int left = std::max(0, static_cast<int>(std::floor(x0)) - margin);
+    const int top = std::max(0, static_cast<int>(std::floor(y0)) - margin);
+    const int right = std::min(world.width(), static_cast<int>(std::ceil(x1)) + margin);
+    const int bottom = std::min(world.height(), static_cast<int>(std::ceil(y1)) + margin);
     m_rect_x = left;
     m_rect_y = top;
     m_rect_w = std::max(0, right - left);
@@ -348,8 +383,9 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
     m_offset_codes.resize(n);
     m_flame_halves.resize(4 * n);
     m_medium_halves.resize(4 * n);
+    m_cloud_halves.resize(4 * n);
     world.shown(m_rect_x, m_rect_y, m_rect_w, m_rect_h, m_rgba, m_halves, m_relief, m_glow_halves,
-                m_offset_codes, m_flame_halves, m_medium_halves);
+                m_offset_codes, m_flame_halves, m_medium_halves, m_cloud_halves);
     const auto send = [&](SDL_GPUTransferBuffer *&buffer, std::uint32_t &capacity, const void *data,
                           std::uint32_t bytes, SDL_GPUTexture *texture) {
         if (bytes > capacity) {
@@ -390,6 +426,19 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
          static_cast<std::uint32_t>(m_flame_halves.size() * sizeof(std::uint16_t)), m_flame_cells);
     send(m_medium_upload, m_medium_upload_bytes, m_medium_halves.data(),
          static_cast<std::uint32_t>(m_medium_halves.size() * sizeof(std::uint16_t)), m_medium);
+    send(m_cloud_upload, m_cloud_upload_bytes, m_cloud_halves.data(),
+         static_cast<std::uint32_t>(m_cloud_halves.size() * sizeof(std::uint16_t)), m_cloud);
+}
+
+/// The cloud image blurred, across and then down, at a texel a cell (design 0036, D1).
+void WorldRenderer::blur_clouds(SDL_GPUCommandBuffer *commands)
+{
+    const Blur u{ { static_cast<float>(m_rect_w), static_cast<float>(m_rect_h), 0, 0 } };
+    const std::array<SDL_GPUTextureSamplerBinding, 1> cells{ { { m_cloud, m_sampler } } };
+    fullscreen(commands, std::span(m_clouds).first(2), m_cloud_across, cells, &u, sizeof(u));
+    const std::array<SDL_GPUTextureSamplerBinding, 2> across{ { { m_clouds[0], m_sampler },
+                                                                { m_clouds[1], m_sampler } } };
+    fullscreen(commands, std::span(m_clouds).last(2), m_cloud_down, across, &u, sizeof(u));
 }
 
 /// This frame's flame cells added to what was kept, faded by the frame's time, read at the
@@ -449,6 +498,7 @@ void WorldRenderer::render(SDL_GPUCommandBuffer *commands, const World &world, c
         u.turn[2] = u.turn[3] = 0;
     } else {
         keep_flames(commands, seconds);
+        blur_clouds(commands);
     }
     SDL_GPUTexture *flames =
             m_kept_valid ? m_kept.at(static_cast<std::size_t>(m_kept_now)) : m_black;
@@ -462,13 +512,16 @@ void WorldRenderer::render(SDL_GPUCommandBuffer *commands, const World &world, c
     }
     SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, targets.data(), 2, nullptr);
     SDL_BindGPUGraphicsPipeline(pass, m_composite);
-    const std::array<SDL_GPUTextureSamplerBinding, 6> bindings{ { { m_texture, m_sampler },
+    const std::array<SDL_GPUTextureSamplerBinding, 9> bindings{ { { m_texture, m_sampler },
                                                                   { m_light, m_sampler },
                                                                   { m_glow_cells, m_sampler },
                                                                   { m_offsets, m_sampler },
                                                                   { flames, m_sampler },
-                                                                  { m_medium, m_sampler } } };
-    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 6);
+                                                                  { m_medium, m_sampler },
+                                                                  { m_clouds[2], m_sampler },
+                                                                  { m_clouds[3], m_sampler },
+                                                                  { m_cloud, m_sampler } } };
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), static_cast<Uint32>(bindings.size()));
     SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
@@ -570,6 +623,10 @@ void WorldRenderer::capture(SDL_GPUCopyPass *copy)
     if (m_medium_readback->asked()) {
         region.texture = m_medium;
         m_medium_readback->download(copy, region, hdr);
+    }
+    if (m_cloud_readback->asked()) {
+        region.texture = m_clouds[2];
+        m_cloud_readback->download(copy, region, hdr);
     }
 }
 

@@ -24,7 +24,9 @@ class World;
 /// composite multiplies in, and which says which cells are seen, remembered or unknown
 /// (design 0020, D8), the glow image and the offsets for heat shimmer (design 0026, D8).
 /// A flame image, of the flames' colours (design 0027, D1), is kept from frame to frame,
-/// fading, and the composite adds it over the scene, smoothly, as one body.
+/// fading, and the composite adds it over the scene, smoothly, as one body. A cloud image
+/// (design 0036) is blurred in two passes before the composite, which draws the clouds
+/// over the medium.
 class WorldRenderer
 {
 public:
@@ -58,6 +60,8 @@ public:
     Readback &flames() noexcept { return *m_flames_readback; }
     /// The medium image, at a texel a cell, for Sonde's "render.medium" (design 0031).
     Readback &medium() noexcept { return *m_medium_readback; }
+    /// The clouds, blurred, at a texel a cell, for Sonde's "render.cloud" (design 0036).
+    Readback &cloud() noexcept { return *m_cloud_readback; }
     /// The scene's size, in pixels, and the glow's, half that.
     int scene_wide() const noexcept { return m_target_w; }
     int scene_high() const noexcept { return m_target_h; }
@@ -83,6 +87,7 @@ private:
     void release_targets();
     void glow_passes(SDL_GPUCommandBuffer *commands, float scale);
     void keep_flames(SDL_GPUCommandBuffer *commands, float seconds);
+    void blur_clouds(SDL_GPUCommandBuffer *commands);
 
     SDL_GPUDevice *m_device;
     SDL_GPUGraphicsPipeline *m_composite = nullptr;
@@ -90,6 +95,8 @@ private:
     SDL_GPUGraphicsPipeline *m_up_pipeline = nullptr;
     SDL_GPUGraphicsPipeline *m_post = nullptr;
     SDL_GPUGraphicsPipeline *m_keep = nullptr;
+    SDL_GPUGraphicsPipeline *m_cloud_across = nullptr;
+    SDL_GPUGraphicsPipeline *m_cloud_down = nullptr;
     SDL_GPUSampler *m_sampler = nullptr;
     SDL_GPUTexture *m_texture = nullptr;
     SDL_GPUTexture *m_light = nullptr; ///< Four half floats a cell (design 0020, D8).
@@ -97,6 +104,10 @@ private:
     SDL_GPUTexture *m_offsets = nullptr; ///< A byte a cell (design 0026, D8).
     SDL_GPUTexture *m_flame_cells = nullptr; ///< Four half floats a cell (design 0027, D1).
     SDL_GPUTexture *m_medium = nullptr; ///< Four half floats a cell (design 0031).
+    SDL_GPUTexture *m_cloud = nullptr; ///< Four half floats a cell (design 0036).
+    /// The cloud's blurs (design 0036, D1): across, its sum and its count; then down, the
+    /// same, which the composite reads.
+    std::array<SDL_GPUTexture *, 4> m_clouds{ };
     /// The kept flame image, two to swap: `m_kept_now` is this frame's. `m_kept_valid` is
     /// false until one is drawn, and after they are made anew; the previous image's origin
     /// and size, in cells.
@@ -137,7 +148,10 @@ private:
     std::vector<std::uint16_t> m_flame_halves;
     SDL_GPUTransferBuffer *m_medium_upload = nullptr;
     std::uint32_t m_medium_upload_bytes = 0;
+    std::uint32_t m_cloud_upload_bytes = 0;
     std::vector<std::uint16_t> m_medium_halves;
+    SDL_GPUTransferBuffer *m_cloud_upload = nullptr;
+    std::vector<std::uint16_t> m_cloud_halves;
     std::vector<std::uint8_t> m_relief;
     int m_rect_x = 0; ///< The cell image's origin in the world.
     int m_rect_y = 0;
@@ -149,6 +163,7 @@ private:
     std::unique_ptr<Readback> m_glow_readback;
     std::unique_ptr<Readback> m_flames_readback;
     std::unique_ptr<Readback> m_medium_readback;
+    std::unique_ptr<Readback> m_cloud_readback;
 };
 
 } // namespace mote

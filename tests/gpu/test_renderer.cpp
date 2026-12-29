@@ -234,14 +234,15 @@ TEST_CASE("the cell image holds the visible cells' colours exactly", "[renderer]
     Image frame;
     Image cells;
     gpu.draw(renderer, world, view, 128, 96, frame, cells);
-    // The view's cells and one more all round: 34 × 26, from (15, 19).
-    REQUIRE(cells.width == 34);
-    REQUIRE(cells.height == 26);
+    // The view's cells and three more all round, the reach of a cloud's blur (design
+    // 0036, D1): 38 × 30, from (13, 17).
+    REQUIRE(cells.width == 38);
+    REQUIRE(cells.height == 30);
     for (int y = 0; y < cells.height; ++y) {
         for (int x = 0; x < cells.width; ++x) {
-            INFO("cell " << 15 + x << ", " << 19 + y);
+            INFO("cell " << 13 + x << ", " << 17 + y);
             REQUIRE(pixel(cells, x, y)
-                    == expected[static_cast<std::size_t>((19 + y) * 64 + 15 + x)]);
+                    == expected[static_cast<std::size_t>((17 + y) * 64 + 13 + x)]);
         }
     }
 }
@@ -669,4 +670,40 @@ TEST_CASE("a body in water is drawn in it, its cells under the water's colour, a
     }
     REQUIRE(dry >= 0);
     CHECK(near(at(12, dry + 2), toned(cell(12, dry + 2)), 1));
+}
+
+TEST_CASE("a gas is drawn as a cloud where it is dense, not where it is a lone cell, and "
+          "not over the terrain",
+          "[renderer][cloud]")
+{
+    // Design 0036: a block of steam against a column of rock, and a lone cell of steam, in
+    // air lit at 1. The steam's cells are drawn as air, and the cloud over them.
+    World world(flat_materials(), 1, 1, 7);
+    const auto id = [&world](const char *name) { return world.materials().id(name); };
+    world.fill_rect(0, 50, 63, 63, id("rock"));
+    world.fill_rect(30, 10, 33, 49, id("rock"));
+    world.fill_rect(18, 18, 29, 31, id("steam"));
+    world.fill_rect(50, 20, 50, 20, id("steam"));
+    Gpu gpu;
+    WorldRenderer renderer(gpu.device, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+    const Image frame = whole(gpu, renderer, world, 4);
+    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(64 * 64));
+    world.colour(rgba);
+    const auto cell = [&](int x, int y) { return rgba[static_cast<std::size_t>(y * 64 + x)]; };
+    const auto at = [&](int x, int y) { return pixel(frame, x * 4 + 2, y * 4 + 2); };
+    const std::uint32_t air = cell(5, 5);
+    // Steam's mean colour, over air by its covering, 0.5, where the cloud is whole.
+    const std::array<float, 3> mean{ (200 + 186) / 2.0f, (206 + 194) / 2.0f, (214 + 204) / 2.0f };
+    std::uint32_t clouded = 0xff000000U;
+    for (unsigned i = 0; i < 3; ++i) {
+        const auto own = static_cast<float>(air >> (8 * i) & 0xffU);
+        const float mixed = own * 0.5f + mean.at(i) * 0.5f;
+        clouded |= static_cast<std::uint32_t>(std::lround(mixed)) << (8 * i);
+    }
+    CHECK(near(at(23, 24), toned(clouded), 2));
+    // The lone cell is drawn as air, with no cloud: a twenty-fifth of the cells round it.
+    CHECK(near(at(50, 20), toned(air), 1));
+    // The rock beside the block isn't covered (D4), and the air far from it isn't either.
+    CHECK(near(at(31, 24), toned(cell(31, 24)), 1));
+    CHECK(near(at(5, 5), toned(air), 1));
 }

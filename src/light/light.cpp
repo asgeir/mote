@@ -945,10 +945,10 @@ namespace detail {
 /// Throws if one of World::shown's buffers, by their sizes, is too small for `n` cells:
 /// the colours, the light (four a cell), and, if given, the relief, the glow (four a
 /// cell), the offsets, the flames and the medium (four a cell each).
-void check_shown(std::size_t n, const std::array<std::size_t, 7> &sizes)
+void check_shown(std::size_t n, const std::array<std::size_t, 8> &sizes)
 {
-    constexpr std::array<std::size_t, 7> each{ 1, 4, 1, 4, 1, 4, 4 };
-    constexpr std::array<bool, 7> optional{ false, false, true, true, true, true, true };
+    constexpr std::array<std::size_t, 8> each{ 1, 4, 1, 4, 1, 4, 4, 4 };
+    constexpr std::array<bool, 8> optional{ false, false, true, true, true, true, true, true };
     for (std::size_t i = 0; i < sizes.size(); ++i) {
         if ((!optional.at(i) || sizes.at(i) != 0) && sizes.at(i) < each.at(i) * n) {
             throw std::invalid_argument(
@@ -962,7 +962,8 @@ void check_shown(std::size_t n, const std::array<std::size_t, 7> &sizes)
 void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> rgba,
                   std::span<std::uint16_t> light, std::span<std::uint8_t> relief,
                   std::span<std::uint16_t> glow, std::span<std::uint8_t> offsets,
-                  std::span<std::uint16_t> flames, std::span<std::uint16_t> medium) const
+                  std::span<std::uint16_t> flames, std::span<std::uint16_t> medium,
+                  std::span<std::uint16_t> cloud) const
 {
     if (width < 0 || height < 0 || x < 0 || y < 0 || x + width > d->width
         || y + height > d->height) {
@@ -971,7 +972,7 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     detail::check_shown(n,
                         { rgba.size(), light.size(), relief.size(), glow.size(), offsets.size(),
-                          flames.size(), medium.size() });
+                          flames.size(), medium.size(), cloud.size() });
     if (!relief.empty())
         std::fill_n(relief.begin(), n, std::uint8_t{ 128 });
     const bool shaded = d->compiled.relief();
@@ -980,7 +981,7 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     if (shaded)
         d->relief_heights(x, y, width + 2, height + 2, heights);
     d->colour_cells(x, y, width, height, rgba);
-    d->flames_as_air(x, y, width, height, rgba);
+    d->drawn_as_air(x, y, width, height, rgba);
     const detail::Lighting &l = d->lighting;
     const Sight &s = d->sight;
     const auto &memory = SightAccess::memory(s);
@@ -995,9 +996,10 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     constexpr std::uint16_t half = 0x3800;
     // The cell's haze in its colour's alpha, for the composite (design 0021, D4).
     const auto hazed = [&](std::uint32_t colour, std::size_t at) {
-        // A flame's cell is drawn as air, haze and all (design 0027, D3).
+        // A flame's cell is drawn as air, haze and all (design 0027, D3), and so is a
+        // cloud's (design 0036, D2).
         const MaterialId material = d->cells[at].material;
-        const float haze = d->compiled.haze(d->compiled.def(material).flame ? 0 : material);
+        const float haze = d->compiled.haze(d->compiled.drawn_as_air(material) ? 0 : material);
         return (colour & 0x00ffffffU) | static_cast<std::uint32_t>(std::lround(haze * 255)) << 24;
     };
     // The cell's light, shaded by its relief (design 0023, D4).
@@ -1059,6 +1061,7 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     d->shown_offsets(x, y, width, height, offsets);
     d->shown_flames(x, y, width, height, on, flames);
     d->shown_medium(x, y, width, height, on, medium);
+    d->shown_cloud(x, y, width, height, on, cloud);
 }
 
 void World::Impl::shown_medium(int x0, int y0, int w, int h, bool on,
@@ -1090,7 +1093,7 @@ void World::Impl::shown_medium(int x0, int y0, int w, int h, bool on,
                 light = { 1, 1, 1 };
                 if (at < memory.size() && (memory[at] & detail::remembered_bit) != 0) {
                     const auto remembered = static_cast<MaterialId>(memory[at] & 0xffff);
-                    if (compiled.covering(remembered) > 0)
+                    if (compiled.in_medium(remembered))
                         m.material = remembered;
                 }
             }
@@ -1111,15 +1114,55 @@ void World::Impl::shown_medium(int x0, int y0, int w, int h, bool on,
     }
 }
 
-void World::Impl::flames_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const
+void World::Impl::drawn_as_air(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const
 {
-    if (!compiled.flaming())
+    if (!compiled.flaming() && !compiled.clouding())
         return;
     const std::uint32_t air = compiled.def(0).colours.front();
     for (int j = 0; j < h; ++j) {
         for (int i = 0; i < w; ++i) {
-            if (compiled.def(cells[static_cast<std::size_t>(index(x0 + i, y0 + j))].material).flame)
+            const MaterialId m = cells[static_cast<std::size_t>(index(x0 + i, y0 + j))].material;
+            if (compiled.drawn_as_air(m))
                 rgba[static_cast<std::size_t>(j * w + i)] = air;
+        }
+    }
+}
+
+void World::Impl::shown_cloud(int x0, int y0, int w, int h, bool on,
+                              std::span<std::uint16_t> cloud) const
+{
+    if (cloud.empty())
+        return;
+    const std::size_t n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+    std::fill_n(cloud.begin(), 4 * n, std::uint16_t{ 0 });
+    if (!compiled.clouding())
+        return;
+    constexpr std::uint16_t closed = 0xbc00; // -1 as a half float
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            const auto out = static_cast<std::size_t>(j * w + i);
+            const auto at = static_cast<std::size_t>(index(x0 + i, y0 + j));
+            const detail::Cell &cell = cells[at];
+            std::uint16_t *px = &cloud[4 * out];
+            // A cloud lies over the cells a gas could be in: a gas's and a body's (D4).
+            if (compiled.def(cell.material).state != State::gas
+                && (cell.flags & detail::body_flag) == 0) {
+                px[3] = closed;
+                continue;
+            }
+            if (!compiled.clouds(cell.material))
+                continue;
+            // Where seen, or with the sight off or dimmed outside, as the medium is; a
+            // remembered gas isn't drawn, since it has moved on.
+            if (on && !SightAccess::seen(sight, at) && sight.outside != Outside::dimmed)
+                continue;
+            const Colour mean = compiled.cover_colour(cell.material);
+            const Colour light = lighting.at(at);
+            const float covering = compiled.covering(cell.material);
+            px[0] = detail::to_half(mean.r * light.r * covering);
+            px[1] = detail::to_half(mean.g * light.g * covering);
+            px[2] = detail::to_half(mean.b * light.b * covering);
+            px[3] = detail::to_half(covering);
         }
     }
 }

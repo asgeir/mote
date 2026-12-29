@@ -45,6 +45,8 @@ mote_add_shaders(mote_engine
     render/shaders/glow_up.frag
     render/shaders/post.frag
     render/shaders/flame_keep.frag
+    render/shaders/cloud_across.frag
+    render/shaders/cloud_down.frag
 )
 
 target_include_directories(mote_engine
