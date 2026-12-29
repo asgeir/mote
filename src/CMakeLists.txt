@@ -22,6 +22,7 @@ add_library(mote_engine STATIC
     loop/simulation.cpp
     render/camera.cpp
     render/gpu.cpp
+    render/backdrops.cpp
     render/renderer.cpp
     render/window.cpp
     scripting/keep.cpp
@@ -29,6 +30,7 @@ add_library(mote_engine STATIC
     scripting/lua_light.cpp
     scripting/lua_world.cpp
     scripting/scripts.cpp
+    world/back.cpp
     world/coatings.cpp
     world/materials.cpp
     world/medium.cpp

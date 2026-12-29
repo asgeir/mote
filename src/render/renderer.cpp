@@ -45,7 +45,40 @@ struct Composite
     Vec4 ambient;
     Vec4 memory;
     Vec4 memory_tint;
+    /// The backdrops (design 0042): how many, then for each four vec4s: its `at` and
+    /// `scroll`; its picture's size in cells and whether it repeats; its area; its tint,
+    /// with 1 in w where its picture loaded.
+    Vec4 backdrop_count;
+    std::array<Vec4, 4 * max_backdrops> backdrop;
 };
+
+static_assert(max_backdrops == 4, "composite.frag has four backdrops' samplers");
+
+/// The backdrops' uniforms, far to near, and their pictures, in `pictures`; those whose
+/// picture didn't load are left out (design 0042, D5, D6).
+void backdrop_uniforms(const std::vector<Backdrop> &backdrops, const BackdropImages &images,
+                       Composite &u, std::array<SDL_GPUTexture *, max_backdrops> &pictures)
+{
+    std::size_t count = 0;
+    for (const Backdrop &b : backdrops) {
+        if (count == max_backdrops)
+            break;
+        const BackdropImages::Texture t = images.texture(b.image);
+        if (t.texture == nullptr)
+            continue;
+        pictures.at(count) = t.texture;
+        constexpr float huge = 1e30f;
+        Vec4 *v = &u.backdrop.at(4 * count);
+        v[0] = { b.at_x, b.at_y, b.scroll_x, b.scroll_y };
+        v[1] = { static_cast<float>(t.width) * b.texel, static_cast<float>(t.height) * b.texel,
+                 b.repeat_x ? 1.0f : 0.0f, b.repeat_y ? 1.0f : 0.0f };
+        v[2] = b.area ? Vec4{ b.area->x0, b.area->y0, b.area->x1 + 1, b.area->y1 + 1 }
+                      : Vec4{ -huge, -huge, huge, huge };
+        v[3] = { b.tint.r, b.tint.g, b.tint.b, b.texel };
+        ++count;
+    }
+    u.backdrop_count = { static_cast<float>(count), 0, 0, 0 };
+}
 
 /// The glow's passes' uniforms (glow_down.frag's and glow_up.frag's blocks).
 struct Level
@@ -199,11 +232,12 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
       m_glow_readback(std::make_unique<Readback>(device)),
       m_flames_readback(std::make_unique<Readback>(device)),
       m_medium_readback(std::make_unique<Readback>(device)),
-      m_cloud_readback(std::make_unique<Readback>(device))
+      m_cloud_readback(std::make_unique<Readback>(device)),
+      m_backdrops(device)
 {
     const std::array<SDL_GPUTextureFormat, 2> two{ hdr, hdr };
-    m_composite =
-            pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl, 9, two);
+    m_composite = pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl,
+                           9 + max_backdrops, two);
     m_down_pipeline = pipeline(device, shaders::glow_down_frag_spv, shaders::glow_down_frag_msl, 1,
                                std::span(two).first(1));
     m_up_pipeline = pipeline(device, shaders::glow_up_frag_spv, shaders::glow_up_frag_msl, 2,
@@ -226,6 +260,11 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
     sampler.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     m_sampler = SDL_CreateGPUSampler(device, &sampler);
     if (m_sampler == nullptr)
+        fail("SDL_CreateGPUSampler");
+    sampler.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    sampler.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    m_repeat = SDL_CreateGPUSampler(device, &sampler);
+    if (m_repeat == nullptr)
         fail("SDL_CreateGPUSampler");
     m_black = texture(device, hdr, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
                       1, 1);
@@ -253,8 +292,10 @@ WorldRenderer::~WorldRenderer()
     }
     for (SDL_GPUTexture *&t : m_clouds)
         release(m_device, t);
-    if (m_sampler != nullptr)
-        SDL_ReleaseGPUSampler(m_device, m_sampler);
+    for (SDL_GPUSampler *s : { m_sampler, m_repeat }) {
+        if (s != nullptr)
+            SDL_ReleaseGPUSampler(m_device, s);
+    }
     for (SDL_GPUGraphicsPipeline *p : { m_composite, m_down_pipeline, m_up_pipeline, m_post, m_keep,
                                         m_cloud_across, m_cloud_down }) {
         if (p != nullptr)
@@ -371,6 +412,8 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
     m_rect_y = top;
     m_rect_w = std::max(0, right - left);
     m_rect_h = std::max(0, bottom - top);
+    m_backdrop_defs = world.backdrops();
+    m_backdrops.sync(copy, m_backdrop_defs);
     if (m_rect_w == 0 || m_rect_h == 0)
         return;
 
@@ -494,6 +537,10 @@ void WorldRenderer::render(SDL_GPUCommandBuffer *commands, const World &world, c
     const Memory &memory = view.look.memory;
     u.memory = { memory.dim, memory.grey, 0, 0 };
     u.memory_tint = { memory.tint.r, memory.tint.g, memory.tint.b, 1 };
+    // The backdrops (design 0042, D6, D7), far to near, and their pictures.
+    std::array<SDL_GPUTexture *, max_backdrops> pictures{ m_black, m_black, m_black, m_black };
+    if (!m_hide_backdrops)
+        backdrop_uniforms(m_backdrop_defs, m_backdrops, u, pictures);
     if (m_rect_w == 0 || m_rect_h == 0) { // nothing of the world in view
         u.turn[2] = u.turn[3] = 0;
     } else {
@@ -512,15 +559,21 @@ void WorldRenderer::render(SDL_GPUCommandBuffer *commands, const World &world, c
     }
     SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, targets.data(), 2, nullptr);
     SDL_BindGPUGraphicsPipeline(pass, m_composite);
-    const std::array<SDL_GPUTextureSamplerBinding, 9> bindings{ { { m_texture, m_sampler },
-                                                                  { m_light, m_sampler },
-                                                                  { m_glow_cells, m_sampler },
-                                                                  { m_offsets, m_sampler },
-                                                                  { flames, m_sampler },
-                                                                  { m_medium, m_sampler },
-                                                                  { m_clouds[2], m_sampler },
-                                                                  { m_clouds[3], m_sampler },
-                                                                  { m_cloud, m_sampler } } };
+    const std::array<SDL_GPUTextureSamplerBinding, 9 + max_backdrops> bindings{
+        { { m_texture, m_sampler },
+          { m_light, m_sampler },
+          { m_glow_cells, m_sampler },
+          { m_offsets, m_sampler },
+          { flames, m_sampler },
+          { m_medium, m_sampler },
+          { m_clouds[2], m_sampler },
+          { m_clouds[3], m_sampler },
+          { m_cloud, m_sampler },
+          { pictures[0], m_repeat },
+          { pictures[1], m_repeat },
+          { pictures[2], m_repeat },
+          { pictures[3], m_repeat } }
+    };
     SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), static_cast<Uint32>(bindings.size()));
     SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);

@@ -89,6 +89,10 @@ void engine_panel(const World &world, LoopState &state, const Introspection &int
     ImGui::Checkbox("Show the chunks' dirty rectangles", &state.show_chunks);
     ImGui::Checkbox("Show the bodies' shapes and the terrain's chains", &state.show_shapes);
     ImGui::Checkbox("Show the triggers", &state.show_triggers);
+    // The back layer and the backdrops hidden (design 0042, D10), on this row, so the
+    // panel keeps its height.
+    ImGui::SameLine();
+    ImGui::Checkbox("Hide what's behind", &state.hide_behind);
     scripts_panel(scripts);
     ImGui::End();
 }
@@ -205,6 +209,19 @@ bool to_event(const SDL_Event &in, const PointToCell &mapping, Event &out)
     }
 }
 
+/// The back layer and the backdrops (design 0042): hidden by the panel's checkbox, and
+/// the backdrops' pictures read again after a reload (D5).
+void behind(World &world, const LoopState &state, const Scripts &scripts, WorldRenderer &renderer,
+            std::uint64_t &reloads)
+{
+    if (scripts.status().reloads != reloads) {
+        reloads = scripts.status().reloads;
+        renderer.forget_backdrops();
+    }
+    world.set_back_drawn(!state.hide_behind);
+    renderer.hide_backdrops(state.hide_behind);
+}
+
 /// Hands an input event on: F5 reloads the scripts, before the scripts or the game see it
 /// (design 0006, D10); the rest goes to the scripts, then the game (D3).
 void dispatch(const Event &event, Simulation &simulation, Game &game)
@@ -273,6 +290,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     Window window(
             { .title = config.title, .width = world.width() * 2, .height = world.height() * 2 });
     WorldRenderer renderer(window.device(), window.format());
+    renderer.set_folder(scripts.folder()); // the backdrops' pictures (design 0042, D5)
+    std::uint64_t reloads = 0;
     watch_readbacks(window, renderer);
     Camera &camera = simulation.camera();
     PointToCell mapping;
@@ -350,6 +369,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         if (frame == 0)
             ImGui::SetWindowFocus(nullptr);
         const View &view = camera.view();
+        behind(world, state, scripts, renderer, reloads);
         window.end_frame(
                 [&](SDL_GPUCopyPass *copy) {
                     renderer.upload(copy, world, view, static_cast<int>(mapping.pixels_wide),

@@ -30,7 +30,8 @@ std::size_t World::Saved::bytes() const noexcept
             + d->chunks.size() * sizeof(d->chunks[0])
             + d->particles.size() * sizeof(detail::Particle)
             + d->memory.size() * sizeof(std::uint32_t)
-            + d->lights.size() * sizeof(detail::LightSlot);
+            + d->lights.size() * sizeof(detail::LightSlot)
+            + d->back.size() * sizeof(detail::BackCell);
     for (const auto &[id, trigger] : d->triggers) {
         n += sizeof(trigger) + trigger.counts.size() + trigger.bodies.size() * sizeof(std::uint32_t)
                 + trigger.def.materials.size() * sizeof(MaterialId);
@@ -68,6 +69,9 @@ World::Saved World::save() const
     data->effects = d->effects; // design 0040, D7
     data->projectiles = d->projectiles;
     data->next_effect = d->next_effect;
+    data->back = d->back; // design 0042, D9
+    data->back_shade = d->back_shade;
+    data->backdrops = d->backdrops;
     for (std::uint32_t slot = 1; slot < d->bodies.size(); ++slot) {
         const Body &body = d->bodies[slot];
         if (body.id == 0)
@@ -123,6 +127,9 @@ void World::load(const Saved &saved)
         chunk.coated = true; // found again by the scan (design 0024, D3)
     }
     d->particles = data.particles;
+    d->back = data.back; // design 0042, D9
+    d->back_shade = data.back_shade;
+    d->backdrops = data.backdrops;
     d->specks.clear(); // never saved (design 0025, D1)
     for (const SavedBody &saved_body : data.bodies) {
         const std::uint32_t slot = d->create_body(

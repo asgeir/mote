@@ -35,6 +35,36 @@ struct BodyState
     std::uint32_t category = category::body; ///< Its category bits (design 0014, D5).
 };
 
+/// A picture far behind the grid (design 0042, D5, D6), shown where a cell and the back
+/// layer behind it are both air. It scrolls as Godot's Parallax2D does: a `scroll` of 1
+/// moves with the world, 0 stays on the screen.
+struct Backdrop
+{
+    std::string image; ///< A PNG, relative to the scripts folder.
+    float scroll_x = 1; ///< How much of the camera's motion it takes, 0 to 1.
+    float scroll_y = 1;
+    float at_x = 0; ///< The world point its picture's top left corner is at.
+    float at_y = 0;
+    float texel = 1; ///< Cells a pixel of the picture covers.
+    bool repeat_x = true;
+    bool repeat_y = false;
+    /// Where in the world it shows, in cells, corners included; none for everywhere.
+    struct Area
+    {
+        float x0 = 0;
+        float y0 = 0;
+        float x1 = 0;
+        float y1 = 0;
+        bool operator==(const Area &) const = default;
+    };
+    std::optional<Area> area;
+    Colour tint = { 1, 1, 1 }; ///< Times the ambient light (D7).
+    bool operator==(const Backdrop &) const = default;
+};
+
+/// The most backdrops a world has (design 0042, D6).
+inline constexpr std::size_t max_backdrops = 4;
+
 /// A character (design 0008): a body that doesn't turn, walks and jumps under control.
 /// Its cells are a capsule, `width` across, over legs `step` cells long; its collision
 /// shape is the capsule alone, held over the ground by a spring as long as its legs, so
@@ -200,6 +230,39 @@ public:
     /// In the last tick: cells picked to grow, and those that grew.
     std::size_t coatings_picked() const noexcept;
     std::size_t coatings_grown() const noexcept;
+
+    /// The back layer (design 0042): a material for each cell, behind it, drawn darker
+    /// where the cell is air (D1, D3). Only these calls change its materials (D2), but
+    /// coatings grow on it and react with the cell in front. Painting a material that isn't
+    /// one throws std::out_of_range; painting clears the painted cells' coatings, and air
+    /// clears the back. A world never painted keeps no back layer.
+    void paint_back(int x0, int y0, int x1, int y1, MaterialId material);
+    void paint_back_circle(int x, int y, int radius, MaterialId material);
+    /// The back material at (x, y): air for none, and outside the world.
+    MaterialId back_at(int x, int y) const noexcept;
+    /// The back cell's coating, as coating_at.
+    CoatingAt back_coating_at(int x, int y) const noexcept;
+    /// Coats a back cell, as coat() does a front one: false outside the world, or where
+    /// the back is air.
+    bool coat_back(int x, int y, CoatingId coating, int amount);
+    /// How dark the back layer is drawn: its colour times this, 0 to 1; 0.55 unless set.
+    /// Throws std::out_of_range outside 0 to 1.
+    void set_back_shade(float shade);
+    float back_shade() const noexcept;
+    /// Whether any back cell has been painted since the world was made, cleared or loaded
+    /// without one.
+    bool has_back() const noexcept;
+    /// Whether the back layer is drawn: true unless set, false to tell it from the front
+    /// (D10). Only the drawing changes.
+    void set_back_drawn(bool drawn) noexcept;
+    bool back_drawn() const noexcept;
+
+    /// Backdrops (design 0042, D5 to D9), far to near; a world keeps them, and a save. The
+    /// world doesn't load their pictures: the renderer does. Throws std::invalid_argument
+    /// for more than max_backdrops, an empty image, a texel that isn't above 0, or a scroll
+    /// outside 0 to 1.
+    void set_backdrops(std::vector<Backdrop> backdrops);
+    const std::vector<Backdrop> &backdrops() const noexcept;
 
     /// Visual particles (design 0025): specks a cell in size, only looked at. Nothing in
     /// the simulation reads them, and a save leaves them out (D1).

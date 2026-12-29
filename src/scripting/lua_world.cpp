@@ -6,11 +6,13 @@
 #include <sol/sol.hpp>
 
 #include <algorithm>
+#include <array>
 
 #include <cmath>
 #include <cstdint>
 #include <exception>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -333,6 +335,7 @@ double id_number(BodyId id)
 void bind_tools(sol::table &t, World *w);
 void bind_saves(sol::table &t, World *w, SavedWorlds &saves);
 void bind_coatings(sol::table &t, World *w);
+void bind_back(sol::table &t, World *w);
 void bind_particles(sol::table &t, World *w);
 void bind_sight(sol::table &t, World *w);
 void bind_triggers(sol::table &t, World *w);
@@ -390,7 +393,7 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
                        const MaterialId material = a.material(*w, 4);
                        a.guard([&] { w->fill_rect(x0, y0, x1, y1, material); });
                    }));
-    bind_coatings(t, w);
+    bind_coatings(t, w); // and the back layer's
     bind_particles(t, w);
     // A new floor starts from an empty world (design 0011, implementation notes).
     t.set_function("clear", bound("world.clear", 0, [w](A, S) { w->clear(); }));
@@ -1088,6 +1091,211 @@ void bind_coatings(sol::table &t, World *w)
                        out.push_back(sol::make_object(
                                state, w->materials().coatings()[c.coating - 1U].name));
                        out.push_back(sol::make_object(state, c.amount));
+                       return out;
+                   }));
+    bind_back(t, w);
+}
+
+/// A backdrop from its table (design 0042, D6): every field checked, and a misspelt one
+/// refused.
+class BackdropReader
+{
+public:
+    explicit BackdropReader(const Arguments &a) : m_a(a) { }
+
+    Backdrop read(const sol::object &value, const std::string &where) const
+    {
+        if (value.get_type() != sol::type::table)
+            fail(where, "must be a table");
+        const sol::table t = value.as<sol::table>();
+        only(t, { "image", "scroll", "at", "texel", "repeat_x", "repeat_y", "area", "tint" },
+             where);
+        Backdrop b;
+        const sol::object image = t["image"];
+        if (image.get_type() != sol::type::string)
+            fail(where, "image must be a string, a PNG's path in the scripts folder");
+        b.image = image.as<std::string>();
+        if (const auto v = pair(t, "scroll", { "x", "y" }, where)) {
+            b.scroll_x = (*v)[0].value_or(1.0f);
+            b.scroll_y = (*v)[1].value_or(1.0f);
+        }
+        if (const auto v = pair(t, "at", { "x", "y" }, where)) {
+            b.at_x = (*v)[0].value_or(0.0f);
+            b.at_y = (*v)[1].value_or(0.0f);
+        }
+        b.texel = real(t, "texel", 1, where);
+        b.repeat_x = flag(t, "repeat_x", true, where);
+        b.repeat_y = flag(t, "repeat_y", false, where);
+        const sol::object area = t["area"];
+        if (area.get_type() != sol::type::lua_nil) {
+            if (area.get_type() != sol::type::table)
+                fail(where, "area must be a table { x0, y0, x1, y1 }");
+            const sol::table r = area.as<sol::table>();
+            const std::string at = where + ", area";
+            only(r, { "x0", "y0", "x1", "y1" }, at);
+            b.area = Backdrop::Area{ real(r, "x0", 0, at), real(r, "y0", 0, at),
+                                     real(r, "x1", 0, at), real(r, "y1", 0, at) };
+        }
+        const sol::object tint = t["tint"];
+        if (tint.get_type() != sol::type::lua_nil) {
+            if (tint.get_type() != sol::type::table)
+                fail(where, "tint must be a table { r, g, b }");
+            const sol::table c = tint.as<sol::table>();
+            const std::string at = where + ", tint";
+            only(c, { "r", "g", "b" }, at);
+            b.tint = { real(c, "r", 1, at), real(c, "g", 1, at), real(c, "b", 1, at) };
+        }
+        return b;
+    }
+
+private:
+    [[noreturn]] void fail(const std::string &where, const std::string &problem) const
+    {
+        m_a.fail(where + ": " + problem);
+    }
+
+    void only(const sol::table &t, std::initializer_list<std::string_view> known,
+              const std::string &where) const
+    {
+        for (const auto &[key, value] : t) {
+            if (key.get_type() != sol::type::string)
+                fail(where, "has a field that isn't a name");
+            const std::string name = key.as<std::string>();
+            if (std::ranges::find(known, name) == known.end())
+                fail(where, "has no field \"" + name + "\"");
+        }
+    }
+
+    float real(const sol::table &t, const char *name, double fallback,
+               const std::string &where) const
+    {
+        const sol::object value = t[name];
+        if (value.get_type() == sol::type::lua_nil)
+            return static_cast<float>(fallback);
+        if (value.get_type() != sol::type::number || !std::isfinite(value.as<double>()))
+            fail(where, std::string(name) + " must be a finite number");
+        return static_cast<float>(value.as<double>());
+    }
+
+    bool flag(const sol::table &t, const char *name, bool fallback, const std::string &where) const
+    {
+        const sol::object value = t[name];
+        if (value.get_type() == sol::type::lua_nil)
+            return fallback;
+        if (value.get_type() != sol::type::boolean)
+            fail(where, std::string(name) + " must be a boolean");
+        return value.as<bool>();
+    }
+
+    /// A field `{ x, y }`, each optional; none if the field is nil.
+    std::optional<std::array<std::optional<float>, 2>> pair(const sol::table &t, const char *name,
+                                                            std::array<const char *, 2> keys,
+                                                            const std::string &where) const
+    {
+        const sol::object value = t[name];
+        if (value.get_type() == sol::type::lua_nil)
+            return std::nullopt;
+        if (value.get_type() != sol::type::table)
+            fail(where, std::string(name) + " must be a table { x, y }");
+        const sol::table p = value.as<sol::table>();
+        const std::string at = where + ", " + name;
+        only(p, { keys[0], keys[1] }, at);
+        std::array<std::optional<float>, 2> out;
+        for (std::size_t i = 0; i < 2; ++i) {
+            if (p[keys.at(i)].get_type() != sol::type::lua_nil)
+                out.at(i) = real(p, keys.at(i), 0, at);
+        }
+        return out;
+    }
+
+    const Arguments &m_a;
+};
+
+sol::table backdrop_table(sol::state_view state, const Backdrop &b)
+{
+    sol::table t = state.create_table();
+    t["image"] = b.image;
+    t["scroll"] = state.create_table_with("x", b.scroll_x, "y", b.scroll_y);
+    t["at"] = state.create_table_with("x", b.at_x, "y", b.at_y);
+    t["texel"] = b.texel;
+    t["repeat_x"] = b.repeat_x;
+    t["repeat_y"] = b.repeat_y;
+    if (b.area) {
+        t["area"] = state.create_table_with("x0", b.area->x0, "y0", b.area->y0, "x1", b.area->x1,
+                                            "y1", b.area->y1);
+    }
+    t["tint"] = state.create_table_with("r", b.tint.r, "g", b.tint.g, "b", b.tint.b);
+    return t;
+}
+
+/// The back layer and the backdrops (design 0042).
+void bind_back(sol::table &t, World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function("paint_back", bound("world.paint_back", 5, [w](A a, S) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       const MaterialId material = a.material(*w, 4);
+                       a.guard([&] { w->paint_back(x0, y0, x1, y1, material); });
+                   }));
+    t.set_function("paint_back_circle", bound("world.paint_back_circle", 4, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int radius = a.integer(2, "radius");
+                       const MaterialId material = a.material(*w, 3);
+                       a.guard([&] { w->paint_back_circle(x, y, radius, material); });
+                   }));
+    t.set_function("back_at", bound("world.back_at", 2, [w](A a, S) {
+                       const MaterialId m = w->back_at(a.integer(0, "x"), a.integer(1, "y"));
+                       return w->materials()[m].name;
+                   }));
+    t.set_function("coat_back", bound("world.coat_back", 4, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const CoatingId coating = a.coating(*w, 2);
+                       const int amount = a.integer(3, "amount");
+                       bool done = false;
+                       a.guard([&] { done = w->coat_back(x, y, coating, amount); });
+                       return done;
+                   }));
+    t.set_function("back_coating", bound("world.back_coating", 2, [w](A a, S s) {
+                       const World::CoatingAt c =
+                               w->back_coating_at(a.integer(0, "x"), a.integer(1, "y"));
+                       const sol::state_view state(s);
+                       sol::variadic_results out;
+                       if (c.coating == 0) {
+                           out.push_back(sol::make_object(state, sol::lua_nil));
+                           return out;
+                       }
+                       out.push_back(sol::make_object(
+                               state, w->materials().coatings()[c.coating - 1U].name));
+                       out.push_back(sol::make_object(state, c.amount));
+                       return out;
+                   }));
+    t.set_function("set_back_shade", bound("world.set_back_shade", 1, [w](A a, S) {
+                       const auto shade = static_cast<float>(a.number(0, "shade", 1));
+                       a.guard([&] { w->set_back_shade(shade); });
+                   }));
+    t.set_function("back_shade",
+                   bound("world.back_shade", 0, [w](A, S) { return w->back_shade(); }));
+    t.set_function("set_backdrops", bound("world.set_backdrops", 1, [w](A a, S) {
+                       const sol::table list = a.table(0, "backdrops");
+                       const BackdropReader reader(a);
+                       std::vector<Backdrop> backdrops;
+                       for (std::size_t i = 1; i <= list.size(); ++i) {
+                           backdrops.push_back(
+                                   reader.read(list[i], "backdrop " + std::to_string(i)));
+                       }
+                       a.guard([&] { w->set_backdrops(std::move(backdrops)); });
+                   }));
+    t.set_function("backdrops", bound("world.backdrops", 0, [w](A, S s) {
+                       sol::state_view state(s);
+                       sol::table out = state.create_table();
+                       for (const Backdrop &b : w->backdrops())
+                           out.add(backdrop_table(state, b));
                        return out;
                    }));
 }

@@ -562,6 +562,13 @@ function floor.make(depth, seed, last)
             c = e + 1
         end
     end
+    -- The back walls (design 0042, D11): brick behind the rooms, drawn darker where the
+    -- air is in front of it, and wood behind a shop. Moss and glowcaps grow onto them
+    -- from the walls' faces.
+    world.paint_back(0, 0, w * t - 1, h * t - 1, "brick")
+    if info.shop then
+        world.paint_back(info.shop.x0, info.shop.y0, info.shop.x1, info.shop.y1, "wood")
+    end
     -- Rough stone: small bites and bumps where it meets the air, too small to change
     -- what the player can reach (a step of 8 cells grows to at most 11; a jump is 15).
     for row = 2, h - 1 do

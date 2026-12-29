@@ -229,12 +229,23 @@ bool World::Impl::glows(const detail::Cell &cell) const noexcept
     return coating != 0 && compiled.coating(coating).glows;
 }
 
+bool World::Impl::glows_at(std::size_t i) const noexcept
+{
+    if (glows(cells[i]))
+        return true;
+    if (back.empty())
+        return false;
+    const std::uint8_t coating = detail::coating_of(back[i]);
+    return coating != 0 && compiled.coating(coating).glows
+            && compiled.def(cells[i].material).state == State::gas;
+}
+
 /// Cell i, if it glows and wasn't found already this tick, is a glowing cell, and counts
 /// in its tile's crowd (design 0021, D1).
 bool World::Impl::find_glow(std::size_t i)
 {
     detail::Lighting &l = lighting;
-    if (!glows(cells[i]) || l.glow_mark[i] == l.mark)
+    if (!glows_at(i) || l.glow_mark[i] == l.mark)
         return false;
     l.glow_at(i); // marks it found
     l.found.push_back(static_cast<int>(i));
@@ -302,6 +313,15 @@ Colour World::Impl::own_glow(std::size_t i) const noexcept
         const float k =
                 static_cast<float>(detail::amount_of(cells[i])) / static_cast<float>(on.most);
         c = { c.r + on.glow.r * k, c.g + on.glow.g * k, c.b + on.glow.b * k };
+    }
+    // The back's coating's, where the front is open, not darkened (design 0042, D3).
+    if (!back.empty() && compiled.def(cells[i].material).state == State::gas) {
+        if (const std::uint8_t coating = detail::coating_of(back[i]); coating != 0) {
+            const detail::Coating &on = compiled.coating(coating);
+            const float k =
+                    static_cast<float>(detail::amount_of(back[i])) / static_cast<float>(on.most);
+            c = { c.r + on.glow.r * k, c.g + on.glow.g * k, c.b + on.glow.b * k };
+        }
     }
     return c;
 }
@@ -1044,10 +1064,7 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
                 rgba[out] &= 0x00ffffffU;
                 lit(px, at, 0.5f);
             } else if ((memory[at] & detail::remembered_bit) != 0) {
-                const auto material = static_cast<MaterialId>(memory[at] & 0xffff);
-                const auto variant = static_cast<std::uint8_t>(memory[at] >> 16);
-                const auto &colours = d->compiled.def(material).colours;
-                rgba[out] = colours[variant % colours.size()] & 0x00ffffffU;
+                rgba[out] = d->remembered_colour(memory[at], x + i, y + j) & 0x00ffffffU;
                 px[0] = px[1] = px[2] = one;
                 px[3] = half;
             } else {
@@ -1059,6 +1076,7 @@ void World::shown(int x, int y, int width, int height, std::span<std::uint32_t> 
     detail::draw_shown(specks, extra, rgba, light);
     d->shown_glow(x, y, width, height, on, specks, glow);
     d->shown_offsets(x, y, width, height, offsets);
+    d->mark_open(x, y, width, height, offsets);
     d->shown_flames(x, y, width, height, on, flames);
     d->shown_medium(x, y, width, height, on, medium);
     d->shown_cloud(x, y, width, height, on, cloud);
@@ -1122,8 +1140,10 @@ void World::Impl::drawn_as_air(int x0, int y0, int w, int h, std::span<std::uint
     for (int j = 0; j < h; ++j) {
         for (int i = 0; i < w; ++i) {
             const MaterialId m = cells[static_cast<std::size_t>(index(x0 + i, y0 + j))].material;
-            if (compiled.drawn_as_air(m))
-                rgba[static_cast<std::size_t>(j * w + i)] = air;
+            if (compiled.drawn_as_air(m)) {
+                rgba[static_cast<std::size_t>(j * w + i)] =
+                        back_shows(x0 + i, y0 + j) ? back_colour(x0 + i, y0 + j) : air;
+            }
         }
     }
 }
@@ -1243,13 +1263,29 @@ void World::Impl::shown_glow(int x0, int y0, int w, int h, bool on,
     for (int j = 0; j < h; ++j) {
         for (int i = 0; i < w; ++i) {
             const auto at = static_cast<std::size_t>(index(x0 + i, y0 + j));
-            if (glows(cells[at]) && shows(at))
+            if (glows_at(at) && shows(at))
                 add(static_cast<std::size_t>(j * w + i), own_glow(at));
         }
     }
     for (const detail::ShownSpeck &sp : drawn) {
         if (sp.glow.r > 0 || sp.glow.g > 0 || sp.glow.b > 0)
             add(sp.out, sp.glow);
+    }
+}
+
+/// Bit 7 of the offsets image where the backdrops show: the cell is air, or drawn as air,
+/// and so is the back behind it (design 0042). The codes use 0 to 8 of the byte.
+void World::Impl::mark_open(int x0, int y0, int w, int h, std::span<std::uint8_t> offsets) const
+{
+    if (offsets.empty() || backdrops.empty())
+        return;
+    for (int j = 0; j < h; ++j) {
+        for (int i = 0; i < w; ++i) {
+            const auto at = static_cast<std::size_t>(index(x0 + i, y0 + j));
+            const MaterialId m = cells[at].material;
+            if ((m == 0 || compiled.drawn_as_air(m)) && (back.empty() || back[at].material == 0))
+                offsets[static_cast<std::size_t>(j * w + i)] |= open_bit;
+        }
     }
 }
 

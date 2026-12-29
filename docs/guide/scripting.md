@@ -63,6 +63,13 @@ cells, from the top left; y grows downwards.
 | `world.coat(x, y, coating, amount)` | Coats the cell with a coating, 1 to its most thick; 0 takes it off. False outside the world or on air |
 | `world.coat_rect(x0, y0, x1, y1, coating, amount)` | Coats the cells of a rectangle that the coating grows on; how many |
 | `world.coating(x, y)` | The cell's coating and how thick it is, or nil |
+| `world.paint_back(x0, y0, x1, y1, material)` | Paints the back layer in a rectangle, corners included; `"air"` clears it (below) |
+| `world.paint_back_circle(x, y, radius, material)` | The same in a circle |
+| `world.back_at(x, y)` | The back layer's material there: `"air"` for none, and outside the world |
+| `world.coat_back(x, y, coating, amount)` | Coats the back cell, as `world.coat` does a front one. False outside the world or where the back is air |
+| `world.back_coating(x, y)` | The back cell's coating and how thick it is, or nil |
+| `world.set_back_shade(shade)`, `world.back_shade()` | How dark the back layer is drawn: its colour times this, 0 to 1; 0.55 unless set |
+| `world.set_backdrops(list)`, `world.backdrops()` | The pictures behind it all, far to near (below) |
 | `world.emit(x, y, particle, n[, speed])` | n visual particles at a point; how many. `speed` is `{ vx, vy, spread }`, in cells a second |
 | `world.emit_rect(x0, y0, x1, y1, particle, chance[, speed])` | One at each cell of a rectangle, with a chance |
 | `world.emit_circle(x, y, radius, particle, chance[, speed])` | One at each cell of a circle, with a chance |
@@ -107,6 +114,58 @@ rows is a cell. The legend names the material of each character, and a space is 
 world.spawn_body(100, 40, { "##########", "#        #", "##########",
                             " ##    ## ", " ##    ## " }, { ["#"] = "wood" })
 ```
+
+## The back layer and backdrops
+
+Behind the cells there are two things, both from [design
+0042](../design/0042-a-background-layer.md). The **back layer** is a second grid of
+materials, a cell for each cell: brick behind a dungeon's rooms, planks behind a house.
+The game paints it, and nothing else changes its materials: it doesn't fall, burn or
+melt. Where the cell in front is air, it is drawn in its material's colours and pattern,
+darker by the shade, and lit by the light in front of it. It doesn't stop light or
+sight.
+
+```lua
+world.paint_back(0, 0, world.width() - 1, world.height() - 1, "brick")
+world.paint_back(shop.x0, shop.y0, shop.x1, shop.y1, "wood")
+```
+
+Coatings grow on it as on the front: over back cells whose front is air, and across from
+a wall's face onto the back wall beside it, and back. They react with the cell in front:
+fire there burns the back's moss as it would burn a wall's. A save keeps the back layer,
+and `world.clear()` empties it.
+
+**Backdrops** are pictures farther back, drawn where the front and the back are both
+air: a sky, far mountains, the far wall of a giant cave. There are at most four, drawn
+far to near, each over the ones before by its alpha. Each is a table:
+
+| Field | What it is |
+|---|---|
+| `image` | A PNG's path in the scripts folder; needed |
+| `scroll` | `{ x, y }`: how much of the camera's motion it takes, 0 to 1. 1 moves with the world, 0 stays on the screen; 0.1 for a far sky (1, 1) |
+| `at` | `{ x, y }`: the world point its picture's corner is at, when the camera looks there (0, 0) |
+| `texel` | Cells a pixel of the picture covers (1) |
+| `repeat_x`, `repeat_y` | Whether it tiles along each axis (true, false) |
+| `area` | `{ x0, y0, x1, y1 }`: where in the world it shows (all of it) |
+| `tint` | `{ r, g, b }`: times the ambient light, which is all that lights it (1, 1, 1) |
+
+```lua
+local top = { x0 = 0, y0 = 0, x1 = world.width() - 1, y1 = 183 }
+world.set_backdrops({
+    { image = "backdrops/sky.png", scroll = { x = 0, y = 1 }, at = { y = 8 },
+      texel = 4, area = top },
+    { image = "backdrops/mountains.png", scroll = { x = 0.3, y = 1 },
+      at = { y = 136 }, texel = 2, area = top },
+})
+```
+
+A backdrop zooms with the view. A field that isn't one of these is an error, and so
+are five backdrops, a `texel` that isn't above 0, and a `scroll` outside 0 to 1. A
+picture that doesn't load is drawn as nothing; Sonde's `backdrops` object says why, and
+the log says it once. The pictures are read again after a reload, so an edited picture
+shows with F5. The world keeps the backdrops, and a save; `world.clear()` keeps them.
+Sight and memory treat both as the air in front of them: seen, they are drawn;
+remembered, dimmed and greyed; unknown, black.
 
 ## Characters
 

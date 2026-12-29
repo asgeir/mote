@@ -4,6 +4,8 @@
 // glow into a second target, for the glow's passes (design 0026, D1, D2), and the kept
 // flame image over both, smoothly, as one body (design 0027, D1), with the medium the cells
 // are in mixed over them before (design 0031), and the clouds over that (design 0036).
+// Where a cell and the back behind it are air, the backdrops are drawn behind it, far to
+// near, lit by the ambient light (design 0042).
 // SDL's GPU API
 // puts a fragment shader's samplers in set 2 and its uniform buffers in set 3.
 #version 450
@@ -28,6 +30,11 @@ layout(set = 2, binding = 5) uniform sampler2D medium;
 layout(set = 2, binding = 6) uniform sampler2D cloud_sum;
 layout(set = 2, binding = 7) uniform sampler2D cloud_count;
 layout(set = 2, binding = 8) uniform sampler2D cloud_cells;
+// The backdrops' pictures (design 0042, D5), with a sampler that repeats.
+layout(set = 2, binding = 9) uniform sampler2D backdrop0;
+layout(set = 2, binding = 10) uniform sampler2D backdrop1;
+layout(set = 2, binding = 11) uniform sampler2D backdrop2;
+layout(set = 2, binding = 12) uniform sampler2D backdrop3;
 
 // How much of the cells round a texel must be gas for a cloud to begin, and for it to be
 // whole (design 0036, D3).
@@ -44,7 +51,14 @@ layout(set = 3, binding = 0, std140) uniform Composite
     vec4 ambient; // the world's ambient light (design 0021, D4)
     vec4 memory; // how remembered cells are dimmed and greyed (design 0026, D7)
     vec4 memory_tint; // and tinted
+    vec4 backdrop_count; // how many backdrops are drawn (design 0042)
+    // For each: its `at` and `scroll`; its picture's size in cells and whether it repeats
+    // along x and y; its area, x0, y0, x1 + 1, y1 + 1; its tint, and its texel in w.
+    vec4 backdrop[16];
 } u;
+
+// Where the offsets image's bit 7 is set, the backdrops show (design 0042).
+const float open_bit = 128.0;
 
 layout(location = 0) out vec4 scene;
 layout(location = 1) out vec4 given;
@@ -79,6 +93,51 @@ vec4 smooth_at(sampler2D image, vec2 texel)
                       + g1.x * texture(image, inside(vec2(h1.x, h1.y))));
 }
 
+// A backdrop's picture at `p`, in its pixels, through sharp bilinear filtering as the cells
+// are, at `scale` screen pixels a pixel.
+vec4 picture(int k, vec2 p, vec2 size, float scale)
+{
+    const vec2 whole = floor(p);
+    const vec2 from_centre = fract(p) - 0.5;
+    const float flat_part = 0.5 - 0.5 / max(scale, 1.0);
+    const vec2 f = (from_centre - clamp(from_centre, -flat_part, flat_part)) * max(scale, 1.0)
+            + 0.5;
+    const vec2 uv = (whole + f) / size;
+    if (k == 0)
+        return texture(backdrop0, uv);
+    if (k == 1)
+        return texture(backdrop1, uv);
+    if (k == 2)
+        return texture(backdrop2, uv);
+    return texture(backdrop3, uv);
+}
+
+// `under`, with the backdrops drawn over it far to near at world point `cell` (design
+// 0042, D6, D7). A backdrop's corner is at its `at` when the camera looks there, and it
+// takes `scroll` of the camera's motion: q = (cell − at) − (centre − at) × (1 − scroll).
+vec3 behind(vec3 under, vec2 cell)
+{
+    const int n = int(u.backdrop_count.x + 0.5);
+    for (int k = 0; k < n; ++k) {
+        const vec4 place = u.backdrop[4 * k];
+        const vec4 size = u.backdrop[4 * k + 1];
+        const vec4 area = u.backdrop[4 * k + 2];
+        const vec4 tint = u.backdrop[4 * k + 3];
+        if (any(lessThan(cell, area.xy)) || any(greaterThanEqual(cell, area.zw)))
+            continue;
+        vec2 q = (cell - place.xy) - (u.view.zw - place.xy) * (1.0 - place.zw);
+        // Where it doesn't repeat, nothing past its edges.
+        if ((size.z < 0.5 && (q.x < 0.0 || q.x >= size.x))
+            || (size.w < 0.5 && (q.y < 0.0 || q.y >= size.y)))
+            continue;
+        q = mod(q, size.xy);
+        const vec2 pixels = size.xy / tint.w;
+        const vec4 c = picture(k, q / tint.w, pixels, u.screen.w * tint.w);
+        under = mix(under, c.rgb * u.ambient.rgb * tint.rgb, c.a);
+    }
+    return under;
+}
+
 void main()
 {
     // The cell under this pixel: the view's turn is clockwise on screen, so turn back.
@@ -92,7 +151,9 @@ void main()
     const vec2 place = cell - u.view.xy;
     // Heat shimmer (design 0026, D8): the cell is looked up a whole cell away.
     const ivec2 at = ivec2(clamp(floor(place), vec2(0.0), u.image.zw - 1.0));
-    const float code = floor(texelFetch(offsets, at, 0).r * 255.0 + 0.5);
+    const float coded = floor(texelFetch(offsets, at, 0).r * 255.0 + 0.5);
+    const bool open = coded >= open_bit;
+    const float code = open ? coded - open_bit : coded;
     const vec2 shift = vec2(mod(code, 3.0), floor(code / 3.0)) - 1.0;
     const vec2 texel = place + shift;
     // Sharp bilinear: blend only the pixels that straddle two cells.
@@ -109,8 +170,13 @@ void main()
     // 0021, D4); remembered ones are dimmed, greyed and tinted (out of view on a lit floor,
     // lit first: design 0020, D7); unknown ones are black.
     const vec3 above = max(l.rgb - u.ambient.rgb, vec3(0.0));
-    const vec3 lit = c.rgb * l.rgb + c.a * above;
-    const vec3 shown = c.rgb * l.rgb;
+    vec3 lit = c.rgb * l.rgb + c.a * above;
+    vec3 shown = c.rgb * l.rgb;
+    // Behind an open cell, the backdrops, under its haze; remembered as it is (D8).
+    if (open && u.backdrop_count.x > 0.5) {
+        shown = behind(shown, cell);
+        lit = shown + c.a * above;
+    }
     const float grey = dot(shown, vec3(0.2126, 0.7152, 0.0722));
     const vec3 remembered = mix(shown, vec3(grey), u.memory.y) * u.memory.x * u.memory_tint.rgb;
     // The memory's edge doesn't shimmer: it is filtered where the pixel is.

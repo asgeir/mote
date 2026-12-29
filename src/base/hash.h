@@ -24,7 +24,9 @@ enum class Purpose : std::uint8_t {
     friction, ///< Whether a powder that could slide holds (D4).
     long_slide, ///< Whether a sliding powder goes two cells sideways (D4).
     ageing, ///< Whether a cell's lifetime counts down this tick (design 0037, D2).
-    effect ///< An effect's chances and scatter (design 0040).
+    effect, ///< An effect's chances and scatter (design 0040).
+    back_growth, ///< Whether a back cell's coating grows, and where (design 0042, D2).
+    back_reaction ///< Whether a back cell's coating reacts with the cell in front.
 };
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.

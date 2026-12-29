@@ -304,6 +304,10 @@ struct World::Saved::Data
     std::map<std::uint32_t, detail::Effect> effects;
     std::vector<detail::Projectile> projectiles;
     std::uint32_t next_effect = 1;
+    // Design 0042, D9: the back layer and the backdrops.
+    std::vector<detail::BackCell> back;
+    float back_shade = 0.55f;
+    std::vector<Backdrop> backdrops;
 };
 
 struct World::Impl
@@ -329,9 +333,16 @@ struct World::Impl
     std::size_t updated = 0;
     // ---- Coatings (design 0024) ----
     int coating_picks = 4; ///< Cells picked a tick from each chunk that may hold one.
+    float back_shade = 0.55f; ///< The back layer's colour times this (design 0042, D3).
     std::size_t coating_scan = 0; ///< The chunk the next tick scans for coatings.
     std::size_t coatings_picked = 0; ///< In the last tick.
     std::size_t coatings_grown = 0;
+    // ---- The back layer and the backdrops (design 0042) ----
+    /// A cell's back, by index; empty until one is painted (D1).
+    std::vector<detail::BackCell> back;
+    std::vector<Backdrop> backdrops;
+    // back_shade, beside coating_picks, and back_drawn, beside wind_rescan: packed.
+    bool drawing_back() const noexcept { return back_drawn && !back.empty(); }
     // ---- Visual particles and wind (design 0025) ----
     std::deque<detail::Speck> specks;
     std::size_t speck_cap = 8192;
@@ -361,6 +372,7 @@ struct World::Impl
     std::vector<float> wind_next_y;
     std::vector<float> wind_lift;
     bool wind_rescan = true; ///< Every square's cells are read again in the next tick.
+    bool back_drawn = true; ///< False to tell the back layer from the front (design 0042).
     /// The tick a body last covered each square, plus 1: a body moves without waking its
     /// chunk, so the squares it covers, and covered, are read again.
     std::vector<std::uint64_t> wind_bodied;
@@ -448,6 +460,20 @@ struct World::Impl
     bool open_face(int x, int y) const noexcept;
     bool react_coating(int x, int y, detail::Chunk &chunk);
     bool glows(const detail::Cell &cell) const noexcept;
+    /// Cell i glows, or the back behind it does where it is open (design 0042, D3).
+    bool glows_at(std::size_t i) const noexcept;
+    // The back layer (design 0042), in back.cpp.
+    /// The back cell at (x, y) shows: it isn't air, and the cell in front is a gas.
+    bool back_shows(int x, int y) const noexcept;
+    /// The back cell's colour as drawn: its material's, coated, times the shade (D3).
+    std::uint32_t back_colour(int x, int y) const noexcept;
+    void paint_back_cell(int x, int y, MaterialId material) noexcept;
+    void coat_back(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
+    /// A picked back cell's coating grows (design 0042, D2): over a back neighbour whose
+    /// front is open, or onto a front neighbour. True if it grew.
+    bool grow_back_at(int x, int y);
+    /// The back cell's coating's reactions, with the cell in front as its neighbour.
+    void react_back(int x, int y, detail::Chunk &chunk);
     // Visual particles and wind (design 0025), in specks.cpp and wind.cpp.
     void step_specks();
     void move_speck(detail::Speck &s, const ParticleDef &def, bool &gone) const;
@@ -480,6 +506,13 @@ struct World::Impl
     void shown_glow(int x0, int y0, int w, int h, bool on,
                     std::span<const detail::ShownSpeck> drawn, std::span<std::uint16_t> glow) const;
     void shown_offsets(int x0, int y0, int w, int h, std::span<std::uint8_t> offsets) const;
+    /// Where the backdrops show, in bit 7 of the offsets image (design 0042).
+    static constexpr std::uint8_t open_bit = 0x80;
+    void mark_open(int x0, int y0, int w, int h, std::span<std::uint8_t> offsets) const;
+    /// The back layer's colours over the whole world's, where the front is air (D3).
+    void colour_back(std::span<std::uint32_t> rgba) const;
+    /// A remembered cell's colour: its material's, or the back's behind remembered air (D8).
+    std::uint32_t remembered_colour(std::uint32_t memory, int x, int y) const;
     /// World::shown's flame image (design 0027, D1, D2), and its flame cells drawn as air
     /// (D3).
     void shown_flames(int x0, int y0, int w, int h, bool on, std::span<std::uint16_t> flames) const;
@@ -514,6 +547,9 @@ struct World::Impl
 
     void coat(int x, int y, std::uint8_t coating, std::uint8_t amount) noexcept;
     std::uint32_t coated(int x, int y, std::uint32_t rgba) const noexcept;
+    /// A coating's colour over `rgba` at (x, y), patchy by its amount (design 0024, D7).
+    std::uint32_t coat_colour(std::uint8_t coating, std::uint8_t amount, int x, int y,
+                              std::uint32_t rgba) const noexcept;
     bool fall(int x, int y, detail::Chunk &chunk);
     bool slide(int x, int y, detail::Chunk &chunk);
     /// What a gas did when it tried to rise (design 0037, D1).
