@@ -150,7 +150,9 @@ changelog and the design documents keep it.
   0047](design/0047-a-world-to-explore.md). A place is a world of its own, of a size it
   picks; the player travels a generated map; a world outlives a run, keeps the places
   left in a file each, and its settlements' goals go on while the player is away. Next is
-  its first step, places in the engine, which needs a design of its own.
+  its first step, places in the engine, in [design
+  0048](design/0048-places-in-the-engine.md): worlds that change size, saved to files of
+  their own, in folders, kept in step with an index of plain data.
 
 ## Later
 
