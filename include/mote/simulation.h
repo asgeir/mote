@@ -71,6 +71,12 @@ public:
     /// file's name. False, the game as it was, and the error reported and given back, if
     /// it can't.
     bool read_save(const std::filesystem::path &file, std::string *error = nullptr);
+    /// Writes the world alone, as it is, to `file` (design 0048, D2): no keep, no saved
+    /// worlds. Throws std::runtime_error.
+    void write_world(const std::filesystem::path &file);
+    /// Loads the world in `file`, written by write_world, into the live one now, its size
+    /// too (design 0048, D1 and D2). False, with the world as it was, if it can't.
+    bool read_world(const std::filesystem::path &file, std::string *error = nullptr);
     /// The scripts' on_quit(), then their settings written (design 0046, D8 and D9).
     void quit();
 

@@ -3,6 +3,7 @@
 #include "world/world_access.h"
 #include "world/world_impl.h"
 #include "base/noise.h"
+#include "light/light.h"
 
 #include <mote/marks.h>
 
@@ -54,9 +55,16 @@ World::Impl::Impl(const Materials &m, int cx, int cy, std::uint64_t s)
     def.workerCount = 1; // one thread (design 0005, D9)
     physics = b2CreateWorld(&def);
 
+    make_walls();
+}
+
+void World::Impl::make_walls()
+{
+    if (B2_IS_NON_NULL(walls))
+        b2DestroyBody(walls);
     // The world's edges hold bodies in, as they hold cells: a loop facing inwards.
     const b2BodyDef edge = b2DefaultBodyDef();
-    const b2BodyId walls = b2CreateBody(physics, &edge);
+    walls = b2CreateBody(physics, &edge);
     const auto w = static_cast<float>(width);
     const auto h = static_cast<float>(height);
     const std::array<b2Vec2, 4> corners = { { { 0, 0 }, { 0, h }, { w, h }, { w, 0 } } };
@@ -69,6 +77,51 @@ World::Impl::Impl(const Materials &m, int cx, int cy, std::uint64_t s)
     chain.materials = &material;
     chain.materialCount = 1;
     b2CreateChain(walls, &chain);
+}
+
+void World::Impl::resize(int cx, int cy)
+{
+    chunks_x = cx;
+    chunks_y = cy;
+    width = cx * chunk_size;
+    height = cy * chunk_size;
+    const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    cells.assign(n, Cell{ });
+    cells.shrink_to_fit();
+    chunks =
+            std::vector<detail::Chunk>(static_cast<std::size_t>(cx) * static_cast<std::size_t>(cy));
+    terrain = std::vector<detail::Terrain>(chunks.size());
+    awake = 0;
+    updated = 0;
+    coating_scan = 0;
+    back.clear();
+    back.shrink_to_fit();
+    // The wind's squares are placed again from the view, and read again (design 0025).
+    wind_x = wind_y = wind_w = wind_h = 0;
+    wind_vx.clear();
+    wind_vy.clear();
+    wind_still.clear();
+    wind_heat.clear();
+    wind_breeze.clear();
+    wind_next_x.clear();
+    wind_next_y.clear();
+    wind_lift.clear();
+    wind_bodied.clear();
+    wind_rescan = true;
+    gusts.clear();
+    // The light's and the sight's buffers are made again at the next tick, by their size;
+    // emptied here, as a world of another shape may have as many cells (design 0020).
+    lighting.stamp.clear();
+    lighting.chunk_glows.clear();
+    lighting.crowd.clear();
+    lighting.look_everywhere = true;
+    SightAccess::memory(sight).clear();
+    SightAccess::now(sight).clear();
+    SightAccess::clear(sight).clear();
+    SightAccess::reached(sight).clear();
+    SightAccess::width(sight) = width;
+    SightAccess::seen_count(sight) = 0;
+    make_walls();
 }
 
 World::Impl::~Impl()
@@ -588,15 +641,25 @@ bool World::Impl::spread(int x, int y, int distance, detail::Chunk &chunk)
     return false;
 }
 
-World::World(const Materials &materials, int chunks_x, int chunks_y, std::uint64_t seed)
+namespace {
+
+/// Throws std::invalid_argument for a size a world can't have.
+void check_size(int chunks_x, int chunks_y)
 {
     if (chunks_x < 1 || chunks_y < 1)
         throw std::invalid_argument("mote::World: a world needs at least one chunk each way");
     // A cell's index is an int.
-    if (std::int64_t{ chunks_x } * chunks_y * chunk_size * chunk_size
+    if (std::int64_t{ chunks_x } * chunks_y * World::chunk_size * World::chunk_size
         > std::numeric_limits<int>::max()) {
         throw std::invalid_argument("mote::World: a world has at most 2^31 - 1 cells");
     }
+}
+
+} // namespace
+
+World::World(const Materials &materials, int chunks_x, int chunks_y, std::uint64_t seed)
+{
+    check_size(chunks_x, chunks_y);
     d = std::make_unique<Impl>(materials, chunks_x, chunks_y, seed);
 }
 
@@ -689,6 +752,26 @@ void World::clear()
         chunk.next = detail::Rect{ };
         chunk.terrain_changed = true;
     }
+}
+
+void World::clear(int chunks_x, int chunks_y)
+{
+    check_size(chunks_x, chunks_y);
+    if (chunks_x != d->chunks_x || chunks_y != d->chunks_y) {
+        d->destroy_all_bodies();
+        d->resize(chunks_x, chunks_y);
+    }
+    clear();
+}
+
+int World::chunks_x() const noexcept
+{
+    return d->chunks_x;
+}
+
+int World::chunks_y() const noexcept
+{
+    return d->chunks_y;
 }
 
 std::size_t World::count(int x, int y, int radius, MaterialId material) const noexcept

@@ -56,6 +56,7 @@ cells, from the top left; y grows downwards.
 | Function | What it does |
 |----------|--------------|
 | `world.width()`, `world.height()` | The world's size, in cells |
+| `world.chunks_x()`, `world.chunks_y()` | The world's size, in chunks of 64 × 64 cells |
 | `world.tick()`, `world.seed()` | The tick, and the world's seed |
 | `world.material_at(x, y)` | The material's name there: `"air"` outside the world |
 | `world.count(x, y, radius, material)` | Cells of the material within the radius |
@@ -81,8 +82,9 @@ cells, from the top left; y grows downwards.
 | `world.wind_at(x, y)` | The wind there: vx and vy, in cells a second |
 | `world.push_wind(x, y, radius, vx, vy)` | A gust in the next tick, weaker towards its edge |
 | `world.clear()` | Air everywhere, with no bodies, characters or particles: for a new level |
+| `world.clear(chunks_x, chunks_y)` | The same, and the world becomes that many chunks each way: for a new place of its own size. What was defined stays, and the tick goes on |
 | `world.save(name)` | Keeps the whole world as it is, by name: its cells, its bodies with their ids, and its particles in flight. A reload keeps it |
-| `world.load(name)` | Puts back the world saved by that name, in place of the one there is; false if there is none. Bodies keep their ids, and a new body never has a saved one's |
+| `world.load(name)` | Puts back the world saved by that name, in place of the one there is, at its own size; false if there is none. Bodies keep their ids, and a new body never has a saved one's |
 | `world.forget(name)` | Drops the world saved by that name; false if there was none |
 | `world.spawn_box(x, y, width, height, material)` | A rigid body; returns its id, or 0 |
 | `world.spawn_ball(x, y, radius, material)` | A round body; returns its id, or 0 |
@@ -990,16 +992,21 @@ is a reload from disk.
 |---|---|
 | `saves.write(name, info)` | Writes the save now; `true`, or `nil` and a message. `info` is a small table of plain data, which `saves.list` shows |
 | `saves.read(name)` | Reads the save once the hook that asked returns, before the next tick; `true` if it exists, or `nil` and a message |
-| `saves.list()` | Each save's `name`, `time` (seconds since 1970) and `info`, newest first |
-| `saves.remove(name)` | Removes the save; `false` if there was none |
+| `saves.list(folder)` | What is in the folder, or the top one without it, newest first: each entry's `name`, `kind` (`save`, `world`, `data` or `folder`), `time` (seconds since 1970), `bytes` and `info` |
+| `saves.remove(name)` | Removes the save and the data file of that name, or a world's file by the name `saves.write_world` gave; with none of those, the folder of that name and all in it. `false` if there was nothing |
 | `saves.write_settings()` | Writes `settings` now |
 
-A name is letters, digits, spaces, `-` and `_`, at most 64 of them. The save is the
-file `NAME.save` in the game's folder for saves:
+A name is letters, digits, spaces, `-` and `_`, at most 64 of them, or up to four such
+names joined by `/`, for folders: `"Amber Vale/places/floor 3"` (design 0048). A write
+makes the folders it needs. The save is the file `NAME.save` in the game's folder for
+saves:
 - by default, the user's own folder for the game, which SDL names: on macOS,
   `~/Library/Application Support/<game>/`, and on Linux, `~/.local/share/Mote/<game>/`
   (or under `$XDG_DATA_HOME`), where `<game>` is the run's name, as `mote-roguelike`;
 - or the run's own, as `--saves DIR` gives it to the roguelike and the sandbox.
+
+A save's world may be of any size: reading it gives the world its size, as
+`world.clear(chunks_x, chunks_y)` does.
 
 A read is a reload from the save: a new Lua state, with the save's `keep`, runs
 `main.lua`, then `on_load(name)`. Set up there what isn't in the world or in `keep`, such
@@ -1014,8 +1021,6 @@ reported, as a reload's error is, and the game goes on as it was:
 - one with a material the game hasn't: `the save has the material "sand", which this
   game hasn't`. Materials are matched by name, so a game may add materials, or reorder
   them, and still read its saves;
-- one of a world of another size: `the save's world is 128 by 128 cells, this game's 192
-  by 128`;
 - a damaged one: `section WRLD is damaged: its CRC doesn't match`.
 
 A game that changes what it keeps in `keep` reads its old saves itself: put a version
@@ -1043,6 +1048,41 @@ leaves the old save or the new one, never part of one. A failed write leaves the
 save as it was. The roguelike's save is about 4 MB, and it is written on the loop's
 thread: in the release build a 3 MB save takes about 16 ms to write and 12 ms to read
 (measured on an Apple M2 Max).
+
+### Places: a world in a file of its own
+
+A game of many places, each a world of its own size, keeps the places the player has
+left on disk, a file each, rather than in memory (design 0048). Beside the save, which
+holds the whole game, these write and read one world, and plain data:
+
+| Call | What it does |
+|---|---|
+| `saves.write_world(name, info)` | Writes the world as it is, alone, to a new file, and returns its name: `name.N`, N one more than any of that name in its folder. `nil` and a message if it can't |
+| `saves.read_world(file)` | Loads the world from the file of that name, now, in place of the one there is, at its own size; `true`, or `nil` and a message, with the world as it was. The tick goes on, and `keep` is untouched |
+| `saves.write_data(name, t)` | Writes `t`, plain data as `keep` holds, to `name.data`: for a world's index. `true`, or `nil` and a message |
+| `saves.read_data(name)` | The data, or `nil` and a message |
+| `saves.tidy(folder, keep)` | Removes the world files in the folder that the list `keep` doesn't name, and any write a crash left half done; how many |
+
+A world's index names the files of its places. Each write of a place is a new file, so
+the index on disk never names a file that has changed since it was written. Leaving a
+place, write it, then the index, then remove the old file; on start, read the index and
+tidy the rest. A crash at any moment leaves an index whose files are whole. The
+sandbox's P travels this way between its basin and a cavern:
+
+```lua
+local file = assert(saves.write_world("sandbox/places/" .. places.here))
+local old = places.files[places.here]
+places.files[places.here] = file
+assert(saves.write_data("sandbox/index", places))
+if old then
+    saves.remove(old)
+end
+```
+
+A world's file is written as a save is, to a temporary file renamed over it. In the
+release build, a place of 24 × 16 chunks, 1536 × 1024 cells, is a file of 19 MB, which
+takes about 100 ms to write and 65 ms to read (measured on an Apple M2 Max): a moment a
+fade between places can cover. A place left is in no memory but its file.
 
 ### Settings
 

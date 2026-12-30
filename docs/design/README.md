@@ -58,4 +58,4 @@ new one that updates or supersedes it.
 | [0045](0045-input-as-actions.md) | Input as actions | Implemented | 2026-12-29 |
 | [0046](0046-saving-to-disk.md) | Saving to disk | Implemented | 2026-12-29 |
 | [0047](0047-a-world-to-explore.md) | A world to explore | Accepted | |
-| [0048](0048-places-in-the-engine.md) | Places in the engine | Accepted | |
+| [0048](0048-places-in-the-engine.md) | Places in the engine | Implemented | 2026-12-30 |

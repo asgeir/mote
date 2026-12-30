@@ -14,8 +14,10 @@
 #include <cerrno>
 #include <system_error>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace mote {
 
@@ -29,6 +31,7 @@ constexpr Tag palette_tag{ 'M', 'A', 'T', 'S' };
 constexpr Tag keep_tag{ 'K', 'E', 'E', 'P' };
 constexpr Tag world_tag{ 'W', 'R', 'L', 'D' };
 constexpr Tag saved_tag{ 'S', 'A', 'V', 'D' };
+constexpr Tag data_tag{ 'D', 'A', 'T', 'A' };
 
 std::string tag_text(const Tag &tag)
 {
@@ -103,17 +106,44 @@ std::string os_error(const std::string &what, const std::filesystem::path &file)
 
 } // namespace
 
-std::vector<std::byte> encode_save(const SaveData &save, const Materials &materials)
+namespace {
+
+/// The header, then the info: how every file of design 0046's format starts.
+detail::ByteWriter start_file(std::span<const std::byte> info_bytes)
 {
     detail::ByteWriter out;
     for (const char c : magic)
         out.put(static_cast<std::uint8_t>(c));
     out.put(save_format);
     out.put(version());
-
     detail::ByteWriter info;
-    info.raw(save.info);
+    if (info_bytes.empty()) {
+        info.put(std::uint8_t{ 0 }); // nil
+    } else {
+        info.raw(info_bytes);
+    }
     section(out, info_tag, info);
+    return out;
+}
+
+/// Turns what reading throws into one std::runtime_error, saying what is wrong.
+template <typename F>
+auto reading(const char *what, F &&f) -> decltype(f())
+{
+    try {
+        return std::forward<F>(f)();
+    } catch (const detail::BadBytes &e) {
+        throw std::runtime_error(std::string("the ") + what + " is broken: " + e.what());
+    } catch (const std::invalid_argument &e) {
+        throw std::runtime_error(e.what());
+    }
+}
+
+} // namespace
+
+std::vector<std::byte> encode_save(const SaveData &save, const Materials &materials)
+{
+    detail::ByteWriter out = start_file(save.info);
 
     detail::ByteWriter palette;
     detail::write_palette(palette, detail::palette_of(materials));
@@ -138,9 +168,55 @@ std::vector<std::byte> encode_save(const SaveData &save, const Materials &materi
     return std::move(out.bytes());
 }
 
+std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64_t seed,
+                                    std::uint64_t tick, const World::Saved &world,
+                                    const Materials &materials)
+{
+    detail::ByteWriter out = start_file(info);
+    detail::ByteWriter palette;
+    detail::write_palette(palette, detail::palette_of(materials));
+    section(out, palette_tag, palette);
+    detail::ByteWriter w;
+    w.put(seed);
+    w.put(tick);
+    WorldAccess::write_saved(w, world);
+    section(out, world_tag, w);
+    return std::move(out.bytes());
+}
+
+std::vector<std::byte> encode_data(std::span<const std::byte> info, std::span<const std::byte> data)
+{
+    detail::ByteWriter out = start_file(info);
+    detail::ByteWriter d;
+    d.raw(data);
+    section(out, data_tag, d);
+    return std::move(out.bytes());
+}
+
+std::vector<std::byte> decode_data(std::span<const std::byte> bytes)
+{
+    return reading("file", [&] {
+        detail::ByteReader in(bytes);
+        header(in);
+        std::optional<std::vector<std::byte>> data;
+        while (in.left() > 0) {
+            const Section s = next_section(in);
+            if (s.tag == data_tag) {
+                data.emplace(s.payload.begin(), s.payload.end());
+            } else if (s.tag != info_tag) {
+                throw std::runtime_error("a section " + tag_text(s.tag)
+                                         + " a data file doesn't have");
+            }
+        }
+        if (!data)
+            throw std::runtime_error("the file has no data");
+        return std::move(*data);
+    });
+}
+
 SaveData decode_save(std::span<const std::byte> bytes, const World &world)
 {
-    try {
+    return reading("save", [&] {
         detail::ByteReader in(bytes);
         header(in);
         SaveData save;
@@ -185,11 +261,7 @@ SaveData decode_save(std::span<const std::byte> bytes, const World &world)
         if (!has_world)
             throw std::runtime_error("the save has no world");
         return save;
-    } catch (const detail::BadBytes &e) {
-        throw std::runtime_error(std::string("the save is broken: ") + e.what());
-    } catch (const std::invalid_argument &e) {
-        throw std::runtime_error(e.what());
-    }
+    });
 }
 
 std::vector<std::byte> read_save_info(const std::filesystem::path &file)
@@ -292,6 +364,39 @@ std::vector<std::byte> read_whole(const std::filesystem::path &file)
     if (!stream.read(reinterpret_cast<char *>(bytes.data()), size))
         throw std::runtime_error(os_error("can't read", file));
     return bytes;
+}
+
+bool saves_path(std::string_view name) noexcept
+{
+    int parts = 0;
+    for (;;) {
+        const std::size_t slash = name.find('/');
+        if (!save_name(name.substr(0, slash)) || ++parts > 4)
+            return false;
+        if (slash == std::string_view::npos)
+            return true;
+        name.remove_prefix(slash + 1);
+    }
+}
+
+std::optional<WorldFileName> world_file_name(std::string_view name) noexcept
+{
+    const std::size_t dot = name.rfind('.');
+    if (dot == std::string_view::npos || dot + 1 == name.size())
+        return std::nullopt;
+    const std::string_view digits = name.substr(dot + 1);
+    if (digits.size() > 9
+        || !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; }))
+        return std::nullopt;
+    const std::string_view base = name.substr(0, dot);
+    if (!saves_path(base))
+        return std::nullopt;
+    std::uint32_t n = 0;
+    for (const char c : digits)
+        n = n * 10 + static_cast<std::uint32_t>(c - '0');
+    if (n == 0)
+        return std::nullopt;
+    return WorldFileName{ std::string(base), n };
 }
 
 bool save_name(std::string_view name) noexcept

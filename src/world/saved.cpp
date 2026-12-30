@@ -111,12 +111,11 @@ void World::load(const Saved &saved)
     if (!saved.d)
         throw std::invalid_argument("mote::World: load of an empty Saved");
     const Saved::Data &data = *saved.d;
-    if (data.width != d->width || data.height != d->height
-        || data.materials != d->compiled.count()) {
-        throw std::invalid_argument("mote::World: load of a world of another size, or other "
-                                    "materials");
-    }
+    if (data.materials != d->compiled.count())
+        throw std::invalid_argument("mote::World: load of a world of other materials");
     d->destroy_all_bodies();
+    if (data.width != d->width || data.height != d->height)
+        d->resize(data.width / chunk_size, data.height / chunk_size); // design 0048, D1
     d->cells = data.cells;
     for (std::size_t k = 0; k < d->chunks.size(); ++k) {
         detail::Chunk &chunk = d->chunks[k];

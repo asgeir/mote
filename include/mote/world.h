@@ -213,6 +213,13 @@ public:
     void fill_rect(int x0, int y0, int x1, int y1, MaterialId material);
     /// Air everywhere, with no bodies, particles, triggers or effects in flight.
     void clear();
+    /// As clear(), and the world becomes chunks_x × chunks_y chunks (design 0048, D1).
+    /// What was defined stays: the materials, effects, figures, backdrops and settings,
+    /// the seed, and the tick, which goes on. Throws std::invalid_argument for a size the
+    /// constructor refuses.
+    void clear(int chunks_x, int chunks_y);
+    int chunks_x() const noexcept; ///< Its size in chunks.
+    int chunks_y() const noexcept;
 
     /// Coatings (design 0024). A cell's coating and how thick it is, 1 to its coating's
     /// most; a coating of 0 for none, as outside the world.
@@ -352,8 +359,9 @@ public:
     /// Clears the world and puts back what `saved` holds: the cells, the bodies with their
     /// ids, and the particles. The tick count goes on, and an id is never given twice: a
     /// body made after a load has an id no saved body had. Box2D's bodies are made again,
-    /// so their contacts start afresh. Throws std::invalid_argument for an empty Saved, or
-    /// one of a world of another size or other materials.
+    /// so their contacts start afresh. A saved world of another size gives the world its
+    /// size, as clear(chunks_x, chunks_y) does (design 0048, D1). Throws
+    /// std::invalid_argument for an empty Saved, or one of other materials.
     void load(const Saved &saved);
 
     /// A body made of `cells` (width × height of them, row by row; 0 where it has none), its

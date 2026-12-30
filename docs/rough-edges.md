@@ -12,6 +12,19 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-30: Sonde: a port method's arguments can't be left out, and a second method
+  of the same name is silently never called.** Giving `world_debug.clear` an optional
+  size (design 0048, D8). With the arguments `{"chunks_x","chunks_y"}`, `object_invoke
+  '{"object":"world_debug","method":"clear"}'` answered `clear takes chunks_x,
+  chunks_y: 'chunks_x' is missing, 'chunks_y' is missing`. Two `PortMethod`s named
+  `clear`, one with no arguments and one with both, made the second unreachable:
+  `"args":{"chunks_x":3,"chunks_y":2}` answered `clear takes no arguments: 'chunks_x'
+  isn't one, 'chunks_y' isn't one`, and nothing warned when the object was made. A QObject's
+  overloads are chosen by the names given (Sonde's `docs/guide/tools.md`), so a port
+  object's could be too; or `PortMethod` could mark arguments optional. Either way, two
+  methods of one name should be chosen between or refused. Mote named the sized one
+  `clear_to`.
+
 - **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
   actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and
   triggers as well as keys. Sonde's `InputEvent` has the kinds Move, Press, Release,
