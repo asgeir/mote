@@ -285,8 +285,10 @@ TEST_CASE("a follower near the player comes down the stairs; one waiting stays",
     CHECK(game.lua("(function() local n = 0 for _, c in pairs(game.creatures) do if c.kind == "
                    "'adventurer' and c.leader == 'player' then n = n + 1 end end return n end)()")
           == "1");
-    CHECK(game.lua("game.floors[0].creatures[" + far + "].waiting") == "true");
-    CHECK(game.lua("game.floors[0].creatures[" + near + "]") == "nil");
+    // The floor left keeps the one waiting, and not the one who came (design 0049, D8).
+    const std::string kept = "keep.world.index.places['dungeon 1 floor 0'].kept.creatures[";
+    CHECK(game.lua(kept + far + "].waiting") == "true");
+    CHECK(game.lua(kept + near + "]") == "nil");
 }
 
 TEST_CASE("a creature sees past another character, not past a body", "[roguelike][people]")

@@ -180,7 +180,8 @@ TEST_CASE("a reload on a floor keeps the floor", "[roguelike][floor]")
     game.run(30);
 }
 
-TEST_CASE("dead on a floor, R starts again on the first level", "[roguelike][floor]")
+TEST_CASE("dead on a floor, R chooses a camp, and the next adventurer sets out whole",
+          "[roguelike][floor]")
 {
     Game game;
     game.stairs_to_player();
@@ -193,7 +194,10 @@ TEST_CASE("dead on a floor, R starts again on the first level", "[roguelike][flo
     game.press("R");
     game.release("R");
     game.run(1);
-    CHECK(game.lua("game.depth") == "0");
+    CHECK(game.lua("keep.screen") == "camps");
+    game.press("E");
+    game.release("E");
+    game.run(1);
+    CHECK(game.lua("game.at, game.run") == "map, 2");
     CHECK(game.number("game.health") == 100);
-    CHECK(game.lua("world.character(game.player) ~= nil") == "true");
 }

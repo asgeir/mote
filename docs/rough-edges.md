@@ -12,6 +12,26 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-30: A script can't time anything.** Measuring how long the roguelike takes to
+  make a world (design 0049, D3), which is Lua. Scripts have no `os.clock`, no timing
+  marks (`MOTE_MARK` is C++ only, `include/mote/marks.h`) and no clock of their own, so
+  the only measure was from outside: `sonde call object_invoke` on `lua.run` with
+  `require('worlds').create(...)`, less a bare `return 1`. Both took about 100 ms, so
+  the answer (about 50 ms) is a difference of two noisy numbers. A `mark(name, id)` for
+  scripts, passed to `Sonde::mark`, would let `sonde marks --legs` time any stretch of
+  Lua; a wall clock in scripts would work too, but would let a game depend on time.
+- **2026-12-30: Sonde: a call's reply doesn't say how long the call took.** The same
+  measurement. `sonde call object_invoke '...' --json` answers `{"images":[],"text":
+  "Invoked run -> \"1\""}`, and the `sonde` process's own start costs about 100 ms, so
+  a method's time has to be taken as a difference with a bare call. A duration in the
+  reply, measured in the application around the invoke, would make it a reading.
+- **2026-12-30: `world.spawn_character` refuses a character's own position.** Bringing
+  the player back where they stood (design 0049, the end of an adventurer's run).
+  `world.character(id)` gives `x` and `y` as fractions, and `world.spawn_character(me.x,
+  me.y, def)` threw `world.spawn_character: x must be a whole number`. The roguelike
+  rounds in `spawn_player`. `spawn_character` could round, as a position given in
+  cells; or `world.character` could give the cell it stands in as well.
+
 - **2026-12-30: Sonde: a port method's arguments can't be left out, and a second method
   of the same name is silently never called.** Giving `world_debug.clear` an optional
   size (design 0048, D8). With the arguments `{"chunks_x","chunks_y"}`, `object_invoke

@@ -1,44 +1,21 @@
-// The run saved on quitting and gone on with on starting (design 0046, D11), through the
-// game's own scripts.
+// The world's folder (design 0049, D8, D9): written at each change of place and at quit,
+// and gone on with at the next start, through the game's own scripts.
 
 #include "game.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <atomic>
-#include <cmath>
-#include <cstdint>
+#include <algorithm>
 #include <filesystem>
 #include <string>
+#include <vector>
 
+using roguelike::testing::Folder;
 using roguelike::testing::Game;
 using roguelike::testing::Player;
+using roguelike::testing::Start;
 
 namespace {
-
-/// A folder for the saves, removed at the end of the test.
-class Folder
-{
-public:
-    Folder()
-    {
-        static std::atomic<int> next = 0;
-        m_path = std::filesystem::temp_directory_path()
-                / ("roguelike-saves-" + std::to_string(next++) + "-"
-                   + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
-        std::filesystem::remove_all(m_path);
-        std::filesystem::create_directories(m_path);
-    }
-    ~Folder() { std::filesystem::remove_all(m_path); }
-    Folder(const Folder &) = delete;
-    Folder &operator=(const Folder &) = delete;
-
-    const std::filesystem::path &path() const { return m_path; }
-    bool has_run() const { return std::filesystem::exists(m_path / "run.save"); }
-
-private:
-    std::filesystem::path m_path;
-};
 
 void down_the_stairs(Game &game)
 {
@@ -49,9 +26,34 @@ void down_the_stairs(Game &game)
     REQUIRE(game.lua("game.depth") == "1");
 }
 
+void key(Game &game, const char *name)
+{
+    game.press(name);
+    game.release(name);
+    game.run(1);
+}
+
+/// The files in the world's places folder, by name, sorted, as "a, b, c".
+std::string places(const Folder &saves)
+{
+    std::vector<std::string> names;
+    for (const auto &world : std::filesystem::directory_iterator(saves.path() / "worlds")) {
+        for (const auto &file : std::filesystem::directory_iterator(world.path() / "places")) {
+            names.push_back(file.path().filename().string());
+        }
+    }
+    std::ranges::sort(names);
+    std::string out;
+    for (const std::string &name : names) {
+        out += (out.empty() ? "" : ", ") + name;
+    }
+    return out;
+}
+
 } // namespace
 
-TEST_CASE("quitting saves the run, and the next start goes on with it", "[roguelike][saves]")
+TEST_CASE("quitting writes the world, and the next start goes on with the adventurer",
+          "[roguelike][saves]")
 {
     const Folder saves;
     std::string where;
@@ -62,50 +64,95 @@ TEST_CASE("quitting saves the run, and the next start goes on with it", "[roguel
         down_the_stairs(game);
         game.lua("game.health = 61 game.gold = 77");
         game.run(60);
-        where = game.lua("math.floor(world.character(game.player).x), world.tick()");
+        where = game.lua("math.floor(world.character(game.player).x)");
         health = game.lua("game.health");
         game.simulation().quit();
-        REQUIRE(saves.has_run());
     }
-    Game game(saves.path());
+    // A file a place: the map, and the two floors (D8).
+    CHECK(places(saves) == "dungeon 1 floor 0.1.world, dungeon 1 floor 1.1.world, map.2.world");
+    Game game(saves.path(), Start::screens);
+    CHECK(game.lua("keep.screen, #keep.worlds, keep.worlds[1].adventurer") == "worlds, 1, true");
+    key(game, "E");
+    CHECK(game.lua("keep.screen, game.at") == "nil, dungeon 1 floor 1");
     CHECK(game.lua("game.run, game.depth, game.gold") == "1, 1, 77");
     CHECK(game.lua("game.health") == health);
-    CHECK(game.lua("math.floor(world.character(game.player).x), world.tick()") == where);
-    // The camera and sight follow the player read back, and the first level is kept.
+    CHECK(game.lua("math.floor(world.character(game.player).x)") == where);
     CHECK(game.lua("camera.follow == game.player, sight.follow == game.player") == "true, true");
-    CHECK(game.lua("game.floors[0] ~= nil") == "true");
     game.run(60);
     const Player p = game.player();
     CHECK(p.on_ground);
+    // The first level is kept: up the stairs, it is read, not made.
+    game.lua("local me = world.character(game.player) game.up = { x = me.x, y = me.y }");
+    key(game, "W");
+    CHECK(game.lua("game.depth") == "0");
 }
 
-TEST_CASE("a death or a win removes the save, and quitting then saves nothing",
+TEST_CASE("a death writes the world with no adventurer, and the next is a new one from a camp",
+          "[roguelike][saves]")
+{
+    const Folder saves;
+    {
+        Game game(saves.path());
+        game.lua("game.health = 0");
+        game.run(1);
+        CHECK(game.lua("require('worlds').list()[1].adventurer") == "false");
+        game.simulation().quit(); // writes nothing more: no adventurer
+        CHECK(game.lua("require('worlds').list()[1].adventurer") == "false");
+    }
+    {
+        Game game(saves.path(), Start::screens);
+        key(game, "E"); // the world, with no adventurer: its camps
+        CHECK(game.lua("keep.screen") == "camps");
+        key(game, "E");
+        CHECK(game.lua("keep.screen, game.at, game.run") == "nil, map, 2");
+        game.simulation().quit();
+    }
+    Game game(saves.path(), Start::screens);
+    key(game, "E");
+    CHECK(game.lua("keep.screen, game.at, game.run") == "nil, map, 2");
+}
+
+TEST_CASE("a place's file the index doesn't name is removed at the next start",
           "[roguelike][saves]")
 {
     const Folder saves;
     {
         Game game(saves.path());
         game.simulation().quit();
-        REQUIRE(saves.has_run());
     }
+    // As if a write had stopped between the place's file and the index (D8).
+    const std::filesystem::path folder =
+            std::filesystem::directory_iterator(saves.path() / "worlds")->path() / "places";
+    std::filesystem::copy_file(folder / "dungeon 1 floor 0.1.world",
+                               folder / "dungeon 1 floor 0.2.world");
+    Game game(saves.path(), Start::screens);
+    key(game, "E");
+    CHECK(game.lua("game.at") == "dungeon 1 floor 0");
+    CHECK(places(saves) == "dungeon 1 floor 0.1.world, map.2.world");
+}
+
+TEST_CASE("several worlds are kept, each in its own folder, and one can be removed",
+          "[roguelike][saves]")
+{
+    const Folder saves;
     {
         Game game(saves.path());
-        game.lua("game.health = 0");
-        game.run(1);
-        CHECK_FALSE(saves.has_run());
         game.simulation().quit();
-        CHECK_FALSE(saves.has_run());
-        // R starts the next run, which is saved again on quitting.
-        game.press("R");
-        game.release("R");
-        game.run(1);
-        CHECK(game.lua("game.run") == "2");
-        game.simulation().quit();
-        CHECK(saves.has_run());
     }
-    Game game(saves.path());
-    CHECK(game.lua("game.run") == "2");
-    game.lua("game.won = 100");
+    Game game(saves.path(), Start::screens);
+    CHECK(game.lua("#keep.worlds") == "1");
+    const std::string first = game.lua("keep.worlds[1].name");
+    key(game, "D"); // past the world kept, to a new one
+    key(game, "E");
+    CHECK(game.lua("keep.screen") == "camps");
+    CHECK(game.lua("keep.world.index.name") != first);
+    CHECK(game.lua("#require('worlds').list()") == "2");
+    game.lua("keep.pending = { what = 'worlds' }");
     game.run(1);
-    CHECK_FALSE(saves.has_run());
+    CHECK(game.lua("keep.screen, #keep.worlds") == "worlds, 2");
+    game.lua("for _, w in ipairs(keep.worlds) do if w.name == '" + first
+             + "' then keep.pending = { what = 'remove', folder = w.folder } end end");
+    game.run(1);
+    CHECK(game.lua("#keep.worlds") == "1");
+    CHECK(game.lua("keep.worlds[1].name") != first);
 }

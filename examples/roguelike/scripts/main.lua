@@ -8,20 +8,28 @@
 -- the first level the floors are dark (design 0020): the player sees what is lit, and a
 -- little way in the dark; torches light the way, carried or thrown.
 --
+-- The dungeons are places in a world (design 0049): a map made from the world's seed, a
+-- camp to start from, travel a tile at a time, and three dungeons, kept from one
+-- adventurer to the next. A world lives in a folder of its own, written at each change
+-- of place and at quit; several may be kept.
+--
+--   On the screens before play: left and right choose, E takes the choice
+--   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it
+--
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up
 --   F: swing the sword toward the pointer
 --   1 to 9: choose a slot of the pack; G: pick up the item nearest
 --   E: use the chosen item (drink a potion, read a scroll); Q: throw it at the pointer
 --   Down or S, at the stairs: go down; elsewhere, in liquid, dive (design 0014)
---   Up or W, at the archway where a floor starts: go up
---   R, once dead or once the run is won: start the next run, a new dungeon
+--   Up or W, at the archway where a floor starts: go up; on the first level, out to the map
+--   R, once dead or once the run is won: the next adventurer, from a camp
 --   T: talk to the person nearest: ask an adventurer to follow or wait, pay a
 --      shopkeeper, or sell it what you put down in its shop (design 0018)
 --   M: show or hide the creatures' minds: each one's goal and plan (design 0017)
 --
--- The run is saved when the game quits, and goes on from there when it starts (design
--- 0046, D11); a death or a win removes the save.
+-- Quitting writes where the party is to the world's folder, and the next start goes on
+-- from there (design 0049, D8). A death or a win ends the adventurer, not the world.
 --
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
 
@@ -37,15 +45,15 @@ local monsters = require("monsters")
 local people = require("people")
 local amulet = require("amulet")
 local torches = require("torches")
+local map = require("map")
+local worlds = require("worlds")
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
--- keep, so a reload keeps it (design 0010): the player, their health and stains, and
--- the bottles in flight, which floor they are on, and what of the floors they left
--- lives in Lua (design 0016). The floors' worlds are kept by world.save.
+-- keep, so a reload keeps it (design 0010): the adventurer, their health and stains, and
+-- the bottles in flight, and where they are. The places they left are in the world's
+-- folder, with what of each lives in Lua (design 0049).
 keep.game = keep.game or {}
 game = keep.game
-game.torches = game.torches or {} -- a game kept from before torches (design 0020)
-game.ignored = game.ignored or {} -- and from before actions (design 0045)
 
 local player = {
     material = "flesh",
@@ -73,6 +81,12 @@ local actions = {
     next = { bind = { "pad:right_shoulder" } },
     previous = { bind = { "pad:left_shoulder" } },
     restart = { bind = { "key:R", "pad:start" } },
+    -- A tile a step on the map, and a choice on the screens before play (design 0049): a
+    -- button each way, so a tap is a step.
+    west = { bind = { "key:A", "key:Left", "pad:dpad_left", "pad:left_x-" }, dead_zone = 0.5 },
+    east = { bind = { "key:D", "key:Right", "pad:dpad_right", "pad:left_x+" }, dead_zone = 0.5 },
+    north = { bind = { "key:W", "key:Up", "pad:dpad_up", "pad:left_y-" }, dead_zone = 0.5 },
+    south = { bind = { "key:S", "key:Down", "pad:dpad_down", "pad:left_y+" }, dead_zone = 0.5 },
     aim_x = { axis = true, bind = { "pad:right_x" }, dead_zone = 0.3 },
     aim_y = { axis = true, bind = { "pad:right_y" }, dead_zone = 0.3 },
 }
@@ -107,11 +121,6 @@ local function fresh()
     game.swing = nil
     game.broken = nil -- where the last bottle broke, and its potion
     game.message = nil
-end
-
--- A world's name for the floor at `depth`, while it is kept.
-local function saved(depth)
-    return "floor " .. depth
 end
 
 -- The camera follows the player (design 0019): a little above them, so more of what is
@@ -185,88 +194,6 @@ local function stands_in(trigger)
     return false
 end
 
--- A new run: a new dungeon, from the first level.
-local function new_run()
-    -- The effects, each a file in effects/ (designs 0040 and 0041): again at each
-    -- reload, so a changed or saved file is used at once.
-    world.load_effects()
-    world.load_figures() -- the characters' figures, each a file in figures/ (design 0043)
-    -- A new run (design 0016, D6): a new dungeon, and none of the last one's floors.
-    for depth = 0, amulet.depth do
-        world.forget(saved(depth))
-    end
-    game.run = (game.run or 0) + 1
-    game.seed = world.seed() + (game.run - 1) * 1000003
-    game.floors = {} -- by depth: what of each floor left lives in Lua
-    game.started = world.tick()
-    game.won = nil -- the ticks the run took, once won
-    game.over = nil -- once the run is lost or won, and its save removed
-    level.build()
-    world.set_ambient(daylight)
-    light_floor(0)
-    sight:forget()
-    sight:clear_viewpoints()
-    game.player = world.spawn_character(level.start.x, level.start.y, player)
-    watch_player()
-    game.door = level.door.id
-    game.depth = 0 -- floor 0 is the first level; the dungeon is below it (design 0011)
-    game.floor = nil
-    game.stairs = level.stairs
-    game.up = nil -- the archway up; the first level has none
-    mark_stairs()
-    fresh()
-    see_as_player()
-    print("roguelike started: A and D to walk, Space to jump, F to swing, 1 to 9 to choose, "
-        .. "G to pick up, E to use, Q to throw, Down at the stairs, Up at the way up")
-end
-
--- The run is saved when the game quits, and goes on when it starts again (design 0046,
--- D11). A new run is made first, so that a save that can't be read leaves one to play:
--- the read is carried out once on_start returns, in its place.
-function on_start()
-    new_run()
-    if saves.read("run") then
-        print("roguelike: going on with the saved run")
-    end
-end
-
--- The run read back: what isn't in the world or keep, set up again for its player.
-function on_load(name)
-    world.load_effects()
-    world.load_figures()
-    light_floor(game.depth)
-    watch_player()
-    see_as_player()
-    print("roguelike: run " .. game.run .. " read from \"" .. name .. "\", floor " .. game.depth
-        .. ", health " .. game.health)
-end
-
--- A run lost or won has no save, so that a death is final: quitting can't undo it.
-local function end_run()
-    if not game.over then
-        game.over = true
-        saves.remove("run")
-    end
-end
-
-function on_quit()
-    if game.health > 0 and not game.won then
-        local ok, err = saves.write("run", { run = game.run, depth = game.depth, health = game.health })
-        print(ok and ("roguelike: run " .. game.run .. " saved") or ("roguelike: " .. err))
-    else
-        end_run()
-    end
-end
-
-function on_reload()
-    world.load_effects()
-    world.load_figures() -- for the characters made from now on
-    if game.stairs and not game.stairs_at then
-        mark_stairs() -- a run from before the stairs were triggers
-    end
-    print("roguelike reloaded at tick " .. world.tick() .. ", health " .. game.health)
-end
-
 -- Where the right stick points, toward the pointer, or ahead, as an angle (y downwards).
 local function aim()
     local me = world.character(game.player)
@@ -284,35 +211,9 @@ local function alive()
     return game.health > 0
 end
 
--- What of the floor in play lives in Lua: kept with its world when the player leaves it.
-local held_with_floor = { "floor", "stairs", "up", "stairs_at", "up_at", "door", "bottles", "scrolls",
-    "amulets", "coins", "torches", "creatures" }
-
--- A floor not seen before in this run, made in the cleared world (design 0011, D4).
-local function make_floor(depth)
-    world.clear()
-    world.set_ambient({ r = 0, g = 0, b = 0 }) -- the dungeon is dark (design 0020)
-    game.floor = floor.make(depth, game.seed, depth == amulet.depth)
-    game.stairs = game.floor.stairs
-    game.up = game.floor.start
-    mark_stairs()
-    game.door = nil
-    game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
-    game.torches = {}
-    items.place(game, game.floor.items, game.seed, depth)
-    if game.floor.amulet then
-        local item = {}
-        for k, v in pairs(amulet.item) do
-            item[k] = v
-        end
-        amulet.spawn(game.amulets, item, game.floor.amulet.x, game.floor.amulet.y)
-    end
-    local taken = people.place(game, game.floor, game.seed, depth)
-    monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start, taken)
-end
-
+-- At a cell: x and y may be where a character was, which is not whole.
 local function spawn_player(x, y)
-    game.player = world.spawn_character(x, y, player)
+    game.player = world.spawn_character(math.floor(x + 0.5), math.floor(y + 0.5), player)
     watch_player()
     see_as_player()
 end
@@ -342,43 +243,458 @@ local function followers_near()
     return out
 end
 
--- To the floor at `depth`, up or down the stairs (design 0016, D2, D3). The floor left is
--- saved, without the player, who keeps their health, stains and pack; the one reached
--- is loaded as it was left, or made if it is new. Down, the player comes out at its way
--- up; up, at its stairs down.
-local function go(depth)
-    local from = game.depth
-    local coming = followers_near()
-    torches.put_out(game) -- or it would be saved with the floor
-    sight:clear_viewpoints()
-    world.remove_body(game.player)
-    local kept = {}
-    for _, k in ipairs(held_with_floor) do
-        kept[k] = game[k]
-    end
-    game.floors[from] = kept
-    world.save(saved(from))
-    game.depth = depth
-    if world.load(saved(depth)) then
-        for _, k in ipairs(held_with_floor) do
-            game[k] = game.floors[depth][k]
+-- The world (design 0049). The world in play is keep.world: its folder, its map and its
+-- index. keep.screen is the screen shown before play, "worlds" or "camps", or nil while
+-- playing; keep.choice is the entry chosen on it. The adventurer is `game`, on the map
+-- (game.at == "map", at game.tile) or in a dungeon's floor (game.at is its place's name).
+
+-- What of the floor in play lives in Lua: kept with its world when the player leaves it.
+local held_with_floor = { "floor", "stairs", "up", "stairs_at", "up_at", "door", "bottles", "scrolls",
+    "amulets", "coins", "torches", "creatures" }
+
+local floor_chunks = { x = 10, y = 6 } -- every floor's size, as before (design 0011)
+local white = { r = 1, g = 1, b = 1 }
+
+local function here()
+    return keep.world
+end
+
+local function place_name(dungeon, depth)
+    return "dungeon " .. dungeon .. " floor " .. depth
+end
+
+local function dungeon_place(number)
+    for _, p in ipairs(here().map.places) do
+        if p.kind == "dungeon" and p.number == number then
+            return p
         end
+    end
+end
+
+local function camps()
+    local out = {}
+    for _, p in ipairs(here().map.places) do
+        if p.kind == "camp" then
+            out[#out + 1] = p
+        end
+    end
+    return out
+end
+
+-- What of the adventurer goes in the index (D8): the game table, without what belongs to
+-- the place they are in, which goes with the place.
+local function adventurer()
+    local out = {}
+    for k, v in pairs(game) do
+        out[k] = v
+    end
+    for _, k in ipairs(held_with_floor) do
+        out[k] = nil
+    end
+    out.player = nil
+    return out
+end
+
+-- A floor not seen before, made in the cleared world (design 0011, D4). Floor 0 is the
+-- first level, outdoors, whose way up leads out to the map (design 0049, D10).
+local function make_floor(depth)
+    world.clear(floor_chunks.x, floor_chunks.y)
+    game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
+    game.torches = {}
+    if depth == 0 then
+        level.build()
+        world.set_ambient(daylight)
+        game.floor = nil
+        game.stairs = level.stairs
+        game.up = level.start
+        game.door = level.door.id
+        mark_stairs()
+        return
+    end
+    world.set_ambient({ r = 0, g = 0, b = 0 }) -- the dungeon is dark (design 0020)
+    game.floor = floor.make(depth, game.seed, depth == amulet.depth)
+    game.stairs = game.floor.stairs
+    game.up = game.floor.start
+    mark_stairs()
+    game.door = nil
+    items.place(game, game.floor.items, game.seed, depth)
+    if game.floor.amulet then
+        local item = {}
+        for k, v in pairs(amulet.item) do
+            item[k] = v
+        end
+        amulet.spawn(game.amulets, item, game.floor.amulet.x, game.floor.amulet.y)
+    end
+    local taken = people.place(game, game.floor, game.seed, depth)
+    monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start, taken)
+end
+
+-- The party on the map (D1): its marker drawn on its tile, what it sees from there, and
+-- the camera on it.
+local map_sight = 24 -- cells, through anything
+local function mark_party()
+    map.draw_tile(here().map, game.tile.x, game.tile.y, true)
+    local x, y = map.cell(game.tile.x, game.tile.y)
+    sight:clear_viewpoints()
+    sight:viewpoint({ x = x, y = y, radius = map_sight, through_walls = true })
+    camera.follow = { x = x, y = y }
+end
+
+-- The map read into the world, the party on it at game.tile.
+local function show_map()
+    assert(worlds.enter(here(), "map"))
+    game.at, game.depth, game.player = "map", nil, nil
+    world.set_ambient(white)
+    sight.follow = nil
+    sight.outside = "remembered"
+    camera:fit(320, 192)
+    camera.offset = { x = 0, y = 0 }
+    camera.lead = 0
+    camera.dead_zone = { width = 0, height = 0 }
+    camera:look(look_of(0, 0))
+    mark_party()
+    camera:snap()
+    keep.held = -math.huge -- a key held on arrival, as W out of a dungeon, until let go
+end
+
+-- Where the party is, written as a place left (D8), and the index after it, with `to`,
+-- where the party goes ({ at, x, y }), and the adventurer; with no `to`, the adventurer's
+-- run is over and the index has none.
+local function leave_here(to)
+    local w = here()
+    local kept
+    if game.at == "map" then
+        map.draw_tile(w.map, game.tile.x, game.tile.y)
+    else
+        torches.put_out(game) -- or it would be saved with the floor
+        sight:clear_viewpoints()
+        if game.player then
+            world.remove_body(game.player)
+            game.player = nil
+        end
+        kept = {}
+        for _, k in ipairs(held_with_floor) do
+            kept[k] = game[k]
+        end
+    end
+    w.index.party = to
+    w.index.adventurer = to and adventurer() or nil
+    assert(worlds.leave(w, game.at, kept))
+end
+
+-- To the floor at `depth` of game.dungeon: read as it was left, or made if it is new. The
+-- player comes out at `spot`, or by `way`: down, at its way up; up, at its stairs down;
+-- in from the map, at the first level's start. The followers come too.
+local function arrive(depth, way, spot)
+    local w = here()
+    local name = place_name(game.dungeon, depth)
+    game.depth = depth
+    game.seed = w.index.seed + game.dungeon * 1000003 -- the dungeon's floors (D10)
+    local kept = worlds.enter(w, name)
+    if kept then
+        for _, k in ipairs(held_with_floor) do
+            game[k] = kept[k]
+        end
+        world.set_ambient(depth == 0 and daylight or { r = 0, g = 0, b = 0 })
     else
         make_floor(depth)
     end
+    game.at = name
     light_floor(depth)
-    local at = depth > from and game.up or game.stairs
+    local at = spot or (way == "up" and game.stairs or game.up)
     spawn_player(at.x, at.y)
-    for i, c in ipairs(coming) do
+    for i, c in ipairs(game.following or {}) do
         local id = world.spawn_character(at.x + (i % 2 == 1 and -1 or 1) * (6 + 4 * i), at.y,
             creatures.kinds[c.kind].def)
         game.creatures[id] = c
     end
+    game.following = nil
     game.swing = nil
     game.broken = nil
     camera:flash({ r = 0, g = 0, b = 0 }, 0.6) -- the new floor comes up out of black
+end
+
+-- To the floor at `depth`, up or down the stairs (design 0016, D2, D3), or out of the
+-- dungeon to the map from the first level (design 0049, D10). The floor left is written
+-- to the world's folder, without the player, who keeps their health, stains and pack.
+local function go(depth)
+    local from = game.depth
+    game.following = followers_near()
+    if depth < 0 then
+        local d = dungeon_place(game.dungeon)
+        game.tile = { x = d.x, y = d.y }
+        leave_here({ at = "map", x = d.x, y = d.y })
+        game.dungeon = nil
+        show_map()
+        game.message = "You come out of " .. d.name .. "."
+        return
+    end
+    leave_here({ at = place_name(game.dungeon, depth) })
+    arrive(depth, depth > from and "down" or "up")
     local name = depth == 0 and "the first level" or ("floor " .. depth)
     game.message = "You go " .. (depth > from and "down" or "up") .. " to " .. name .. "."
+end
+
+-- Into a dungeon from its tile on the map, at its first level.
+local function enter_dungeon(number)
+    game.dungeon = number
+    leave_here({ at = place_name(number, 0) })
+    arrive(0, "down")
+    here().index.found["dungeon " .. number] = true
+    game.message = "You enter dungeon " .. number .. "."
+end
+
+-- The camps to choose from (D5): the map, all of it shown, and the camera on the chosen.
+local function look_at_camp()
+    local camp = camps()[keep.choice]
+    local x, y = map.cell(camp.x, camp.y)
+    camera.follow = { x = x, y = y }
+end
+
+local function show_camps()
+    keep.screen, keep.choice = "camps", 1
+    keep.game = {}
+    game = keep.game
+    assert(worlds.enter(here(), "map"))
+    world.set_ambient(white)
+    sight.follow = nil
+    sight:clear_viewpoints()
+    sight:reveal()
+    camera:fit(384, 192)
+    camera.offset = { x = 0, y = 0 }
+    camera:look(look_of(0, 0))
+    look_at_camp()
+    camera:snap()
+end
+
+-- A new adventurer, setting out from the camp (D5), with what it gives, unless `plain`.
+local function begin_at(camp, plain)
+    local w = here()
+    w.index.adventurers = w.index.adventurers + 1
+    keep.game = {}
+    game = keep.game
+    game.run = w.index.adventurers
+    game.seed = w.index.seed + game.run * 7919 -- the adventurer's own: the potions' looks
+    fresh()
+    local gift = plain and {} or map.camps[camp.land]
+    game.gold = gift.gold or game.gold
+    local function give(item)
+        for slot = 1, items.slots do
+            if not game.pack[slot] then
+                game.pack[slot] = item
+                return
+            end
+        end
+    end
+    for _ = 1, gift.torches or 0 do
+        give({ class = "torch", kind = "torch", labelled = true })
+    end
+    for _, kind in ipairs(gift.potions or {}) do
+        give({ class = "potion", kind = kind, labelled = true })
+    end
+    game.started = world.tick()
+    game.tile = { x = camp.x, y = camp.y }
+    keep.screen = nil
+    sight:forget()
+    show_map()
+    w.index.party = { at = "map", x = camp.x, y = camp.y }
+    w.index.adventurer = adventurer()
+    assert(worlds.write_index(w))
+    game.message = "You set out from " .. camp.name .. "."
+end
+
+-- A world opened: its adventurer goes on where the index left them, or, with none, the
+-- camps are shown for a new one.
+local function open_world(w)
+    keep.world = w
+    if not w.index.adventurer then
+        show_camps()
+        return
+    end
+    keep.screen = nil
+    keep.game = w.index.adventurer
+    game = keep.game
+    local party = w.index.party
+    if party.at == "map" then
+        game.tile = { x = party.x, y = party.y }
+        show_map()
+    else
+        arrive(game.depth, "down", party.x and { x = party.x, y = party.y } or nil)
+    end
+end
+
+-- A new world (D9), from a seed of its own: the game's seed, and how many were made.
+local function new_world()
+    local made = settings.worlds_made or 0
+    settings.worlds_made = made + 1
+    saves.write_settings()
+    return worlds.create(world.seed() + made * 1000003)
+end
+
+local function show_worlds()
+    keep.screen, keep.choice = "worlds", 1
+    keep.worlds = worlds.list()
+end
+
+-- The adventurer's run is over, lost or won: the place they are in is written, and the
+-- index with no adventurer. The player stands on, for the screen, until R.
+local function end_run()
+    if game.over then
+        return
+    end
+    game.over = true
+    local w = here()
+    if game.won then
+        w.index.won[game.dungeon] = true
+    end
+    local me = world.character(game.player)
+    leave_here(nil)
+    if me then
+        spawn_player(me.x, me.y)
+    end
+end
+
+-- The game starts at its worlds: the first start makes one and shows its camps.
+function on_start()
+    world.load_effects() -- each a file in effects/ (designs 0040 and 0041)
+    world.load_figures() -- the characters' figures, each a file in figures/ (design 0043)
+    keep.world, keep.pending = nil, nil
+    keep.game = {}
+    game = keep.game
+    if #worlds.list() == 0 then
+        open_world(new_world())
+    else
+        show_worlds()
+    end
+    print("roguelike started: choose a world and a camp; on the map, the arrows travel and E "
+        .. "enters a dungeon")
+end
+
+-- Quitting writes where the party is (D8): the place, then the index.
+function on_quit()
+    if keep.screen or not keep.world or game.over or not game.at then
+        return
+    end
+    if game.at == "map" then
+        leave_here({ at = "map", x = game.tile.x, y = game.tile.y })
+    else
+        local me = world.character(game.player)
+        leave_here({ at = game.at, x = me and me.x, y = me and me.y })
+    end
+end
+
+function on_reload()
+    world.load_effects()
+    world.load_figures() -- for the characters made from now on
+    print("roguelike reloaded at tick " .. world.tick())
+end
+
+-- Straight into a dungeon, for the tests and for agents through Sonde: the world there is,
+-- or a new one; a new adventurer at its first camp, with nothing from it, so what they
+-- carry is the same in every world; and dungeon 1's first level.
+function quick_start()
+    if keep.world and not keep.screen and game.at and not game.over then
+        leave_here(nil) -- the adventurer in play gives way: where they are is written
+    end
+    if not keep.world then
+        local list = worlds.list()
+        open_world(#list > 0 and assert(worlds.open(list[1].folder)) or new_world())
+    end
+    begin_at(camps()[1], true)
+    enter_dungeon(1)
+end
+
+-- The screens before play (D5, D9), by keys as well as their buttons: left and right
+-- choose, E or Space takes the choice. What the buttons ask is done here, in a tick.
+local function take(choice)
+    if choice.what == "open" then
+        local w, err = worlds.open(choice.folder)
+        if w then
+            open_world(w)
+        else
+            game.message = err
+        end
+    elseif choice.what == "new" then
+        open_world(new_world())
+    elseif choice.what == "remove" then
+        saves.remove(choice.folder)
+        show_worlds()
+    elseif choice.what == "camp" then
+        begin_at(camps()[choice.camp])
+    elseif choice.what == "worlds" then
+        show_worlds()
+    end
+end
+
+local function screen_tick()
+    local count = keep.screen == "camps" and #camps() or #keep.worlds + 1
+    local way = input.pressed("east") and 1 or (input.pressed("west") and -1 or 0)
+    if way ~= 0 then
+        keep.choice = (keep.choice - 1 + way) % count + 1
+        if keep.screen == "camps" then
+            look_at_camp()
+        end
+    end
+    if input.pressed("use") or input.pressed("jump") then
+        if keep.screen == "camps" then
+            take({ what = "camp", camp = keep.choice })
+        elseif keep.choice <= #keep.worlds then
+            take({ what = "open", folder = keep.worlds[keep.choice].folder })
+        else
+            take({ what = "new" })
+        end
+    end
+end
+
+-- On the map (D6): a tile a step, by the four ways' actions, held to keep going;
+-- each step takes the land's minutes, half on a road. E enters a dungeon.
+local function step_party(dx, dy)
+    local w = here()
+    local t = w.map
+    local x, y = game.tile.x + dx, game.tile.y + dy
+    local land = map.kinds[map.land(t, x, y)].name
+    local minutes = map.minutes(t, x, y)
+    if not minutes then
+        game.message = "You can't cross the " .. land .. " on foot."
+        return
+    end
+    map.draw_tile(t, game.tile.x, game.tile.y)
+    game.tile = { x = x, y = y }
+    w.index.clock = w.index.clock + minutes
+    mark_party()
+    local p = map.place_at(t, x, y)
+    if p then
+        w.index.found[p.name] = true
+        game.message = p.kind == "dungeon" and ("The mouth of " .. p.name .. ": E to enter.")
+            or ("You pass " .. p.name .. ".")
+    else
+        game.message = (map.road(t, x, y) and "A road through the " or "The ") .. land .. "."
+    end
+end
+
+local ways = { { "west", -1, 0 }, { "east", 1, 0 }, { "north", 0, -1 }, { "south", 0, 1 } }
+local function map_tick()
+    local held
+    for _, way in ipairs(ways) do
+        if input.pressed(way[1]) then
+            step_party(way[2], way[3])
+            keep.held = 0
+            return
+        elseif input.down(way[1]) then
+            held = { way[2], way[3] }
+        end
+    end
+    keep.held = held and (keep.held or 0) + 1 or 0
+    if held and keep.held > 15 and keep.held % 6 == 0 then
+        step_party(held[1], held[2])
+    end
+    if input.pressed("use") then
+        local p = map.place_at(here().map, game.tile.x, game.tile.y)
+        if p and p.kind == "dungeon" then
+            game.following = game.following or {}
+            enter_dungeon(p.number)
+        end
+    end
 end
 
 -- "a murky potion" to "A murky potion", to start a sentence.
@@ -479,8 +795,7 @@ end
 -- go no further: the run was started again, or the player went to another floor.
 local function act()
     if input.pressed("restart") and (not alive() or game.won) then
-        world.clear()
-        new_run()
+        show_camps() -- the next adventurer, in the same world (design 0049, D6)
         return false
     end
     if not alive() or game.won then
@@ -592,6 +907,30 @@ local function hear(me)
 end
 
 function on_tick()
+    if keep.pending then -- what a screen's button asked, in the frame before
+        local choice = keep.pending
+        keep.pending = nil
+        take(choice)
+        return
+    end
+    if keep.screen then
+        screen_tick()
+        return
+    end
+    if not keep.world then
+        return
+    end
+    if game.at == "map" then
+        map_tick()
+        return
+    end
+    -- The world's clock (design 0049, D7): a minute every 3,600 ticks in a place.
+    local index = here().index
+    index.ticks = index.ticks + 1
+    if index.ticks >= 3600 then
+        index.ticks = 0
+        index.clock = index.clock + 1
+    end
     if not act() then
         return
     end
@@ -682,13 +1021,84 @@ local function show_minds()
 end
 
 -- The HUD (design 0009, D6).
+-- The screens before play (design 0049, D5, D9): their buttons are taken in the next tick.
+local function show_screen()
+    if keep.screen == "worlds" then
+        ui.window("Worlds", 10, 10)
+        for i, w in ipairs(keep.worlds) do
+            ui.text((i == keep.choice and "> " or "  ") .. w.name .. ", " .. worlds.time(w.clock)
+                .. (w.adventurer and ", an adventurer in it" or ""))
+            if ui.button("Play " .. w.name) then
+                keep.pending = { what = "open", folder = w.folder }
+            end
+            if keep.removing == w.folder then
+                if ui.button("Remove " .. w.name .. ": sure?") then
+                    keep.pending = { what = "remove", folder = w.folder }
+                    keep.removing = nil
+                end
+            elseif ui.button("Remove " .. w.name) then
+                keep.removing = w.folder
+            end
+        end
+        ui.text((keep.choice == #keep.worlds + 1 and "> " or "  ") .. "A new world")
+        if ui.button("Make a new world") then
+            keep.pending = { what = "new" }
+        end
+        ui.text("Left and right choose, E or Space plays")
+        return
+    end
+    ui.window("Where to start, in " .. here().index.name, 10, 10)
+    for i, camp in ipairs(camps()) do
+        if ui.button((i == keep.choice and "> " or "  ") .. camp.name) then
+            keep.choice = i
+            look_at_camp()
+        end
+        ui.text("    " .. camp.line)
+    end
+    if ui.button("Set out") then
+        keep.pending = { what = "camp", camp = keep.choice }
+    end
+    if ui.button("Other worlds") then
+        keep.pending = { what = "worlds" }
+    end
+    ui.text("Left and right choose, E or Space sets out")
+end
+
+local function show_travel()
+    local w = here()
+    ui.window("You", 10, 10)
+    ui.text(w.index.name .. ", " .. worlds.time(w.index.clock))
+    ui.text("Adventurer " .. game.run .. ", on the map")
+    ui.bar("Health", game.health / 100)
+    ui.text("Gold: " .. game.gold)
+    if game.following and #game.following > 0 then
+        ui.text(#game.following .. " following you")
+    end
+    ui.text("The arrows travel, E enters a dungeon")
+    if game.message then
+        ui.text(game.message)
+    end
+end
+
 function on_ui()
+    if keep.screen then
+        show_screen()
+        return
+    end
+    if not keep.world or not game.at then
+        return
+    end
+    if game.at == "map" then
+        show_travel()
+        return
+    end
     if game.show_minds then
         show_minds()
     end
     ui.window("You", 10, 10)
-    ui.text((game.depth == 0 and "The first level" or ("Floor " .. game.depth))
-        .. ", run " .. game.run)
+    ui.text(here().index.name .. ", " .. worlds.time(here().index.clock))
+    ui.text("Dungeon " .. game.dungeon .. ", " .. (game.depth == 0 and "the first level"
+        or ("floor " .. game.depth)) .. ", adventurer " .. game.run)
     ui.bar("Health", game.health / 100)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
@@ -710,11 +1120,11 @@ function on_ui()
         ui.text("Stairs down: press Down or S.")
     end
     if at_way_up() then
-        ui.text("Stairs up: press Up or W.")
+        ui.text(game.depth == 0 and "The way out: press Up or W." or "Stairs up: press Up or W.")
     end
     if game.won then
-        ui.text("You won, in " .. game.won .. " ticks. Press R for the next run.")
+        ui.text("You won, in " .. game.won .. " ticks. Press R for the next adventurer.")
     elseif not alive() then
-        ui.text("You died. Press R to start again.")
+        ui.text("You died. Press R for the next adventurer.")
     end
 end

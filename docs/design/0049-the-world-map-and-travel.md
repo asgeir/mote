@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-30 |
 | **Updated** | 2026-12-30 |
+| **Implemented in** | "Implement design 0049: the world map and travel" (2026-12-30) |
 | **Related** | [0047](0047-a-world-to-explore.md) (the requirements: this is its step 2), [0048](0048-places-in-the-engine.md) (places in the engine, which this builds on), [0016](0016-the-game-loop.md) (floors kept, the amulet, a new run), [0018](0018-people-in-the-dungeon.md) (followers), [0020](0020-light-sight-and-memory.md) (sight and memory), [0046](0046-saving-to-disk.md) (the run's save) |
 
 ## Summary
@@ -382,6 +383,51 @@ index, tidied, and the party's place read; with no adventurer, the start screen 
 - Whether the map should be bigger, with fast travel by route (D6, B), once settlements
   fill it.
 - How the start screen and the list of worlds look in a game's own interface.
+
+## Implementation notes
+
+All in "Implement design 0049: the world map and travel" (2026-12-30).
+
+- **The index is not quite the one in "Design".** Each place's entry is `{ file, kept }`:
+  its world file, and what of it lives in Lua (the items, the creatures, the stairs),
+  which design 0016 kept in `game.floors`. The map is a place like the others, named
+  `map`, so there is no separate `map` key. `party` holds the player's cell, `x` and
+  `y`, in a place as well as on the map, so a quit and a start put them back where they
+  stood. The index also counts `adventurers`, and keeps the clock's leftover `ticks`.
+- **The way out of a dungeon is the archway where its first level starts,** by Up or W
+  as on the floors below, not the left edge. The first level's start is already an
+  archway, and the stairs up of every other floor work the same way; the HUD says "The
+  way out: press Up or W." there.
+- **Four new actions move the party on the map,** `west`, `east`, `north` and `south`
+  (A, D, W, S, the arrows, the pad's stick and buttons), not walk, climb and dive as D6
+  says. `walk` is an axis, and a tap of it gave no clean step: a step needs a press. A
+  tap is one tile; held, the party goes on, a tile every 6 ticks after 15. The same
+  actions choose on the screens before play.
+- **What a camp gives** (D5): a meadow camp 80 gold, a forest camp two torches, a desert
+  camp two potions of water, a marsh camp two of oil, a jungle camp a potion of acid
+  and 30 gold, a hill camp 20 gold and a dungeon close by, a snow camp 50 gold. The
+  potions are labelled. The gifts go in the pack after every adventurer's own four
+  potions.
+- **`quick_start()`** begins a new adventurer at the world's first camp, with nothing
+  from it, and goes straight into dungeon 1's first level: for the tests, which need a
+  pack the same in every world, and for agents through Sonde. An adventurer already in
+  play is written out first, as a death would be.
+- **The party sees 24 cells round it on the map,** 6 tiles, through anything. The map is
+  drawn in plain light (an ambient of 1), and what was seen stays remembered.
+- **Measured, in an optimised build with Sonde on an Apple M2 Max:** making a world, the
+  map, its drawing and its files, takes about 50 ms, `map.make` alone about 25 ms
+  (each the best of three `lua.run` calls through Sonde, less a bare call's 100 ms; the
+  scripts have no clock). D3's limit was 1 s, so there is no noise function in the
+  engine. Going into a dungeon, the map written and its first level made, took about
+  16 ms more than a bare call. A new world's files: the map's world 1,574,554 bytes, the
+  tiles 19,393 and the index 289. In the Debug `dev` build, writing a first level takes
+  about 0.55 s, so a change of place there has a visible pause.
+- **The roguelike's tests take longer:** each `Game` makes a world in a folder of its
+  own. The suite of 85 cases ran in 4 min 22 s in the Debug build, against 3 min 15 s
+  for 77 cases before.
+- **Three rough edges** are in [rough-edges.md](../rough-edges.md): a script can't time
+  anything; Sonde's reply doesn't say how long a call took; and `world.spawn_character`
+  refuses a character's own position, which is fractional.
 
 ## References
 
