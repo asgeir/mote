@@ -12,13 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-29: Sonde: a method returns one value, not a record.** The `saves` object's
-  `write(name)` (design 0046) would say how big the save was and how long it took. A
-  `Sonde::Value` holds nothing, a bool, an integer, a double or a string, and a method's
-  callback returns one, so it returns the text "3956947 bytes in 230.0 ms":
-  `sonde --app roguelike call object_invoke '{"object":"saves","method":"write","args":{"name":"probe"}}'`.
-  An agent that wants the numbers has to parse them out. A fix: let a `Value` hold
-  `Values`, a map, and return it as a JSON object.
 - **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
   actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and
   triggers as well as keys. Sonde's `InputEvent` has the kinds Move, Press, Release,
@@ -148,6 +141,14 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-29: Sonde: a method returns one value, not a record.** Not Sonde's: Mote's
+  mistake. The `saves` object's `write(name)` (design 0046) returned the text "3956947
+  bytes in 230.0 ms", on the belief that a method's callback returns one `Sonde::Value`.
+  Sonde 1.30.2 has `PortMethod::callForValues` for a method with more than one thing to
+  say, which returns `Values` and which `object_invoke` shows as a map; Sonde's
+  `docs/guide/extending.md` has an example. `write` now uses it, and answers
+  `{"bytes":3956943,"ms":482.357666}`: "Return a record from the saves object's write"
+  (2026-12-30).
 - **2026-12-29: Sonde can't type into the effects editor's name field.** Design 0007, D4
   refused Sonde's text events "until something in Mote takes text", and the effects
   editor's New field (design 0041) is the first thing that does. Checking it in the
