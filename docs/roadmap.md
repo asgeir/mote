@@ -146,7 +146,11 @@ changelog and the design documents keep it.
 
 ## Next
 
-Nothing yet: the next item is picked from Later.
+- A world to explore: its requirements are settled in [design
+  0047](design/0047-a-world-to-explore.md). A place is a world of its own, of a size it
+  picks; the player travels a generated map; a world outlives a run, keeps the places
+  left in a file each, and its settlements' goals go on while the player is away. Next is
+  its first step, places in the engine, which needs a design of its own.
 
 ## Later
 
@@ -164,17 +168,15 @@ Each needs a design document of its own.
   grid and round corners, which monsters hear (footsteps, a breaking potion, an
   explosion). What the player hears is design 0044's; this is what the world hears.
 - **A world to explore:** the roguelike as a journey across a world rather than down one
-  dungeon: a generated world map with places of interest on it, such as dungeons,
-  mountaintop temples, lost cities overgrown by jungle, and settlements. In small steps,
+  dungeon, in the steps [design 0047](design/0047-a-world-to-explore.md) (D9) settled,
   each with its own document:
-  1. the requirements, discussed first, as the renderer's were: the map's scale, how
-     the player travels across it, and what is kept of a place once left. Two questions
-     to settle there: whether a place is a world of its own, at a fixed size as now, or
-     part of a larger world loaded near the player and asleep elsewhere, as in Noita;
-     and how places left behind are kept, which needs saving to disk (below);
-  2. a world map, generated from the seed, and travel between places on it;
-  3. the dungeon as the first kind of place, entered from the map;
-  4. settlements, with the people of design 0018;
+  1. places in the engine: worlds of different sizes, and a world saved to a file and
+     back (in Next);
+  2. the world map, generated from the world's seed, the start chosen on it, travel and
+     the world's clock, and the world's folder; the dungeon as the first place on it;
+  3. settlements, with the people of design 0018, their goals stepped on the world's
+     clock, and an adventurers' guild's board of jobs;
+  4. the world's history, and what a dead adventurer leaves behind;
   5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
