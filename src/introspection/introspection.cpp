@@ -689,8 +689,8 @@ Sonde::PortObject sound_object(Sound &sound)
 }
 
 /// The actions (design 0045, D9): the gamepads connected, a row for each action, and
-/// methods that hold an action down, or an axis at a value, for some ticks, in place of a
-/// gamepad, which Sonde can't send.
+/// methods that hold an action down, or an axis at a value, for some ticks. Sonde's
+/// input_gamepad sends a real one to the window surface; these name actions, not buttons.
 Sonde::PortObject input_object(Input &input)
 {
     Sonde::PortObject object{ "mote::Input", "input", [&input] {
@@ -911,7 +911,76 @@ struct Pushed
 {
     std::optional<Vec> pointer;
     std::deque<std::string> texts; ///< A deque, so that each stays where it is.
+    /// Sonde's gamepads, each a virtual joystick of SDL's own while plugged in.
+    std::array<SDL_Joystick *, 1> pads{ };
 };
+
+/// Unplugs Sonde's gamepad @p pad, if it is plugged in.
+bool unplug(Pushed &pushed, std::size_t pad)
+{
+    SDL_Joystick *&joystick = pushed.pads.at(pad);
+    if (joystick == nullptr)
+        return true;
+    const SDL_JoystickID id = SDL_GetJoystickID(joystick);
+    SDL_CloseJoystick(joystick);
+    joystick = nullptr;
+    if (std::ranges::all_of(pushed.pads, [](SDL_Joystick *j) { return j == nullptr; }))
+        (void)SDL_ResetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS);
+    return SDL_DetachVirtualJoystick(id);
+}
+
+/// Sonde's gamepad events (Sonde 1.31): SDL is given a virtual gamepad, as Sonde's guide
+/// shows, and sends its events itself at the next SDL_PollEvent(), so the game reads it
+/// as it reads a real one. Pushed events would change no state SDL keeps.
+bool gamepad(Pushed &pushed, const Sonde::InputEvent &event)
+{
+    using Kind = Sonde::InputEvent::Kind;
+    const auto pad = static_cast<std::size_t>(event.gamepad);
+    if (pad >= pushed.pads.size())
+        return false;
+    switch (event.kind) {
+    case Kind::GamepadAdded: {
+        if (pushed.pads.at(pad) != nullptr)
+            return true;
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD; // SDL maps it as a gamepad itself
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        desc.name = "Sonde gamepad";
+        // SDL drops a gamepad's presses while none of the program's windows has the
+        // keyboard focus, and an agent's game is rarely in front: while Sonde's gamepad is
+        // plugged in, the game hears gamepads in the background.
+        (void)SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        pushed.pads.at(pad) = SDL_OpenJoystick(SDL_AttachVirtualJoystick(&desc));
+        return pushed.pads.at(pad) != nullptr;
+    }
+    case Kind::GamepadRemoved:
+        return unplug(pushed, pad);
+    case Kind::GamepadDown:
+    case Kind::GamepadUp: {
+        const SDL_GamepadButton button =
+                SDL_GetGamepadButtonFromString(event.gamepadControl.c_str());
+        if (button == SDL_GAMEPAD_BUTTON_INVALID || pushed.pads.at(pad) == nullptr)
+            return false;
+        return SDL_SetJoystickVirtualButton(pushed.pads.at(pad), button,
+                                            event.kind == Kind::GamepadDown);
+    }
+    case Kind::GamepadAxis: {
+        const SDL_GamepadAxis axis = SDL_GetGamepadAxisFromString(event.gamepadControl.c_str());
+        if (axis == SDL_GAMEPAD_AXIS_INVALID || pushed.pads.at(pad) == nullptr)
+            return false;
+        const bool trigger =
+                axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+        // A stick from -32767 to 32767; a trigger, on the joystick, from -32768 at rest.
+        const double value = trigger ? -32768 + event.value * 65535 : event.value * 32767;
+        return SDL_SetJoystickVirtualAxis(pushed.pads.at(pad), axis,
+                                          static_cast<Sint16>(std::lround(value)));
+    }
+    default: // the mouse, keys and text are push()'s
+        return false;
+    }
+}
 
 /// Pushes @p event onto SDL's queue, at point (x, y) of @p window, as real input would
 /// come. Returns false for what it doesn't take: a key SDL doesn't know.
@@ -972,6 +1041,12 @@ bool push(Pushed &pushed, std::uint32_t window, const Sonde::InputEvent &event, 
         in.text.windowID = window;
         in.text.text = pushed.texts.back().c_str();
         break;
+    case Kind::GamepadAdded:
+    case Kind::GamepadRemoved:
+    case Kind::GamepadDown:
+    case Kind::GamepadUp:
+    case Kind::GamepadAxis:
+        return gamepad(pushed, event);
     }
     return SDL_PushEvent(&in);
 }
@@ -1466,7 +1541,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         }
                         window.screenshot().ask();
                         return false;
-                    } });
+                    },
+            .gamepads = 1 });
     // Cells: (x, y) is the point at the middle of the cell there, so a click at a cell's
     // number lands in it (design 0007, D1). Through the camera: a cell out of view is
     // refused, rather than landing elsewhere (design 0019, D9).
@@ -1628,6 +1704,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
 void Introspection::hide_surfaces()
 {
     d->port.removeSurface("window");
+    for (std::size_t pad = 0; pad < d->pushed.pads.size(); ++pad)
+        (void)unplug(d->pushed, pad);
     d->port.removeSurface("world");
     d->port.removeSurface("render.cells");
     d->port.removeSurface("render.light");

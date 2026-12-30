@@ -306,7 +306,7 @@ that the next ticks see, so `pressed` and `released` come out as they would from
 
 ## Implementation notes
 
-All in "Implement design 0045: input as actions" (2026-12-29).
+All in "Implement design 0045: input as actions" (2026-12-29), but the last.
 
 - **Taken before the world steps.** The design says the input is taken before the
   scripts' `on_tick`. It is taken first of all in `Simulation::step()`, before the world
@@ -336,6 +336,13 @@ All in "Implement design 0045: input as actions" (2026-12-29).
   that held keys are read rather than their presses: the actions held when the player
   changes floor are ignored until let go. The roguelike's tests ran a tick after each
   press where they checked its effect at once, since a press now waits for a tick.
+- **Sonde sends a gamepad since 1.31.0,** so D9's methods no longer stand in for one.
+  Its `input_gamepad` plugs one into the `window` surface; Mote makes it a virtual
+  joystick of SDL's own, as Sonde's guide shows, and SDL sends its events as a real
+  gamepad's. SDL drops a gamepad's presses while no window of the program has the
+  keyboard focus, so while Sonde's gamepad is plugged in Mote sets
+  `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS`. `press` and `push` stay, to act on an
+  action by name: "Upgrade to Sonde 1.31.0" (2026-12-30).
 
 ## Open questions
 
