@@ -47,6 +47,14 @@ local amulet = require("amulet")
 local torches = require("torches")
 local map = require("map")
 local worlds = require("worlds")
+local settlement = require("settlement")
+local days = require("days")
+local guild = require("guild")
+
+-- A death counts toward a dungeon's threat and the guild's jobs (design 0050).
+creatures.on_die = function(g, _, c)
+    guild.died(g, c)
+end
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
 -- keep, so a reload keeps it (design 0010): the adventurer, their health and stains, and
@@ -271,14 +279,29 @@ local function dungeon_place(number)
     end
 end
 
+-- The settlements, which are where an adventurer starts (design 0050, D2).
 local function camps()
     local out = {}
     for _, p in ipairs(here().map.places) do
-        if p.kind == "camp" then
+        if p.kind == "settlement" then
             out[#out + 1] = p
         end
     end
     return out
+end
+
+local function settlement_place(number)
+    return camps()[number]
+end
+
+-- What a settlement is, as the screens and the HUD say it: "Ashford, a meadow village".
+local function settlement_words(p)
+    return p.name .. ", " .. map.camps[p.land].name
+end
+
+-- The day's step, whenever the clock moves (design 0050, D4).
+local function tick_days()
+    days.catch_up(here().index)
 end
 
 -- What of the adventurer goes in the index (D8): the game table, without what belongs to
@@ -343,6 +366,7 @@ end
 -- The map read into the world, the party on it at game.tile.
 local function show_map()
     assert(worlds.enter(here(), "map"))
+    world.set_backdrops({})
     game.at, game.depth, game.player = "map", nil, nil
     world.set_ambient(white)
     sight.follow = nil
@@ -382,13 +406,28 @@ local function leave_here(to)
     assert(worlds.leave(w, game.at, kept))
 end
 
+-- The followers who came along, beside the player at `at`; and the new place comes up out
+-- of black.
+local function bring_followers(at)
+    for i, c in ipairs(game.following or {}) do
+        local id = world.spawn_character(at.x + (i % 2 == 1 and -1 or 1) * (6 + 4 * i), at.y,
+            creatures.kinds[c.kind].def)
+        game.creatures[id] = c
+    end
+    game.following = nil
+    game.swing = nil
+    game.broken = nil
+    camera:flash({ r = 0, g = 0, b = 0 }, 0.6)
+end
+
 -- To the floor at `depth` of game.dungeon: read as it was left, or made if it is new. The
 -- player comes out at `spot`, or by `way`: down, at its way up; up, at its stairs down;
 -- in from the map, at the first level's start. The followers come too.
 local function arrive(depth, way, spot)
     local w = here()
     local name = place_name(game.dungeon, depth)
-    game.depth = depth
+    game.depth, game.settlement = depth, nil
+    game.at = name -- before the floor is made: its shop's goods are known by it
     game.seed = w.index.seed + game.dungeon * 1000003 -- the dungeon's floors (D10)
     local kept = worlds.enter(w, name)
     if kept then
@@ -399,19 +438,12 @@ local function arrive(depth, way, spot)
     else
         make_floor(depth)
     end
-    game.at = name
+    guild.place(game, game.dungeon, depth) -- what the guild's jobs lost here (design 0050)
+    world.set_backdrops({})
     light_floor(depth)
     local at = spot or (way == "up" and game.stairs or game.up)
     spawn_player(at.x, at.y)
-    for i, c in ipairs(game.following or {}) do
-        local id = world.spawn_character(at.x + (i % 2 == 1 and -1 or 1) * (6 + 4 * i), at.y,
-            creatures.kinds[c.kind].def)
-        game.creatures[id] = c
-    end
-    game.following = nil
-    game.swing = nil
-    game.broken = nil
-    camera:flash({ r = 0, g = 0, b = 0 }, 0.6) -- the new floor comes up out of black
+    bring_followers(at)
 end
 
 -- To the floor at `depth`, up or down the stairs (design 0016, D2, D3), or out of the
@@ -444,6 +476,59 @@ local function enter_dungeon(number)
     game.message = "You enter dungeon " .. number .. "."
 end
 
+-- Into the settlement `number` (design 0050, D1): read as it was left, or made from the
+-- world's seed; its people made to agree with its summary (D8). The player comes in at
+-- `spot`, or by the guild hall when they start there, or at the road's end.
+local function arrive_settlement(number, spot, at_guild)
+    local w = here()
+    local s = w.index.settlements[number]
+    local name = "settlement " .. number
+    game.at, game.settlement, game.dungeon, game.depth = name, number, nil, nil
+    local kept = worlds.enter(w, name)
+    if kept then
+        for _, k in ipairs(held_with_floor) do
+            game[k] = kept[k]
+        end
+        world.set_ambient(daylight)
+    else
+        game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
+        game.torches = {}
+        game.floor = settlement.make(w.index.seed, number, s)
+        game.stairs, game.up, game.door = nil, nil, nil
+        mark_stairs()
+        settlement.populate(game, game.floor, s, w.index.seed, number)
+    end
+    light_floor(0) -- outdoors, as the first level
+    settlement.backdrops()
+    settlement.agree(game, game.floor, s, w.index.seed, number)
+    local at = spot or (at_guild and game.floor.start)
+        or { x = settlement.edge + 12, y = settlement.ground }
+    spawn_player(at.x, at.y)
+    bring_followers(at)
+    guild.arrive(game, number)
+end
+
+local function enter_settlement(number, at_guild)
+    local p = settlement_place(number)
+    leave_here({ at = "settlement " .. number })
+    arrive_settlement(number, nil, at_guild)
+    here().index.found[p.name] = true
+    game.message = "You come to " .. p.name .. ". The guildmaster has work; the road at either "
+        .. "end leads out."
+end
+
+-- Out along the road at either end of the street, to the settlement's tile on the map.
+local function leave_settlement()
+    local p = settlement_place(game.settlement)
+    game.following = followers_near()
+    game.tile = { x = p.x, y = p.y }
+    leave_here({ at = "map", x = p.x, y = p.y })
+    game.settlement = nil
+    keep.board = nil
+    show_map()
+    game.message = "You leave " .. p.name .. "."
+end
+
 -- The camps to choose from (D5): the map, all of it shown, and the camera on the chosen.
 local function look_at_camp()
     local camp = camps()[keep.choice]
@@ -456,6 +541,7 @@ local function show_camps()
     keep.game = {}
     game = keep.game
     assert(worlds.enter(here(), "map"))
+    world.set_backdrops({})
     world.set_ambient(white)
     sight.follow = nil
     sight:clear_viewpoints()
@@ -494,13 +580,13 @@ local function begin_at(camp, plain)
     end
     game.started = world.tick()
     game.tile = { x = camp.x, y = camp.y }
-    keep.screen = nil
+    game.jobs = {}
+    keep.screen, keep.board = nil, nil
+    assert(worlds.enter(w, "map")) -- as the start screen shows it
     sight:forget()
-    show_map()
-    w.index.party = { at = "map", x = camp.x, y = camp.y }
-    w.index.adventurer = adventurer()
-    assert(worlds.write_index(w))
-    game.message = "You set out from " .. camp.name .. "."
+    game.at = "map"
+    enter_settlement(camp.number, true) -- in the settlement, by its guild hall (design 0050)
+    game.message = "You set out from " .. settlement_words(camp) .. ". The guildmaster has work."
 end
 
 -- A world opened: its adventurer goes on where the index left them, or, with none, the
@@ -515,11 +601,14 @@ local function open_world(w)
     keep.game = w.index.adventurer
     game = keep.game
     local party = w.index.party
+    local spot = party.x and { x = party.x, y = party.y } or nil
     if party.at == "map" then
         game.tile = { x = party.x, y = party.y }
         show_map()
+    elseif game.settlement then
+        arrive_settlement(game.settlement, spot)
     else
-        arrive(game.depth, "down", party.x and { x = party.x, y = party.y } or nil)
+        arrive(game.depth, "down", spot)
     end
 end
 
@@ -547,6 +636,8 @@ local function end_run()
     if game.won then
         w.index.won[game.dungeon] = true
     end
+    guild.release(game) -- the jobs held go back on the board (design 0050, D7)
+    keep.board = nil
     local me = world.character(game.player)
     leave_here(nil)
     if me then
@@ -566,8 +657,8 @@ function on_start()
     else
         show_worlds()
     end
-    print("roguelike started: choose a world and a camp; on the map, the arrows travel and E "
-        .. "enters a dungeon")
+    print("roguelike started: choose a world and a settlement; on the map, the arrows travel and "
+        .. "E enters a place")
 end
 
 -- Quitting writes where the party is (D8): the place, then the index.
@@ -590,8 +681,8 @@ function on_reload()
 end
 
 -- Straight into a dungeon, for the tests and for agents through Sonde: the world there is,
--- or a new one; a new adventurer at its first camp, with nothing from it, so what they
--- carry is the same in every world; and dungeon 1's first level.
+-- or a new one; a new adventurer at its first settlement, with nothing from it, so what
+-- they carry is the same in every world; and dungeon 1's first level.
 function quick_start()
     if keep.world and not keep.screen and game.at and not game.over then
         leave_here(nil) -- the adventurer in play gives way: where they are is written
@@ -661,12 +752,13 @@ local function step_party(dx, dy)
     map.draw_tile(t, game.tile.x, game.tile.y)
     game.tile = { x = x, y = y }
     w.index.clock = w.index.clock + minutes
+    tick_days()
     mark_party()
     local p = map.place_at(t, x, y)
     if p then
         w.index.found[p.name] = true
         game.message = p.kind == "dungeon" and ("The mouth of " .. p.name .. ": E to enter.")
-            or ("You pass " .. p.name .. ".")
+            or (settlement_words(p) .. ": E to enter.")
     else
         game.message = (map.road(t, x, y) and "A road through the " or "The ") .. land .. "."
     end
@@ -693,6 +785,8 @@ local function map_tick()
         if p and p.kind == "dungeon" then
             game.following = game.following or {}
             enter_dungeon(p.number)
+        elseif p then
+            enter_settlement(p.number)
         end
     end
 end
@@ -727,6 +821,10 @@ local function use()
     if item.class == "amulet" then
         game.message = game.depth == 0 and "The amulet is yours." or "The amulet: carry it up to the first level."
         return
+    elseif item.class == "keepsake" then
+        game.message = item.name:sub(1, 1):upper() .. item.name:sub(2) .. ": take it to the guild of "
+            .. item.home .. "."
+        return
     elseif item.class == "torch" then
         game.message = "You hold the torch up. Carried, it lights your way; thrown, it lights where it lands."
         return
@@ -756,7 +854,7 @@ local function throw()
     game.pack[game.chosen] = nil
     if item.class == "potion" then
         potions.throw(game.bottles, item, game.player, aim())
-    elseif item.class == "amulet" then
+    elseif item.class == "amulet" or item.class == "keepsake" then
         amulet.throw(game.amulets, item, game.player, aim())
     elseif item.class == "torch" then
         torches.throw(game.torches, item, game.player, aim())
@@ -930,11 +1028,36 @@ function on_tick()
     if index.ticks >= 3600 then
         index.ticks = 0
         index.clock = index.clock + 1
+        tick_days()
+    end
+    if keep.board_asked then -- what the guild's window asked, in the frame before
+        local asked = keep.board_asked
+        keep.board_asked = nil
+        if asked.what == "take" then
+            game.message = guild.take(game, asked.id)
+        elseif asked.what == "pay" then
+            game.message = guild.pay(game, keep.board) or "The guildmaster: \"You have done "
+                .. "nothing I owe you for.\""
+        elseif asked.what == "close" then
+            keep.board = nil
+        end
     end
     if not act() then
         return
     end
-    if game.depth ~= 0 then
+    if game.settlement then
+        -- The road out, at either end of the street (design 0050, D1).
+        local me = world.character(game.player)
+        if me and alive() and (me.x < settlement.edge or me.x > world.width() - settlement.edge) then
+            leave_settlement()
+            return
+        end
+        local post = game.floor.guild.post
+        if keep.board and me and math.abs(me.x - post.x) > 60 then
+            keep.board = nil -- walked away from the guildmaster: the board closes
+        end
+    end
+    if game.depth and game.depth ~= 0 then
         floor.tick(game.floor)
     end
     if world.tick() % 10 == 0 then
@@ -950,7 +1073,7 @@ function on_tick()
     end
     hear(me)
     sight.darkvision = sight_of_player.darkvision + sight_of_player.potion * game.stains.darkvision
-    camera:look(look_of(game.depth, game.stains.darkvision))
+    camera:look(look_of(game.depth or 0, game.stains.darkvision))
     -- Back on the first level with the amulet, the run is won (design 0016, D1).
     if game.depth == 0 and not game.won and alive() and amulet.carried(game.pack) then
         game.won = world.tick() - game.started
@@ -1049,7 +1172,7 @@ local function show_screen()
     end
     ui.window("Where to start, in " .. here().index.name, 10, 10)
     for i, camp in ipairs(camps()) do
-        if ui.button((i == keep.choice and "> " or "  ") .. camp.name) then
+        if ui.button((i == keep.choice and "> " or "  ") .. settlement_words(camp)) then
             keep.choice = i
             look_at_camp()
         end
@@ -1074,7 +1197,11 @@ local function show_travel()
     if game.following and #game.following > 0 then
         ui.text(#game.following .. " following you")
     end
-    ui.text("The arrows travel, E enters a dungeon")
+    ui.text("The arrows travel, E enters a dungeon or a settlement")
+    for _, job in ipairs(guild.held(game)) do
+        ui.text("Job: " .. days.describe(job) .. (job.done and ", done" or (", "
+            .. (job.due - days.of(here().index.clock)) .. " days left")))
+    end
     if game.message then
         ui.text(game.message)
     end
@@ -1097,8 +1224,12 @@ function on_ui()
     end
     ui.window("You", 10, 10)
     ui.text(here().index.name .. ", " .. worlds.time(here().index.clock))
-    ui.text("Dungeon " .. game.dungeon .. ", " .. (game.depth == 0 and "the first level"
-        or ("floor " .. game.depth)) .. ", adventurer " .. game.run)
+    if game.settlement then
+        ui.text(settlement_words(settlement_place(game.settlement)) .. ", adventurer " .. game.run)
+    else
+        ui.text("Dungeon " .. game.dungeon .. ", " .. (game.depth == 0 and "the first level"
+            or ("floor " .. game.depth)) .. ", adventurer " .. game.run)
+    end
     ui.bar("Health", game.health / 100)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
@@ -1121,6 +1252,13 @@ function on_ui()
     end
     if at_way_up() then
         ui.text(game.depth == 0 and "The way out: press Up or W." or "Stairs up: press Up or W.")
+    end
+    for _, job in ipairs(guild.held(game)) do
+        ui.text("Job: " .. days.describe(job) .. (job.done and ", done" or (", "
+            .. (job.due - days.of(here().index.clock)) .. " days left")))
+    end
+    if keep.board and keep.board == game.settlement then
+        keep.board_asked = guild.window(game, keep.board) or keep.board_asked
     end
     if game.won then
         ui.text("You won, in " .. game.won .. " ticks. Press R for the next adventurer.")

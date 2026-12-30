@@ -106,6 +106,8 @@ end
 function items.name(game, item)
     if item.class == "amulet" then
         return "the amulet"
+    elseif item.class == "keepsake" then
+        return item.name
     elseif item.class == "torch" then
         return "a torch"
     end
@@ -127,7 +129,7 @@ function items.spawn(game, item, x, y)
         return id
     elseif item.class == "potion" then
         return potions.spawn(game.bottles, item, x, y)
-    elseif item.class == "amulet" then
+    elseif item.class == "amulet" or item.class == "keepsake" then
         return amulet.spawn(game.amulets, item, x, y)
     elseif item.class == "torch" then
         return torches.spawn(game.torches, item, x, y)

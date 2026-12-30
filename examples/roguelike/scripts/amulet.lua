@@ -8,11 +8,17 @@ amulet.depth = 5 -- the deepest floor: it has no stairs down
 amulet.item = { class = "amulet", kind = "amulet", labelled = true }
 amulet.shape = { " gg ", "gggg", "gggg", " gg " }
 local gold = { g = "gold" }
+-- A keepsake (design 0050, D6): a thing a settlement lost, lying as the amulet does, and
+-- kept in the same list, but of its own class and look.
+amulet.keepsake = { "www", "www" }
+local wood = { w = "wood" }
 
--- The amulet lying with its foot's middle at (x, y), recorded in `lying`, the amulets in
--- the world by id. Returns its id, or 0.
+-- The amulet, or a keepsake, lying with its foot's middle at (x, y), recorded in
+-- `lying`, the amulets in the world by id. Returns its id, or 0.
 function amulet.spawn(lying, item, x, y)
-    local id = world.spawn_body(math.floor(x) - 2, math.floor(y) - #amulet.shape, amulet.shape, gold)
+    local shape = item.class == "keepsake" and amulet.keepsake or amulet.shape
+    local id = world.spawn_body(math.floor(x) - 2, math.floor(y) - #shape, shape,
+        item.class == "keepsake" and wood or gold)
     if id ~= 0 then
         lying[id] = item
     end

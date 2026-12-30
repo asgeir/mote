@@ -60,4 +60,4 @@ new one that updates or supersedes it.
 | [0047](0047-a-world-to-explore.md) | A world to explore | Accepted | |
 | [0048](0048-places-in-the-engine.md) | Places in the engine | Implemented | 2026-12-30 |
 | [0049](0049-the-world-map-and-travel.md) | The world map and travel | Implemented | 2026-12-30 |
-| [0050](0050-settlements.md) | Settlements | Accepted | |
+| [0050](0050-settlements.md) | Settlements | Implemented | 2026-12-30 |

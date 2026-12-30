@@ -9,6 +9,8 @@
 -- whole; on opening, `saves.tidy` removes the files the index doesn't name.
 
 local map = require("map")
+local settlement = require("settlement")
+local days = require("days")
 
 local worlds = {}
 
@@ -84,6 +86,8 @@ function worlds.create(seed)
     local w = { folder = worlds.folder(name), map = t,
                 index = { version = 1, name = name, seed = t.seed, clock = 8 * 60, ticks = 0,
                           places = {}, found = {}, won = {}, adventurers = 0 } }
+    settlement.summaries(w) -- design 0050
+    w.index.day = days.of(w.index.clock)
     assert(saves.write_data(w.folder .. "/map", t))
     map.draw(t)
     assert(worlds.leave(w, "map"))
@@ -106,7 +110,11 @@ function worlds.open(folder)
         keep[#keep + 1] = p.file
     end
     saves.tidy(folder .. "/places", keep)
-    return { folder = folder, map = t, index = index }
+    map.settle(t) -- a world made before design 0050: its camps are settlements
+    local w = { folder = folder, map = t, index = index }
+    settlement.summaries(w)
+    index.day = index.day or days.of(index.clock)
+    return w
 end
 
 -- The clock as text: "day 3, 14:05".

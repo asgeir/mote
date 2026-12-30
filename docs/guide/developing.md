@@ -101,11 +101,15 @@ changes one, and its pull request shows the bay before and after.
 The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example game
 (designs 0008 to 0014). It starts in a world ([design
 0049](../design/0049-the-world-map-and-travel.md)): the first start makes one from the
-seed and shows its map and camps. Left and right choose a camp, and E or Space sets out
-from it, with what the camp gives. On the map, A, D, W and S or the arrows travel a tile
-a step, each step taking the land's minutes on the world's clock; E on a dungeon's tile
-goes in. Later starts list the worlds kept, each in its own folder, and go on where the
-last adventurer was. A dungeon's first level tries the player's moves and tools:
+seed and shows its map and settlements. Left and right choose one, and E or Space sets
+out from it, with what it gives, in its street by the guild hall ([design
+0050](../design/0050-settlements.md)). T to the guildmaster opens the guild's board of
+jobs and its news; the road at either end of the street leads to the map. On the map,
+A, D, W and S or the arrows travel a tile a step, each step taking the land's minutes on
+the world's clock; E on a dungeon's or a settlement's tile goes in. Once a game day the
+world's dungeons and settlements are stepped, whether the player is there or not. Later
+starts list the worlds kept, each in its own folder, and go on where the last adventurer
+was. A dungeon's first level tries the player's moves and tools:
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; Down or
   S dives in liquid;
 - F swings a sword toward the pointer: left of the start, a door to cut through, and a
@@ -115,7 +119,7 @@ last adventurer was. A dungeon's first level tries the player's moves and tools:
   scroll), Q throws it toward the pointer, and G picks up the item nearest;
 - what the player touches stains them (wet, oiled, burning, acid, poisoned), and the
   HUD at the top left shows the world's clock, their health and stains; once they are
-  dead, R chooses a camp for the next adventurer, in the same world;
+  dead, R chooses a settlement for the next adventurer, in the same world;
 - Up or W under the archway where the level starts goes out to the map;
 - beyond the pool of oil, the stairs: Down or S, standing under the archway, goes down
   to the dungeon. Each floor is made from the world's seed, the dungeon's number and
@@ -145,7 +149,7 @@ nine objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `trigger
 `renderer` and `backdrops`. Sonde 1.30.2 or later is needed.
 
 The roguelike's walkthroughs below start in dungeon 1's first level: `quick_start()`
-goes there from the start, with a new adventurer from the world's first camp:
+goes there from the start, with a new adventurer from the world's first settlement:
 
 ```bash
 sonde --app roguelike call object_invoke '{"object":"lua","method":"run","args":{"code":"quick_start() return game.at"}}'

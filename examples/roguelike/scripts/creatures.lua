@@ -709,6 +709,9 @@ end
 function creatures.die(game, id, message)
     local c = game.creatures[id]
     local k = creatures.kinds[c.kind]
+    if creatures.on_die then
+        creatures.on_die(game, id, c, k) -- the game's own count (design 0050: a clear job)
+    end
     local me = world.character(id)
     game.creatures[id] = nil
     world.shatter_body(id)

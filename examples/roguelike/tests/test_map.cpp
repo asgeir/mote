@@ -56,8 +56,8 @@ TEST_CASE("a world's map is the same for its seed, with 3 dungeons and 3 to 5 ca
 TEST_CASE("a step on the map takes the land's minutes, half on a road", "[roguelike][map]")
 {
     Game game(Start::screens);
-    key(game, "E"); // the camps, then out from the first
-    REQUIRE(game.lua("game.at") == "map");
+    key(game, "E"); // the settlements, then out from the first, and along its road
+    game.road_out();
     for (const char *test :
          { "map.land(t, x, y) == '\"' and not map.road(t, x, y)",
            "map.land(t, x, y) == 'f' and not map.road(t, x, y)", "map.road(t, x, y)" }) {
@@ -78,6 +78,7 @@ TEST_CASE("water and mountains stop the party, and take no time", "[roguelike][m
 {
     Game game(Start::screens);
     key(game, "E");
+    game.road_out();
     for (const char *test : { "map.land(t, x, y) == '~'", "map.land(t, x, y) == 'M'" }) {
         stand_west_of(game, test);
         const std::string before = game.lua("game.tile.x, keep.world.index.clock");
@@ -97,16 +98,16 @@ TEST_CASE("a minute passes every 3,600 ticks in a place", "[roguelike][map]")
     CHECK(game.number("keep.world.index.clock") == clock + 1);
 }
 
-TEST_CASE("a camp gives its adventurer what it promises", "[roguelike][map]")
+TEST_CASE("a settlement gives its adventurer what it promises", "[roguelike][map]")
 {
     Game game(Start::screens);
-    // The world's camps are its own: give the first camp each kind's gifts in turn.
+    // The world's settlements are its own: give the first each kind's gifts in turn.
     for (const char *land : { "forest", "marsh", "grass" }) {
-        game.lua("for _, p in ipairs(keep.world.map.places) do if p.kind == 'camp' then "
+        game.lua("for _, p in ipairs(keep.world.map.places) do if p.kind == 'settlement' then "
                  "p.land = '"
                  + std::string(land) + "' break end end keep.screen = 'camps' keep.choice = 1");
         key(game, "E");
-        REQUIRE(game.lua("game.at") == "map");
+        REQUIRE(game.lua("game.at") == "settlement 1");
         const std::string pack = game.lua(
                 "(function() local out = {} for slot = 1, 9 do local i = game.pack[slot] "
                 "if i then out[#out + 1] = i.kind end end return table.concat(out, ' ') end)()");

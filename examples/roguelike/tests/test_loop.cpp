@@ -157,7 +157,7 @@ TEST_CASE("the deepest floor has the amulet where its stairs would be, and no st
     CHECK(game.lua("next(game.amulets) ~= nil") == "true");
 }
 
-TEST_CASE("carrying the amulet up to the first level wins, and R chooses a camp for the next",
+TEST_CASE("carrying the amulet up to the first level wins, and R chooses a settlement for the next",
           "[roguelike][loop]")
 {
     Game game;
@@ -189,10 +189,11 @@ TEST_CASE("carrying the amulet up to the first level wins, and R chooses a camp 
     game.release("E");
     game.run(1);
     CHECK(game.lua("keep.screen") == "nil");
-    CHECK(game.lua("game.at") == "map");
+    CHECK(game.lua("game.at") == "settlement 1"); // where they set out (design 0050, D2)
     CHECK(game.lua("game.run") == "2");
     CHECK(game.lua("game.pack[9]") == "nil");
     // The dungeon is kept for the next adventurer: floor 1 is as the last one left it.
+    game.road_out();
     enter(game, 1);
     REQUIRE(game.lua("game.at") == "dungeon 1 floor 0");
     down(game);

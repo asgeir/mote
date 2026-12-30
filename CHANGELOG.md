@@ -7,6 +7,20 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's settlements ([design 0050](docs/design/0050-settlements.md)): the
+  map's camps are now settlements, named from the world's seed, and a new adventurer
+  starts in the one chosen, by its guild hall. A settlement is a street of 640 × 256
+  cells in daylight, with a guild hall, a shop and houses; the road at either end leads
+  back to the map, and E on its tile comes in. Its guildmaster, shopkeeper and named
+  villagers live there. Once a game day, at 06:00, every dungeon's threat and every
+  settlement's people, stores, safety and troubles are stepped by fixed rules, also
+  for the days crossed while travelling. A trouble posts a job on the guild's board:
+  rescue a villager or recover a thing lost on a dungeon's floor, or slay a dungeon's
+  monsters, for gold and by a deadline. T to the guildmaster opens the board, to take a
+  job (three at most) and be paid; the HUD lists the jobs taken. Each settlement keeps
+  ten lines of news, told to the settlements a day's travel away. A world made before
+  this gets its settlements where its camps were.
+
 - The roguelike's world map and travel ([design
   0049](docs/design/0049-the-world-map-and-travel.md)): a world of 128 × 64 tiles made
   from its seed, of water, sand, grass, forest, jungle, marsh, hills, mountains and

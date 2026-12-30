@@ -4,7 +4,8 @@
 -- A map is plain data, written once when the world is made (D4):
 --   { width, height, land = { row, ... }, road = { row, ... }, places = { place, ... } }
 -- Each row is a string, a character a tile: land by `map.kinds`' codes, road "#" or " ".
--- A place is { kind = "dungeon" or "camp", x, y, name, ... }.
+-- A place is { kind = "dungeon" or "settlement", x, y, name, number, ... }; a settlement
+-- also has its `land` and the `line` of what it gives (design 0050).
 
 local random = require("random")
 local noise = require("noise")
@@ -28,19 +29,20 @@ map.kinds = {
     ["*"] = { name = "snow", material = "map snow", minutes = 180 },
 }
 
--- What each kind of camp gives the adventurer who starts there (design 0049, D5).
+-- What each kind of settlement gives the adventurer who starts there (design 0049, D5):
+-- the camps of design 0049 are settlements (design 0050, D2), and keep their gifts.
 map.camps = {
-    grass = { name = "a meadow camp", line = "open country: more gold", gold = 80 },
-    forest = { name = "a forest camp", line = "woodcutters' torches: two more torches",
+    grass = { name = "a meadow village", line = "open country: more gold", gold = 80 },
+    forest = { name = "a forest village", line = "woodcutters' torches: two more torches",
                torches = 2 },
-    sand = { name = "a desert camp", line = "an oasis: two more potions of water",
+    sand = { name = "a desert village", line = "an oasis: two more potions of water",
              potions = { "water", "water" } },
-    hills = { name = "a hill camp", line = "close to a dungeon, but less gold", gold = 20 },
-    jungle = { name = "a jungle camp", line = "hunters' stores: a potion of acid, less gold",
+    hills = { name = "a hill village", line = "close to a dungeon, but less gold", gold = 20 },
+    jungle = { name = "a jungle village", line = "hunters' stores: a potion of acid, less gold",
                potions = { "acid" }, gold = 30 },
-    marsh = { name = "a marsh camp", line = "fen-folk's oil: two more potions of oil",
+    marsh = { name = "a marsh village", line = "fen-folk's oil: two more potions of oil",
               potions = { "oil", "oil" } },
-    snow = { name = "a snow camp", line = "hardy folk: no more than the others, and cold",
+    snow = { name = "a snow village", line = "hardy folk: no more than the others, and cold",
              gold = 50 },
 }
 
@@ -224,6 +226,30 @@ local syllables = { "am", "ber", "cal", "dor", "el", "fen", "gar", "hal", "ith",
                     "mar", "nor", "or", "pel", "quen", "ros", "sil", "tor", "ul", "ven", "wyr" }
 local lands = { "Reach", "Marches", "Vale", "Expanse", "Wilds", "Dominion", "Barrens", "Holds" }
 
+local firsts = { "Ash", "Bram", "Cole", "Dun", "Elm", "Fair", "Glen", "Hart", "Ivy", "Kirk",
+                 "Lark", "Moss", "Nor", "Oak", "Pen", "Rush", "Stone", "Thorn", "Wil", "Yew" }
+local endings = { "ford", "holm", "by", "wick", "stead", "ton", "mere", "dale" }
+
+-- A settlement's name, from the world's seed and its number (design 0050, D2): by a
+-- random of its own, so the map's other draws are as design 0049 made them.
+function map.settlement_name(seed, number)
+    local r = random.new(seed, 0x30100 + number)
+    return r:pick(firsts) .. r:pick(endings)
+end
+
+-- The camps of a map made before design 0050 become settlements, in place: numbered in
+-- the order they were placed, and named.
+function map.settle(t)
+    local n = 0
+    for _, p in ipairs(t.places) do
+        if p.kind == "camp" or p.kind == "settlement" then
+            n = n + 1
+            p.kind, p.number = "settlement", n
+            p.name = map.settlement_name(t.seed, n)
+        end
+    end
+end
+
 -- A name for the world, from its seed (D9): letters and spaces, so it names a folder.
 function map.name(seed)
     local r = random.new(seed, 0x30000)
@@ -263,8 +289,7 @@ local function place(t, seed)
         if not taken[kind] and c and c <= 60 * 24 * 3 and far_from(places, at.x, at.y, near) then
             taken[kind] = true
             local camp = map.camps[kind]
-            places[#places + 1] = { kind = "camp", x = at.x, y = at.y, land = kind,
-                                    name = camp.name, line = camp.line }
+            places[#places + 1] = { kind = "camp", x = at.x, y = at.y, land = kind, line = camp.line }
         end
         if #places == map.dungeons + 5 then
             break
@@ -273,10 +298,10 @@ local function place(t, seed)
     if #places < map.dungeons + 3 then
         return nil
     end
-    -- Roads: from each camp, the cheapest way to its nearest dungeon.
+    -- Roads: from each settlement, the cheapest way to its nearest dungeon.
     local road = {}
     for _, p in ipairs(places) do
-        if p.kind == "camp" then
+        if p.kind ~= "dungeon" then
             local i = index(p.x, p.y)
             while i do
                 road[i] = true
@@ -304,6 +329,7 @@ function map.make(seed)
         local places, road = place(t, s)
         if places then
             t.places, t.road, t.seed = places, road, s
+            map.settle(t)
             return t
         end
         s = s + 7919
@@ -315,7 +341,8 @@ end
 function map.draw_tile(t, x, y, party)
     local x0, y0, s = x * map.scale, y * map.scale, map.scale
     local p = map.place_at(t, x, y)
-    local material = p and ("map " .. p.kind) or map.kinds[map.land(t, x, y)].material
+    local material = p and (p.kind == "dungeon" and "map dungeon" or "map camp")
+        or map.kinds[map.land(t, x, y)].material
     world.fill_rect(x0, y0, x0 + s - 1, y0 + s - 1, material)
     if not p and map.road(t, x, y) then
         world.fill_rect(x0 + 1, y0 + 1, x0 + 2, y0 + 2, "map road")
@@ -335,6 +362,16 @@ function map.draw(t)
 end
 
 -- A tile's middle, in cells.
+-- The minutes of the cheapest way from (x, y) to each tile, by tile index.
+function map.travel(t, x, y)
+    return (cheapest(t, { { x = x, y = y } }))
+end
+
+-- A tile's index in map.travel's answer.
+function map.index(x, y)
+    return index(x, y)
+end
+
 function map.cell(x, y)
     return x * map.scale + map.scale / 2, y * map.scale + map.scale / 2
 end

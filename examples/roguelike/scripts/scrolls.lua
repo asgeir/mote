@@ -60,7 +60,7 @@ end
 -- To a place on the floor that the stairs can be reached from: the character is made
 -- again there, with a new id.
 function read.teleportation(game, spawn_player)
-    if game.depth == 0 then
+    if not game.depth or game.depth == 0 then -- the first level, or a settlement
         return "You feel a wrench, and stay where you are."
     end
     local places = floor.safe_places(game.seed, game.depth)
