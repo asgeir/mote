@@ -9,6 +9,7 @@
 #include "world/world_impl.h"
 
 #include <concepts>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
@@ -663,15 +664,22 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
     auto data = std::make_shared<World::Saved::Data>();
     detail::In io(in, remap);
     detail::visit_data(io, *data, *world.d);
-    if (data->width != world.d->width || data->height != world.d->height
-        || data->cells.size() != world.d->cells.size()
-        || data->chunks.size() != world.d->chunks.size()) {
-        throw std::invalid_argument("the save's world is " + std::to_string(data->width) + " by "
-                                    + std::to_string(data->height) + " cells, this game's "
-                                    + std::to_string(world.d->width) + " by "
-                                    + std::to_string(world.d->height));
+    // A world of any size (design 0048, D1), as long as its parts agree with it.
+    constexpr int c = World::chunk_size;
+    if (data->width < c || data->height < c || data->width % c != 0 || data->height % c != 0
+        || std::int64_t{ data->width } * data->height > std::numeric_limits<int>::max()) {
+        throw detail::BadBytes("a world of " + std::to_string(data->width) + " by "
+                               + std::to_string(data->height) + " cells");
     }
-    if (!data->back.empty() && data->back.size() != data->cells.size())
+    const auto cells =
+            static_cast<std::size_t>(data->width) * static_cast<std::size_t>(data->height);
+    if (data->cells.size() != cells
+        || data->chunks.size() != cells / (static_cast<std::size_t>(c) * c)) {
+        throw detail::BadBytes("a world whose cells or chunks aren't its size");
+    }
+    if (!data->memory.empty() && data->memory.size() != cells)
+        throw detail::BadBytes("a sight's memory of another size");
+    if (!data->back.empty() && data->back.size() != cells)
         throw detail::BadBytes("a back layer of another size");
     data->materials = world.d->compiled.count();
     for (auto &[id, trigger] : data->triggers) {

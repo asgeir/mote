@@ -2,6 +2,7 @@
 
 #include "loop/point_to_cell.h"
 #include "render/renderer.h"
+#include "scripting/save_file.h"
 #include "scripting/scripts.h"
 #include "scripting/plain.h"
 #include "render/window.h"
@@ -28,6 +29,7 @@
 #  include <cstring>
 #  include <deque>
 #  include <functional>
+#  include <memory>
 #  include <numbers>
 #  include <optional>
 #  include <stdexcept>
@@ -407,6 +409,14 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
               world.clear();
               return Sonde::Value(true);
           } },
+        // To a new size (design 0048, D8). A name of its own: a port method's arguments
+        // can't be left out, and a second "clear" is never called (docs/rough-edges.md).
+        { "clear_to",
+          { "chunks_x", "chunks_y" },
+          [&world](Args a) {
+              world.clear(int_argument(a, "chunks_x"), int_argument(a, "chunks_y"));
+              return Sonde::Value(true);
+          } },
     };
     return object;
 }
@@ -729,21 +739,33 @@ Sonde::PortObject input_object(Input &input)
     return object;
 }
 
-/// The saves on disk (design 0046, D10): the folder, a row for each save, newest first,
-/// and methods to write, read and remove one. A read is carried out as the scripts' is,
-/// once this frame's hooks have run.
+/// The saves on disk (design 0046, D10): the folder, a row for each save, world, data file
+/// and folder in the folder `showing` ("" for the top; design 0048, D8), newest first, and
+/// methods to write, read and remove them. A save's read is carried out as the scripts'
+/// is, once this frame's hooks have run; a world's, at once.
 Sonde::PortObject saves_object(Scripts &scripts)
 {
-    Sonde::PortObject object{ "mote::Saves", "saves", [&scripts] {
+    auto showing = std::make_shared<std::string>();
+    Sonde::PortObject object{ "mote::Saves", "saves", [&scripts, showing] {
                                  return Sonde::Values{
                                      { "folder", scripts.saves_folder().string() },
+                                     { "showing", *showing },
                                      { "saves",
                                        static_cast<std::int64_t>(scripts.list_saves().size()) },
                                  };
                              } };
-    object.rows = [&scripts](int first, int n) -> std::optional<Sonde::PortRows> {
-        const std::vector<Scripts::Listing> saves = scripts.list_saves();
-        Sonde::PortRows rows{ static_cast<int>(saves.size()), { "name", "time", "bytes", "info" } };
+    object.write = [showing](const std::string &name, const Sonde::Value &value) {
+        const auto *text = std::get_if<std::string>(&value.variant());
+        if (name != "showing" || text == nullptr || (!text->empty() && !saves_path(*text)))
+            return false;
+        *showing = *text;
+        return true;
+    };
+    object.rows = [&scripts, showing](int first, int n) -> std::optional<Sonde::PortRows> {
+        const std::vector<Scripts::Listing> saves = scripts.list(*showing);
+        Sonde::PortRows rows{ static_cast<int>(saves.size()),
+                              { "name", "kind", "time", "bytes", "info" },
+                              { } };
         for (int i = first; i < first + n && i < static_cast<int>(saves.size()); ++i) {
             const Scripts::Listing &s = saves[static_cast<std::size_t>(i)];
             std::array<char, 32> time{ };
@@ -751,26 +773,30 @@ Sonde::PortObject saves_object(Scripts &scripts)
             std::tm local{ };
             localtime_r(&t, &local);
             (void)std::strftime(time.data(), time.size(), "%Y-%m-%d %H:%M:%S", &local);
-            rows.rows.push_back(
-                    { { s.name, time.data(), std::to_string(s.bytes), describe_plain(s.info) } });
+            static constexpr std::array<const char *, 4> kinds{ "save", "world", "data", "folder" };
+            rows.rows.push_back({ { s.name, kinds.at(static_cast<std::size_t>(s.kind)), time.data(),
+                                    std::to_string(s.bytes),
+                                    s.info.empty() ? std::string() : describe_plain(s.info) } });
         }
         return rows;
     };
     using Args = const Sonde::Values &;
+    const auto timed = [](const std::filesystem::path &file, auto write) {
+        const auto start = std::chrono::steady_clock::now();
+        write();
+        const std::chrono::duration<double, std::milli> took =
+                std::chrono::steady_clock::now() - start;
+        return std::pair{ static_cast<std::uint64_t>(std::filesystem::file_size(file)),
+                          took.count() };
+    };
     object.methods = {
         { "write",
           { "name" },
           { },
-          [&scripts](Args a) {
+          [&scripts, timed](Args a) {
               const std::filesystem::path file = scripts.save_path(string_argument(a, "name"));
-              const auto start = std::chrono::steady_clock::now();
-              scripts.write_save(file, { });
-              const std::chrono::duration<double, std::milli> took =
-                      std::chrono::steady_clock::now() - start;
-              return Sonde::Values{
-                  { "bytes", static_cast<std::uint64_t>(std::filesystem::file_size(file)) },
-                  { "ms", took.count() },
-              };
+              const auto [bytes, ms] = timed(file, [&] { scripts.write_save(file, { }); });
+              return Sonde::Values{ { "bytes", bytes }, { "ms", ms } };
           } },
         { "read",
           { "name" },
@@ -780,9 +806,31 @@ Sonde::PortObject saves_object(Scripts &scripts)
           } },
         { "remove",
           { "name" },
+          [&scripts](Args a) { return Sonde::Value(scripts.remove(string_argument(a, "name"))); } },
+        // Design 0048, D2 and D4: the world alone, to a new file whose name it answers.
+        { "write_world",
+          { "name" },
+          { },
           [&scripts](Args a) {
-              return Sonde::Value(
-                      std::filesystem::remove(scripts.save_path(string_argument(a, "name"))));
+              const std::string name = string_argument(a, "name");
+              std::string written;
+              const auto start = std::chrono::steady_clock::now();
+              written = scripts.write_world(name, { });
+              const std::chrono::duration<double, std::milli> took =
+                      std::chrono::steady_clock::now() - start;
+              return Sonde::Values{
+                  { "file", written },
+                  { "bytes",
+                    static_cast<std::uint64_t>(
+                            std::filesystem::file_size(scripts.world_path(written))) },
+                  { "ms", took.count() },
+              };
+          } },
+        { "read_world",
+          { "file" },
+          [&scripts](Args a) {
+              scripts.read_world_file(scripts.world_path(string_argument(a, "file")));
+              return Sonde::Value(true);
           } },
     };
     return object;

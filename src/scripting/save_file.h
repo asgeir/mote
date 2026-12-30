@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -35,7 +36,19 @@ std::vector<std::byte> encode_save(const SaveData &save, const Materials &materi
 /// Reads a save for `world`. Throws std::runtime_error saying what is wrong: another
 /// format, a broken section, a material this game hasn't, a world of another size.
 SaveData decode_save(std::span<const std::byte> bytes, const World &world);
-/// Only a save's info, read from the start of its file. Throws as decode_save does.
+/// A world's file (design 0048, D2): its info, the palette, and the world with its seed and
+/// tick. Read with decode_save, which gives it an empty keep and no saved worlds.
+std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64_t seed,
+                                    std::uint64_t tick, const World::Saved &world,
+                                    const Materials &materials);
+/// A file of plain data (design 0048, D5): its info and the data, as write_plain makes
+/// them.
+std::vector<std::byte> encode_data(std::span<const std::byte> info,
+                                   std::span<const std::byte> data);
+/// The data of a file encode_data made. Throws std::runtime_error saying what is wrong.
+std::vector<std::byte> decode_data(std::span<const std::byte> bytes);
+/// Only a file's info, read from its start: a save's, a world's or a data file's. Throws
+/// as decode_save does.
 std::vector<std::byte> read_save_info(const std::filesystem::path &file);
 
 /// Writes `bytes` to `file` so that it is either the old file or the new one, never part
@@ -46,5 +59,17 @@ std::vector<std::byte> read_whole(const std::filesystem::path &file);
 
 /// Whether `name` can name a save: letters, digits, spaces, - and _ (D3), at most 64.
 bool save_name(std::string_view name) noexcept;
+/// Whether `name` can name something in the saves folder: one to four save names joined
+/// by `/` (design 0048, D3).
+bool saves_path(std::string_view name) noexcept;
+
+/// A world file's name split (design 0048, D4): `base.N`, its base a saves_path and N a
+/// number from 1.
+struct WorldFileName
+{
+    std::string base;
+    std::uint32_t number = 0;
+};
+std::optional<WorldFileName> world_file_name(std::string_view name) noexcept;
 
 } // namespace mote

@@ -7,6 +7,22 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Places in the engine ([design 0048](docs/design/0048-places-in-the-engine.md)): a
+  world takes a new size with `world.clear(chunks_x, chunks_y)`, or by loading a saved
+  world of another size; what was defined stays, and the tick goes on.
+  `world.chunks_x()` and `world.chunks_y()` give its size in chunks. `saves.write_world(name, info)` writes
+  the world alone to a new file, `name.N.world`, and returns `name.N`;
+  `saves.read_world(file)` loads one at once. `saves.write_data(name, t)` and
+  `saves.read_data(name)` keep plain data, for a world's index, and
+  `saves.tidy(folder, keep)` removes the world files the index doesn't name. Names may
+  have folders, up to four parts joined by `/`. In C++, `World::clear(chunks_x,
+  chunks_y)`, `Simulation::write_world` and `read_world`.
+- Sonde: the `saves` object's `showing` picks the folder it lists, and each row has a
+  `kind`; `write_world` and `read_world` write and read a world's file.
+  `world_debug.clear_to(chunks_x, chunks_y)` clears to a new size.
+- The sandbox's P travels between its basin and a cavern of 24 × 16 chunks, each kept in
+  a file while the other is played.
+
 - Saving to disk ([design 0046](docs/design/0046-saving-to-disk.md)): a save holds
   what a reload keeps, the world with its tick and seed, the worlds the scripts saved,
   and `keep`, and reading one is a reload from disk. The global `saves` writes
@@ -405,6 +421,10 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- A save, or a world saved by name, of another size than the game's world is read, and
+  gives the world its size, where it was refused. `saves.list(folder)` lists a folder,
+  with each entry's kind and size, and `saves.remove(name)` removes a world's file, a
+  data file or a folder too.
 - The roguelike reads actions, not key events: its keys are as they were, and M,
   which shows the minds, is still a key in `on_event`.
 - Mote needs Sonde 1.30.2 in the `dev` preset. Sonde's `input_text` now reaches the

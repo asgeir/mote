@@ -809,43 +809,102 @@ void Scripts::set_saves_folder(std::filesystem::path folder)
     m_saves_folder = std::move(folder);
 }
 
-std::filesystem::path Scripts::save_path(std::string_view name) const
+std::filesystem::path Scripts::saves_file(std::string_view name, std::string_view extension) const
 {
     if (m_saves_folder.empty())
         throw std::invalid_argument("the game has no folder for saves");
-    if (!save_name(name)) {
+    if (!saves_path(name)) {
         throw std::invalid_argument("\"" + std::string(name)
-                                    + "\" can't name a save: letters, digits, spaces, - and _");
+                                    + "\" can't name a save: letters, digits, spaces, - and _, "
+                                      "in up to four parts joined by /");
     }
-    return m_saves_folder / (std::string(name) + ".save");
+    return m_saves_folder / (std::string(name) + std::string(extension));
 }
 
-std::vector<Scripts::Listing> Scripts::list_saves() const
+std::filesystem::path Scripts::save_path(std::string_view name) const
+{
+    return saves_file(name, ".save");
+}
+
+namespace {
+
+/// The kind of a file in the saves folder by its name, and the name it is listed by: a
+/// world file's with its number (design 0048, D3 and D4).
+std::optional<std::pair<Scripts::Kind, std::string>> listed(const std::filesystem::path &file,
+                                                            bool folder)
+{
+    const std::string name = file.filename().string();
+    if (folder) {
+        if (save_name(name))
+            return std::pair{ Scripts::Kind::folder, name };
+        return std::nullopt;
+    }
+    const std::string stem = file.stem().string();
+    const std::string extension = file.extension().string();
+    if (extension == ".save" && save_name(stem))
+        return std::pair{ Scripts::Kind::save, stem };
+    if (extension == ".data" && save_name(stem))
+        return std::pair{ Scripts::Kind::data, stem };
+    if (extension == ".world") {
+        const std::optional<WorldFileName> w = world_file_name(stem);
+        if (w && save_name(w->base))
+            return std::pair{ Scripts::Kind::world, stem };
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+std::vector<Scripts::Listing> Scripts::list(std::string_view folder) const
 {
     std::vector<Listing> out;
-    std::error_code error;
-    if (m_saves_folder.empty() || !std::filesystem::is_directory(m_saves_folder, error))
+    if (m_saves_folder.empty())
         return out;
-    for (const auto &entry : std::filesystem::directory_iterator(m_saves_folder, error)) {
+    std::filesystem::path where = m_saves_folder;
+    std::string prefix;
+    if (!folder.empty()) {
+        if (!saves_path(folder))
+            return out;
+        where /= std::string(folder);
+        prefix = std::string(folder) + "/";
+    }
+    std::error_code error;
+    if (!std::filesystem::is_directory(where, error))
+        return out;
+    for (const auto &entry : std::filesystem::directory_iterator(where, error)) {
         const std::filesystem::path &file = entry.path();
-        const std::string name = file.stem().string();
-        if (file.extension() != ".save" || !save_name(name))
+        std::error_code type_error;
+        const bool is_folder = entry.is_directory(type_error);
+        const auto kind = listed(file, is_folder);
+        if (!kind)
             continue;
         struct stat about{ };
         if (::stat(file.c_str(), &about) != 0)
             continue;
-        try {
-            out.push_back(Listing{ .name = name,
-                                   .time = static_cast<std::int64_t>(about.st_mtime),
-                                   .bytes = static_cast<std::uintmax_t>(about.st_size),
-                                   .info = read_save_info(file) });
-        } catch (const std::runtime_error &) {
-            continue; // not one this Mote can read: not listed
+        Listing row{ .name = prefix + kind->second,
+                     .kind = kind->first,
+                     .time = static_cast<std::int64_t>(about.st_mtime),
+                     .bytes = is_folder ? 0 : static_cast<std::uintmax_t>(about.st_size),
+                     .info = { } };
+        if (!is_folder) {
+            try {
+                row.info = read_save_info(file);
+            } catch (const std::runtime_error &) {
+                continue; // not one this Mote can read: not listed
+            }
         }
+        out.push_back(std::move(row));
     }
     std::ranges::sort(out, [](const Listing &a, const Listing &b) {
         return a.time != b.time ? a.time > b.time : a.name < b.name;
     });
+    return out;
+}
+
+std::vector<Scripts::Listing> Scripts::list_saves() const
+{
+    std::vector<Listing> out = list({ });
+    std::erase_if(out, [](const Listing &l) { return l.kind != Kind::save; });
     return out;
 }
 
@@ -878,6 +937,135 @@ void Scripts::write_save(const std::filesystem::path &file, std::span<const std:
     if (!file.parent_path().empty())
         std::filesystem::create_directories(file.parent_path());
     write_atomically(file, bytes);
+}
+
+namespace {
+
+void write_file(const std::filesystem::path &file, std::span<const std::byte> bytes)
+{
+    if (!file.parent_path().empty())
+        std::filesystem::create_directories(file.parent_path());
+    write_atomically(file, bytes);
+}
+
+} // namespace
+
+void Scripts::write_world_file(const std::filesystem::path &file, std::span<const std::byte> info)
+{
+    write_file(file,
+               encode_world(info, m_world.seed(), m_world.tick(), m_world.save(),
+                            m_world.materials()));
+}
+
+std::string Scripts::write_world(std::string_view name, std::span<const std::byte> info)
+{
+    const std::filesystem::path base = saves_file(name, "");
+    // One more than any world file of this name in its folder (design 0048, D4).
+    std::uint32_t last = 0;
+    std::error_code error;
+    const std::filesystem::path folder = base.parent_path();
+    const std::string stem = base.filename().string();
+    if (std::filesystem::is_directory(folder, error)) {
+        for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
+            const std::filesystem::path &file = entry.path();
+            if (file.extension() != ".world")
+                continue;
+            const std::optional<WorldFileName> w = world_file_name(file.stem().string());
+            if (w && w->base == stem)
+                last = std::max(last, w->number);
+        }
+    }
+    const std::string file_name = std::string(name) + "." + std::to_string(last + 1);
+    write_world_file(world_path(file_name), info);
+    return file_name;
+}
+
+std::filesystem::path Scripts::world_path(std::string_view file_name) const
+{
+    if (!world_file_name(file_name)) {
+        throw std::invalid_argument("\"" + std::string(file_name)
+                                    + "\" isn't a world file's name: the name write_world gave");
+    }
+    if (m_saves_folder.empty())
+        throw std::invalid_argument("the game has no folder for saves");
+    return m_saves_folder / (std::string(file_name) + ".world");
+}
+
+void Scripts::read_world_file(const std::filesystem::path &file)
+{
+    // Read whole before the world is touched: a world that can't be read leaves it as it
+    // was.
+    const SaveData read = decode_save(read_whole(file), m_world);
+    if (!read.keep.empty() || !read.worlds.empty())
+        throw std::runtime_error("a save, not a world's file");
+    m_world.load(read.world); // its size too; the seed and the tick go on (design 0048, D1)
+}
+
+void Scripts::write_data(std::string_view name, std::span<const std::byte> info,
+                         std::span<const std::byte> data) const
+{
+    write_file(saves_file(name, ".data"), encode_data(info, data));
+}
+
+std::vector<std::byte> Scripts::read_data(std::string_view name) const
+{
+    return decode_data(read_whole(saves_file(name, ".data")));
+}
+
+bool Scripts::remove(std::string_view name) const
+{
+    bool removed = false;
+    if (world_file_name(name)) {
+        removed = std::filesystem::remove(world_path(name));
+    } else {
+        removed = std::filesystem::remove(saves_file(name, ".save"));
+        removed = std::filesystem::remove(saves_file(name, ".data")) || removed;
+        if (!removed) {
+            const std::filesystem::path folder = saves_file(name, "");
+            std::error_code error;
+            if (std::filesystem::is_directory(folder, error))
+                removed = std::filesystem::remove_all(folder) > 0;
+        }
+    }
+    return removed;
+}
+
+std::size_t Scripts::tidy(std::string_view folder, const std::vector<std::string> &keep)
+{
+    std::filesystem::path where = m_saves_folder;
+    std::string prefix;
+    if (m_saves_folder.empty())
+        throw std::invalid_argument("the game has no folder for saves");
+    if (!folder.empty()) {
+        if (!saves_path(folder))
+            throw std::invalid_argument("\"" + std::string(folder) + "\" can't name a folder");
+        where /= std::string(folder);
+        prefix = std::string(folder) + "/";
+    }
+    std::vector<std::filesystem::path> gone;
+    std::error_code error;
+    if (!std::filesystem::is_directory(where, error))
+        return 0;
+    for (const auto &entry : std::filesystem::directory_iterator(where, error)) {
+        const std::filesystem::path &file = entry.path();
+        const std::string name = file.filename().string();
+        // What a crash left: a world's file no index names, and a write never finished.
+        if (name.ends_with(".world.tmp") || name.ends_with(".data.tmp")
+            || name.ends_with(".save.tmp")) {
+            gone.push_back(file);
+            continue;
+        }
+        if (file.extension() != ".world" || !world_file_name(file.stem().string()))
+            continue;
+        if (std::ranges::find(keep, prefix + file.stem().string()) == keep.end())
+            gone.push_back(file);
+    }
+    std::size_t removed = 0;
+    for (const std::filesystem::path &file : gone) {
+        if (std::filesystem::remove(file, error))
+            ++removed;
+    }
+    return removed;
 }
 
 bool Scripts::read_save(const std::filesystem::path &file, const std::string &name,

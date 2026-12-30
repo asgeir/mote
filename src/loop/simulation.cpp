@@ -78,6 +78,23 @@ bool Simulation::read_save(const std::filesystem::path &file, std::string *error
     return d->scripts.read_save(file, file.stem().string(), error);
 }
 
+void Simulation::write_world(const std::filesystem::path &file)
+{
+    d->scripts.write_world_file(file, { });
+}
+
+bool Simulation::read_world(const std::filesystem::path &file, std::string *error)
+{
+    try {
+        d->scripts.read_world_file(file);
+        return true;
+    } catch (const std::runtime_error &e) {
+        if (error != nullptr)
+            *error = "reading the world " + file.filename().string() + ": " + e.what();
+        return false;
+    }
+}
+
 void Simulation::quit()
 {
     d->scripts.quit();

@@ -409,8 +409,21 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
                    }));
     bind_coatings(t, w); // and the back layer's
     bind_particles(t, w);
-    // A new floor starts from an empty world (design 0011, implementation notes).
-    t.set_function("clear", bound("world.clear", 0, [w](A, S) { w->clear(); }));
+    // A new floor starts from an empty world (design 0011, implementation notes); a new
+    // place, from one of its own size (design 0048, D1).
+    t.set_function("clear", bound_between("world.clear", 0, 2, [w](A a, S, int count) {
+                       if (count == 0) {
+                           w->clear();
+                           return;
+                       }
+                       if (count == 1)
+                           a.fail("takes no size, or chunks_x and chunks_y");
+                       const int cx = a.integer(0, "chunks_x");
+                       const int cy = a.integer(1, "chunks_y");
+                       a.guard([&] { w->clear(cx, cy); });
+                   }));
+    t.set_function("chunks_x", bound("world.chunks_x", 0, [w](A, S) { return w->chunks_x(); }));
+    t.set_function("chunks_y", bound("world.chunks_y", 0, [w](A, S) { return w->chunks_y(); }));
     bind_saves(t, w, saves);
 
     t.set_function("spawn_box", bound("world.spawn_box", 5, [w](A a, S) {

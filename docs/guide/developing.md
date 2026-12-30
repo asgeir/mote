@@ -83,8 +83,10 @@ cells each tick visits, and draws the bodies' Box2D shapes and the terrain's cha
 `mote-sandbox --frames N` quits after N frames; `--seed S` sets the world's seed.
 
 The sandbox also runs a Lua script, `examples/sandbox/scripts/main.lua`. Hold R to rain
-sand on the pointer; press B to drop a wooden cart. Edit the script and press F5: the
-change takes effect, and the world stays. `--scripts DIR` runs another folder of scripts.
+sand on the pointer; press B to drop a wooden cart; press P to travel between the basin
+and a cavern of 24 × 16 chunks, each kept in a file of its own while the other is played
+(design 0048). Edit the script and press F5: the change takes effect, and the world
+stays. `--scripts DIR` runs another folder of scripts.
 [scripting.md](scripting.md) describes the Lua API.
 
 **The showcase** ([design 0032](../design/0032-a-showcase-scene.md)) is the sandbox's
@@ -300,13 +302,15 @@ Invoked push -> true
 ```
 
 Saves ([design 0046](../design/0046-saving-to-disk.md)): the `saves` object's `folder`
-is where the game keeps its saves and `settings.lua`, and its rows are the saves, newest
-first, with their size and the `info` the game gave. `.sonde/config.json` gives each app
+is where the game keeps its saves and `settings.lua`, and its rows are what is in that
+folder, newest first: each one's name, its `kind` (`save`, `world`, `data` or
+`folder`), its size and the `info` the game gave. `.sonde/config.json` gives each app
 its own folder, `build/dev/saves/<app>`, so a run through Sonde never touches the
 player's own saves. `write(name)` writes a save of the game as it is, and answers with
-its size in `bytes` and the time it took in `ms`; `read(name)` reads one once the frame's hooks have run, as
-`saves.read` does, paused or not; `remove(name)` removes one. Just after the roguelike
-started, with the run it saved when it last quit:
+its size in `bytes` and the time it took in `ms`; `read(name)` reads one once the
+frame's hooks have run, as `saves.read` does, paused or not; `remove(name)` removes
+one, as `saves.remove` does. Just after the roguelike started, with the run it saved
+when it last quit:
 
 ```bash
 sonde --app roguelike call object_invoke '{"object":"saves","method":"write","args":{"name":"before the stairs"}}'
@@ -314,12 +318,13 @@ sonde --app roguelike call model_read '{"object":"saves","compact":true}'
 ```
 
 ```text
-Invoked write -> {"bytes":3956943,"ms":482.357666}
-@0xc54e0a4c0 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 4 column(s).
+Invoked write -> {"bytes":3956943,"ms":493.913084}
+@0xae25d5a40 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
 {
-    "columnCount": 4,
+    "columnCount": 5,
     "headers": [
         "name",
+        "kind",
         "time",
         "bytes",
         "info"
@@ -330,7 +335,8 @@ Invoked write -> {"bytes":3956943,"ms":482.357666}
         {
             "cells": [
                 "before the stairs",
-                "2026-12-30 07:26:37",
+                "save",
+                "2026-12-30 08:11:05",
                 "3956943",
                 "nil"
             ],
@@ -339,7 +345,8 @@ Invoked write -> {"bytes":3956943,"ms":482.357666}
         {
             "cells": [
                 "run",
-                "2026-12-29 21:29:21",
+                "save",
+                "2026-12-30 07:26:40",
                 "3957000",
                 "{ depth = 0, health = 100, run = 1 }"
             ],
@@ -350,6 +357,70 @@ Invoked write -> {"bytes":3956943,"ms":482.357666}
 ```
 
 The `dev` build is Debug: a release build writes a 3 MB save in about 16 ms.
+
+Places ([design 0048](../design/0048-places-in-the-engine.md)): `write_world(name)`
+writes the world alone to a new file, as `saves.write_world` does, and answers with the
+file's name; `read_world(file)` loads it at once, at its own size. The `saves` object
+shows one folder at a time: set its `showing` to a folder's name, or to `""` for the top
+one. `world_debug`'s `clear_to(chunks_x, chunks_y)` empties the world and gives it a new
+size; `clear()` keeps the size. In the sandbox, a world at the cap of 24 × 16 chunks,
+written twice and read back:
+
+```text
+$ sonde --app sandbox call object_invoke '{"object":"world_debug","method":"clear_to","args":{"chunks_x":24,"chunks_y":16}}'
+Invoked clear_to -> true
+$ sonde --app sandbox call object_invoke '{"object":"saves","method":"write_world","args":{"name":"places/cavern"}}'
+Invoked write_world -> {"bytes":18886941,"file":"places/cavern.1","ms":2291.053}
+$ sonde --app sandbox call object_invoke '{"object":"saves","method":"write_world","args":{"name":"places/cavern"}}'
+Invoked write_world -> {"bytes":18886941,"file":"places/cavern.2","ms":2273.131833}
+$ sonde --app sandbox call object_set '{"object":"saves","property":"showing","value":"places"}'
+@0x7f5066220 mote::Saves#saves.showing = "places"
+$ sonde --app sandbox call model_read '{"object":"saves","compact":true}'
+@0x7f5066220 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
+{
+    "columnCount": 5,
+    "headers": [
+        "name",
+        "kind",
+        "time",
+        "bytes",
+        "info"
+    ],
+    "more": false,
+    "rowCount": 2,
+    "rows": [
+        {
+            "cells": [
+                "places/cavern.2",
+                "world",
+                "2026-12-30 08:11:21",
+                "18886941",
+                "nil"
+            ],
+            "row": 0
+        },
+        {
+            "cells": [
+                "places/cavern.1",
+                "world",
+                "2026-12-30 08:11:19",
+                "18886941",
+                "nil"
+            ],
+            "row": 1
+        }
+    ]
+}
+$ sonde --app sandbox call object_invoke '{"object":"world_debug","method":"clear"}'
+Invoked clear -> true
+$ sonde --app sandbox call object_invoke '{"object":"saves","method":"read_world","args":{"file":"places/cavern.1"}}'
+Invoked read_world -> true
+$ sonde --app sandbox call object_invoke '{"object":"saves","method":"remove","args":{"name":"places"}}'
+Invoked remove -> true
+```
+
+At 24 × 16 chunks the `dev` build takes over 2 s to write a world; the release build
+takes about 100 ms, and 65 ms to read one.
 
 The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
 `back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,

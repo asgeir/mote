@@ -183,11 +183,107 @@ TEST_CASE("a Saved is a value: a copy loads, and loading twice gives the same wo
     }
 }
 
-TEST_CASE("load refuses an empty Saved, and one of another world", "[saved]")
+TEST_CASE("load refuses an empty Saved", "[saved]")
 {
     World world(materials(), 4, 4, 1);
     CHECK(World::Saved{ }.empty());
     CHECK_THROWS_AS(world.load(World::Saved{ }), std::invalid_argument);
-    World bigger(materials(), 5, 4, 1);
-    CHECK_THROWS_AS(world.load(bigger.save()), std::invalid_argument);
+}
+
+TEST_CASE("a world cleared to a new size keeps what was defined, and works at its size",
+          "[saved][places]")
+{
+    World world(materials(), 4, 4, 1);
+    const BodyId first = world.spawn_box(50, 50, 8, 8, id("wood"));
+    for (int i = 0; i < 10; ++i)
+        world.step();
+    const std::uint64_t tick = world.tick();
+
+    world.clear(6, 2); // design 0048, D1
+    CHECK(world.width() == 6 * World::chunk_size);
+    CHECK(world.height() == 2 * World::chunk_size);
+    CHECK(world.chunks_x() == 6);
+    CHECK(world.chunks_y() == 2);
+    CHECK(world.tick() == tick);
+    CHECK(world.seed() == 1);
+    CHECK(world.body_count() == 0);
+    CHECK(world.material_at(300, 100) == 0);
+
+    // Bodies fall to a floor past the old size's edge, and stay inside the new one.
+    world.fill_rect(0, 120, 383, 127, id("stone"));
+    const BodyId box = world.spawn_box(340, 60, 8, 8, id("wood"));
+    const BodyId edge = world.spawn_box(372, 60, 8, 8, id("wood"));
+    CHECK(static_cast<std::uint32_t>(box) > static_cast<std::uint32_t>(first));
+    for (int i = 0; i < 180; ++i)
+        world.step();
+    const auto b = world.body(box);
+    REQUIRE(b);
+    CHECK(b->y > 100);
+    CHECK(b->y < 120);
+    const auto e = world.body(edge);
+    REQUIRE(e);
+    CHECK(e->x < 384);
+    CHECK(e->y < 120);
+
+    // The light and the sight are made again at the new size.
+    world.set_ambient({ 0, 0, 0 });
+    world.add_light({ .x = 300, .y = 60, .radius = 40 });
+    world.sight().viewpoints.push_back({ .x = 300, .y = 60, .radius = 30 });
+    world.step();
+    CHECK(mote::luminance(world.light_at(300, 70).colour) > 0.2f);
+    CHECK(world.sight().seen(300, 70));
+    CHECK_FALSE(world.sight().seen(20, 70));
+
+    CHECK_THROWS_AS(world.clear(0, 2), std::invalid_argument);
+    CHECK(world.width() == 6 * World::chunk_size); // as it was
+}
+
+TEST_CASE("a world of as many cells in another shape sees and lights where it should",
+          "[saved][places]")
+{
+    // 6 × 2 and 2 × 6 chunks: the same count of cells, so only the shape tells them apart.
+    World world(materials(), 6, 2, 1);
+    world.set_ambient({ 0, 0, 0 });
+    world.sight().viewpoints.push_back({ .x = 300, .y = 60, .radius = 20 });
+    world.step();
+    REQUIRE(world.sight().seen(300, 62));
+
+    world.clear(2, 6);
+    world.sight().viewpoints = { { .x = 60, .y = 300, .radius = 20 } };
+    world.add_light({ .x = 60, .y = 300, .radius = 30 });
+    world.step();
+    CHECK(world.sight().seen(60, 302));
+    CHECK_FALSE(world.sight().seen(60, 30));
+    CHECK(mote::luminance(world.light_at(60, 305).colour) > 0.2f);
+    CHECK(mote::luminance(world.light_at(60, 30).colour) == 0.0f);
+}
+
+TEST_CASE("a world loads a saved world of another size, and its own again", "[saved][places]")
+{
+    World world = scene();
+    const World::Saved small = world.save();
+    const std::vector<mote::MaterialId> small_cells = grid(world);
+    const std::size_t small_bodies = world.body_count();
+
+    World other(materials(), 6, 3, 1);
+    other.fill_rect(0, 150, 383, 191, id("stone"));
+    other.fill_rect(300, 100, 340, 149, id("water"));
+    other.spawn_box(100, 120, 8, 8, id("wood"));
+    for (int i = 0; i < 60; ++i)
+        other.step();
+    const World::Saved big = other.save();
+
+    world.load(big);
+    CHECK(world.width() == other.width());
+    CHECK(world.height() == other.height());
+    CHECK(grid(world) == grid(other));
+    CHECK(world.body_count() == 1);
+    for (int i = 0; i < 30; ++i)
+        world.step();
+
+    world.load(small);
+    CHECK(world.chunks_x() == 4);
+    CHECK(grid(world) == small_cells);
+    CHECK(world.body_count() == small_bodies);
+    world.step();
 }

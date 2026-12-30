@@ -149,10 +149,10 @@ changelog and the design documents keep it.
 - A world to explore: its requirements are settled in [design
   0047](design/0047-a-world-to-explore.md). A place is a world of its own, of a size it
   picks; the player travels a generated map; a world outlives a run, keeps the places
-  left in a file each, and its settlements' goals go on while the player is away. Next is
-  its first step, places in the engine, in [design
-  0048](design/0048-places-in-the-engine.md): worlds that change size, saved to files of
-  their own, in folders, kept in step with an index of plain data.
+  left in a file each, and its settlements' goals go on while the player is away. Its
+  first step, places in the engine ([design 0048](design/0048-places-in-the-engine.md)),
+  is in: worlds that change size, saved to files of their own, in folders, kept in step
+  with an index of plain data. Next is its second step, the world map and travel.
 
 ## Later
 
@@ -173,7 +173,7 @@ Each needs a design document of its own.
   dungeon, in the steps [design 0047](design/0047-a-world-to-explore.md) (D9) settled,
   each with its own document:
   1. places in the engine: worlds of different sizes, and a world saved to a file and
-     back (in Next);
+     back (done, design 0048);
   2. the world map, generated from the world's seed, the start chosen on it, travel and
      the world's clock, and the world's folder; the dungeon as the first place on it;
   3. settlements, with the people of design 0018, their goals stepped on the world's

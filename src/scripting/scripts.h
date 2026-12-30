@@ -100,20 +100,51 @@ public:
     /// Where the saves and settings.lua are (D3), set before start(); empty for none.
     void set_saves_folder(std::filesystem::path folder);
     const std::filesystem::path &saves_folder() const noexcept { return m_saves_folder; }
-    /// A save in the folder: its name, when it was written (seconds since 1970), its size,
-    /// and its info, as write_plain's bytes.
+    /// What is in the saves folder (design 0048, D3).
+    enum class Kind : std::uint8_t { save, world, data, folder };
+    /// Something in the saves folder: its name, from the top folder, its kind, when it was
+    /// written (seconds since 1970), its size, and its info, as write_plain's bytes.
     struct Listing
     {
         std::string name;
+        Kind kind = Kind::save;
         std::int64_t time = 0;
         std::uintmax_t bytes = 0;
         std::vector<std::byte> info;
     };
-    /// The folder's saves, newest first; one that can't be read is left out.
+    /// The saves, worlds, data and folders in `folder` ("" for the top), newest first; a
+    /// file that can't be read is left out.
+    std::vector<Listing> list(std::string_view folder) const;
+    /// The top folder's saves.
     std::vector<Listing> list_saves() const;
-    /// The save `name` in the folder. Throws std::invalid_argument for a name a save
-    /// can't have, or no folder.
+    /// `name`, with `extension`, in the folder. Throws std::invalid_argument for a name
+    /// that can't be one (design 0048, D3), or no folder.
+    std::filesystem::path saves_file(std::string_view name, std::string_view extension) const;
+    /// The save `name` in the folder; throws as saves_file does.
     std::filesystem::path save_path(std::string_view name) const;
+    /// Writes the live world to `file`, as a world's file (design 0048, D2). Throws
+    /// std::runtime_error.
+    void write_world_file(const std::filesystem::path &file, std::span<const std::byte> info);
+    /// Writes the live world to a new file, `name.N.world`, N one more than any of that
+    /// name in its folder, and returns its name, `name.N` (design 0048, D4).
+    std::string write_world(std::string_view name, std::span<const std::byte> info);
+    /// The file of a name write_world gave. Throws std::invalid_argument.
+    std::filesystem::path world_path(std::string_view file_name) const;
+    /// Loads the world in `file` into the live one, its size too; the world is as it was if
+    /// it throws std::runtime_error (design 0048, D2).
+    void read_world_file(const std::filesystem::path &file);
+    /// Plain data in a file of its own, `name.data` (design 0048, D5). Throw
+    /// std::runtime_error.
+    void write_data(std::string_view name, std::span<const std::byte> info,
+                    std::span<const std::byte> data) const;
+    std::vector<std::byte> read_data(std::string_view name) const;
+    /// Removes the save and data file `name`, or the world file of a name write_world
+    /// gave, or, if there is no such file, the folder `name` with all in it. Whether
+    /// anything was removed.
+    bool remove(std::string_view name) const;
+    /// Removes the world files in `folder` that `keep` doesn't name, and the files a write
+    /// left half done; how many (design 0048, D4).
+    std::size_t tidy(std::string_view folder, const std::vector<std::string> &keep);
     /// Writes a save of the game as it is to `file`, with `info`, and keep from `L`, or
     /// from the running state if null (D1, D6). Throws std::runtime_error.
     void write_save(const std::filesystem::path &file, std::span<const std::byte> info,

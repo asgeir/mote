@@ -437,6 +437,7 @@ struct World::Impl
 
     // ---- Bodies and particles (design 0005) ----
     b2WorldId physics = b2_nullWorldId;
+    b2BodyId walls = b2_nullBodyId; ///< The world's edges, a loop facing inwards.
     std::vector<detail::Body> bodies; ///< By slot; slot 0 is never used.
     std::vector<std::uint32_t> free_slots;
     /// Each live body's slot, by its Box2D body's index, to find the bodies in a hit.
@@ -751,6 +752,11 @@ struct World::Impl
                               int box_height, int x0, int y0) const;
     void destroy_body(std::uint32_t slot);
     void destroy_all_bodies();
+    /// Builds the walls at the world's edges, in place of any there were.
+    void make_walls();
+    /// Gives the world a new size (design 0048, D1): everything sized by its cells or
+    /// chunks made again, empty. Its bodies must be gone first, by destroy_all_bodies().
+    void resize(int cx, int cy);
     /// Puts a cell displaced from (x, y) back into the world: as a particle with this
     /// velocity, or at the first free cell above: a gas, a slow liquid or powder, or any
     /// cell with too many particles in flight. Lost when there is none.

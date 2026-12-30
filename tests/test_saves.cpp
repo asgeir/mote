@@ -247,9 +247,11 @@ TEST_CASE("a save maps its materials by name, and refuses one this game hasn't",
     CHECK_THAT(error, ContainsSubstring("the material \"sand\""));
     CHECK(fewer[c.world().material_at(1, 1)].name == "stone"); // as it was
 
+    // A save of another size gives the world its size (design 0048, D1).
     mote::Simulation d(standard(), 3, 2, 1, { });
-    CHECK_FALSE(d.read_save(saves / "a.save", &error));
-    CHECK_THAT(error, ContainsSubstring("cells"));
+    REQUIRE(d.read_save(saves / "a.save", &error));
+    CHECK(d.world().chunks_x() == 2);
+    CHECK(cells(d.world(), standard()) == cells(a.world(), standard()));
 }
 
 TEST_CASE("a broken save, or one of another format, is refused, and the game goes on as it was",
@@ -492,4 +494,184 @@ TEST_CASE("settings.lua is read as data only: it can call nothing and can't run 
     CHECK(empty == "true");
     std::tie(empty, error) = start("return { a = 1, b = { 'two' } }");
     CHECK(empty == "false");
+}
+
+TEST_CASE("saves.write_world writes a new file each time, and read_world loads it, its size too",
+          "[saves][places]")
+{
+    const Folder scripts({ { "main.lua", "" } });
+    const Folder saves;
+    mote::Simulation simulation(standard(), 2, 2, 1, scripts.path());
+    simulation.set_saves_folder(saves.path());
+    REQUIRE(simulation.start());
+
+    CHECK(run(simulation,
+              "world.clear(3, 2) world.fill_rect(0, 100, 191, 127, 'stone') "
+              "return saves.write_world('Amber Vale/places/floor 3', { depth = 3 })")
+          == "Amber Vale/places/floor 3.1, nil");
+    CHECK(std::filesystem::is_regular_file(saves / "Amber Vale/places/floor 3.1.world"));
+    CHECK(run(simulation, "return saves.write_world('Amber Vale/places/floor 3')")
+          == "Amber Vale/places/floor 3.2, nil");
+
+    CHECK(run(simulation, "world.clear(2, 2) return world.width(), world.chunks_x()") == "128, 2");
+    simulation.step();
+    const std::uint64_t tick = simulation.world().tick();
+    CHECK(run(simulation, "return saves.read_world('Amber Vale/places/floor 3.1')") == "true, nil");
+    CHECK(simulation.world().width() == 192);
+    CHECK(standard()[simulation.world().material_at(150, 110)].name == "stone");
+    CHECK(simulation.world().tick() == tick); // the clock goes on (design 0048, D1)
+
+    // Failures are nil and a message, and leave the world as it was.
+    simulation.world().fill_rect(0, 0, 3, 3, standard().id("sand"));
+    CHECK_THAT(run(simulation, "return saves.read_world('nope.1')"),
+               ContainsSubstring("nil, saves.read_world: can't open"));
+    CHECK_THAT(run(simulation, "return saves.read_world('Amber Vale/places/floor 3')"),
+               ContainsSubstring("isn't a world file's name"));
+    std::string damaged = saves.read("Amber Vale/places/floor 3.2.world");
+    damaged[damaged.size() - 10] =
+            static_cast<char>(static_cast<unsigned char>(damaged[damaged.size() - 10]) ^ 0x55U);
+    saves.write("Amber Vale/places/floor 3.9.world", damaged);
+    CHECK_THAT(run(simulation, "return saves.read_world('Amber Vale/places/floor 3.9')"),
+               ContainsSubstring("damaged"));
+    simulation.write_save(saves / "whole.save");
+    std::filesystem::copy_file(saves / "whole.save", saves / "whole.1.world");
+    CHECK_THAT(run(simulation, "return saves.read_world('whole.1')"),
+               ContainsSubstring("a save, not a world's file"));
+    CHECK(simulation.world().width() == 192);
+    CHECK(standard()[simulation.world().material_at(1, 1)].name == "sand");
+    CHECK_THAT(run(simulation, "return saves.write_world('a/b/c/d/e')"),
+               ContainsSubstring("in up to four parts"));
+
+    // The same in C++, to a file the caller names.
+    simulation.write_world(saves / "here.world");
+    simulation.world().clear(5, 1);
+    std::string error;
+    REQUIRE(simulation.read_world(saves / "here.world", &error));
+    CHECK(simulation.world().width() == 192);
+    CHECK_FALSE(simulation.read_world(saves / "none.world", &error));
+    CHECK_THAT(error, ContainsSubstring("reading the world none.world"));
+}
+
+TEST_CASE("saves.write_data keeps plain data; list shows folders and kinds; remove takes a "
+          "folder",
+          "[saves][places]")
+{
+    const Folder scripts({ { "main.lua", "" } });
+    const Folder saves;
+    mote::Simulation simulation(standard(), 2, 2, 1, scripts.path());
+    simulation.set_saves_folder(saves.path());
+    REQUIRE(simulation.start());
+
+    CHECK(run(simulation,
+              "local who = { name = 'Ilse' } "
+              "local index = { places = { cave = 'Amber Vale/places/cave.1' }, "
+              "  history = { { year = 3, by = who }, { year = 5, by = who } } } "
+              "index.self = index "
+              "return saves.write_data('Amber Vale/world', index)")
+          == "true, nil");
+    CHECK(run(simulation,
+              "local i = saves.read_data('Amber Vale/world') "
+              "return i.places.cave, i.history[2].by.name, "
+              "i.history[1].by == i.history[2].by, i.self == i")
+          == "Amber Vale/places/cave.1, Ilse, true, true");
+    CHECK_THAT(run(simulation, "return saves.read_data('Amber Vale/none')"),
+               ContainsSubstring("nil, saves.read_data: can't open"));
+    CHECK_THAT(run(simulation, "return saves.write_data('x', { f = print })"),
+               ContainsSubstring("the data.f is a function"));
+
+    CHECK(run(simulation, "return saves.write_world('Amber Vale/places/cave')")
+          == "Amber Vale/places/cave.1, nil");
+    CHECK(run(simulation, "saves.write('run')") == "true, nil");
+    CHECK(run(simulation,
+              "local l = saves.list() table.sort(l, function(a, b) return a.name < "
+              "b.name end) return #l, l[1].name, l[1].kind, l[2].name, l[2].kind")
+          == "2, Amber Vale, folder, run, save");
+    CHECK(run(simulation,
+              "local l = saves.list('Amber Vale') table.sort(l, function(a, b) "
+              "return a.name < b.name end) return #l, l[1].name, l[1].kind, "
+              "l[2].name, l[2].kind")
+          == "2, Amber Vale/places, folder, Amber Vale/world, data");
+    CHECK(run(simulation,
+              "local l = saves.list('Amber Vale/places') "
+              "return #l, l[1].name, l[1].kind, l[1].bytes > 0")
+          == "1, Amber Vale/places/cave.1, world, true");
+
+    CHECK(run(simulation, "return saves.remove('Amber Vale/places/cave.1')") == "true");
+    CHECK(run(simulation, "return #saves.list('Amber Vale/places')") == "0");
+    CHECK(run(simulation, "return saves.remove('Amber Vale')") == "true");
+    CHECK_FALSE(std::filesystem::exists(saves / "Amber Vale"));
+    CHECK(run(simulation, "return saves.remove('Amber Vale')") == "false");
+    CHECK(run(simulation, "return #saves.list()") == "1");
+}
+
+TEST_CASE("a world's index and its places stay in step through a crash at any step",
+          "[saves][places]")
+{
+    // The way design 0048 (D4) gives: a place written to a new file, the index after it,
+    // the old file removed last; and on start, what a crash left tidied away.
+    const Folder scripts({ { "main.lua", R"(
+        function leave(name, crash_after)
+            local file = assert(saves.write_world('W/places/' .. name))
+            if crash_after == 'place' then return end
+            local old = index.places[name]
+            index.places[name] = file
+            assert(saves.write_data('W/index', index))
+            if crash_after == 'index' then return end
+            if old then saves.remove(old) end
+        end
+        function start_again()
+            index = assert(saves.read_data('W/index'))
+            local keep = {}
+            for _, file in pairs(index.places) do keep[#keep + 1] = file end
+            return saves.tidy('W/places', keep)
+        end
+        function on_start() index = { places = {} } end
+    )" } });
+    const Folder saves;
+    const auto material_at = [](mote::Simulation &s, int x, int y) {
+        return standard()[s.world().material_at(x, y)].name;
+    };
+    {
+        mote::Simulation game(standard(), 2, 2, 1, scripts.path());
+        game.set_saves_folder(saves.path());
+        REQUIRE(game.start());
+        run(game, "world.fill_rect(0, 0, 9, 9, 'stone') leave('cave')");
+        CHECK(run(game, "return index.places.cave") == "W/places/cave.1");
+        // The crash comes after the place's new file, before the index names it.
+        run(game, "world.fill_rect(0, 0, 9, 9, 'water') leave('cave', 'place')");
+        CHECK(std::filesystem::exists(saves / "W/places/cave.2.world"));
+    }
+    {
+        mote::Simulation game(standard(), 2, 2, 1, scripts.path());
+        game.set_saves_folder(saves.path());
+        REQUIRE(game.start());
+        CHECK(run(game, "return start_again()") == "1, nil");
+        CHECK(run(game, "return saves.read_world(index.places.cave)") == "true, nil");
+        CHECK(material_at(game, 5, 5) == "stone"); // the place as the index knew it
+        CHECK_FALSE(std::filesystem::exists(saves / "W/places/cave.2.world"));
+        // Now the crash comes after the index, before the old file goes.
+        run(game, "world.fill_rect(0, 0, 9, 9, 'sand') leave('cave', 'index')");
+        CHECK(run(game, "return index.places.cave") == "W/places/cave.2");
+    }
+    {
+        mote::Simulation game(standard(), 2, 2, 1, scripts.path());
+        game.set_saves_folder(saves.path());
+        REQUIRE(game.start());
+        // And a write never finished, as a crash in the middle of one leaves it.
+        saves.write("W/places/cave.3.world.tmp", "half");
+        CHECK(run(game, "return start_again()") == "2, nil");
+        CHECK(run(game, "return saves.read_world(index.places.cave)") == "true, nil");
+        CHECK(material_at(game, 5, 5) == "sand");
+        CHECK(run(game, "local l = saves.list('W/places') return #l, l[1].name")
+              == "1, W/places/cave.2");
+
+        // A write that fails is nil and a message, and the index and the place are as
+        // they were: here a folder is where its temporary file goes.
+        std::filesystem::create_directories(saves / "W/places/cave.3.world.tmp");
+        CHECK_THAT(run(game, "return saves.write_world('W/places/cave')"),
+                   ContainsSubstring("nil, saves.write_world: can't write"));
+        CHECK(run(game, "return saves.read_data('W/index').places.cave") == "W/places/cave.2");
+        CHECK(run(game, "return start_again()") == "1, nil");
+        CHECK(run(game, "return saves.read_world(index.places.cave)") == "true, nil");
+    }
 }

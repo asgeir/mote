@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-30 |
 | **Updated** | 2026-12-30 |
+| **Implemented in** | "Implement design 0048: places in the engine" (2026-12-30) |
 | **Related** | [0016](0016-the-game-loop.md) (`world.save`, saved worlds in memory), [0046](0046-saving-to-disk.md) (the save file and its folder), [0047](0047-a-world-to-explore.md) (the requirements this builds the engine's part of) |
 
 ## Summary
@@ -299,6 +300,45 @@ chunks measured.
   for a game's own interface, as a save's picture does (design 0046).
 - When the history grows large, should it be a file apart from the index, so the index
   stays quick to write? For the history's design (0047, D9, step 4).
+
+## Implementation notes
+
+All in "Implement design 0048: places in the engine" (2026-12-30).
+
+- **The measurements at the cap (D6, D7).** A world of 24 × 16 chunks, 1536 × 1024
+  cells, in the sandbox's cavern, in an optimised build with Sonde on an Apple M2 Max:
+  - a world's file is 18,886,941 bytes, about 12 bytes a cell;
+  - a write takes 98 to 102 ms (three writes, as `write_world` answered them), and
+    about 2.3 s in the Debug `dev` build;
+  - a read takes about 65 ms: 0.09 s a `read_world` call, less the 0.02 to 0.03 s a
+    bare Sonde call takes. Lua has no clock to time it from the scripts;
+  - the tick, with 17 to 42 chunks awake: 600 ticks stepped in 0.18 to 0.22 s through
+    Sonde, about 0.3 ms a tick, and the light 0.08 ms of it;
+  - the process's resident memory went from 155 MB in the basin to 279 MB in the
+    cavern.
+  A write is a frame of about 100 ms: enough for a fade to cover, so D6's thread is not
+  needed yet.
+- **The `saves` object's folder is `showing`, not `folder` (D8).** `folder` was already
+  its property for the path of the folder for saves (design 0046), so the folder it
+  shows is `showing`: a name as the scripts give it, `""` for the top one.
+- **`world_debug`'s sized clear is `clear_to(chunks_x, chunks_y)` (D8).** D8 gave
+  `clear` the two arguments. A Sonde port method's arguments can't be left out, so
+  `clear` with them would no longer clear at the same size; and a second method named
+  `clear` is never called (docs/rough-edges.md). `clear()` stays as it was.
+- **`saves.remove(name)` (D3).** A name that `write_world` gave (`name.N`) removes that
+  world's file. Any other removes the save and the data file of that name; if there was
+  neither, the folder of that name, with all in it. It answers whether anything went.
+- **`saves.write_data(name, t)` takes no `info` (D5).** The data is small and plain,
+  and the scripts put in it what they would have put in the info.
+- **`saves.tidy` also removes the temporary files of writes a crash cut short** (D4),
+  `.tmp` beside a world's, a data file's or a save's, as they are never a file to keep.
+- **A saved world's bytes are now checked against themselves.** With the size check
+  gone (D1), a damaged world could have claimed a size its cells don't fill; it is
+  refused if its size is not a positive multiple of 64 cells, or its cells, chunks,
+  memory or back layer are not that size.
+- **Two tests changed with the rule.** "load refuses an empty Saved, and one of another
+  world" now checks only the empty one, and the save-reading test whose 3 × 2 world read
+  a 2 × 2 save now expects it to be read at 2 × 2.
 
 ## References
 
