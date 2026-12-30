@@ -196,6 +196,25 @@ Each needs a design document of its own.
 - **Pathfinding:** the engine answers whether, and how, a walker that jumps so high, a
   swimmer or a flier gets from one place to another, as the grid changes. Monsters now
   steer straight at their goal in Lua, jumping what is in the way.
+- **A dungeon master, and a shared world:** an idea to keep in mind, not a near goal.
+  Several adventurers share a world, and a dungeon master, a person or an AI agent,
+  takes part in their games: spawning what they meet, and giving characters their
+  words. The game connects out to the dungeon master, so the player chooses to, and no
+  router is in the way. Points to settle first:
+  - **Not Sonde itself.** Sonde's `lua` object runs any code, so a dungeon master
+    holding it could do anything on the player's computer. The dungeon master gets a
+    narrow set of actions the game defines and checks ("spawn one of these, here", "say
+    this as that character"); Sonde is where those tools are tried first.
+  - **Sharing in turns or at once.** Adventurers taking turns in one world kept on a
+    server is close to [design 0047](design/0047-a-world-to-explore.md) and design 0048
+    as they stand, with the world's folder on a server. Playing at the same time needs
+    one machine to run the world for all, or every machine to run it alike in
+    lockstep; the tick is deterministic on one machine, but whether Box2D v3 gives the
+    same results on other processors and compilers is unchecked.
+  - **One writer.** Design 0048's new file for each write of a world and its index
+    written last assume one machine writes a world, and design 0047 leaves worlds
+    shared between players out. A shared world would revisit both.
+  - **Dialogue needs somewhere to show,** so it waits for a game's own interface.
 
 ## Waiting
 
