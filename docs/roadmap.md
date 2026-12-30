@@ -165,7 +165,8 @@ changelog and the design documents keep it.
   is in: worlds that change size, saved to files of their own, in folders, kept in step
   with an index of plain data. So is its second, the world map and travel ([design
   0049](design/0049-the-world-map-and-travel.md)). Next is its third step, settlements
-  and their goals on the world's clock, which needs a design.
+  and their goals on the world's clock, in [design 0050](design/0050-settlements.md),
+  accepted.
 
 ## Later
 
