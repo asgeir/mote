@@ -449,6 +449,10 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Mote needs Sonde 1.31.0 in the `dev` preset. Sonde's `input_gamepad` plugs a gamepad
+  into the `window` surface, as a virtual gamepad of SDL's own, so an agent can drive
+  the actions' gamepad bindings ([design 0045](docs/design/0045-input-as-actions.md)).
+  While it is plugged in, the game hears gamepads with its window in the background.
 - The roguelike no longer saves its run with `saves.write("run")`, nor keeps its floors
   with `world.save`: its world's folder keeps them (design 0049). R, once an adventurer
   is dead or has won, shows the camps for the next, in the same world.

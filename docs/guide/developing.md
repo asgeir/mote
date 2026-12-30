@@ -146,7 +146,7 @@ can run side by side. Give the other commands the same `--app` (`sonde --app rog
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
 nine objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
 `effects`, `light`, `sight` and `lua`, and three more once the window is open: `camera`,
-`renderer` and `backdrops`. Sonde 1.30.2 or later is needed.
+`renderer` and `backdrops`. Sonde 1.31.0 or later is needed.
 
 The roguelike's walkthroughs below start in dungeon 1's first level: `quick_start()`
 goes there from the start, with a new adventurer from the world's first settlement:
@@ -288,10 +288,32 @@ and its properties:
 
 Input ([design 0045](../design/0045-input-as-actions.md)): the `input` object's rows are
 the game's actions, with their bindings, whether each is down and its value, and its
-`pads` names the gamepads connected. Sonde's own input tools send keys and the mouse but
-not a gamepad, so `press(action, ticks)` holds a button action down, and `push(action,
-value, ticks)` an axis at a value, for that many ticks, as a gamepad would. Just after
-the roguelike started, walking at half speed:
+`pads` names the gamepads connected. Sonde's `input_gamepad` plugs a gamepad into the
+`window` surface and presses its buttons and moves its sticks: SDL takes it for a real
+one. Holding south, which jumps, then unplugging it:
+
+```bash
+sonde --app roguelike call input_gamepad '{"window":"window","buttons":"south","hold":true}'
+sonde --app roguelike call object_invoke '{"object":"lua","method":"run","args":{"code":"return input.down(\"jump\")"}}'
+sonde --app roguelike call input_gamepad '{"window":"window","connect":false}'
+```
+
+```text
+Holding south on gamepad 0, connecting it first in surface 'window': 2 events over 2 pumps of its thread. The application took each. Sonde can't see where in the application an event went: check its effect in the surface's port objects. Connected: gamepad 0 holds south (input_gamepad with release lets go, with connect false unplugs).
+Changed in thread game-loop's port objects:
+  ...
+Invoked run -> "true"
+Disconnected gamepad 0 in surface 'window': 2 events over 2 pumps of its thread. The application took each. Sonde can't see where in the application an event went: check its effect in the surface's port objects.
+Changed in thread game-loop's port objects:
+  ...
+  input.pads: Sonde gamepad → 
+```
+
+While Sonde's gamepad is plugged in, the game hears gamepads with its window in the
+background, which SDL otherwise ignores. The object's methods act on an action by name,
+not a control: `press(action, ticks)` holds a button action down, and `push(action,
+value, ticks)` an axis at a value, for that many ticks. Just after the roguelike
+started, walking at half speed:
 
 ```bash
 sonde --app roguelike call object_invoke '{"object":"input","method":"push","args":{"action":"walk","value":0.5,"ticks":30}}'

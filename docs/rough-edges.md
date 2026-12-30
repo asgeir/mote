@@ -12,6 +12,19 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-30: Sonde: the guide's SDL gamepad example loses presses while the window
+  is in the background.** Taking Sonde 1.31.0's `input_gamepad` into Mote, as
+  `docs/guide/without-qt.md` shows, with a virtual joystick of SDL's own: `input_gamepad
+  '{"window":"window","buttons":"south","hold":true}'` answered that the application
+  took each event, but the game's `jump` stayed up, and a stick moved after plugging in
+  didn't move the player. SDL drops a gamepad's presses, and a stick moving away from
+  rest, while the program has windows and none has the keyboard focus
+  (`SDL_PrivateJoystickShouldIgnoreEvent` in SDL 3.5's `SDL_joystick.c`), and an agent's
+  game is rarely in front. Only the state when it was plugged in got through. Mote sets
+  `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` while Sonde's gamepad is plugged in, and
+  resets it when it is unplugged. A fix in Sonde: the same in the guide's example,
+  with a line on why.
+
 - **2026-12-30: A new place keeps the last place's backdrops.** Giving the roguelike's
   settlements a sky (design 0050): `world.clear(chunks_x, chunks_y)`, which makes the
   world "a new place of its own size", keeps the backdrops, as `docs/guide/scripting.md`
@@ -53,18 +66,6 @@ the entry links to it.
   methods of one name should be chosen between or refused. Mote named the sized one
   `clear_to`.
 
-- **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
-  actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and
-  triggers as well as keys. Sonde's `InputEvent` has the kinds Move, Press, Release,
-  Wheel, KeyDown, KeyUp and Text, so `input_keys` and `input_click` reach the keyboard
-  and mouse bindings, but nothing drives `pad:south`, `pad:left_x` or a gamepad being
-  plugged in or out. Mote works around it with the `input` object's `press` and `push`
-  methods, which hold an action rather than a control: they show what the game does
-  with a gamepad's input, but not that SDL's gamepad events reach the actions. A fix in
-  Sonde: input kinds for a gamepad's buttons and axes, and for one added and removed,
-  which an embedding application turns into SDL's gamepad events as Mote's `push()`
-  does for keys.
-
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the
@@ -92,22 +93,6 @@ the entry links to it.
   read. The workaround is a scripts folder of its own for the showcase, chosen by the
   flag, so changing scene means starting again (design 0032). A fix: `RunConfig::args`, a
   table of strings the scripts read as a global `args`.
-
-- **2026-12-29: Sonde: `sonde start` can't pass arguments to the program.** The showcase
-  needs `--scene showcase`, and a repeatable shot needs `--paused` too (design 0032);
-  `sonde start --help` offers only `--no-build`. The workaround is an app of its own in
-  `.sonde/config.json`, `showcase`, that always starts paused, so looking at it by eye
-  takes an `object_set` of `sim_stats.paused` first. A fix: `sonde start -- ARGS...`,
-  appended to the app's `run`.
-- **2026-12-29: Sonde: a call that outlasts the 5 second wait is reported as failed, but
-  goes on.** `sonde --app showcase call object_invoke
-  '{"object":"sim_stats","method":"step","args":{"ticks":600}}'` in the `dev` build
-  answered "request started on thread game-loop but hasn't finished within 5.0 s", yet
-  the ticks ran: the tick was 600 a few seconds later, and the next calls waited behind
-  it. `sonde call` has no option to wait longer. The workaround is calls of 100 ticks. A
-  fix: a `--timeout` for `sonde call`, or a tool's own longer wait for a method that
-  says it is slow. Checking design 0040 in the showcase, with its third storey, a step of
-  120 ticks also passed the 5 seconds; steps of 5 ticks each answered in time.
 
 - **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
   design 0031 in the roguelike, the pool was out of the player's view, so it was drawn
@@ -182,6 +167,43 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
+  actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and
+  triggers as well as keys. Sonde's `InputEvent` has the kinds Move, Press, Release,
+  Wheel, KeyDown, KeyUp and Text, so `input_keys` and `input_click` reach the keyboard
+  and mouse bindings, but nothing drives `pad:south`, `pad:left_x` or a gamepad being
+  plugged in or out. Mote works around it with the `input` object's `press` and `push`
+  methods, which hold an action rather than a control: they show what the game does
+  with a gamepad's input, but not that SDL's gamepad events reach the actions. A fix in
+  Sonde: input kinds for a gamepad's buttons and axes, and for one added and removed,
+  which an embedding application turns into SDL's gamepad events as Mote's `push()`
+  does for keys.
+  Sonde 1.31.0 has `input_gamepad`, and the window surface takes it: south jumped, east
+  picked up, north used, dpad_up talked, and the left stick walked the player 60 cells
+  and came back to 0 when let go: "Upgrade to Sonde 1.31.0" (2026-12-30).
+- **2026-12-29: Sonde: `sonde start` can't pass arguments to the program.** The showcase
+  needs `--scene showcase`, and a repeatable shot needs `--paused` too (design 0032);
+  `sonde start --help` offers only `--no-build`. The workaround is an app of its own in
+  `.sonde/config.json`, `showcase`, that always starts paused, so looking at it by eye
+  takes an `object_set` of `sim_stats.paused` first. A fix: `sonde start -- ARGS...`,
+  appended to the app's `run`.
+  Sonde 1.31.0 has it: `sonde --app sandbox start --no-build -- --scene showcase
+  --paused` started the showcase paused at tick 0, and `sonde status` said "started
+  with: --scene showcase --paused". The `showcase` app stays, as a shorter name:
+  "Upgrade to Sonde 1.31.0" (2026-12-30).
+- **2026-12-29: Sonde: a call that outlasts the 5 second wait is reported as failed, but
+  goes on.** `sonde --app showcase call object_invoke
+  '{"object":"sim_stats","method":"step","args":{"ticks":600}}'` in the `dev` build
+  answered "request started on thread game-loop but hasn't finished within 5.0 s", yet
+  the ticks ran: the tick was 600 a few seconds later, and the next calls waited behind
+  it. `sonde call` has no option to wait longer. The workaround is calls of 100 ticks. A
+  fix: a `--timeout` for `sonde call`, or a tool's own longer wait for a method that
+  says it is slow. Checking design 0040 in the showcase, with its third storey, a step of
+  120 ticks also passed the 5 seconds; steps of 5 ticks each answered in time.
+  Sonde 1.31.0 waits 30 s for a call that has started: the step of 120 ticks answered
+  "Invoked step -> 720" after 7.0 s. The step of 600 ticks takes longer than that in
+  the `dev` build; it answered after 30 s that the request "goes on" and must not be
+  repeated, and the tick was 600 after it: "Upgrade to Sonde 1.31.0" (2026-12-30).
 - **2026-12-29: Sonde: a method returns one value, not a record.** Not Sonde's: Mote's
   mistake. The `saves` object's `write(name)` (design 0046) returned the text "3956947
   bytes in 230.0 ms", on the belief that a method's callback returns one `Sonde::Value`.
