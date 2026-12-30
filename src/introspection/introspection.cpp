@@ -760,18 +760,17 @@ Sonde::PortObject saves_object(Scripts &scripts)
     object.methods = {
         { "write",
           { "name" },
+          { },
           [&scripts](Args a) {
               const std::filesystem::path file = scripts.save_path(string_argument(a, "name"));
               const auto start = std::chrono::steady_clock::now();
               scripts.write_save(file, { });
               const std::chrono::duration<double, std::milli> took =
                       std::chrono::steady_clock::now() - start;
-              // One value only: a method can't return a record (docs/rough-edges.md).
-              std::array<char, 64> text{ };
-              (void)std::snprintf(text.data(), text.size(), "%ju bytes in %.1f ms",
-                                  static_cast<std::uintmax_t>(std::filesystem::file_size(file)),
-                                  took.count());
-              return Sonde::Value(std::string(text.data()));
+              return Sonde::Values{
+                  { "bytes", static_cast<std::uint64_t>(std::filesystem::file_size(file)) },
+                  { "ms", took.count() },
+              };
           } },
         { "read",
           { "name" },

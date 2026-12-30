@@ -22,7 +22,8 @@ What changed in each release of Mote. The design documents in
   `settings.lua` before `main.lua` and written after the new hook `on_quit()`, which
   runs before the window closes.
 - Sonde: a `saves` object, with the folder, a row for each save, and methods `write`,
-  `read` and `remove`.
+  `read` and `remove`. `write` answers with the save's size in `bytes` and the time it
+  took in `ms`.
 - The roguelike saves its run when it quits and goes on with it when it starts; a death
   or a win removes the save. It and the sandbox take `--saves DIR`.
 - Input as actions ([design 0045](docs/design/0045-input-as-actions.md)): the global
