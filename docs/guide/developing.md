@@ -303,8 +303,8 @@ Saves ([design 0046](../design/0046-saving-to-disk.md)): the `saves` object's `f
 is where the game keeps its saves and `settings.lua`, and its rows are the saves, newest
 first, with their size and the `info` the game gave. `.sonde/config.json` gives each app
 its own folder, `build/dev/saves/<app>`, so a run through Sonde never touches the
-player's own saves. `write(name)` writes a save of the game as it is, and says how big
-it was and how long it took; `read(name)` reads one once the frame's hooks have run, as
+player's own saves. `write(name)` writes a save of the game as it is, and answers with
+its size in `bytes` and the time it took in `ms`; `read(name)` reads one once the frame's hooks have run, as
 `saves.read` does, paused or not; `remove(name)` removes one. Just after the roguelike
 started, with the run it saved when it last quit:
 
@@ -314,8 +314,8 @@ sonde --app roguelike call model_read '{"object":"saves","compact":true}'
 ```
 
 ```text
-Invoked write -> "3956943 bytes in 503.1 ms"
-@0x783f2c2a0 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 4 column(s).
+Invoked write -> {"bytes":3956943,"ms":482.357666}
+@0xc54e0a4c0 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 4 column(s).
 {
     "columnCount": 4,
     "headers": [
@@ -330,7 +330,7 @@ Invoked write -> "3956943 bytes in 503.1 ms"
         {
             "cells": [
                 "before the stairs",
-                "2026-12-29 21:29:14",
+                "2026-12-30 07:26:37",
                 "3956943",
                 "nil"
             ],
@@ -339,7 +339,7 @@ Invoked write -> "3956943 bytes in 503.1 ms"
         {
             "cells": [
                 "run",
-                "2026-12-29 21:28:18",
+                "2026-12-29 21:29:21",
                 "3957000",
                 "{ depth = 0, health = 100, run = 1 }"
             ],

@@ -401,7 +401,10 @@ All in "Implement design 0046: saving to disk" (2026-12-29).
   first tick, so its saves don't change size.
 - **Sonde's `write` returns text.** A Sonde method returns one value, so `saves.write`
   through Sonde returns "3956947 bytes in 230.0 ms", not a record
-  ([rough edges](../rough-edges.md)).
+  ([rough edges](../rough-edges.md)). That was a mistake: Sonde's
+  `PortMethod::callForValues` returns named values, and `write` now answers
+  `{"bytes":3956943,"ms":482.357666}`: "Return a record from the saves object's write"
+  (2026-12-30).
 
 ## Open questions
 
