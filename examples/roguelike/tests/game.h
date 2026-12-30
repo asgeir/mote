@@ -91,6 +91,18 @@ public:
         run(1);
     }
 
+    /// The player out along the road at a settlement's left end, to the map (design
+    /// 0050, D1): put just inside the end, as if they had walked there.
+    void road_out()
+    {
+        REQUIRE(lua("game.settlement ~= nil") == "true");
+        lua("local me = world.character(game.player) world.remove_body(game.player) "
+            "game.player = world.spawn_character(8, math.floor(me.y), "
+            "{ material = 'flesh', width = 6, height = 16, step = 4 })");
+        run(2);
+        REQUIRE(lua("game.at") == "map");
+    }
+
     void run(int ticks)
     {
         for (int i = 0; i < ticks; ++i)

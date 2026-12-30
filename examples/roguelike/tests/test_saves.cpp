@@ -68,8 +68,10 @@ TEST_CASE("quitting writes the world, and the next start goes on with the advent
         health = game.lua("game.health");
         game.simulation().quit();
     }
-    // A file a place: the map, and the two floors (D8).
-    CHECK(places(saves) == "dungeon 1 floor 0.1.world, dungeon 1 floor 1.1.world, map.2.world");
+    // A file a place: the map, the settlement set out from, and the two floors (D8).
+    CHECK(places(saves)
+          == "dungeon 1 floor 0.1.world, dungeon 1 floor 1.1.world, map.2.world, "
+             "settlement 1.1.world");
     Game game(saves.path(), Start::screens);
     CHECK(game.lua("keep.screen, #keep.worlds, keep.worlds[1].adventurer") == "worlds, 1, true");
     key(game, "E");
@@ -87,8 +89,9 @@ TEST_CASE("quitting writes the world, and the next start goes on with the advent
     CHECK(game.lua("game.depth") == "0");
 }
 
-TEST_CASE("a death writes the world with no adventurer, and the next is a new one from a camp",
-          "[roguelike][saves]")
+TEST_CASE(
+        "a death writes the world with no adventurer, and the next is a new one from a settlement",
+        "[roguelike][saves]")
 {
     const Folder saves;
     {
@@ -101,15 +104,15 @@ TEST_CASE("a death writes the world with no adventurer, and the next is a new on
     }
     {
         Game game(saves.path(), Start::screens);
-        key(game, "E"); // the world, with no adventurer: its camps
+        key(game, "E"); // the world, with no adventurer: its settlements
         CHECK(game.lua("keep.screen") == "camps");
-        key(game, "E");
-        CHECK(game.lua("keep.screen, game.at, game.run") == "nil, map, 2");
+        key(game, "E"); // the new adventurer is in the first (design 0050, D2)
+        CHECK(game.lua("keep.screen, game.at, game.run") == "nil, settlement 1, 2");
         game.simulation().quit();
     }
     Game game(saves.path(), Start::screens);
     key(game, "E");
-    CHECK(game.lua("keep.screen, game.at, game.run") == "nil, map, 2");
+    CHECK(game.lua("keep.screen, game.at, game.run") == "nil, settlement 1, 2");
 }
 
 TEST_CASE("a place's file the index doesn't name is removed at the next start",
@@ -128,7 +131,7 @@ TEST_CASE("a place's file the index doesn't name is removed at the next start",
     Game game(saves.path(), Start::screens);
     key(game, "E");
     CHECK(game.lua("game.at") == "dungeon 1 floor 0");
-    CHECK(places(saves) == "dungeon 1 floor 0.1.world, map.2.world");
+    CHECK(places(saves) == "dungeon 1 floor 0.1.world, map.2.world, settlement 1.1.world");
 }
 
 TEST_CASE("several worlds are kept, each in its own folder, and one can be removed",

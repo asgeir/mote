@@ -23,9 +23,9 @@ local function inside(shop, me)
 end
 people.inside = inside
 
--- Whether the item is the shopkeeper `id`'s, of this floor: an id is only a floor's.
+-- Whether the item is the shopkeeper `id`'s, of this place: an id is only a place's.
 local function owns(game, id, item)
-    return item.owner == id and item.shop == game.depth
+    return item.owner == id and item.shop == game.at
 end
 
 -- What the player owes the shopkeeper `id`: its items in their pack, and what they used
@@ -206,7 +206,7 @@ local function to_shopkeeper(game, id, c)
             local b = world.body(item_id)
             local price = items.price(item)
             if not item.owner and price and b and inside(shop, b) and c.gold >= math.floor(price / 2) then
-                item.owner, item.price, item.shop = id, price, game.depth
+                item.owner, item.price, item.shop = id, price, game.at
                 paid = paid + math.floor(price / 2)
                 c.gold = c.gold - math.floor(price / 2)
                 bought = bought + 1
@@ -274,7 +274,7 @@ function people.place(game, info, seed, depth)
             radius = 90 })
         for _, m in ipairs(shop.goods) do
             local item = items.draw(g, g:next())
-            item.owner, item.price, item.shop = shop.keeper, items.price(item), depth
+            item.owner, item.price, item.shop = shop.keeper, items.price(item), game.at
             items.spawn(game, item, m.x, m.y)
         end
     end

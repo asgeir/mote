@@ -12,6 +12,14 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-30: A new place keeps the last place's backdrops.** Giving the roguelike's
+  settlements a sky (design 0050): `world.clear(chunks_x, chunks_y)`, which makes the
+  world "a new place of its own size", keeps the backdrops, as `docs/guide/scripting.md`
+  says. A dungeon floor made after a settlement had the settlement's sky behind it, so
+  every place that has none now calls `world.set_backdrops({})` itself. A loaded world
+  brings its own. A fix: `world.clear(chunks_x, chunks_y)` clears the backdrops too,
+  while `world.clear()`, for a new level of the same place, keeps them.
+
 - **2026-12-30: A script can't time anything.** Measuring how long the roguelike takes to
   make a world (design 0049, D3), which is Lua. Scripts have no `os.clock`, no timing
   marks (`MOTE_MARK` is C++ only, `include/mote/marks.h`) and no clock of their own, so

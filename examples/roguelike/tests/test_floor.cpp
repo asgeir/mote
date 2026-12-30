@@ -180,7 +180,7 @@ TEST_CASE("a reload on a floor keeps the floor", "[roguelike][floor]")
     game.run(30);
 }
 
-TEST_CASE("dead on a floor, R chooses a camp, and the next adventurer sets out whole",
+TEST_CASE("dead on a floor, R chooses a settlement, and the next adventurer sets out whole",
           "[roguelike][floor]")
 {
     Game game;
@@ -198,6 +198,6 @@ TEST_CASE("dead on a floor, R chooses a camp, and the next adventurer sets out w
     game.press("E");
     game.release("E");
     game.run(1);
-    CHECK(game.lua("game.at, game.run") == "map, 2");
+    CHECK(game.lua("game.at, game.run") == "settlement 1, 2"); // in it (design 0050, D2)
     CHECK(game.number("game.health") == 100);
 }

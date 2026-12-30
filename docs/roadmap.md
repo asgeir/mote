@@ -164,9 +164,9 @@ changelog and the design documents keep it.
   first step, places in the engine ([design 0048](design/0048-places-in-the-engine.md)),
   is in: worlds that change size, saved to files of their own, in folders, kept in step
   with an index of plain data. So is its second, the world map and travel ([design
-  0049](design/0049-the-world-map-and-travel.md)). Next is its third step, settlements
-  and their goals on the world's clock, in [design 0050](design/0050-settlements.md),
-  accepted.
+  0049](design/0049-the-world-map-and-travel.md)), and its third, settlements and their
+  goals on the world's clock ([design 0050](design/0050-settlements.md)). Next is its
+  fourth step, the world's history and what a dead adventurer leaves behind.
 
 ## Later
 
@@ -192,7 +192,7 @@ Each needs a design document of its own.
      the world's clock, and the world's folder; the dungeon as the first place on it
      (done, design 0049);
   3. settlements, with the people of design 0018, their goals stepped on the world's
-     clock, and an adventurers' guild's board of jobs;
+     clock, and an adventurers' guild's board of jobs (done, design 0050);
   4. the world's history, and what a dead adventurer leaves behind;
   5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own

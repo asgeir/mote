@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-30 |
 | **Updated** | 2026-12-30 |
+| **Implemented in** | "Implement design 0050: settlements" (2026-12-30) |
 | **Related** | [0047](0047-a-world-to-explore.md) (the requirements: this is its step 3, and its D8 on goals that go on), [0049](0049-the-world-map-and-travel.md) (the map, the camps, the clock and the world's folder), [0018](0018-people-in-the-dungeon.md) (people: the shopkeeper and the lost adventurer), [0017](0017-minds-goals-and-plans.md) (minds), [0011](0011-the-dungeon-floor.md) (floors made from rooms) |
 
 ## Summary
@@ -350,6 +351,48 @@ the day's step and copied to neighbours a day's travel away.
 - What a settlement whose people are all lost becomes: a ruin, a new place for step 5,
   or a settlement that recovers.
 - How much of the news is the world's history (step 4).
+
+## Implementation notes
+
+All in "Implement design 0050: settlements" (2026-12-30).
+
+- **The files are named differently from "Design".** The day's step is `days.lua`, not
+  `world_day.lua`; making a settlement agree with its summary is `settlement.agree`, not
+  `settlement.arrive`. The guildmaster, the villagers and the jobs are in `guild.lua`.
+- **The buildings are drawn by one function, not from templates of tiles:** a back wall
+  and a roof of wood, end walls with doorways, and a warm light. The street has the
+  sandbox showcase's sky and far mountains behind it, copied into the roguelike's
+  `scripts/backdrops/`.
+- **Safety falls by a third of the threat near it, not all of it** (D5). Three dungeons
+  near a settlement can have a threat of 30 between them, and safety only runs to 10:
+  falling by the whole threat, every settlement was at 0 from the second day. A day's
+  change is `1 - floor(threat / 3)`.
+- **Stores rise by 1 a day for each safe settlement within 2 days' travel, at most 2,**
+  not for each road, since a road isn't kept as a link between two places. They also
+  fall by 1 a day, what the settlement eats, and never below 1: without that, stores
+  only ever rose.
+- **The news reaches settlements within a day's travel, as D10 says; trade within two.**
+  Both lists are worked out once, when the summaries are made.
+- **A dungeon whose amulet is out quietens:** its threat falls by 1 a day, where D5 only
+  stops it growing.
+- **Every monster slain on a dungeon's floors counts,** toward its threat and the
+  clearing jobs, not only the player's kills: a death doesn't say who caused it. The
+  game counts them through a new hook, `creatures.on_die`.
+- **A job done closes its trouble;** it never falls back by half (D6). A clearing job
+  done also takes 2 off its dungeon's threat.
+- **A lost villager who dies in a dungeon is lost for good:** their job closes, and the
+  news says so.
+- **The guildmaster pays on being talked to,** as well as by the window's button.
+- **Not done: a rescued lost adventurer staying in the settlement, to be hired** (D9).
+  Villagers wander the street rather than walking between their house and it, and say
+  the settlement's latest news.
+- **Measured, in an optimised build with Sonde on an Apple M2 Max,** less a bare
+  `lua.run` call's 100 ms (the scripts have no clock): 30 days of the world's step about
+  1 ms, and 20 settlements' cells made about 14 ms. Their people and shop weren't
+  measured apart.
+- **An old world gets its settlements when it is opened:** its camps become
+  settlements, named, and its index gets their summaries. Checked on a world made
+  before this change.
 
 ## References
 

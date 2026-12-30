@@ -5,6 +5,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+
 #include <string>
 
 namespace {
@@ -33,6 +35,19 @@ double light_near(Game &game, int dx, int dy)
                        "world.light_at(math.floor(me.x) + "
                        + std::to_string(dx) + ", math.floor(me.y) + " + std::to_string(dy)
                        + ").luminance end)()");
+}
+
+/// The brightest the light is at the cell `dx`, `dy` from the player's middle over a
+/// second: a torch flickers by its light's id and the tick (design 0021, D5), so one
+/// reading depends on how many lights were made before it.
+double brightest_near(Game &game, int dx, int dy)
+{
+    double best = 0;
+    for (int tick = 0; tick < 60; ++tick) {
+        best = std::max(best, light_near(game, dx, dy));
+        game.run(1);
+    }
+    return best;
 }
 
 } // namespace
@@ -74,7 +89,7 @@ TEST_CASE("a carried torch lights the player's way, and a thrown one where it la
     game.lua("game.pack[5] = { class = 'torch', kind = 'torch', labelled = true }");
     game.run(2);
     CHECK(game.lua("game.held_light ~= nil") == "true");
-    CHECK(light_near(game, 0, -2) > 0.5);
+    CHECK(brightest_near(game, 0, -2) > 0.5);
     CHECK(game.lua("require('items').name(game, game.pack[5])") == "a torch");
     // Thrown: the player's light goes, and the torch's own lights where it is.
     key(game, "5");
