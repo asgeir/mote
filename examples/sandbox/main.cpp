@@ -5,13 +5,14 @@
 // show one thing the engine does; its script in showcase/ builds them.
 //
 //     mote-sandbox [--scene basin|showcase] [--paused] [--frames N] [--seed S]
-//                  [--scripts DIR]
+//                  [--scripts DIR] [--saves DIR]
 //
 //     --scene S    the empty basin (by default), or the showcase
 //     --paused     start paused, to step the ticks through Sonde
 //     --frames N   quit after N frames, for a scripted run
 //     --seed S     the world's seed (1 by default)
 //     --scripts D  run the scripts in D, not the scene's own
+//     --saves D    keep the saves and settings in D, not the user's own folder
 //
 // Left button paints the chosen material, drops a box or a ball of it, or pushes the body
 // under the pointer up, by the chosen tool; right button carves.
@@ -61,7 +62,7 @@ struct Options
 /// What an option that takes a value is missing, when it comes last.
 std::string_view needs(std::string_view option)
 {
-    if (option == "--scripts")
+    if (option == "--scripts" || option == "--saves")
         return " needs a folder";
     if (option == "--scene")
         return " needs basin or showcase";
@@ -88,7 +89,7 @@ Options parse(int argc, char *const *argv)
             continue;
         }
         if (option != "--frames" && option != "--seed" && option != "--scripts"
-            && option != "--scene")
+            && option != "--scene" && option != "--saves")
             usage("unknown argument \"" + std::string(option) + "\"");
         if (i + 1 == argc)
             usage(std::string(option) + std::string(needs(option)));
@@ -99,6 +100,8 @@ Options parse(int argc, char *const *argv)
             config.frame_limit = number(option, value, false);
         } else if (option == "--seed") {
             config.seed = number(option, value, true);
+        } else if (option == "--saves") {
+            config.saves = value;
         } else {
             scripts = value;
         }

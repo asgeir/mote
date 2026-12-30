@@ -9,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
 #include <functional>
 #include <string>
 
@@ -27,8 +28,11 @@ struct Player
 class Game
 {
 public:
-    Game() : m_simulation(roguelike::materials(), 10, 6, 1, MOTE_ROGUELIKE_SCRIPTS)
+    /// With no folder for saves, each game starts a new run (design 0046, D11).
+    explicit Game(const std::filesystem::path &saves = { })
+        : m_simulation(roguelike::materials(), 10, 6, 1, MOTE_ROGUELIKE_SCRIPTS)
     {
+        m_simulation.set_saves_folder(saves);
         REQUIRE(m_simulation.start());
     }
 

@@ -323,15 +323,14 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
 
 // ---- The API ----
 
-void World::define_figure(std::string_view name, FigureDef def)
+std::shared_ptr<const Figure> World::Impl::compile_figure(std::string_view name,
+                                                          FigureDef def) const
 {
-    if (name.empty())
-        throw std::invalid_argument("mote::World::define_figure: a figure needs a name");
     if (def.width < 1 || def.height < 1 || def.width > max_figure_size
         || def.height > max_figure_size) {
         refuse(name, "must be from 1 to " + std::to_string(max_figure_size) + " cells each way");
     }
-    check_frames(name, def, d->compiled);
+    check_frames(name, def, compiled);
     auto figure = std::make_shared<Figure>();
     figure->animations = compile_animations(name, def);
     figure->def = std::move(def);
@@ -345,7 +344,14 @@ void World::define_figure(std::string_view name, FigureDef def)
         next = found >= 0 ? found : next;
         figure->chosen[k] = next;
     }
-    d->figures.insert_or_assign(std::string(name), std::move(figure));
+    return figure;
+}
+
+void World::define_figure(std::string_view name, FigureDef def)
+{
+    if (name.empty())
+        throw std::invalid_argument("mote::World::define_figure: a figure needs a name");
+    d->figures.insert_or_assign(std::string(name), d->compile_figure(name, std::move(def)));
 }
 
 const FigureDef *World::figure_def(std::string_view name) const

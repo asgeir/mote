@@ -7,6 +7,24 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Saving to disk ([design 0046](docs/design/0046-saving-to-disk.md)): a save holds
+  what a reload keeps, the world with its tick and seed, the worlds the scripts saved,
+  and `keep`, and reading one is a reload from disk. The global `saves` writes
+  (`saves.write(name, info)`), reads (`saves.read(name)`, carried out once the hook
+  returns), lists, newest first, and removes them. A read calls the new hook
+  `on_load(name)`, or `on_reload()`. Materials are matched by name, so a game may add or
+  reorder materials and still read its saves; a save of another format, a missing
+  material or a damaged section is refused, and the game goes on as it was. A save is
+  written to a temporary file, synced and renamed, so a crash never leaves half of one.
+  Saves are `NAME.save` in SDL's folder for the game, or `RunConfig::saves`. In C++,
+  `Simulation::write_save` and `read_save`.
+- Settings: the global `settings`, plain data the game fills, is read from
+  `settings.lua` before `main.lua` and written after the new hook `on_quit()`, which
+  runs before the window closes.
+- Sonde: a `saves` object, with the folder, a row for each save, and methods `write`,
+  `read` and `remove`.
+- The roguelike saves its run when it quits and goes on with it when it starts; a death
+  or a win removes the save. It and the sandbox take `--saves DIR`.
 - Input as actions ([design 0045](docs/design/0045-input-as-actions.md)): the global
   `input` names what the player can do. `input.define({ walk = { axis = true, bind =
   { "key:A-", "key:D", "pad:left_x" } }, jump = { bind = { "key:Space", "pad:south" }

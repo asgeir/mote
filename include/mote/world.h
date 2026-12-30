@@ -343,6 +343,7 @@ public:
 
     private:
         friend class World;
+        friend struct WorldAccess; // written to and read from a file (design 0046)
         struct Data;
         std::shared_ptr<const Data> d;
     };

@@ -42,6 +42,8 @@ on the loop's thread:
 | `on_effect(e)` | For each thing an effect did in the last tick that the scripts hear of, after `on_trigger` and before `on_tick` (design 0040). `e.type` is `"hit"`, `"signal"` or `"end"`; `e.effect` is the effect's id, `e.name` its name, and `e.x` and `e.y` where. A hit has `e.body`, the body it hit or 0, and `e.material`, the material's name; a signal has `e.signal`, its name |
 | `on_ui()` | Each frame, while Dear ImGui draws, before the game's `on_ui`: the only place the `ui` table works. Not called without a window |
 | `on_reload()` | After a reload, in place of `on_start` |
+| `on_load(name)` | After a save is read, in place of `on_start`, with the save's name; `on_reload()` if there is none (design 0046) |
+| `on_quit()` | Once, before the window closes, when the player closes it or the run reaches its last frame. The settings are written after it (design 0046) |
 
 The engine looks each hook up by name every time it calls it. After a reload, the new
 functions run.
@@ -932,7 +934,7 @@ three runs out of three.
 F5, the "Reload scripts" button in the engine's panel, or Sonde's `lua.reload` reloads
 the scripts:
 - A reload builds a new Lua state and runs `main.lua` in it, then calls `on_reload()`,
-  or `on_start()` if there is none.
+  or `on_start()` if there is none. Reading a save is a reload too ([below](#saving-to-disk)).
 - The world is untouched. Whatever the scripts kept in their own variables starts
   afresh, except the table `keep` (below).
 - If the new scripts fail to load, the old ones keep running, and the error is
@@ -976,6 +978,101 @@ is the same after a load, so those tables still match.
 A saved world is about 8 bytes a cell: 2 MB for the roguelike's 640 × 384 cells. It
 stands still while it is saved. Box2D's bodies are made again at a load, so a body at
 rest may settle by a fraction of a cell.
+
+## Saving to disk
+
+A save is a file that holds what a reload keeps (design 0046): the world as it is, with
+its tick and seed; each world the scripts saved by name; and `keep`. Nothing else of the
+Lua state is in it, so a game that keeps its state in `keep` saves it all. Reading a save
+is a reload from disk.
+
+| Call | What it does |
+|---|---|
+| `saves.write(name, info)` | Writes the save now; `true`, or `nil` and a message. `info` is a small table of plain data, which `saves.list` shows |
+| `saves.read(name)` | Reads the save once the hook that asked returns, before the next tick; `true` if it exists, or `nil` and a message |
+| `saves.list()` | Each save's `name`, `time` (seconds since 1970) and `info`, newest first |
+| `saves.remove(name)` | Removes the save; `false` if there was none |
+| `saves.write_settings()` | Writes `settings` now |
+
+A name is letters, digits, spaces, `-` and `_`, at most 64 of them. The save is the
+file `NAME.save` in the game's folder for saves:
+- by default, the user's own folder for the game, which SDL names: on macOS,
+  `~/Library/Application Support/<game>/`, and on Linux, `~/.local/share/Mote/<game>/`
+  (or under `$XDG_DATA_HOME`), where `<game>` is the run's name, as `mote-roguelike`;
+- or the run's own, as `--saves DIR` gives it to the roguelike and the sandbox.
+
+A read is a reload from the save: a new Lua state, with the save's `keep`, runs
+`main.lua`, then `on_load(name)`. Set up there what isn't in the world or in `keep`, such
+as what the camera follows. Without `on_load`, `on_reload()` runs; `on_start()` never
+does, since it would build the game again over the save's. `math.random` is seeded
+from the world's seed and the save's tick, so a save read twice draws the same numbers.
+
+A read checks the whole file before anything changes. A save that can't be read is
+reported, as a reload's error is, and the game goes on as it was:
+- one of another format: `a save of format 2, by Mote 0.1.0; this is Mote 0.1.0, which
+  reads format 1`;
+- one with a material the game hasn't: `the save has the material "sand", which this
+  game hasn't`. Materials are matched by name, so a game may add materials, or reorder
+  them, and still read its saves;
+- one of a world of another size: `the save's world is 128 by 128 cells, this game's 192
+  by 128`;
+- a damaged one: `section WRLD is damaged: its CRC doesn't match`.
+
+A game that changes what it keeps in `keep` reads its old saves itself: put a version
+number in `keep`, and bring older data up to date in `on_load`.
+
+To go on from the last save when the game starts, read it in `on_start`. Build a new
+game first: if the save can't be read, the game has one to play. The roguelike does
+this with its one save, `run`:
+
+```lua
+function on_start()
+    new_run()
+    saves.read("run") -- read in place of the new run, once on_start returns
+end
+
+function on_quit()
+    if game.health > 0 and not game.won then
+        saves.write("run", { run = game.run, depth = game.depth, health = game.health })
+    end
+end
+```
+
+A save is written to `NAME.save.tmp`, synced, and renamed over the old one, so a crash
+leaves the old save or the new one, never part of one. A failed write leaves the old
+save as it was. The roguelike's save is about 4 MB, and it is written on the loop's
+thread: in the release build a 3 MB save takes about 16 ms to write and 12 ms to read
+(measured on an Apple M2 Max).
+
+### Settings
+
+The global table `settings` is for what the player chooses: the volume, the keys. It
+holds plain data, as `keep` does. The engine puts nothing in it.
+- It is read from `settings.lua` in the folder for saves, before `main.lua` runs.
+- A reload keeps it, as it keeps `keep`. A save doesn't hold it.
+- It is written after `on_quit`, and by `saves.write_settings()`.
+
+`settings.lua` is a table in Lua's own syntax, which a player may edit:
+
+```lua
+-- The game's settings (design 0046, D8): plain data, read when the game starts.
+return {
+    keys = {
+        [1] = true,
+        jump = "Space",
+        list = {
+            [1] = "a",
+            [2] = "b\n",
+        },
+    },
+    quits = 1,
+    volume = 0.5,
+}
+```
+
+It is read as data only: in a Lua state of its own, with no libraries and a limit on
+what it may run. A file that calls a function, or runs on, is reported, and the game
+starts with no settings. Text can't hold a cycle, so `settings` mustn't have one.
 
 ## Errors
 

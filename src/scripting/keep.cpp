@@ -120,7 +120,7 @@ struct Memo
 /// deep table can't overflow C's stack.
 // One piece, so it reads as one walk: a frame a table, the keys of each in turn.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
-bool copy_table(lua_State *from, lua_State *to, Memo &memo, std::string &error)
+bool copy_table(lua_State *from, lua_State *to, Memo &memo, const char *name, std::string &error)
 {
     std::vector<Frame> frames;
     const auto begin = [&](std::string path) {
@@ -131,7 +131,7 @@ bool copy_table(lua_State *from, lua_State *to, Memo &memo, std::string &error)
         frames.push_back({ lua_gettop(from), lua_gettop(to), std::move(path) });
         lua_pushnil(from);
     };
-    begin("keep");
+    begin(name);
     while (!frames.empty()) {
         const Frame frame = frames.back();
         if (lua_next(from, frame.from) == 0) {
@@ -161,8 +161,8 @@ bool copy_table(lua_State *from, lua_State *to, Memo &memo, std::string &error)
         std::string path = path_to(from, frame.path);
         lua_pop(from, 1);
         if (value_type != LUA_TTABLE) {
-            error = path + " is a " + lua_typename(from, value_type)
-                    + ": keep holds only nil, booleans, numbers, strings and tables";
+            error = path + " is a " + lua_typename(from, value_type) + ": " + name
+                    + " holds only nil, booleans, numbers, strings and tables";
             return false;
         }
         // A table copied already: the same copy.
@@ -191,31 +191,36 @@ bool copy_table(lua_State *from, lua_State *to, Memo &memo, std::string &error)
 
 bool copy_keep(lua_State *from, lua_State *to, std::string &error)
 {
+    return copy_plain_global(from, to, "keep", error);
+}
+
+bool copy_plain_global(lua_State *from, lua_State *to, const char *name, std::string &error)
+{
     if (from == nullptr) {
         lua_newtable(to);
-        lua_setglobal(to, "keep");
+        lua_setglobal(to, name);
         return true;
     }
     const int from_top = lua_gettop(from);
     const int to_top = lua_gettop(to);
-    lua_getglobal(from, "keep");
+    lua_getglobal(from, name);
     if (lua_isnil(from, -1)) {
         lua_settop(from, from_top);
         lua_newtable(to);
-        lua_setglobal(to, "keep");
+        lua_setglobal(to, name);
         return true;
     }
     if (!lua_istable(from, -1)) {
-        error = std::string("keep is a ") + luaL_typename(from, -1) + ", not a table";
+        error = std::string(name) + " is a " + luaL_typename(from, -1) + ", not a table";
         lua_settop(from, from_top);
         return false;
     }
     lua_newtable(to);
     Memo memo;
     memo.copies = lua_gettop(to);
-    const bool ok = copy_table(from, to, memo, error);
+    const bool ok = copy_table(from, to, memo, name, error);
     if (ok)
-        lua_setglobal(to, "keep");
+        lua_setglobal(to, name);
     lua_settop(from, from_top);
     lua_settop(to, to_top);
     return ok;

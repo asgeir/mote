@@ -3,6 +3,7 @@
 #include "loop/point_to_cell.h"
 #include "render/renderer.h"
 #include "scripting/scripts.h"
+#include "scripting/plain.h"
 #include "render/window.h"
 
 #include <mote/camera.h>
@@ -17,6 +18,9 @@
 #  include <SDL3/SDL.h>
 
 #  include <algorithm>
+#  include <chrono>
+#  include <ctime>
+#  include <filesystem>
 #  include <array>
 
 #  include <cmath>
@@ -725,6 +729,66 @@ Sonde::PortObject input_object(Input &input)
     return object;
 }
 
+/// The saves on disk (design 0046, D10): the folder, a row for each save, newest first,
+/// and methods to write, read and remove one. A read is carried out as the scripts' is,
+/// once this frame's hooks have run.
+Sonde::PortObject saves_object(Scripts &scripts)
+{
+    Sonde::PortObject object{ "mote::Saves", "saves", [&scripts] {
+                                 return Sonde::Values{
+                                     { "folder", scripts.saves_folder().string() },
+                                     { "saves",
+                                       static_cast<std::int64_t>(scripts.list_saves().size()) },
+                                 };
+                             } };
+    object.rows = [&scripts](int first, int n) -> std::optional<Sonde::PortRows> {
+        const std::vector<Scripts::Listing> saves = scripts.list_saves();
+        Sonde::PortRows rows{ static_cast<int>(saves.size()), { "name", "time", "bytes", "info" } };
+        for (int i = first; i < first + n && i < static_cast<int>(saves.size()); ++i) {
+            const Scripts::Listing &s = saves[static_cast<std::size_t>(i)];
+            std::array<char, 32> time{ };
+            const auto t = static_cast<std::time_t>(s.time);
+            std::tm local{ };
+            localtime_r(&t, &local);
+            (void)std::strftime(time.data(), time.size(), "%Y-%m-%d %H:%M:%S", &local);
+            rows.rows.push_back(
+                    { { s.name, time.data(), std::to_string(s.bytes), describe_plain(s.info) } });
+        }
+        return rows;
+    };
+    using Args = const Sonde::Values &;
+    object.methods = {
+        { "write",
+          { "name" },
+          [&scripts](Args a) {
+              const std::filesystem::path file = scripts.save_path(string_argument(a, "name"));
+              const auto start = std::chrono::steady_clock::now();
+              scripts.write_save(file, { });
+              const std::chrono::duration<double, std::milli> took =
+                      std::chrono::steady_clock::now() - start;
+              // One value only: a method can't return a record (docs/rough-edges.md).
+              std::array<char, 64> text{ };
+              (void)std::snprintf(text.data(), text.size(), "%ju bytes in %.1f ms",
+                                  static_cast<std::uintmax_t>(std::filesystem::file_size(file)),
+                                  took.count());
+              return Sonde::Value(std::string(text.data()));
+          } },
+        { "read",
+          { "name" },
+          [&scripts](Args a) {
+              scripts.ask_read(string_argument(a, "name"));
+              return Sonde::Value(true);
+          } },
+        { "remove",
+          { "name" },
+          [&scripts](Args a) {
+              return Sonde::Value(
+                      std::filesystem::remove(scripts.save_path(string_argument(a, "name"))));
+          } },
+    };
+    return object;
+}
+
 /// The scripts (design 0006, D10 and D11): their state, and methods to reload them and
 /// to run Lua in them.
 Sonde::PortObject lua(Scripts &scripts)
@@ -1313,6 +1377,7 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(triggers(world));
     d->port.addObject(effects(world, scripts));
     d->port.addObject(lua(scripts));
+    d->port.addObject(saves_object(scripts));
     d->port.addObject(light_object(world));
     d->port.addObject(sight_object(world));
 }

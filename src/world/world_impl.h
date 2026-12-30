@@ -741,6 +741,10 @@ struct World::Impl
     /// The character's figure, or null for none. Throws std::invalid_argument for one that
     /// isn't defined, or whose width and the capsule's aren't both odd or both even.
     std::shared_ptr<const detail::Figure> figure_of(const CharacterDef &def) const;
+    /// `def` checked and compiled as the figure `name` (design 0043), without defining it:
+    /// for define_figure, and for a character read from a save (design 0046).
+    std::shared_ptr<const detail::Figure> compile_figure(std::string_view name,
+                                                         FigureDef def) const;
     /// A character's animation with `figure`'s frames as its cells, in a box of `box_width`
     /// by `box_height` whose top left corner is at (x0, y0) in the world.
     detail::Animated animated(std::shared_ptr<const detail::Figure> figure, int box_width,

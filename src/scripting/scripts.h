@@ -4,11 +4,17 @@
 
 #include <mote/simulation.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
+
+struct lua_State;
 
 namespace mote {
 
@@ -89,10 +95,60 @@ public:
     /// The worlds the scripts saved, by name (design 0016, D2); a reload keeps them.
     const SavedWorlds &saves() const noexcept { return m_saves; }
 
+    // ---- Saves on disk (design 0046) ----
+
+    /// Where the saves and settings.lua are (D3), set before start(); empty for none.
+    void set_saves_folder(std::filesystem::path folder);
+    const std::filesystem::path &saves_folder() const noexcept { return m_saves_folder; }
+    /// A save in the folder: its name, when it was written (seconds since 1970), its size,
+    /// and its info, as write_plain's bytes.
+    struct Listing
+    {
+        std::string name;
+        std::int64_t time = 0;
+        std::uintmax_t bytes = 0;
+        std::vector<std::byte> info;
+    };
+    /// The folder's saves, newest first; one that can't be read is left out.
+    std::vector<Listing> list_saves() const;
+    /// The save `name` in the folder. Throws std::invalid_argument for a name a save
+    /// can't have, or no folder.
+    std::filesystem::path save_path(std::string_view name) const;
+    /// Writes a save of the game as it is to `file`, with `info`, and keep from `L`, or
+    /// from the running state if null (D1, D6). Throws std::runtime_error.
+    void write_save(const std::filesystem::path &file, std::span<const std::byte> info,
+                    lua_State *L = nullptr);
+    /// Reads `file` now, as a reload (D2), and calls on_load(`name`). False, with the
+    /// error reported and given back, and the game as it was, if it can't.
+    bool read_save(const std::filesystem::path &file, const std::string &name,
+                   std::string *error = nullptr);
+    /// Asks for the save `name` to be read once the hook running returns (D2). Throws
+    /// std::runtime_error if there is no such save.
+    void ask_read(std::string_view name);
+    /// Reads the save asked for, if one was.
+    void carry_out_read();
+    /// on_quit(), then the settings written (D8, D9).
+    void quit();
+    /// `settings` to settings.lua in the folder. Throws std::runtime_error.
+    void write_settings();
+
 private:
     struct State;
     /// A new state, with `old`'s keep table (design 0010), or an empty one without it.
-    std::unique_ptr<State> make_state(const State *old, std::string &error);
+    /// What a new state starts with besides `old`'s: keep and settings as bytes, and the
+    /// seed of math.random.
+    struct Fresh
+    {
+        std::span<const std::byte> keep;
+        std::span<const std::byte> settings;
+        bool has_keep = false;
+        bool has_settings = false;
+        std::uint64_t seed = 0;
+    };
+    std::unique_ptr<State> make_state(const State *old, const Fresh &fresh, std::string &error);
+    Fresh fresh() const;
+    /// settings.lua as bytes, or none; its errors are reported.
+    void read_settings(std::vector<std::byte> &out);
     void report(const std::string &where, const std::string &error);
 
     World &m_world;
@@ -100,6 +156,8 @@ private:
     Sound &m_sound;
     Input &m_input;
     SavedWorlds m_saves;
+    std::filesystem::path m_saves_folder;
+    std::optional<std::string> m_asked; ///< A save to read once the hook returns.
     std::filesystem::path m_folder;
     std::unique_ptr<State> m_state;
     Status m_status;

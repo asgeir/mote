@@ -12,6 +12,13 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-29: Sonde: a method returns one value, not a record.** The `saves` object's
+  `write(name)` (design 0046) would say how big the save was and how long it took. A
+  `Sonde::Value` holds nothing, a bool, an integer, a double or a string, and a method's
+  callback returns one, so it returns the text "3956947 bytes in 230.0 ms":
+  `sonde --app roguelike call object_invoke '{"object":"saves","method":"write","args":{"name":"probe"}}'`.
+  An agent that wants the numbers has to parse them out. A fix: let a `Value` hold
+  `Values`, a map, and return it as a JSON object.
 - **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
   actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and
   triggers as well as keys. Sonde's `InputEvent` has the kinds Move, Press, Release,

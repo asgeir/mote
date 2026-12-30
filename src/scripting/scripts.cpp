@@ -3,11 +3,17 @@
 #include "scripting/keep.h"
 #include "scripting/lua_camera.h"
 #include "scripting/lua_input.h"
+#include "scripting/lua_saves.h"
 #include "scripting/lua_sound.h"
 
 #include <mote/sound.h>
 #include "scripting/lua_light.h"
 #include "scripting/lua_world.h"
+#include "scripting/plain.h"
+#include "scripting/save_file.h"
+
+#include "base/bytes.h"
+#include "world/world_access.h"
 
 #include <mote/effects.h>
 #include <mote/game.h>
@@ -20,7 +26,11 @@
 #  include <sonde/log.h>
 #endif
 
+#include <sys/stat.h>
+
 #include <algorithm>
+#include <optional>
+#include <span>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -347,6 +357,36 @@ bool has_global_function(lua_State *L, const char *name)
     return is;
 }
 
+/// Sets the global `name` to the plain data in `bytes`, which must be a table or nil.
+bool set_plain_global(lua_State *L, const char *name, std::span<const std::byte> bytes,
+                      std::string &error)
+{
+    detail::ByteReader in(bytes);
+    if (!read_plain(L, in, error))
+        return false;
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+    } else if (!lua_istable(L, -1)) {
+        error = std::string(name) + " is a " + luaL_typename(L, -1) + ", not a table";
+        lua_pop(L, 1);
+        return false;
+    }
+    lua_setglobal(L, name);
+    return true;
+}
+
+/// The seed of math.random after a read (design 0046, D7): the world's seed and the
+/// save's tick, mixed, so that a save read twice draws the same numbers.
+std::uint64_t seed_after_read(std::uint64_t seed, std::uint64_t tick) noexcept
+{
+    std::uint64_t x = seed ^ (tick * 0x9e3779b97f4a7c15ULL);
+    x ^= x >> 31U;
+    x *= 0xbf58476d1ce4e5b9ULL;
+    x ^= x >> 29U;
+    return x;
+}
+
 } // namespace
 
 struct Scripts::State
@@ -382,7 +422,17 @@ const Scripts::Status &Scripts::status() const noexcept
     return m_status;
 }
 
-std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::string &error)
+Scripts::Fresh Scripts::fresh() const
+{
+    return Fresh{ .keep = { },
+                  .settings = { },
+                  .has_keep = false,
+                  .has_settings = false,
+                  .seed = m_world.seed() };
+}
+
+std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, const Fresh &fresh,
+                                                    std::string &error)
 {
     auto state = std::make_unique<State>();
     sol::state &lua = state->lua;
@@ -398,9 +448,27 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
     bind_sound(sol::state_view(L), m_sound, m_folder);
     bind_input(sol::state_view(L), m_input);
     bind_light(sol::state_view(L), m_world);
-    // What the old state kept, before main.lua runs (design 0010, D3).
-    if (!copy_keep(old != nullptr ? old->lua.lua_state() : nullptr, L, error)) {
+    bind_saves(sol::state_view(L), *this);
+    // What the old state kept, before main.lua runs (design 0010, D3), or a save's
+    // (design 0046, D2).
+    lua_State *from = old != nullptr ? old->lua.lua_state() : nullptr;
+    if (fresh.has_keep) {
+        if (!set_plain_global(L, "keep", fresh.keep, error)) {
+            error = "reading the save's keep: " + error;
+            return nullptr;
+        }
+    } else if (!copy_keep(from, L, error)) {
         error = "copying keep: " + error;
+        return nullptr;
+    }
+    // The settings, from the last state, or settings.lua at the start (design 0046, D8).
+    if (from == nullptr && fresh.has_settings) {
+        if (!set_plain_global(L, "settings", fresh.settings, error)) {
+            error = "reading settings.lua: " + error;
+            return nullptr;
+        }
+    } else if (!copy_plain_global(from, L, "settings", error)) {
+        error = "copying settings: " + error;
         return nullptr;
     }
 
@@ -420,7 +488,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, std::strin
         return nullptr;
     }
     // LuaJIT seeds from a double: the seed's low 53 bits, which it holds exactly.
-    lua_pushnumber(L, static_cast<double>(m_world.seed() & ((std::uint64_t{ 1 } << 53) - 1)));
+    lua_pushnumber(L, static_cast<double>(fresh.seed & ((std::uint64_t{ 1 } << 53) - 1)));
     lua_pushcfunction(L, lua_log);
     if (!protected_call(L, 2, 0, error))
         return nullptr;
@@ -451,7 +519,12 @@ bool Scripts::start()
     if (!enabled())
         return false;
     std::string error;
-    m_state = make_state(nullptr, error);
+    Fresh first = fresh();
+    std::vector<std::byte> settings;
+    read_settings(settings);
+    first.settings = settings;
+    first.has_settings = !settings.empty();
+    m_state = make_state(nullptr, first, error);
     if (!m_state) {
         report("loading main.lua", error);
         m_status.loaded = false;
@@ -469,7 +542,7 @@ bool Scripts::reload(std::string *error_out)
 {
     std::string error;
     std::string where = "reloading the scripts";
-    std::unique_ptr<State> state = enabled() ? make_state(m_state.get(), error) : nullptr;
+    std::unique_ptr<State> state = enabled() ? make_state(m_state.get(), fresh(), error) : nullptr;
     if (!enabled())
         error = "the game has no scripts' folder";
     if (state) {
@@ -723,6 +796,232 @@ Scripts::Result Scripts::run(std::string_view code)
     }
     lua_settop(L, top);
     return result;
+}
+
+} // namespace mote
+
+namespace mote {
+
+// ---- Saves on disk (design 0046) ----
+
+void Scripts::set_saves_folder(std::filesystem::path folder)
+{
+    m_saves_folder = std::move(folder);
+}
+
+std::filesystem::path Scripts::save_path(std::string_view name) const
+{
+    if (m_saves_folder.empty())
+        throw std::invalid_argument("the game has no folder for saves");
+    if (!save_name(name)) {
+        throw std::invalid_argument("\"" + std::string(name)
+                                    + "\" can't name a save: letters, digits, spaces, - and _");
+    }
+    return m_saves_folder / (std::string(name) + ".save");
+}
+
+std::vector<Scripts::Listing> Scripts::list_saves() const
+{
+    std::vector<Listing> out;
+    std::error_code error;
+    if (m_saves_folder.empty() || !std::filesystem::is_directory(m_saves_folder, error))
+        return out;
+    for (const auto &entry : std::filesystem::directory_iterator(m_saves_folder, error)) {
+        const std::filesystem::path &file = entry.path();
+        const std::string name = file.stem().string();
+        if (file.extension() != ".save" || !save_name(name))
+            continue;
+        struct stat about{ };
+        if (::stat(file.c_str(), &about) != 0)
+            continue;
+        try {
+            out.push_back(Listing{ .name = name,
+                                   .time = static_cast<std::int64_t>(about.st_mtime),
+                                   .bytes = static_cast<std::uintmax_t>(about.st_size),
+                                   .info = read_save_info(file) });
+        } catch (const std::runtime_error &) {
+            continue; // not one this Mote can read: not listed
+        }
+    }
+    std::ranges::sort(out, [](const Listing &a, const Listing &b) {
+        return a.time != b.time ? a.time > b.time : a.name < b.name;
+    });
+    return out;
+}
+
+void Scripts::write_save(const std::filesystem::path &file, std::span<const std::byte> info,
+                         lua_State *L)
+{
+    if (L == nullptr && m_state)
+        L = m_state->lua.lua_state();
+    SaveData save;
+    save.info.assign(info.begin(), info.end());
+    if (save.info.empty())
+        save.info.push_back(std::byte{ 0 }); // nil
+    detail::ByteWriter keep;
+    if (L != nullptr) {
+        std::string error;
+        lua_getglobal(L, "keep");
+        const bool ok = write_plain(L, -1, "keep", keep, error);
+        lua_pop(L, 1);
+        if (!ok)
+            throw std::runtime_error(error);
+    } else {
+        keep.put(std::uint8_t{ 0 }); // no scripts: no keep
+    }
+    save.keep = std::move(keep.bytes());
+    save.seed = m_world.seed();
+    save.tick = m_world.tick();
+    save.world = m_world.save();
+    save.worlds = m_saves;
+    const std::vector<std::byte> bytes = encode_save(save, m_world.materials());
+    if (!file.parent_path().empty())
+        std::filesystem::create_directories(file.parent_path());
+    write_atomically(file, bytes);
+}
+
+bool Scripts::read_save(const std::filesystem::path &file, const std::string &name,
+                        std::string *error_out)
+{
+    std::string error;
+    const std::string where = "reading the save " + file.filename().string();
+    const auto fail = [&] {
+        report(where, error);
+        if (error_out != nullptr)
+            *error_out = where + ": " + error;
+        return false;
+    };
+    SaveData save;
+    try {
+        save = decode_save(read_whole(file), m_world);
+    } catch (const std::runtime_error &e) {
+        error = e.what();
+        return fail();
+    }
+    if (!m_state) { // no scripts: the world alone
+        m_world.load(save.world);
+        WorldAccess::set_clock(m_world, save.seed, save.tick);
+        m_saves = std::move(save.worlds);
+        return true;
+    }
+    // What there is now, put back if the scripts fail with the save's.
+    const World::Saved old_world = m_world.save();
+    const std::uint64_t old_seed = m_world.seed();
+    const std::uint64_t old_tick = m_world.tick();
+    SavedWorlds old_saves = m_saves;
+    m_world.load(save.world);
+    WorldAccess::set_clock(m_world, save.seed, save.tick);
+    m_saves = std::move(save.worlds);
+
+    Fresh from_save = fresh();
+    from_save.keep = save.keep;
+    from_save.has_keep = true;
+    from_save.seed = seed_after_read(save.seed, save.tick);
+    std::unique_ptr<State> state = make_state(m_state.get(), from_save, error);
+    std::string hook = "loading main.lua";
+    if (state) {
+        lua_State *L = state->lua.lua_state();
+        // on_load, or on_reload without it; never on_start, which would build the game
+        // again over the save's.
+        hook = has_global_function(L, "on_load") ? "on_load" : "on_reload";
+        const auto push_name = [&name](lua_State *to) {
+            lua_pushstring(to, name.c_str()); // a save's name has no NUL in it
+            return 1;
+        };
+        const bool ok = hook == "on_load" ? call_hook(L, "on_load", push_name, error)
+                                          : call_hook(L, "on_reload", no_arguments, error);
+        if (ok) {
+            m_state = std::move(state);
+            m_status.loaded = true;
+            m_last_reported.clear();
+            return true;
+        }
+    }
+    m_world.load(old_world);
+    WorldAccess::set_clock(m_world, old_seed, old_tick);
+    m_saves = std::move(old_saves);
+    error = hook + ": " + error;
+    return fail();
+}
+
+void Scripts::ask_read(std::string_view name)
+{
+    const std::filesystem::path file = save_path(name);
+    std::error_code ignored;
+    if (!std::filesystem::is_regular_file(file, ignored))
+        throw std::runtime_error("no save \"" + std::string(name) + "\"");
+    m_asked = std::string(name);
+}
+
+void Scripts::carry_out_read()
+{
+    if (!m_asked)
+        return;
+    const std::string name = std::move(*m_asked);
+    m_asked.reset();
+    read_save(save_path(name), name);
+}
+
+void Scripts::quit()
+{
+    if (m_state) {
+        std::string error;
+        if (!call_hook(m_state->lua.lua_state(), "on_quit", no_arguments, error))
+            report("on_quit", error);
+    }
+    if (m_state && !m_saves_folder.empty()) {
+        try {
+            write_settings();
+        } catch (const std::runtime_error &e) {
+            report("writing settings.lua", e.what());
+        }
+    }
+}
+
+void Scripts::write_settings()
+{
+    if (!m_state)
+        throw std::runtime_error("the scripts aren't running");
+    if (m_saves_folder.empty())
+        throw std::runtime_error("the game has no folder for saves");
+    lua_State *L = m_state->lua.lua_state();
+    std::string text;
+    std::string error;
+    lua_getglobal(L, "settings");
+    const bool ok = plain_text(L, -1, "settings", false, text, error);
+    lua_pop(L, 1);
+    if (!ok)
+        throw std::runtime_error(error);
+    text = "-- The game's settings (design 0046, D8): plain data, read when the game starts.\n"
+           "return "
+            + text + "\n";
+    std::filesystem::create_directories(m_saves_folder);
+    write_atomically(m_saves_folder / "settings.lua",
+                     std::as_bytes(std::span(text.data(), text.size())));
+}
+
+void Scripts::read_settings(std::vector<std::byte> &out)
+{
+    out.clear();
+    if (m_saves_folder.empty())
+        return;
+    const std::filesystem::path file = m_saves_folder / "settings.lua";
+    std::error_code ignored;
+    if (!std::filesystem::is_regular_file(file, ignored))
+        return;
+    std::string error;
+    try {
+        const std::vector<std::byte> bytes = read_whole(file);
+        const std::string_view text(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+        detail::ByteWriter plain;
+        if (plain_from_text(text, "settings.lua", plain, error)) {
+            out = std::move(plain.bytes());
+            return;
+        }
+    } catch (const std::runtime_error &e) {
+        error = e.what();
+    }
+    report("reading settings.lua", error + "; the game starts with no settings");
 }
 
 } // namespace mote

@@ -20,6 +20,9 @@
 --      shopkeeper, or sell it what you put down in its shop (design 0018)
 --   M: show or hide the creatures' minds: each one's goal and plan (design 0017)
 --
+-- The run is saved when the game quits, and goes on from there when it starts (design
+-- 0046, D11); a death or a win removes the save.
+--
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
 
 local level = require("level")
@@ -182,7 +185,8 @@ local function stands_in(trigger)
     return false
 end
 
-function on_start()
+-- A new run: a new dungeon, from the first level.
+local function new_run()
     -- The effects, each a file in effects/ (designs 0040 and 0041): again at each
     -- reload, so a changed or saved file is used at once.
     world.load_effects()
@@ -196,6 +200,7 @@ function on_start()
     game.floors = {} -- by depth: what of each floor left lives in Lua
     game.started = world.tick()
     game.won = nil -- the ticks the run took, once won
+    game.over = nil -- once the run is lost or won, and its save removed
     level.build()
     world.set_ambient(daylight)
     light_floor(0)
@@ -213,6 +218,44 @@ function on_start()
     see_as_player()
     print("roguelike started: A and D to walk, Space to jump, F to swing, 1 to 9 to choose, "
         .. "G to pick up, E to use, Q to throw, Down at the stairs, Up at the way up")
+end
+
+-- The run is saved when the game quits, and goes on when it starts again (design 0046,
+-- D11). A new run is made first, so that a save that can't be read leaves one to play:
+-- the read is carried out once on_start returns, in its place.
+function on_start()
+    new_run()
+    if saves.read("run") then
+        print("roguelike: going on with the saved run")
+    end
+end
+
+-- The run read back: what isn't in the world or keep, set up again for its player.
+function on_load(name)
+    world.load_effects()
+    world.load_figures()
+    light_floor(game.depth)
+    watch_player()
+    see_as_player()
+    print("roguelike: run " .. game.run .. " read from \"" .. name .. "\", floor " .. game.depth
+        .. ", health " .. game.health)
+end
+
+-- A run lost or won has no save, so that a death is final: quitting can't undo it.
+local function end_run()
+    if not game.over then
+        game.over = true
+        saves.remove("run")
+    end
+end
+
+function on_quit()
+    if game.health > 0 and not game.won then
+        local ok, err = saves.write("run", { run = game.run, depth = game.depth, health = game.health })
+        print(ok and ("roguelike: run " .. game.run .. " saved") or ("roguelike: " .. err))
+    else
+        end_run()
+    end
 end
 
 function on_reload()
@@ -437,8 +480,11 @@ end
 local function act()
     if input.pressed("restart") and (not alive() or game.won) then
         world.clear()
-        on_start()
+        new_run()
         return false
+    end
+    if not alive() or game.won then
+        end_run()
     end
     if not alive() then
         return true

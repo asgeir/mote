@@ -8,6 +8,12 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Saving to disk: a game writes a save and reads it in a later run, as a reload from
+  disk: the world, the worlds the scripts saved, and `keep`. A `settings` table, read at
+  start and written at quit, keeps what the player chooses. The roguelike saves its run
+  when it quits and goes on with it when it starts ([design
+  0046](design/0046-saving-to-disk.md)). Done: "Implement design 0046: saving to disk"
+  (2026-12-29).
 - Input as actions: a game names its actions (walk, jump, swing) and binds keys, mouse
   buttons and a gamepad's buttons, sticks and triggers to them; scripts read them at
   the start of each tick, and the bindings change while the game runs. Saving them, and
@@ -140,10 +146,7 @@ changelog and the design documents keep it.
 
 ## Next
 
-- **Saving to disk:** a game writes a save and reads it in a later run, as a reload from
-  disk: the world, the worlds the scripts saved, and `keep`. A `settings` table, read
-  at start and written at quit, keeps the volume and the bindings if the game puts them
-  there ([design 0046](design/0046-saving-to-disk.md), accepted).
+Nothing yet: the next item is picked from Later.
 
 ## Later
 

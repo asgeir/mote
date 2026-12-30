@@ -61,6 +61,19 @@ public:
     /// Loads the scripts again (design 0006, D6), keeping the old ones if the new fail.
     /// False with the error in `error`, if given.
     bool reload(std::string *error = nullptr);
+    /// Where the saves and settings.lua are (design 0046, D3): set before start(). Empty,
+    /// the default, for none: the scripts' saves fail, and no settings are read.
+    void set_saves_folder(std::filesystem::path folder);
+    /// Writes a save of the game as it is to `file` (design 0046), with no info. Throws
+    /// std::runtime_error.
+    void write_save(const std::filesystem::path &file);
+    /// Reads the save `file` now (design 0046, D2), as a reload, calling on_load with the
+    /// file's name. False, the game as it was, and the error reported and given back, if
+    /// it can't.
+    bool read_save(const std::filesystem::path &file, std::string *error = nullptr);
+    /// The scripts' on_quit(), then their settings written (design 0046, D8 and D9).
+    void quit();
+
     /// One tick: the input taken (design 0045, D4), the world stepped, then the scripts'
     /// on_hit() for each of its hits() (design 0009, D3), then their on_tick().
     void step();
