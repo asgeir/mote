@@ -35,6 +35,9 @@ add_library(mote_engine STATIC
     scripting/lua_camera.cpp
     scripting/lua_light.cpp
     scripting/lua_input.cpp
+    scripting/lua_saves.cpp
+    scripting/plain.cpp
+    scripting/save_file.cpp
     scripting/lua_sound.cpp
     scripting/lua_world.cpp
     scripting/scripts.cpp
@@ -43,6 +46,7 @@ add_library(mote_engine STATIC
     world/materials.cpp
     world/medium.cpp
     world/saved.cpp
+    world/saved_file.cpp
     world/specks.cpp
     world/surface.cpp
     world/effects.cpp

@@ -4,17 +4,17 @@
   "apps": {
     "sandbox": {
       "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-sandbox"],
-      "run": ["build/dev/examples/sandbox/mote-sandbox"],
+      "run": ["build/dev/examples/sandbox/mote-sandbox", "--saves", "build/dev/saves/sandbox"],
       "local": "mote-sandbox-{instance}"
     },
     "showcase": {
       "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-sandbox"],
-      "run": ["build/dev/examples/sandbox/mote-sandbox", "--scene", "showcase", "--paused"],
+      "run": ["build/dev/examples/sandbox/mote-sandbox", "--scene", "showcase", "--paused", "--saves", "build/dev/saves/showcase"],
       "local": "mote-showcase-{instance}"
     },
     "roguelike": {
       "build": ["cmake", "--build", "--preset", "dev", "--target", "mote-roguelike"],
-      "run": ["build/dev/examples/roguelike/mote-roguelike"],
+      "run": ["build/dev/examples/roguelike/mote-roguelike", "--saves", "build/dev/saves/roguelike"],
       "local": "mote-roguelike-{instance}"
     }
   }

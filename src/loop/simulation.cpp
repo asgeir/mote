@@ -58,7 +58,29 @@ const World &Simulation::world() const noexcept
 
 bool Simulation::start()
 {
-    return d->scripts.start();
+    const bool started = d->scripts.start();
+    d->scripts.carry_out_read(); // one on_start asked for (design 0046, D2)
+    return started;
+}
+
+void Simulation::set_saves_folder(std::filesystem::path folder)
+{
+    d->scripts.set_saves_folder(std::move(folder));
+}
+
+void Simulation::write_save(const std::filesystem::path &file)
+{
+    d->scripts.write_save(file, { });
+}
+
+bool Simulation::read_save(const std::filesystem::path &file, std::string *error)
+{
+    return d->scripts.read_save(file, file.stem().string(), error);
+}
+
+void Simulation::quit()
+{
+    d->scripts.quit();
 }
 
 bool Simulation::reload(std::string *error)
@@ -68,6 +90,7 @@ bool Simulation::reload(std::string *error)
 
 void Simulation::step()
 {
+    d->scripts.carry_out_read(); // one a hook asked for since the last tick (design 0046)
     MOTE_MARK("tick.start", d->world.tick() + 1);
     d->input.take(); // design 0045, D4
     d->world.step(); // marks tick.grid_done, lift_done, box2d_done and stamp_done
@@ -97,11 +120,13 @@ void Simulation::step()
 void Simulation::event(const Event &event)
 {
     d->scripts.on_event(event);
+    d->scripts.carry_out_read();
 }
 
 void Simulation::ui()
 {
     d->scripts.on_ui();
+    d->scripts.carry_out_read();
 }
 
 std::string Simulation::lua(std::string_view code)

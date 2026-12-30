@@ -8,8 +8,24 @@
 namespace mote {
 
 /// The engine's own view into a World, for the loop's debug overlay.
+namespace detail {
+class ByteWriter;
+class ByteReader;
+struct Remap;
+} // namespace detail
+
 struct WorldAccess
 {
+    /// `saved`, field by field, for a save file (design 0046, D4).
+    static void write_saved(detail::ByteWriter &out, const World::Saved &saved);
+    /// A saved world read back for `world`, with its materials, particles and coatings
+    /// mapped by `remap` (D5). Throws detail::BadBytes, or std::invalid_argument for a
+    /// world of another size or a figure that no longer compiles.
+    static World::Saved read_saved(detail::ByteReader &in, const detail::Remap &remap,
+                                   const World &world);
+    /// Sets the world's seed and tick, as a save had them.
+    static void set_clock(World &world, std::uint64_t seed, std::uint64_t tick);
+
     /// The rectangle (corners included, in cells) each awake chunk visited in the last
     /// tick.
     static void for_each_dirty_rect(const World &world,

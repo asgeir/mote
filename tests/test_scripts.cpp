@@ -99,7 +99,7 @@ TEST_CASE("scripts get only the libraries that stay inside the game")
         CHECK(run(simulation, std::string("type(") + name + ")") == "nil");
     }
     for (const char *name : { "math", "string", "table", "bit", "coroutine", "require", "print",
-                              "sorted_pairs", "world", "sound", "input" }) {
+                              "sorted_pairs", "world", "sound", "input", "saves", "settings" }) {
         INFO(name);
         CHECK(run(simulation, std::string("type(") + name + ") ~= 'nil'") == "true");
     }

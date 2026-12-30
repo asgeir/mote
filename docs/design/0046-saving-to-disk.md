@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Implemented in** | "Implement design 0046: saving to disk" (2026-12-29) |
 | **Related** | [0006](0006-scripting.md) (the scripts, and their reload), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0016](0016-the-game-loop.md) (`world.save`, saved worlds in memory), [0044](0044-sound.md) (the volume, a setting), [0045](0045-input-as-actions.md) (the bindings, a setting) |
 
 ## Summary
@@ -336,6 +337,71 @@ field written by name, little-endian, materials through a palette.
   it. In a falling-sand game, the changes to the world are the save.
 - **Text for everything.** A world is 245,760 cells of 8 bytes; text would be several
   times larger and slower, for a file nobody reads.
+
+## Implementation notes
+
+All in "Implement design 0046: saving to disk" (2026-12-29).
+
+- **A read never calls `on_start`.** D2 says a read calls `on_load(name)`, or
+  `on_reload()` without it. A reload falls back to `on_start()` when there is no
+  `on_reload`; a read doesn't, since `on_start` would build the game again over the
+  save's. The first test found this: the scene was built twice, with four bodies where
+  the save had two.
+- **The roguelike saves no floor before writing.** D11 says the roguelike saves the floor
+  it is on before a write, as at the stairs. The save's own world is that floor, with
+  the player in it, and the other floors are the scripts' saved worlds, so the save holds
+  every floor without it. Saving it as the stairs do would also have taken the player
+  out of the world.
+- **The roguelike builds a new run, then asks for the read.** A read is carried out once
+  `on_start` returns. If `on_start` only asked, a save that couldn't be read would leave
+  no game at all; so it makes a new run first, and a read that works replaces it.
+- **A read that fails puts the game back.** The whole file is decoded before anything
+  changes. If `main.lua` or `on_load` then fails, the world, its tick and seed, and the
+  saved worlds are put back, and the old Lua state keeps running, as at a reload.
+- **A read is carried out after any hook.** It is carried out at the start of the next
+  tick, and also after the frame's `on_event` and `on_ui`, so a read asked for while the
+  game is paused, or through Sonde, happens in that frame.
+- **What isn't saved is made again.** A character's figure is saved by value and
+  compiled again for it: `define_figure` was split, and `World::Impl::compile_figure`
+  compiles a figure without defining it. A character's joints are made again by
+  `World::load`, as for a world saved in memory. A trigger's counts are worked out again
+  from its materials. A projectile's part is saved by value, with the parts it plays.
+- **The plain data's bytes.** A value is a tag byte (nil, false, true, number, string,
+  table, again, end), then its data: a number as a double, a string with its length, a
+  table as its keys and values until "end". A table met a second time is "again" and its
+  number in the order the tables were met, so shared tables and cycles come back as they
+  were. Info, `keep` and the settings (on their way from text) all use it.
+- **The settings are read in a bare state.** `settings.lua` runs in a Lua state of its
+  own with no libraries, so even a string's methods aren't there; with the JIT off, since
+  LuaJIT calls no hooks from compiled code; and with a hook that stops it after a million
+  instructions. What it returns is copied out as plain data. Text can't hold a cycle, so
+  `settings` mustn't have one.
+- **The seed after a read** is the world's seed and the save's tick mixed by
+  SplitMix64's finaliser, so that saves at nearby ticks draw unrelated numbers. Two reads
+  of one save drew the same number, through Sonde and in the tests.
+- **A game without scripts can save.** `Simulation::write_save` and `read_save` work
+  without scripts: `keep` is then nil, and a read loads the world alone.
+- **The sandbox takes `--saves` too,** and `.sonde/config.json` gives each app a folder
+  of its own under `build/dev/saves/`, so a run through Sonde never touches the player's
+  saves.
+- **Windows waits.** The write uses POSIX's `open`, `fsync` and `rename`, and syncs the
+  folder after the rename. Mote isn't built on Windows yet; `MoveFileExW`, as D6 says,
+  comes with that build.
+- **The write's time (D6).** The first measurement, of a 3 MB save in the release
+  build on an Apple M2 Max, was 30 ms to write and 27 ms to read. The CRC went a bit at a
+  time; with a table, a byte at a time, and each value appended in one insert, it is
+  16 ms to write and 12 ms to read. `World::save()` takes 0.05 ms of that. The `dev`
+  build, which is Debug, takes about 230 ms for the roguelike's 4 MB save. That is
+  enough for a save on quitting; a save in play may want the write moved off the loop's
+  thread later.
+- **A save after a load is bigger.** A world that has never been loaded has no sight
+  memory yet, and `World::load` makes one, 4 bytes a cell. So a fresh world's first save
+  is smaller, by 983,040 bytes for 640 × 384 cells, than one written after any load.
+  That is how a load already worked (design 0016); the roguelike has a memory from its
+  first tick, so its saves don't change size.
+- **Sonde's `write` returns text.** A Sonde method returns one value, so `saves.write`
+  through Sonde returns "3956947 bytes in 230.0 ms", not a record
+  ([rough edges](../rough-edges.md)).
 
 ## Open questions
 

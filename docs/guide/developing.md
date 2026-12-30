@@ -299,6 +299,58 @@ Invoked push -> true
 }
 ```
 
+Saves ([design 0046](../design/0046-saving-to-disk.md)): the `saves` object's `folder`
+is where the game keeps its saves and `settings.lua`, and its rows are the saves, newest
+first, with their size and the `info` the game gave. `.sonde/config.json` gives each app
+its own folder, `build/dev/saves/<app>`, so a run through Sonde never touches the
+player's own saves. `write(name)` writes a save of the game as it is, and says how big
+it was and how long it took; `read(name)` reads one once the frame's hooks have run, as
+`saves.read` does, paused or not; `remove(name)` removes one. Just after the roguelike
+started, with the run it saved when it last quit:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"saves","method":"write","args":{"name":"before the stairs"}}'
+sonde --app roguelike call model_read '{"object":"saves","compact":true}'
+```
+
+```text
+Invoked write -> "3956943 bytes in 503.1 ms"
+@0x783f2c2a0 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 4 column(s).
+{
+    "columnCount": 4,
+    "headers": [
+        "name",
+        "time",
+        "bytes",
+        "info"
+    ],
+    "more": false,
+    "rowCount": 2,
+    "rows": [
+        {
+            "cells": [
+                "before the stairs",
+                "2026-12-29 21:29:14",
+                "3956943",
+                "nil"
+            ],
+            "row": 0
+        },
+        {
+            "cells": [
+                "run",
+                "2026-12-29 21:28:18",
+                "3957000",
+                "{ depth = 0, health = 100, run = 1 }"
+            ],
+            "row": 1
+        }
+    ]
+}
+```
+
+The `dev` build is Debug: a release build writes a 3 MB save in about 16 ms.
+
 The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
 `back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,
 material)` paints it and `coat_back(x, y, coating, amount)` coats it. On a dungeon floor

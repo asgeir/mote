@@ -57,6 +57,9 @@ struct RunConfig
     /// The folder of the game's Lua scripts, whose main.lua is run first (design 0006).
     /// Empty: no scripts.
     std::filesystem::path scripts = { };
+    /// The folder of the saves and settings.lua (design 0046, D3). Empty: SDL's pref path,
+    /// SDL_GetPrefPath("Mote", name), the user's own folder for the game.
+    std::filesystem::path saves = { };
 };
 
 /// Runs `game` in a window until it closes (design 0003, D7): Sonde, input, ticks at 60 a

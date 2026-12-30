@@ -14,6 +14,7 @@ add_executable(mote-tests
     test_materials.cpp
     test_medium.cpp
     test_saved.cpp
+    test_saves.cpp
     test_scripts.cpp
     test_input.cpp
     test_sound.cpp

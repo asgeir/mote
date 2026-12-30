@@ -320,6 +320,22 @@ Sound &open_sound(Simulation &simulation, Introspection &introspection)
     return sound;
 }
 
+/// Where the saves are (design 0046, D3): the run's folder, or SDL's pref path for the
+/// game's name, which SDL makes. None if SDL can't give one.
+std::filesystem::path saves_folder(const RunConfig &config)
+{
+    if (!config.saves.empty())
+        return config.saves;
+    char *pref = SDL_GetPrefPath("Mote", config.name.c_str());
+    if (pref == nullptr) {
+        (void)std::fprintf(stderr, "mote: no folder for saves: %s\n", SDL_GetError());
+        return { };
+    }
+    std::filesystem::path folder(pref);
+    SDL_free(pref);
+    return folder;
+}
+
 int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 {
     Simulation simulation(materials, config.chunks_x, config.chunks_y, config.seed, config.scripts);
@@ -369,6 +385,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     introspection.show(window, renderer, camera, world, mapping);
     const SurfacesShown surfaces_shown{ introspection };
 
+    simulation.set_saves_folder(saves_folder(config));
     simulation.start();
     game.on_start(world);
 
@@ -436,6 +453,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
                        renderer.cells_high());
         MOTE_MARK("render.done", frame);
     }
+    simulation.quit(); // on_quit, then the settings written (design 0046, D9)
     return 0;
 }
 

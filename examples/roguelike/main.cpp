@@ -1,11 +1,12 @@
 // The roguelike (milestone 4, design 0008): its first level, and a player who walks, jumps
 // and swims. The game is its Lua scripts; this starts them.
 //
-//     mote-roguelike [--frames N] [--seed S] [--scripts DIR]
+//     mote-roguelike [--frames N] [--seed S] [--scripts DIR] [--saves DIR]
 //
 //     --frames N      quit after N frames, for a scripted run
 //     --seed S        the world's seed (1 by default)
 //     --scripts DIR   run the scripts in DIR, not the source folder's
+//     --saves DIR     keep the saves and settings in DIR, not the user's own folder
 //
 // A and D or the arrows walk; Space, W or Up jumps, and in liquid swims up.
 
@@ -49,16 +50,18 @@ mote::RunConfig parse(int argc, char *const *argv)
                             .scripts = MOTE_ROGUELIKE_SCRIPTS };
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
-        if (option != "--frames" && option != "--seed" && option != "--scripts")
+        const bool folder = option == "--scripts" || option == "--saves";
+        if (option != "--frames" && option != "--seed" && !folder)
             throw Usage("unknown argument \"" + std::string(option) + "\"");
         if (i + 1 == argc) {
-            throw Usage(std::string(option)
-                        + (option == "--scripts" ? " needs a folder" : " needs a number"));
+            throw Usage(std::string(option) + (folder ? " needs a folder" : " needs a number"));
         }
         if (option == "--frames") {
             config.frame_limit = number(option, argv[++i], false);
         } else if (option == "--seed") {
             config.seed = number(option, argv[++i], true);
+        } else if (option == "--saves") {
+            config.saves = argv[++i];
         } else {
             config.scripts = argv[++i];
         }
