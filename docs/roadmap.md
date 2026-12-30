@@ -8,6 +8,11 @@ changelog and the design documents keep it.
 
 ## Now
 
+- Places in the engine: a world takes a new size when the scripts clear it to one or load
+  a world of another, and one world is written to a file of its own and read back, with
+  plain data for a world's index, in folders ([design
+  0048](design/0048-places-in-the-engine.md)). Done: "Implement design 0048: places in
+  the engine" (2026-12-30).
 - Saving to disk: a game writes a save and reads it in a later run, as a reload from
   disk: the world, the worlds the scripts saved, and `keep`. A `settings` table, read at
   start and written at quit, keeps what the player chooses. The roguelike saves its run
@@ -152,7 +157,8 @@ changelog and the design documents keep it.
   left in a file each, and its settlements' goals go on while the player is away. Its
   first step, places in the engine ([design 0048](design/0048-places-in-the-engine.md)),
   is in: worlds that change size, saved to files of their own, in folders, kept in step
-  with an index of plain data. Next is its second step, the world map and travel.
+  with an index of plain data. Next is its second step, the world map and travel, in
+  [design 0049](design/0049-the-world-map-and-travel.md), accepted.
 
 ## Later
 
