@@ -8,6 +8,12 @@ changelog and the design documents keep it.
 
 ## Now
 
+- The world map and travel: the roguelike's world is a map of 128 × 64 tiles made from
+  its seed, with camps to start from and three dungeons, travelled a tile at a time on
+  a clock of minutes. A world lives in a folder of its own, a file a place, and outlives
+  its adventurers; several are kept ([design
+  0049](design/0049-the-world-map-and-travel.md)). Done: "Implement design 0049: the
+  world map and travel" (2026-12-30).
 - Places in the engine: a world takes a new size when the scripts clear it to one or load
   a world of another, and one world is written to a file of its own and read back, with
   plain data for a world's index, in folders ([design
@@ -157,8 +163,9 @@ changelog and the design documents keep it.
   left in a file each, and its settlements' goals go on while the player is away. Its
   first step, places in the engine ([design 0048](design/0048-places-in-the-engine.md)),
   is in: worlds that change size, saved to files of their own, in folders, kept in step
-  with an index of plain data. Next is its second step, the world map and travel, in
-  [design 0049](design/0049-the-world-map-and-travel.md), accepted.
+  with an index of plain data. So is its second, the world map and travel ([design
+  0049](design/0049-the-world-map-and-travel.md)). Next is its third step, settlements
+  and their goals on the world's clock, which needs a design.
 
 ## Later
 
@@ -181,7 +188,8 @@ Each needs a design document of its own.
   1. places in the engine: worlds of different sizes, and a world saved to a file and
      back (done, design 0048);
   2. the world map, generated from the world's seed, the start chosen on it, travel and
-     the world's clock, and the world's folder; the dungeon as the first place on it;
+     the world's clock, and the world's folder; the dungeon as the first place on it
+     (done, design 0049);
   3. settlements, with the people of design 0018, their goals stepped on the world's
      clock, and an adventurers' guild's board of jobs;
   4. the world's history, and what a dead adventurer leaves behind;

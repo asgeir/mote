@@ -1,5 +1,9 @@
 #include "materials.h"
 
+#include <cstdint>
+#include <utility>
+#include <vector>
+
 namespace roguelike {
 
 namespace {
@@ -147,6 +151,35 @@ void add_coatings(mote::Materials &m)
 
 } // namespace
 
+/// The world map's tiles (design 0049, D1): solids that neither fall nor react, a colour
+/// each, drawn a tile to 4 x 4 cells. Named "map ..." so no other material is taken for
+/// one.
+void add_map(mote::Materials &m)
+{
+    const auto tile = [&m](const char *name, std::vector<std::uint32_t> colours) {
+        m.add({ .name = name,
+                .state = mote::State::solid,
+                .density = 3,
+                .colours = std::move(colours),
+                .hardness = 1000 });
+    };
+    tile("map water", { mote::rgb(40, 72, 120), mote::rgb(44, 78, 128) });
+    tile("map sand", { mote::rgb(214, 196, 140), mote::rgb(204, 186, 130) });
+    tile("map grass", { mote::rgb(104, 150, 72), mote::rgb(96, 142, 66), mote::rgb(112, 158, 78) });
+    tile("map forest", { mote::rgb(48, 98, 52), mote::rgb(40, 88, 46), mote::rgb(58, 108, 58) });
+    tile("map jungle", { mote::rgb(30, 110, 60), mote::rgb(24, 96, 52), mote::rgb(40, 124, 66) });
+    tile("map marsh", { mote::rgb(84, 108, 88), mote::rgb(70, 96, 92), mote::rgb(92, 116, 82) });
+    tile("map hills",
+         { mote::rgb(140, 130, 90), mote::rgb(128, 118, 82), mote::rgb(150, 140, 98) });
+    tile("map mountain",
+         { mote::rgb(120, 116, 116), mote::rgb(104, 100, 102), mote::rgb(136, 132, 130) });
+    tile("map snow", { mote::rgb(232, 236, 240), mote::rgb(220, 226, 232) });
+    tile("map road", { mote::rgb(150, 112, 72), mote::rgb(140, 104, 66) });
+    tile("map dungeon", { mote::rgb(30, 26, 30), mote::rgb(70, 30, 30) });
+    tile("map camp", { mote::rgb(230, 140, 40), mote::rgb(250, 190, 70) });
+    tile("map party", { mote::rgb(250, 250, 250) });
+}
+
 mote::Materials materials()
 {
     mote::Materials m = mote::standard_materials();
@@ -197,6 +230,7 @@ mote::Materials materials()
     add_brazier(m);
     add_brick(m);
     add_coatings(m);
+    add_map(m);
     // A potion of darkvision (design 0020): a pale liquid with a faint glow of its own.
     // Touching it gives darkvision, as drinking it does.
     m.add({ .name = "elixir",

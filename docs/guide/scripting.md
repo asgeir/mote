@@ -972,8 +972,9 @@ found again by name.
 ### Saved worlds
 
 `world.save(name)` keeps the whole world outside the Lua state, so a reload keeps it
-too (design 0016). The roguelike keeps each floor the player leaves this way: it saves
-the floor as "floor 1", and loads it when the player comes back. What the scripts hold
+too (design 0016). The roguelike kept each floor the player left this way, saving the
+floor as "floor 1" and loading it when the player came back, until its floors became
+places in files of their own (design 0049; "Places" below). What the scripts hold
 about a floor, the ids of its monsters and items, goes in `keep` beside it. A body's id
 is the same after a load, so those tables still match.
 
@@ -1027,8 +1028,8 @@ A game that changes what it keeps in `keep` reads its old saves itself: put a ve
 number in `keep`, and bring older data up to date in `on_load`.
 
 To go on from the last save when the game starts, read it in `on_start`. Build a new
-game first: if the save can't be read, the game has one to play. The roguelike does
-this with its one save, `run`:
+game first: if the save can't be read, the game has one to play. A game with one save,
+`run`, as the roguelike had before its world (design 0049), does this:
 
 ```lua
 function on_start()
@@ -1045,7 +1046,7 @@ end
 
 A save is written to `NAME.save.tmp`, synced, and renamed over the old one, so a crash
 leaves the old save or the new one, never part of one. A failed write leaves the old
-save as it was. The roguelike's save is about 4 MB, and it is written on the loop's
+save as it was. The roguelike's save was about 4 MB, and a save is written on the loop's
 thread: in the release build a 3 MB save takes about 16 ms to write and 12 ms to read
 (measured on an Apple M2 Max).
 
@@ -1083,6 +1084,12 @@ A world's file is written as a save is, to a temporary file renamed over it. In 
 release build, a place of 24 × 16 chunks, 1536 × 1024 cells, is a file of 19 MB, which
 takes about 100 ms to write and 65 ms to read (measured on an Apple M2 Max): a moment a
 fade between places can cover. A place left is in no memory but its file.
+
+The roguelike keeps a world this way (design 0049), in `worlds/<name>/`: `map`, the
+map's tiles, written once; `places/`, a file for each place left, the map among them;
+and `index`, written after them, with the clock, each place's file and what of it
+lives in Lua, and where the adventurer is. Its `worlds.lua` does the writing, and
+`on_quit` writes the place the adventurer is in.
 
 ### Settings
 

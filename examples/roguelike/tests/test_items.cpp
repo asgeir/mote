@@ -235,9 +235,10 @@ TEST_CASE("a floor's items lie at its marks, the same for the same seed and dept
     one.run(30);
     const std::string items = one.lua(lying);
     CHECK(one.number("#game.floor.items") > 0);
-    CHECK(one.lua("(function() local n = 0 for _ in pairs(game.bottles) do n = n + 1 end "
-                  "for _ in pairs(game.scrolls) do n = n + 1 end "
-                  "for _ in pairs(game.torches) do n = n + 1 end return n end)()")
+    // Every item lies at a mark, besides a shop's wares, which have a price.
+    CHECK(one.lua("(function() local n = 0 for _, list in ipairs({ game.bottles, game.scrolls, "
+                  "game.torches }) do for _, i in pairs(list) do if not i.price then n = n + 1 "
+                  "end end end return n end)()")
           == one.lua("#game.floor.items"));
     Game two;
     descend(two);

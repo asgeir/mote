@@ -1,4 +1,5 @@
-// The game loop (design 0016): kept floors, the stairs up, the amulet, and runs.
+// The game loop (designs 0016 and 0049): kept floors, the stairs up, the amulet, the
+// adventurers, and the way out to the map.
 
 #include "game.h"
 
@@ -37,6 +38,18 @@ void up(Game &game)
     stand_at(game, "game.up");
     game.press("W");
     game.release("W");
+    game.run(1);
+}
+
+/// Takes the party on the map to dungeon `number`'s tile, as if it had travelled there,
+/// and in by E.
+void enter(Game &game, int number)
+{
+    game.lua("local map = require('map') map.draw_tile(keep.world.map, game.tile.x, game.tile.y) "
+             "for _, p in ipairs(keep.world.map.places) do if p.kind == 'dungeon' and p.number == "
+             + std::to_string(number) + " then game.tile = { x = p.x, y = p.y } end end");
+    game.press("E");
+    game.release("E");
     game.run(1);
 }
 
@@ -144,12 +157,17 @@ TEST_CASE("the deepest floor has the amulet where its stairs would be, and no st
     CHECK(game.lua("next(game.amulets) ~= nil") == "true");
 }
 
-TEST_CASE("carrying the amulet up to the first level wins the run, and R starts a new dungeon",
+TEST_CASE("carrying the amulet up to the first level wins, and R chooses a camp for the next",
           "[roguelike][loop]")
 {
     Game game;
     down(game);
-    const std::string first_floor = game.lua(fingerprint);
+    // A mark on floor 1, which a floor made again from the same seed wouldn't have.
+    const char *const mark = "(function() local n = 0 for y = 100, 103 do for x = 400, 403 do "
+                             "if world.material_at(x, y) == 'stone' then n = n + 1 end end end "
+                             "return n end)()";
+    REQUIRE(game.number(mark) < 16);
+    game.lua("world.fill_rect(400, 100, 403, 103, 'stone')");
     CHECK(game.lua("game.won") == "nil");
     game.lua("game.pack[9] = { class = 'amulet', kind = 'amulet', labelled = true }");
     game.run(10);
@@ -158,18 +176,27 @@ TEST_CASE("carrying the amulet up to the first level wins the run, and R starts 
     game.run(1);
     CHECK(game.number("game.won") > 0);
     CHECK(game.lua("game.message") == "You have brought the amulet out of the dungeon!");
+    game.run(1); // the tick after, which ends the adventurer's run
+    // The world remembers the win, and has no adventurer (design 0049, D8, D10).
+    CHECK(game.lua("keep.world.index.won[1]") == "true");
+    CHECK(game.lua("keep.world.index.adventurer") == "nil");
 
     game.press("R");
     game.release("R");
     game.run(1);
+    CHECK(game.lua("keep.screen") == "camps");
+    game.press("E");
+    game.release("E");
+    game.run(1);
+    CHECK(game.lua("keep.screen") == "nil");
+    CHECK(game.lua("game.at") == "map");
     CHECK(game.lua("game.run") == "2");
-    CHECK(game.lua("game.depth") == "0");
-    CHECK(game.lua("game.won") == "nil");
     CHECK(game.lua("game.pack[9]") == "nil");
-    // None of the last run's floors: floor 1 is made anew, and is another floor.
-    CHECK(game.lua("world.load('floor 1')") == "false");
+    // The dungeon is kept for the next adventurer: floor 1 is as the last one left it.
+    enter(game, 1);
+    REQUIRE(game.lua("game.at") == "dungeon 1 floor 0");
     down(game);
-    CHECK(game.lua(fingerprint) != first_floor);
+    CHECK(game.number(mark) == 16);
 }
 
 TEST_CASE("the first run of a seed is the same dungeon each time", "[roguelike][loop]")

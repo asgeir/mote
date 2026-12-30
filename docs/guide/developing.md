@@ -99,7 +99,13 @@ sandbox's tools work in it too. A change to how something looks or moves adds a 
 changes one, and its pull request shows the bay before and after.
 
 The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example game
-(designs 0008 to 0014). Its first level tries the player's moves and tools:
+(designs 0008 to 0014). It starts in a world ([design
+0049](../design/0049-the-world-map-and-travel.md)): the first start makes one from the
+seed and shows its map and camps. Left and right choose a camp, and E or Space sets out
+from it, with what the camp gives. On the map, A, D, W and S or the arrows travel a tile
+a step, each step taking the land's minutes on the world's clock; E on a dungeon's tile
+goes in. Later starts list the worlds kept, each in its own folder, and go on where the
+last adventurer was. A dungeon's first level tries the player's moves and tools:
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; Down or
   S dives in liquid;
 - F swings a sword toward the pointer: left of the start, a door to cut through, and a
@@ -108,10 +114,14 @@ The roguelike, `build/dev/examples/roguelike/mote-roguelike`, is the example gam
   water, oil, acid and poison. E uses the chosen item (drinks a potion, reads a
   scroll), Q throws it toward the pointer, and G picks up the item nearest;
 - what the player touches stains them (wet, oiled, burning, acid, poisoned), and the
-  HUD at the top left shows their health and stains; R starts again once dead;
+  HUD at the top left shows the world's clock, their health and stains; once they are
+  dead, R chooses a camp for the next adventurer, in the same world;
+- Up or W under the archway where the level starts goes out to the map;
 - beyond the pool of oil, the stairs: Down or S, standing under the archway, goes down
-  to the dungeon. Each floor is made from the world's seed and its depth (`--seed`
-  changes them), with doors, fountains, items to pick up, and stairs down to the next.
+  to the dungeon. Each floor is made from the world's seed, the dungeon's number and
+  the floor's depth (`--seed` changes them), with doors, fountains, items to pick up,
+  and stairs down to the next. The dungeon is kept from one adventurer to the next; the
+  deepest floor has its amulet, and carrying it out wins.
   A fountain gives so much and no more, and drains in its room's floor take its
   overflow.
   An item found there is unknown, "a murky potion", until what it does is seen. From
@@ -133,6 +143,17 @@ call ...`); without it they go to the sandbox. Either program's port, `game-loop
 nine objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
 `effects`, `light`, `sight` and `lua`, and three more once the window is open: `camera`,
 `renderer` and `backdrops`. Sonde 1.30.2 or later is needed.
+
+The roguelike's walkthroughs below start in dungeon 1's first level: `quick_start()`
+goes there from the start, with a new adventurer from the world's first camp:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"lua","method":"run","args":{"code":"quick_start() return game.at"}}'
+```
+
+```text
+Invoked run -> "dungeon 1 floor 0"
+```
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -184,8 +205,9 @@ emitted and dropped at the cap last tick (`specks`, `specks_emitted`, `specks_dr
 its `show_shapes`, `show_chunks` and `show_triggers` turn the overlays on.
 `model_read` of `triggers` gives a row for each trigger volume (design 0039): its id,
 shape, mask, materials and `at_least`, the bodies in it, its count, and whether it is
-filled. In the roguelike, with the player at the stairs, its one row was trigger 1, `rect
-623,337 to 629,343`, mask 4, with body 13 in it. `effects` (design 0040) names the
+filled. In the roguelike, with a body put at the stairs down, its rows were trigger 1,
+`rect 623,337 to 629,343`, mask 4, with body 4 in it, and trigger 2, the way out, `rect
+27,337 to 33,343`, with none. `effects` (design 0040) names the
 effects defined in `defined`, gives a row for each effect in flight: its id, name, where
 it was played, its age and its projectiles; and `play(name, x, y, vx, vy)` starts one. In
 the showcase's Effects bay, 45 ticks in, `defined` was `blast bolt bomblet bomblets
@@ -274,7 +296,7 @@ sonde --app roguelike call model_read '{"object":"input","rows":5,"compact":true
 
 ```text
 Invoked push -> true
-@0x899217640 mote::Input#input: read on its thread, from its port: 23 row(s) x 5 column(s).
+@0xb597e2a00 mote::Input#input: read on its thread, from its port: 27 row(s) x 5 column(s).
 {
     "columnCount": 5,
     "headers": [
@@ -285,7 +307,7 @@ Invoked push -> true
         "value"
     ],
     "more": false,
-    "rowCount": 23,
+    "rowCount": 27,
     "rows": [
         {
             "cells": [
@@ -295,7 +317,7 @@ Invoked push -> true
                 "yes",
                 "0.50"
             ],
-            "row": 22
+            "row": 25
         }
     ]
 }
@@ -309,8 +331,8 @@ its own folder, `build/dev/saves/<app>`, so a run through Sonde never touches th
 player's own saves. `write(name)` writes a save of the game as it is, and answers with
 its size in `bytes` and the time it took in `ms`; `read(name)` reads one once the
 frame's hooks have run, as `saves.read` does, paused or not; `remove(name)` removes
-one, as `saves.remove` does. Just after the roguelike started, with the run it saved
-when it last quit:
+one, as `saves.remove` does. Just after the roguelike's first start, and
+`quick_start()`, with its world's folder:
 
 ```bash
 sonde --app roguelike call object_invoke '{"object":"saves","method":"write","args":{"name":"before the stairs"}}'
@@ -318,8 +340,8 @@ sonde --app roguelike call model_read '{"object":"saves","compact":true}'
 ```
 
 ```text
-Invoked write -> {"bytes":3956943,"ms":493.913084}
-@0xae25d5a40 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
+Invoked write -> {"bytes":3977504,"ms":503.31125}
+@0xa131bfc60 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
 {
     "columnCount": 5,
     "headers": [
@@ -336,19 +358,19 @@ Invoked write -> {"bytes":3956943,"ms":493.913084}
             "cells": [
                 "before the stairs",
                 "save",
-                "2026-12-30 08:11:05",
-                "3956943",
+                "2026-12-30 09:24:05",
+                "3977504",
                 "nil"
             ],
             "row": 0
         },
         {
             "cells": [
-                "run",
-                "save",
-                "2026-12-30 07:26:40",
-                "3957000",
-                "{ depth = 0, health = 100, run = 1 }"
+                "worlds",
+                "folder",
+                "2026-12-30 09:23:59",
+                "0",
+                ""
             ],
             "row": 1
         }
@@ -425,11 +447,12 @@ takes about 100 ms, and 65 ms to read one.
 The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
 `back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,
 material)` paints it and `coat_back(x, y, coating, amount)` coats it. On a dungeon floor
-of the roguelike, after 300 ticks, where moss had grown from a wall onto the back:
+of the roguelike, dungeon 1's floor 1, about 550 ticks after the player came down, where
+moss had grown from a wall onto the back:
 
 ```bash
-sonde --app roguelike call object_invoke '{"object":"world_debug","method":"back_at","args":{"x":14,"y":167}}'
-sonde --app roguelike call object_invoke '{"object":"world_debug","method":"coat_back","args":{"x":11,"y":161,"coating":"rust","amount":4}}'
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"back_at","args":{"x":232,"y":177}}'
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"coat_back","args":{"x":229,"y":171,"coating":"rust","amount":4}}'
 ```
 
 ```text
@@ -527,7 +550,7 @@ sonde --app roguelike call object_invoke '{"object":"sight","method":"reveal","a
 
 **The tests** use the public API only, as a game would. `mote-tests` tests the engine;
 it runs scripts through `mote::Simulation`, a world and its scripts without a window.
-`roguelike-tests` tests the roguelike's player, tools and floors through its own
+`roguelike-tests` tests the roguelike's player, tools, floors and world through its own
 scripts, keys and pointer, in a `Simulation` too. `mote-gpu-tests` tests the renderer on
 a GPU device with no window: Metal on macOS, Vulkan on Linux. Without a GPU, Mesa's
 lavapipe gives Vulkan on the CPU (`mesa-vulkan-drivers` on Ubuntu), as in CI. `ctest`

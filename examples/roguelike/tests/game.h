@@ -9,6 +9,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -25,15 +27,50 @@ struct Player
     double submerged = 0;
 };
 
+/// A folder for the saves, removed at the end of the test.
+class Folder
+{
+public:
+    Folder()
+    {
+        static std::atomic<int> next = 0;
+        m_path = std::filesystem::temp_directory_path()
+                / ("roguelike-saves-" + std::to_string(next++) + "-"
+                   + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        std::filesystem::remove_all(m_path);
+        std::filesystem::create_directories(m_path);
+    }
+    ~Folder() { std::filesystem::remove_all(m_path); }
+    Folder(const Folder &) = delete;
+    Folder &operator=(const Folder &) = delete;
+
+    const std::filesystem::path &path() const { return m_path; }
+
+private:
+    std::filesystem::path m_path;
+};
+
+/// How a game starts: straight into dungeon 1's first level, with a new adventurer from
+/// the world's first camp, as most tests want; or at the screens, as a player does.
+enum class Start { dungeon, screens };
+
 class Game
 {
 public:
-    /// With no folder for saves, each game starts a new run (design 0046, D11).
-    explicit Game(const std::filesystem::path &saves = { })
+    /// In a folder of its own for the worlds (design 0049), removed with the game.
+    explicit Game(Start start = Start::dungeon) : Game({ }, start) { }
+
+    /// In `saves`, which outlives the game, for a test of what a later start finds.
+    explicit Game(const std::filesystem::path &saves, Start start = Start::dungeon)
         : m_simulation(roguelike::materials(), 10, 6, 1, MOTE_ROGUELIKE_SCRIPTS)
     {
-        m_simulation.set_saves_folder(saves);
+        m_simulation.set_saves_folder(saves.empty() ? m_own.path() : saves);
         REQUIRE(m_simulation.start());
+        if (start == Start::dungeon) {
+            m_simulation.lua("quick_start()");
+            REQUIRE(m_simulation.script_status().errors == 0);
+            REQUIRE(m_simulation.lua("game.at") == "dungeon 1 floor 0");
+        }
     }
 
     /// A key, which the next tick's actions see (design 0045, D4).
@@ -105,6 +142,7 @@ public:
     }
 
 private:
+    Folder m_own; // first, so it outlives the simulation
     mote::Simulation m_simulation;
 };
 

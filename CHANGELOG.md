@@ -7,6 +7,20 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's world map and travel ([design
+  0049](docs/design/0049-the-world-map-and-travel.md)): a world of 128 × 64 tiles made
+  from its seed, of water, sand, grass, forest, jungle, marsh, hills, mountains and
+  snow, with three dungeons, three to five camps and roads between them. A new
+  adventurer chooses a camp, each with its own gift, and travels a tile at a time, by
+  A, D, W and S or the arrows; each step takes the land's minutes on the world's clock,
+  half on a road, and a minute passes every 3,600 ticks in a place. E on a dungeon's
+  tile goes in; Up or W at its first level's archway comes out. Each world lives in a
+  folder of its own under `worlds/`: a file a place, written at each change of place
+  and at quit, and an index written after them. The dungeons are kept from one
+  adventurer to the next; carrying a dungeon's amulet out wins that adventurer's run.
+  Several worlds are kept, listed at start, and one can be removed. `quick_start()`
+  goes straight into dungeon 1, for tests and agents.
+
 - Places in the engine ([design 0048](docs/design/0048-places-in-the-engine.md)): a
   world takes a new size with `world.clear(chunks_x, chunks_y)`, or by loading a saved
   world of another size; what was defined stays, and the tick goes on.
@@ -421,6 +435,9 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The roguelike no longer saves its run with `saves.write("run")`, nor keeps its floors
+  with `world.save`: its world's folder keeps them (design 0049). R, once an adventurer
+  is dead or has won, shows the camps for the next, in the same world.
 - A save, or a world saved by name, of another size than the game's world is read, and
   gives the world its size, where it was refused. `saves.list(folder)` lists a folder,
   with each entry's kind and size, and `saves.remove(name)` removes a world's file, a
