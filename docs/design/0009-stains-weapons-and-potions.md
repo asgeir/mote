@@ -6,7 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0009: stains, weapons and potions" (2026-12-27) |
-| **Updated by** | [0058](0058-aiming-from-the-hands.md) (where the sword cuts from) |
+| **Updated by** | [0058](0058-aiming-from-the-hands.md) (where the sword cuts from), [0064](0064-small-additions-to-the-scripting-api.md) (`ui.tabs`) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies, and their cells as particles), [0006](0006-scripting.md) (Lua and its hooks), [0008](0008-the-player.md) (characters, and D1's split of milestone 4) |
 
 ## Summary

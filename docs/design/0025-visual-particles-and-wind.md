@@ -5,6 +5,7 @@
 | **Status** | Implemented |
 | **Created** | 2026-12-28 |
 | **Updated** | 2026-12-28 |
+| **Updated by** | [0064](0064-small-additions-to-the-scripting-api.md) (`world.specks` in Lua) |
 | **Implemented in** | "Implement design 0025: visual particles and wind" (2026-12-28) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the tick, a step for particles and the wind), [0020](0020-light-sight-and-memory.md) (D8, how light is drawn: particles' glow in the look only) |
 | **Related** | [0005](0005-rigid-bodies.md) (the simulation's particles, cells in flight), [0022](0022-how-gases-rise.md) (the breeze), the [roadmap](../roadmap.md#next)'s renderer, of which this is the fifth document |
