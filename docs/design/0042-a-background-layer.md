@@ -6,6 +6,7 @@
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Implemented in** | "Implement design 0042: a background layer" (2026-12-29) |
+| **Updated by** | [0062](0062-small-fixes-to-the-scripting-api.md) (`world.clear(chunks_x, chunks_y)` clears the backdrops) |
 | **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the renderer and the camera), [0020](0020-light-sight-and-memory.md) (light, sight and memory), [0021](0021-firelight-and-the-edges-of-sight.md) (the ambient light), [0023](0023-how-materials-look.md) (how materials look, which left the background layer for later), [0026](0026-post-processing.md) (the composite and the offsets image) |
 
 ## Summary
