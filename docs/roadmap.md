@@ -167,7 +167,9 @@ changelog and the design documents keep it.
   0049](design/0049-the-world-map-and-travel.md)), and its third, settlements and their
   goals on the world's clock ([design 0050](design/0050-settlements.md)), and its fourth,
   the world's history and what a dead adventurer leaves behind ([design
-  0051](design/0051-history-and-the-dead.md)). Next is its fifth, more kinds of place.
+  0051](design/0051-history-and-the-dead.md)). Next is its fifth, more kinds of place,
+  the first of them the mountaintop temple, in [design
+  0052](design/0052-the-mountaintop-temple.md), accepted.
 
 ## Later
 
@@ -195,7 +197,11 @@ Each needs a design document of its own.
   3. settlements, with the people of design 0018, their goals stepped on the world's
      clock, and an adventurers' guild's board of jobs (done, design 0050);
   4. the world's history, and what a dead adventurer leaves behind (done, design 0051);
-  5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle.
+  5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle,
+     and a necromancer's tower that spreads blight to the land and settlements near it
+     (the maintainer's idea, 2026-12-31). Perhaps a temple is a structure set in an
+     environment that changes it: a mountaintop, a jungle, a volcano, a city buried
+     underground (also the maintainer's, 2026-12-31; see design 0052's open questions).
 - **Dungeons as risk for reward, and winning as retiring:** today, carrying a dungeon's
   amulet out ends the run (design 0016, D1; [design 0051](design/0051-history-and-the-dead.md),
   D8). A player who enjoys the game then has a reason not to enter dungeons. Instead, a
