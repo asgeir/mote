@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: Sonde: `window_list` calls them surfaces, but the input tools take
+  `window`.** Looking into a character's jump in the roguelike, `window_list` listed
+  "Surfaces, which input_* aim at", so `input_keys '{"surface":"window","keys":"Return"}'`
+  seemed right. It failed with "unknown argument 'surface' (the arguments are: frames,
+  hold, keys, release, repeat, window)". `window_screenshot` did the same. Each tool's
+  reply then says "Pressed 'Return' in surface 'window'". A fix in Sonde: use one word
+  throughout, in the listing, the replies and the argument's name, or accept `surface`
+  as another name for `window`.
+
 - **2026-12-31: The light spreads every glow in the world each tick, also those far out
   of view.** Measuring design 0052's temple in the optimised build (`build/measure`),
   `object_inspect sim_stats` gave `light_ms` 2.5 to 2.8 with 24 braziers lit and 0.9
