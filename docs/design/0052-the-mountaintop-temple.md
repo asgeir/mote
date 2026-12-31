@@ -262,6 +262,13 @@ against the dungeon floor's 10 × 6, in the optimised build.
 
 - The lost city in the jungle: its own design, with herringbone tiles or a maze, and
   perhaps a key found elsewhere, as Terraria's temple has.
+- A temple as a kind of structure, set in an environment that changes it: on a
+  mountaintop, in a jungle, in a volcano, a city buried underground. The maintainer's
+  idea, raised after this was accepted. D4's generator already separates the structure
+  (its rooms) from the place's shape; the setting (the materials of its flank and halls,
+  its light, its monsters) would be a second part a temple is made from. The
+  implementation keeps the mountain's part in one table, so that a later design can
+  make it one setting of several.
 - A necromancer's tower that spreads blight to the regions near it: the maintainer's
   idea for a later kind of place. Unlike the temple, it would act on the world, through
   the day's step (design 0050), as a dungeon's threat does.

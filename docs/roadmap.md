@@ -199,7 +199,9 @@ Each needs a design document of its own.
   4. the world's history, and what a dead adventurer leaves behind (done, design 0051);
   5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle,
      and a necromancer's tower that spreads blight to the land and settlements near it
-     (the maintainer's idea, 2026-12-31).
+     (the maintainer's idea, 2026-12-31). Perhaps a temple is a structure set in an
+     environment that changes it: a mountaintop, a jungle, a volcano, a city buried
+     underground (also the maintainer's, 2026-12-31; see design 0052's open questions).
 - **Dungeons as risk for reward, and winning as retiring:** today, carrying a dungeon's
   amulet out ends the run (design 0016, D1; [design 0051](design/0051-history-and-the-dead.md),
   D8). A player who enjoys the game then has a reason not to enter dungeons. Instead, a
