@@ -61,6 +61,18 @@ Not every item applies to every change.
 - [ ] Failure modes of system resources (files, ports, processes) are handled and
       tested, not only success.
 
+### The game's rules
+
+For a change to the example game's rules, or a design for one.
+
+- [ ] A rule that takes something from the player (health, gear, deeds, a way out) is
+      friction, not a wall. Friction is a cost the player can see coming, weigh, and
+      recover from. A wall leaves the run lost but still going, so that all that
+      follows only shows the player their loss. Every loss leaves a way back: wear eats
+      gear's enchantment, never the gear, and a guild mends it ([design
+      0055](../design/0055-equipment.md), D7); a player who has dug themselves into a
+      hole can rise out of it ([design 0053](../design/0053-levitation.md)).
+
 ### Lifetimes and concurrency
 
 - [ ] Everything a callback, timer or task uses later is still alive by then.
