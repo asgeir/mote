@@ -12,6 +12,16 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: Sonde: an object can't say which properties can be set, nor why a write
+  was refused.** In the roguelike after `quick_start()`, `sonde --app roguelike call
+  object_set '{"object":"sight","property":"following","value":0}'` answered "couldn't
+  set 'following': the application's port refused it (its write function returned
+  false, or it has none), so it may be read-only there, or not take this value", and
+  `object_inspect` lists `following = 65` beside the properties that can be set, with
+  nothing to tell them apart. `Sonde::PortObject::write` returns only a bool. A fix in
+  Sonde: let a port object name its writable properties, for `object_inspect` to mark
+  the others read-only, and let its write give a reason, as a method's throw does.
+
 - **2026-12-31: Sonde: "show me" and `sonde record` can't record an application that
   draws its own window.** The maintainer has found `app_handover {"to": "show"}` useful:
   the user shows the bug, and the agent gets the steps as a repro script to run while it
