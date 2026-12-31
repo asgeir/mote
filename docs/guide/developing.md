@@ -630,8 +630,19 @@ the glow has and the first that adds at this zoom, and the camera's look, whose 
 `light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows
 a whole dark floor, for a screenshot, and its `wall_clarity` and `outside` can be set,
 to compare how sight looks ([design
-0021](../design/0021-firelight-and-the-edges-of-sight.md)). A method's arguments can be
-given by name, as `object_inspect` lists them:
+0021](../design/0021-firelight-and-the-edges-of-sight.md)). `sight`'s `follow(body)`
+points the sight at a body, or at nothing for 0, as `camera`'s `follow(body)` points the
+camera ([design 0061](../design/0061-pointing-the-sight-from-sonde.md)); its `following`
+shows which. Following the crate by the roguelike's oil pool, body 16, the sight saw
+24,664 cells, where from the player it had seen 33,465; following 0, none. An id no
+body has is refused:
+
+```text
+$ sonde --app roguelike call object_invoke '{"object":"sight","method":"follow","args":{"body":99999}}'
+follow threw: no body 99999
+```
+
+A method's arguments can be given by name, as `object_inspect` lists them:
 
 ```bash
 sonde --app roguelike call window_screenshot '{"window":"window"}'
@@ -640,6 +651,7 @@ sonde --app roguelike call object_invoke '{"object":"camera","method":"shake","a
 sonde --app roguelike call object_inspect '{"object":"renderer"}'
 sonde --app roguelike call window_screenshot '{"window":"render.light"}'
 sonde --app roguelike call object_invoke '{"object":"sight","method":"reveal","args":[]}'
+sonde --app roguelike call object_invoke '{"object":"sight","method":"follow","args":{"body":16}}'
 ```
 
 #### Tools for checking

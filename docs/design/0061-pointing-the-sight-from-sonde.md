@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0061: pointing the sight from Sonde" (2026-12-31) |
 | **Updates** | [0020](0020-light-sight-and-memory.md) (the `sight` object) |
 | **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the `camera` object's `follow`), [0059](0059-tools-for-checking-through-sonde.md) (the checking skill) |
 
@@ -88,6 +89,23 @@ is, read-only.
 
 - **A writable `following` and a method both.** Two ways to the same thing, which is
   what misled the checks behind design 0059.
+
+## Implementation notes
+
+In "Implement design 0061: pointing the sight from Sonde" (2026-12-31), as designed. Checked through Sonde in the
+roguelike, after `quick_start()`, the player body 65 and the crate by the oil pool body
+16:
+
+- `follow(16)` answered true; after a tick `following` was 16 and `seen_cells` 24,664,
+  where from the player it had been 33,465. With the camera following 16 too, a
+  screenshot of `window` showed the room around the crate seen.
+- `follow(0)`: `following` 0, `seen_cells` 0.
+- `follow(99999)` threw `no body 99999`, and `follow(-3)` threw `"body" must be a
+  body's id, or 0 for none`; `following` stayed as it was.
+- `follow(65)`: back to the player, 33,460 cells seen.
+
+A negative id is refused rather than taken as none, as the camera's `follow` takes it:
+the design says 0 is none, and a negative id is more likely a mistake.
 
 ## References
 

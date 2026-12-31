@@ -193,17 +193,6 @@ the entry links to it.
   flag, so changing scene means starting again (design 0032). A fix: `RunConfig::args`, a
   table of strings the scripts read as a global `args`.
 
-- **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
-  design 0031 in the roguelike, the pool was out of the player's view, so it was drawn
-  dimmed and couldn't be judged. `sonde --app roguelike call object_set
-  '{"object":"sight","property":"following","value":8}'` answered "couldn't set
-  'following'", though Lua's `sight.follow` can be set; and no Lua call moves a body, so
-  the player couldn't be put in the pool either. The workaround was a viewpoint from Lua,
-  `sight:viewpoint{x=300, y=345, radius=80}`. A fix: make the `sight` object's
-  `following` writable, as `sight.follow` is, and bind a `world.move_body(id, x, y)`
-  for tests and debugging; the second changes the Lua API, so it needs a design.
-  `world.move_body` came with design 0059, in "Implement design 0059: tools for checking through Sonde" (2026-12-31); the
-  `sight` object's `following` still can't be set.
 - **2026-12-28: Neither Lua nor Sonde can list the specks, only count them.** Checking
   design 0027's sparks, whether they start with the flame's speed and whether they gather
   under the roguelike's lintel, `world.specks()` in Lua failed: `World::specks()` is in
@@ -267,6 +256,19 @@ the entry links to it.
   ticks, for input-driven changes.
 
 ## Fixed
+
+- **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
+  design 0031 in the roguelike, the pool was out of the player's view, so it was drawn
+  dimmed and couldn't be judged. `sonde --app roguelike call object_set
+  '{"object":"sight","property":"following","value":8}'` answered "couldn't set
+  'following'", though Lua's `sight.follow` can be set; and no Lua call moves a body, so
+  the player couldn't be put in the pool either. The workaround was a viewpoint from Lua,
+  `sight:viewpoint{x=300, y=345, radius=80}`. A fix: make the `sight` object's
+  `following` writable, as `sight.follow` is, and bind a `world.move_body(id, x, y)`
+  for tests and debugging; the second changes the Lua API, so it needs a design.
+  `world.move_body` came with design 0059, in "Implement design 0059: tools for checking through Sonde" (2026-12-31); the
+  `sight` object's `following` still can't be set.
+  Fixed by the `sight` object's `follow(body)`, in "Implement design 0061: pointing the sight from Sonde" (2026-12-31).
 
 - **2026-12-31: There is no way to move a character to a place.** Checking design 0051
   through Sonde, bringing an adventurer from the guild hall to the road out took

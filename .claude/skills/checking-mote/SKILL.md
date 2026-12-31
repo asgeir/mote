@@ -44,6 +44,7 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 | A pass of the renderer | `window_screenshot` of `render.cells`, `render.light`, `render.scene`, `render.glow`, `render.flames`, `render.medium`, `render.cloud`, `render.relief` or `render.wind` |
 | The view and its look | `camera`, `renderer` |
 | What is lit and what the player sees | `light`, `sight` (`sight.reveal()` lights a floor for a shot) |
+| See from another body, or look elsewhere | `sight.follow(body)` and `camera.follow(body)`; 0 for none |
 | Triggers and effects | `triggers`, `effects` |
 | Sound | `sound` |
 | Saves and worlds in files | `saves` |
@@ -61,7 +62,8 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
   strings and tables.
 - **A character made anew has a new id.** `sight.follow` and `camera.follow` still name the
   old one, and screenshots show nothing. Move the player with `move_body` instead, which
-  keeps the id. If one is made anew, set both again.
+  keeps the id. If one is made anew, point both at it again: the `sight` and `camera`
+  objects' `follow(body)`.
 - **In a script, `object_invoke` gives only its text,** `Invoked step -> 1109`: read the
   value from after the arrow, as `tools/sonde/watch.js` does.
 - **A screenshot is one moment.** What changes over ticks wants `watch.js` or rows read

@@ -7,6 +7,10 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Sonde's `sight` object has `follow(body)`, as the `camera` object has: it points the
+  player's sight at a body, or at nothing for 0, and refuses an id no body has, with the
+  reason ([design 0061](docs/design/0061-pointing-the-sight-from-sonde.md)). Its
+  `following` stays read-only.
 - Tools for checking through Sonde ([design
   0059](docs/design/0059-tools-for-checking-through-sonde.md)):
   - `world.move_body(id, x, y)` in Lua and `World::move_body` in C++, and

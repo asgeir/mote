@@ -206,7 +206,7 @@ changelog and the design documents keep it.
   tools for checking through Sonde" (2026-12-31).
 - Pointing the sight from Sonde: the `sight` object gains `follow(body)`, as the
   `camera` object has ([design 0061](design/0061-pointing-the-sight-from-sonde.md)).
-  Accepted; to implement.
+  Done: "Implement design 0061: pointing the sight from Sonde" (2026-12-31).
 - Getting Sonde: the `dev` build fetches Sonde's pinned release by its archive and
   SHA-256 and builds what Mote uses, `sonde run` included; mise puts `build/dev` on
   `PATH` ([design 0060](design/0060-getting-sonde.md)). Done: "Implement design 0060:
