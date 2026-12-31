@@ -1,4 +1,5 @@
 #include "introspection/introspection.h"
+#include "introspection/reported.h"
 
 #include "loop/point_to_cell.h"
 #include "render/renderer.h"
@@ -17,6 +18,8 @@
 #  include <sonde/threadport.h>
 
 #  include <SDL3/SDL.h>
+#  include <imgui.h>
+#  include <imgui_stdlib.h>
 
 #  include <algorithm>
 #  include <chrono>
@@ -184,6 +187,9 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "specks_dropped", world.specks_dropped() },
                                  };
                              } };
+    object.description =
+            "the simulation: the tick, whether it is paused, what the last tick did and how long "
+            "the light took; paused, show_chunks, show_shapes and show_triggers can be set";
     object.write = [&state](const std::string &name, const Sonde::Value &value) {
         const auto *on = std::get_if<bool>(&value.variant());
         if (!on)
@@ -198,22 +204,30 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
         *target = *on;
         return true;
     };
-    object.methods.push_back({ "step_once", { }, [&world, &state](const Sonde::Values &) {
-                                  state.paused = true;
-                                  state.step();
-                                  return Sonde::Value(world.tick());
-                              } });
+    object.methods.push_back({ .name = "step_once",
+                               .call =
+                                       [&world, &state](const Sonde::Values &) {
+                                           state.paused = true;
+                                           state.step();
+                                           return Sonde::Value(world.tick());
+                                       },
+                               .description = "pauses, and runs one tick; gives the tick" });
     // Many ticks in one call, for a shot taken at a given tick (design 0032, D5).
-    object.methods.push_back({ "step", { "ticks" }, [&world, &state](const Sonde::Values &a) {
-                                  const int ticks = int_argument(a, "ticks");
-                                  if (ticks < 1 || ticks > max_steps)
-                                      throw std::invalid_argument("\"ticks\" must be from 1 to "
-                                                                  + std::to_string(max_steps));
-                                  state.paused = true;
-                                  for (int i = 0; i < ticks; ++i)
-                                      state.step();
-                                  return Sonde::Value(world.tick());
-                              } });
+    object.methods.push_back(
+            { .name = "step",
+              .arguments = { "ticks" },
+              .call =
+                      [&world, &state](const Sonde::Values &a) {
+                          const int ticks = int_argument(a, "ticks");
+                          if (ticks < 1 || ticks > max_steps)
+                              throw std::invalid_argument("\"ticks\" must be from 1 to "
+                                                          + std::to_string(max_steps));
+                          state.paused = true;
+                          for (int i = 0; i < ticks; ++i)
+                              state.step();
+                          return Sonde::Value(world.tick());
+                      },
+              .description = "pauses, and runs that many ticks, up to an hour's; gives the tick" });
     return object;
 }
 
@@ -241,6 +255,9 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
                                      { "saved", saved_worlds(scripts) },
                                  };
                              } };
+    object.description =
+            "the world: its size in cells, its seed, the worlds the scripts saved, and a row for "
+            "each material; methods read and change cells and bodies, in cells from the top left";
     object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
         const auto &all = world.materials().all();
         Sonde::PortRows rows{ static_cast<int>(all.size()),
@@ -258,175 +275,223 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
     };
     using Args = const Sonde::Values &;
     object.methods = {
-        { "spawn_circle",
-          { "x", "y", "radius", "material" },
-          [&world](Args a) {
-              world.spawn_circle(int_argument(a, "x"), int_argument(a, "y"),
-                                 int_argument(a, "radius"), material_argument(world, a));
-              return Sonde::Value(true);
-          } },
-        { "carve_circle",
-          { "x", "y", "radius" },
-          [&world](Args a) {
-              world.carve_circle(int_argument(a, "x"), int_argument(a, "y"),
-                                 int_argument(a, "radius"));
-              return Sonde::Value(true);
-          } },
-        { "material_at",
-          { "x", "y" },
-          [&world](Args a) {
-              return Sonde::Value(world.materials()[world.material_at(int_argument(a, "x"),
-                                                                      int_argument(a, "y"))]
-                                          .name);
-          } },
+        { .name = "spawn_circle",
+          .arguments = { "x", "y", "radius", "material" },
+          .call =
+                  [&world](Args a) {
+                      world.spawn_circle(int_argument(a, "x"), int_argument(a, "y"),
+                                         int_argument(a, "radius"), material_argument(world, a));
+                      return Sonde::Value(true);
+                  },
+          .description = "fills a circle of cells with a material" },
+        { .name = "carve_circle",
+          .arguments = { "x", "y", "radius" },
+          .call =
+                  [&world](Args a) {
+                      world.carve_circle(int_argument(a, "x"), int_argument(a, "y"),
+                                         int_argument(a, "radius"));
+                      return Sonde::Value(true);
+                  },
+          .description = "empties a circle of cells" },
+        { .name = "material_at",
+          .arguments = { "x", "y" },
+          .call =
+                  [&world](Args a) {
+                      return Sonde::Value(world.materials()[world.material_at(int_argument(a, "x"),
+                                                                              int_argument(a, "y"))]
+                                                  .name);
+                  },
+          .description = "the material at a cell, by name" },
         // Coatings (design 0024, D8): what coats a cell, as "moss 3", or "" for none; and
         // coat one, so an agent can try growth.
-        { "coating_at",
-          { "x", "y" },
-          [&world](Args a) {
-              const World::CoatingAt c =
-                      world.coating_at(int_argument(a, "x"), int_argument(a, "y"));
-              if (c.coating == 0)
-                  return Sonde::Value(std::string());
-              return Sonde::Value(world.materials().coatings()[c.coating - 1U].name + " "
-                                  + std::to_string(c.amount));
-          } },
-        { "coat",
-          { "x", "y", "coating", "amount" },
-          [&world](Args a) {
-              const auto &value = argument(a, "coating").variant();
-              const auto *name = std::get_if<std::string>(&value);
-              if (!name || !world.materials().contains_coating(*name))
-                  throw std::invalid_argument("\"coating\" must be a coating's name");
-              return Sonde::Value(world.coat(int_argument(a, "x"), int_argument(a, "y"),
-                                             world.materials().coating(*name),
-                                             int_argument(a, "amount")));
-          } },
+        { .name = "coating_at",
+          .arguments = { "x", "y" },
+          .call =
+                  [&world](Args a) {
+                      const World::CoatingAt c =
+                              world.coating_at(int_argument(a, "x"), int_argument(a, "y"));
+                      if (c.coating == 0)
+                          return Sonde::Value(std::string());
+                      return Sonde::Value(world.materials().coatings()[c.coating - 1U].name + " "
+                                          + std::to_string(c.amount));
+                  },
+          .description = "what coats a cell, as \"moss 3\", or \"\" for nothing" },
+        { .name = "coat",
+          .arguments = { "x", "y", "coating", "amount" },
+          .call =
+                  [&world](Args a) {
+                      const auto &value = argument(a, "coating").variant();
+                      const auto *name = std::get_if<std::string>(&value);
+                      if (!name || !world.materials().contains_coating(*name))
+                          throw std::invalid_argument("\"coating\" must be a coating's name");
+                      return Sonde::Value(world.coat(int_argument(a, "x"), int_argument(a, "y"),
+                                                     world.materials().coating(*name),
+                                                     int_argument(a, "amount")));
+                  },
+          .description = "coats a cell with an amount of a coating; gives whether it could" },
         // The back layer (design 0042, D10): its material and coating at a cell, as
         // "brick, moss 3", "brick", or "air"; and paint and coat it, so an agent can try
         // it.
-        { "back_at",
-          { "x", "y" },
-          [&world](Args a) {
-              const int x = int_argument(a, "x");
-              const int y = int_argument(a, "y");
-              std::string text = world.materials()[world.back_at(x, y)].name;
-              const World::CoatingAt c = world.back_coating_at(x, y);
-              if (c.coating != 0) {
-                  text += ", " + world.materials().coatings()[c.coating - 1U].name + " "
-                          + std::to_string(c.amount);
-              }
-              return Sonde::Value(text);
-          } },
+        { .name = "back_at",
+          .arguments = { "x", "y" },
+          .call =
+                  [&world](Args a) {
+                      const int x = int_argument(a, "x");
+                      const int y = int_argument(a, "y");
+                      std::string text = world.materials()[world.back_at(x, y)].name;
+                      const World::CoatingAt c = world.back_coating_at(x, y);
+                      if (c.coating != 0) {
+                          text += ", " + world.materials().coatings()[c.coating - 1U].name + " "
+                                  + std::to_string(c.amount);
+                      }
+                      return Sonde::Value(text);
+                  },
+          .description = "the back layer at a cell, as \"brick, moss 3\", \"brick\" or \"air\"" },
         // Figures (design 0043, D8): play a character's animation, as world.animate does; an
         // empty name gives the choice back to the engine.
-        { "animate",
-          { "id", "name" },
-          [&world](Args a) {
-              const auto &value = argument(a, "name").variant();
-              const auto *name = std::get_if<std::string>(&value);
-              if (name == nullptr)
-                  throw std::invalid_argument("\"name\" must be an animation's name, or empty");
-              const int id = int_argument(a, "id");
-              return Sonde::Value(world.animate(BodyId{ static_cast<std::uint32_t>(id) }, *name));
-          } },
-        { "paint_back",
-          { "x0", "y0", "x1", "y1", "material" },
-          [&world](Args a) {
-              world.paint_back(int_argument(a, "x0"), int_argument(a, "y0"), int_argument(a, "x1"),
-                               int_argument(a, "y1"), material_argument(world, a));
-              return Sonde::Value(true);
-          } },
-        { "coat_back",
-          { "x", "y", "coating", "amount" },
-          [&world](Args a) {
-              const auto &value = argument(a, "coating").variant();
-              const auto *name = std::get_if<std::string>(&value);
-              if (!name || !world.materials().contains_coating(*name))
-                  throw std::invalid_argument("\"coating\" must be a coating's name");
-              return Sonde::Value(world.coat_back(int_argument(a, "x"), int_argument(a, "y"),
-                                                  world.materials().coating(*name),
-                                                  int_argument(a, "amount")));
-          } },
+        { .name = "animate",
+          .arguments = { "id", "name" },
+          .call =
+                  [&world](Args a) {
+                      const auto &value = argument(a, "name").variant();
+                      const auto *name = std::get_if<std::string>(&value);
+                      if (name == nullptr)
+                          throw std::invalid_argument(
+                                  "\"name\" must be an animation's name, or empty");
+                      const int id = int_argument(a, "id");
+                      return Sonde::Value(
+                              world.animate(BodyId{ static_cast<std::uint32_t>(id) }, *name));
+                  },
+          .description = "plays a character's animation by name, or \"\" to give the choice back "
+                         "to the engine" },
+        { .name = "paint_back",
+          .arguments = { "x0", "y0", "x1", "y1", "material" },
+          .call =
+                  [&world](Args a) {
+                      world.paint_back(int_argument(a, "x0"), int_argument(a, "y0"),
+                                       int_argument(a, "x1"), int_argument(a, "y1"),
+                                       material_argument(world, a));
+                      return Sonde::Value(true);
+                  },
+          .description = "paints the back layer with a material, in a rectangle from (x0, y0) to "
+                         "(x1, y1)" },
+        { .name = "coat_back",
+          .arguments = { "x", "y", "coating", "amount" },
+          .call =
+                  [&world](Args a) {
+                      const auto &value = argument(a, "coating").variant();
+                      const auto *name = std::get_if<std::string>(&value);
+                      if (!name || !world.materials().contains_coating(*name))
+                          throw std::invalid_argument("\"coating\" must be a coating's name");
+                      return Sonde::Value(world.coat_back(
+                              int_argument(a, "x"), int_argument(a, "y"),
+                              world.materials().coating(*name), int_argument(a, "amount")));
+                  },
+          .description = "coats the back layer at a cell; gives whether it could" },
         // Visual particles and the wind (design 0025, D9): the wind at a point, as
         // "vx vy" in cells a second; and emit specks, so an agent can watch them.
-        { "wind_at",
-          { "x", "y" },
-          [&world](Args a) {
-              const auto [vx, vy] = world.wind_at(float_argument(a, "x"), float_argument(a, "y"));
-              char text[64];
-              std::snprintf(text, sizeof text, "%.2f %.2f", static_cast<double>(vx),
-                            static_cast<double>(vy));
-              return Sonde::Value(std::string(text));
-          } },
-        { "emit",
-          { "x", "y", "particle", "n" },
-          [&world](Args a) {
-              const auto &value = argument(a, "particle").variant();
-              const auto *name = std::get_if<std::string>(&value);
-              if (!name || !world.materials().contains_particle(*name))
-                  throw std::invalid_argument("\"particle\" must be a particle's name");
-              const int n = int_argument(a, "n");
-              if (n < 0 || n > 65536)
-                  throw std::invalid_argument("\"n\" must be from 0 to 65536");
-              return Sonde::Value(static_cast<std::uint64_t>(
-                      world.emit(float_argument(a, "x"), float_argument(a, "y"),
-                                 world.materials().particle(*name), n)));
-          } },
-        { "count_material",
-          { "x", "y", "radius", "material" },
-          [&world](Args a) {
-              return Sonde::Value(world.count(int_argument(a, "x"), int_argument(a, "y"),
-                                              int_argument(a, "radius"),
-                                              material_argument(world, a)));
-          } },
-        { "spawn_box",
-          { "x", "y", "width", "height", "material" },
-          [&world](Args a) {
-              return Sonde::Value(static_cast<std::uint64_t>(world.spawn_box(
-                      int_argument(a, "x"), int_argument(a, "y"), int_argument(a, "width"),
-                      int_argument(a, "height"), material_argument(world, a))));
-          } },
-        { "spawn_ball",
-          { "x", "y", "radius", "material" },
-          [&world](Args a) {
-              return Sonde::Value(static_cast<std::uint64_t>(
-                      world.spawn_ball(int_argument(a, "x"), int_argument(a, "y"),
-                                       int_argument(a, "radius"), material_argument(world, a))));
-          } },
-        { "push_body",
-          { "id", "ix", "iy" },
-          [&world](Args a) {
-              const int id = int_argument(a, "id");
-              if (id < 1)
-                  throw std::invalid_argument("\"id\" must be a body's id, from 1");
-              return Sonde::Value(world.push_body(BodyId{ static_cast<std::uint32_t>(id) },
-                                                  float_argument(a, "ix"),
-                                                  float_argument(a, "iy")));
-          } },
-        { "move_body",
-          { "id", "x", "y" },
-          [&world](Args a) {
-              const int id = int_argument(a, "id");
-              if (id < 1)
-                  throw std::invalid_argument("\"id\" must be a body's id, from 1");
-              return Sonde::Value(world.move_body(BodyId{ static_cast<std::uint32_t>(id) },
-                                                  float_argument(a, "x"), float_argument(a, "y")));
-          } },
-        { "clear",
-          { },
-          [&world](Args) {
-              world.clear();
-              return Sonde::Value(true);
-          } },
-        // To a new size (design 0048, D8). A name of its own: a port method's arguments
-        // can't be left out, and a second "clear" is never called (docs/rough-edges.md).
-        { "clear_to",
-          { "chunks_x", "chunks_y" },
-          [&world](Args a) {
-              world.clear(int_argument(a, "chunks_x"), int_argument(a, "chunks_y"));
-              return Sonde::Value(true);
-          } },
+        { .name = "wind_at",
+          .arguments = { "x", "y" },
+          .call =
+                  [&world](Args a) {
+                      const auto [vx, vy] =
+                              world.wind_at(float_argument(a, "x"), float_argument(a, "y"));
+                      char text[64];
+                      std::snprintf(text, sizeof text, "%.2f %.2f", static_cast<double>(vx),
+                                    static_cast<double>(vy));
+                      return Sonde::Value(std::string(text));
+                  },
+          .description = "the wind at a point, as \"vx vy\" in cells a second" },
+        { .name = "emit",
+          .arguments = { "x", "y", "particle", "n" },
+          .call =
+                  [&world](Args a) {
+                      const auto &value = argument(a, "particle").variant();
+                      const auto *name = std::get_if<std::string>(&value);
+                      if (!name || !world.materials().contains_particle(*name))
+                          throw std::invalid_argument("\"particle\" must be a particle's name");
+                      const int n = int_argument(a, "n");
+                      if (n < 0 || n > 65536)
+                          throw std::invalid_argument("\"n\" must be from 0 to 65536");
+                      return Sonde::Value(static_cast<std::uint64_t>(
+                              world.emit(float_argument(a, "x"), float_argument(a, "y"),
+                                         world.materials().particle(*name), n)));
+                  },
+          .description = "throws n specks of a particle from a point; gives how many were made" },
+        { .name = "count_material",
+          .arguments = { "x", "y", "radius", "material" },
+          .call =
+                  [&world](Args a) {
+                      return Sonde::Value(world.count(int_argument(a, "x"), int_argument(a, "y"),
+                                                      int_argument(a, "radius"),
+                                                      material_argument(world, a)));
+                  },
+          .description = "counts the cells of a material within a radius of a cell" },
+        { .name = "spawn_box",
+          .arguments = { "x", "y", "width", "height", "material" },
+          .call =
+                  [&world](Args a) {
+                      return Sonde::Value(static_cast<std::uint64_t>(world.spawn_box(
+                              int_argument(a, "x"), int_argument(a, "y"), int_argument(a, "width"),
+                              int_argument(a, "height"), material_argument(world, a))));
+                  },
+          .description = "makes a box of a solid material, a rigid body, with its top left at (x, "
+                         "y); gives its id" },
+        { .name = "spawn_ball",
+          .arguments = { "x", "y", "radius", "material" },
+          .call =
+                  [&world](Args a) {
+                      return Sonde::Value(static_cast<std::uint64_t>(world.spawn_ball(
+                              int_argument(a, "x"), int_argument(a, "y"), int_argument(a, "radius"),
+                              material_argument(world, a))));
+                  },
+          .description = "makes a ball of a solid material, a rigid body; gives its id" },
+        { .name = "push_body",
+          .arguments = { "id", "ix", "iy" },
+          .call =
+                  [&world](Args a) {
+                      const int id = int_argument(a, "id");
+                      if (id < 1)
+                          throw std::invalid_argument("\"id\" must be a body's id, from 1");
+                      return Sonde::Value(world.push_body(BodyId{ static_cast<std::uint32_t>(id) },
+                                                          float_argument(a, "ix"),
+                                                          float_argument(a, "iy")));
+                  },
+          .description = "gives a body an impulse, (ix, iy) in a cell of water's weight times "
+                         "cells a second; false if it is gone" },
+        { .name = "move_body",
+          .arguments = { "id", "x", "y" },
+          .call =
+                  [&world](Args a) {
+                      const int id = int_argument(a, "id");
+                      if (id < 1)
+                          throw std::invalid_argument("\"id\" must be a body's id, from 1");
+                      return Sonde::Value(world.move_body(BodyId{ static_cast<std::uint32_t>(id) },
+                                                          float_argument(a, "x"),
+                                                          float_argument(a, "y")));
+                  },
+          .description = "moves a body or character to (x, y), or the nearest place it fits, "
+                         "stopped, keeping its id; false if nothing near fits" },
+        { .name = "clear",
+          .arguments = { },
+          .call =
+                  [&world](Args) {
+                      world.clear();
+                      return Sonde::Value(true);
+                  },
+          .description = "empties the world, at its size, keeping the backdrops: a new level of "
+                         "the same place" },
+        // To a new size (design 0048, D8): an overload, which Sonde tells from clear() by
+        // its arguments (design 0065, D2).
+        { .name = "clear",
+          .arguments = { "chunks_x", "chunks_y" },
+          .call =
+                  [&world](Args a) {
+                      world.clear(int_argument(a, "chunks_x"), int_argument(a, "chunks_y"));
+                      return Sonde::Value(true);
+                  },
+          .description = "empties the world and gives it a new size in chunks, without backdrops: "
+                         "a new place" },
     };
     return object;
 }
@@ -440,6 +505,8 @@ Sonde::PortObject pixel_bodies(World &world)
                                      { "awake", world.awake_bodies() },
                                  };
                              } };
+    object.description = "the rigid bodies: a row each, with its id, where it is in cells, how it "
+                         "moves, its mass, and whether it is awake or a character";
     object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
         Sonde::PortRows rows{ static_cast<int>(world.body_count()),
                               { "id", "x", "y", "angle", "vx", "vy", "spin", "cells", "mass",
@@ -472,6 +539,8 @@ Sonde::PortObject triggers(World &world)
                                      { "events", world.trigger_events().size() },
                                  };
                              } };
+    object.description = "the trigger volumes: a row each, with its shape, what it counts, and the "
+                         "bodies inside";
     object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
         Sonde::PortRows rows{ static_cast<int>(world.trigger_count()),
                               { "id", "shape", "mask", "materials", "at_least", "bodies", "count",
@@ -530,6 +599,8 @@ Sonde::PortObject effects(World &world, const Scripts &scripts)
                                      { "defined", names },
                                  };
                              } };
+    object.description = "the effects: the names defined, and a row for each in flight; play one, "
+                         "or read or save its Lua";
     object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
         Sonde::PortRows rows{ static_cast<int>(world.effect_count()),
                               { "id", "name", "x", "y", "age", "projectiles" } };
@@ -551,31 +622,38 @@ Sonde::PortObject effects(World &world, const Scripts &scripts)
     };
     using Args = const Sonde::Values &;
     object.methods = {
-        { "play",
-          { "name", "x", "y", "vx", "vy" },
-          [&world](Args a) {
-              const auto *name = std::get_if<std::string>(&argument(a, "name").variant());
-              if (!name)
-                  throw std::invalid_argument("\"name\" must be a string");
-              if (world.effect_def(*name) == nullptr)
-                  throw std::invalid_argument("no effect \"" + *name + "\"");
-              PlayAt at;
-              at.x = float_argument(a, "x");
-              at.y = float_argument(a, "y");
-              at.vx = float_argument(a, "vx");
-              at.vy = float_argument(a, "vy");
-              const EffectId id = world.play(*name, at);
-              return Sonde::Value(static_cast<std::int64_t>(static_cast<std::uint32_t>(id)));
-          } },
+        { .name = "play",
+          .arguments = { "name", "x", "y", "vx", "vy" },
+          .call =
+                  [&world](Args a) {
+                      const auto *name = std::get_if<std::string>(&argument(a, "name").variant());
+                      if (!name)
+                          throw std::invalid_argument("\"name\" must be a string");
+                      if (world.effect_def(*name) == nullptr)
+                          throw std::invalid_argument("no effect \"" + *name + "\"");
+                      PlayAt at;
+                      at.x = float_argument(a, "x");
+                      at.y = float_argument(a, "y");
+                      at.vx = float_argument(a, "vx");
+                      at.vy = float_argument(a, "vy");
+                      const EffectId id = world.play(*name, at);
+                      return Sonde::Value(
+                              static_cast<std::int64_t>(static_cast<std::uint32_t>(id)));
+                  },
+          .description =
+                  "plays an effect at (x, y), moving at (vx, vy) cells a second; gives its id" },
         // Design 0041, D9: the text the effects editor would save, and the save.
-        { "source",
-          { "name" },
-          [&world](Args a) { return Sonde::Value(effect_source(world, effect_name(a))); } },
-        { "save",
-          { "name" },
-          [&scripts](Args a) {
-              return Sonde::Value(scripts.save_effect(effect_name(a)).string());
-          } },
+        { .name = "source",
+          .arguments = { "name" },
+          .call = [&world](Args a) { return Sonde::Value(effect_source(world, effect_name(a))); },
+          .description = "the Lua the effects editor would save for an effect" },
+        { .name = "save",
+          .arguments = { "name" },
+          .call =
+                  [&scripts](Args a) {
+                      return Sonde::Value(scripts.save_effect(effect_name(a)).string());
+                  },
+          .description = "saves an effect's Lua as the effects editor does; gives the file" },
     };
     return object;
 }
@@ -591,6 +669,9 @@ Sonde::PortObject characters(World &world)
     };
     Sonde::PortObject object{ "mote::Characters", "characters",
                               [count] { return Sonde::Values{ { "count", count() } }; } };
+    object.description = "the characters: a row each, with its id, where it is in cells, how it "
+                         "moves, its throttle (-1 to 1), whether it is on the ground, how "
+                         "submerged, what it touches, and its figure's animation";
     object.rows = [&world, count](int first, int n) -> std::optional<Sonde::PortRows> {
         Sonde::PortRows rows{ count(),
                               { "id", "x", "y", "vx", "vy", "throttle", "on_ground", "rising",
@@ -657,6 +738,8 @@ Sonde::PortObject sound_object(Sound &sound)
             return v;
         }
     };
+    object.description = "what the player hears: whether there is a device, the music, each bus's "
+                         "gain, low_pass and peak, and a row for each sound playing";
     object.rows = [&sound](int first, int n) -> std::optional<Sonde::PortRows> {
         const std::vector<Sound::Playing> playing = sound.playing();
         Sonde::PortRows rows{ static_cast<int>(playing.size()),
@@ -676,25 +759,32 @@ Sonde::PortObject sound_object(Sound &sound)
     };
     using Args = const Sonde::Values &;
     object.methods = {
-        { "play",
-          { "name" },
-          [&sound](Args a) {
-              return Sonde::Value(
-                      static_cast<std::int64_t>(sound.play(string_argument(a, "name"))));
-          } },
-        { "stop",
-          { "id", "fade" },
-          [&sound](Args a) {
-              sound.stop(static_cast<std::uint32_t>(int_argument(a, "id")),
-                         float_argument(a, "fade"));
-              return Sonde::Value(true);
-          } },
-        { "music",
-          { "name", "fade" },
-          [&sound](Args a) {
-              sound.music(string_argument(a, "name"), float_argument(a, "fade"));
-              return Sonde::Value(true);
-          } },
+        { .name = "play",
+          .arguments = { "name" },
+          .call =
+                  [&sound](Args a) {
+                      return Sonde::Value(
+                              static_cast<std::int64_t>(sound.play(string_argument(a, "name"))));
+                  },
+          .description = "plays a sound by name; gives its id" },
+        { .name = "stop",
+          .arguments = { "id", "fade" },
+          .call =
+                  [&sound](Args a) {
+                      sound.stop(static_cast<std::uint32_t>(int_argument(a, "id")),
+                                 float_argument(a, "fade"));
+                      return Sonde::Value(true);
+                  },
+          .description = "stops a sound, fading out over fade seconds" },
+        { .name = "music",
+          .arguments = { "name", "fade" },
+          .call =
+                  [&sound](Args a) {
+                      sound.music(string_argument(a, "name"), float_argument(a, "fade"));
+                      return Sonde::Value(true);
+                  },
+          .description = "plays a piece of music, fading the last out and this in over fade "
+                         "seconds; \"\" fades to silence" },
     };
     return object;
 }
@@ -714,6 +804,8 @@ Sonde::PortObject input_object(Input &input)
                                      { "pads", pads },
                                  };
                              } };
+    object.description = "the game's actions: a row each, with its bindings and state, and the "
+                         "gamepads connected; hold an action down for some ticks";
     object.rows = [&input](int first, int n) -> std::optional<Sonde::PortRows> {
         const std::vector<Input::State> states = input.states();
         Sonde::PortRows rows{ static_cast<int>(states.size()),
@@ -732,20 +824,24 @@ Sonde::PortObject input_object(Input &input)
     };
     using Args = const Sonde::Values &;
     object.methods = {
-        { "press",
-          { "action", "ticks" },
-          [&input](Args a) {
-              input.hold(string_argument(a, "action"), 1,
-                         static_cast<int>(int_argument(a, "ticks")));
-              return Sonde::Value(true);
-          } },
-        { "push",
-          { "action", "value", "ticks" },
-          [&input](Args a) {
-              input.hold(string_argument(a, "action"), float_argument(a, "value"),
-                         static_cast<int>(int_argument(a, "ticks")));
-              return Sonde::Value(true);
-          } },
+        { .name = "press",
+          .arguments = { "action", "ticks" },
+          .call =
+                  [&input](Args a) {
+                      input.hold(string_argument(a, "action"), 1,
+                                 static_cast<int>(int_argument(a, "ticks")));
+                      return Sonde::Value(true);
+                  },
+          .description = "holds an action down for that many ticks" },
+        { .name = "push",
+          .arguments = { "action", "value", "ticks" },
+          .call =
+                  [&input](Args a) {
+                      input.hold(string_argument(a, "action"), float_argument(a, "value"),
+                                 static_cast<int>(int_argument(a, "ticks")));
+                      return Sonde::Value(true);
+                  },
+          .description = "holds an action, or an axis at value (-1 to 1), for that many ticks" },
     };
     return object;
 }
@@ -765,6 +861,8 @@ Sonde::PortObject saves_object(Scripts &scripts)
                                        static_cast<std::int64_t>(scripts.list_saves().size()) },
                                  };
                              } };
+    object.description = "the saves on disk: the folder, and a row for each save, world, data file "
+                         "and folder in showing (\"\" for the top; it can be set), newest first";
     object.write = [showing](const std::string &name, const Sonde::Value &value) {
         const auto *text = std::get_if<std::string>(&value.variant());
         if (name != "showing" || text == nullptr || (!text->empty() && !saves_path(*text)))
@@ -801,48 +899,61 @@ Sonde::PortObject saves_object(Scripts &scripts)
                           took.count() };
     };
     object.methods = {
-        { "write",
-          { "name" },
-          { },
-          [&scripts, timed](Args a) {
-              const std::filesystem::path file = scripts.save_path(string_argument(a, "name"));
-              const auto [bytes, ms] = timed(file, [&] { scripts.write_save(file, { }); });
-              return Sonde::Values{ { "bytes", bytes }, { "ms", ms } };
-          } },
-        { "read",
-          { "name" },
-          [&scripts](Args a) {
-              scripts.ask_read(string_argument(a, "name"));
-              return Sonde::Value(true);
-          } },
-        { "remove",
-          { "name" },
-          [&scripts](Args a) { return Sonde::Value(scripts.remove(string_argument(a, "name"))); } },
+        { .name = "write",
+          .arguments = { "name" },
+          .callForValues =
+                  [&scripts, timed](Args a) {
+                      const std::filesystem::path file =
+                              scripts.save_path(string_argument(a, "name"));
+                      const auto [bytes, ms] = timed(file, [&] { scripts.write_save(file, { }); });
+                      return Sonde::Values{ { "bytes", bytes }, { "ms", ms } };
+                  },
+          .description = "writes a save of the game; gives its bytes and how long it took" },
+        { .name = "read",
+          .arguments = { "name" },
+          .call =
+                  [&scripts](Args a) {
+                      scripts.ask_read(string_argument(a, "name"));
+                      return Sonde::Value(true);
+                  },
+          .description = "reads a save, as the scripts do, once this frame's hooks have run" },
+        { .name = "remove",
+          .arguments = { "name" },
+          .call =
+                  [&scripts](Args a) {
+                      return Sonde::Value(scripts.remove(string_argument(a, "name")));
+                  },
+          .description =
+                  "removes a save, a world, a data file or a folder; gives whether it could" },
         // Design 0048, D2 and D4: the world alone, to a new file whose name it answers.
-        { "write_world",
-          { "name" },
-          { },
-          [&scripts](Args a) {
-              const std::string name = string_argument(a, "name");
-              std::string written;
-              const auto start = std::chrono::steady_clock::now();
-              written = scripts.write_world(name, { });
-              const std::chrono::duration<double, std::milli> took =
-                      std::chrono::steady_clock::now() - start;
-              return Sonde::Values{
-                  { "file", written },
-                  { "bytes",
-                    static_cast<std::uint64_t>(
-                            std::filesystem::file_size(scripts.world_path(written))) },
-                  { "ms", took.count() },
-              };
-          } },
-        { "read_world",
-          { "file" },
-          [&scripts](Args a) {
-              scripts.read_world_file(scripts.world_path(string_argument(a, "file")));
-              return Sonde::Value(true);
-          } },
+        { .name = "write_world",
+          .arguments = { "name" },
+          .callForValues =
+                  [&scripts](Args a) {
+                      const std::string name = string_argument(a, "name");
+                      std::string written;
+                      const auto start = std::chrono::steady_clock::now();
+                      written = scripts.write_world(name, { });
+                      const std::chrono::duration<double, std::milli> took =
+                              std::chrono::steady_clock::now() - start;
+                      return Sonde::Values{
+                          { "file", written },
+                          { "bytes",
+                            static_cast<std::uint64_t>(
+                                    std::filesystem::file_size(scripts.world_path(written))) },
+                          { "ms", took.count() },
+                      };
+                  },
+          .description = "writes the world alone, to a new file; gives its name, bytes and how "
+                         "long it took" },
+        { .name = "read_world",
+          .arguments = { "file" },
+          .call =
+                  [&scripts](Args a) {
+                      scripts.read_world_file(scripts.world_path(string_argument(a, "file")));
+                      return Sonde::Value(true);
+                  },
+          .description = "reads a world file into the world, at once" },
     };
     return object;
 }
@@ -861,30 +972,37 @@ Sonde::PortObject lua(Scripts &scripts)
                                      { "last_error", s.last_error },
                                  };
                              } };
+    object.description = "the game's Lua scripts: whether they are loaded, how often they were "
+                         "reloaded, and their errors; reload them, or run Lua in them";
     using Args = const Sonde::Values &;
     object.methods = {
         // A reload that fails is an answer, not a failed call (design 0006, D10; design
         // 0064, D4): ok, and the error when it isn't.
-        { "reload",
-          { },
-          { },
-          [&scripts](Args) {
-              std::string error;
-              if (!scripts.reload(&error))
-                  return Sonde::Values{ { "ok", false }, { "error", error } };
-              return Sonde::Values{ { "ok", true } };
-          } },
-        { "run",
-          { "code" },
-          [&scripts](Args a) {
-              const auto *code = std::get_if<std::string>(&argument(a, "code").variant());
-              if (!code)
-                  throw std::invalid_argument("\"code\" must be a string of Lua");
-              Scripts::Result result = scripts.run(*code);
-              if (!result.ok)
-                  throw std::runtime_error(result.text);
-              return Sonde::Value(std::move(result.text));
-          } },
+        { .name = "reload",
+          .arguments = { },
+          .callForValues =
+                  [&scripts](Args) {
+                      std::string error;
+                      if (!scripts.reload(&error))
+                          return Sonde::Values{ { "ok", false }, { "error", error } };
+                      return Sonde::Values{ { "ok", true } };
+                  },
+          .description = "loads the scripts again; gives ok, and the error when they fail to load, "
+                         "the old ones still running" },
+        { .name = "run",
+          .arguments = { "code" },
+          .call =
+                  [&scripts](Args a) {
+                      const auto *code = std::get_if<std::string>(&argument(a, "code").variant());
+                      if (!code)
+                          throw std::invalid_argument("\"code\" must be a string of Lua");
+                      Scripts::Result result = scripts.run(*code);
+                      if (!result.ok)
+                          throw std::runtime_error(result.text);
+                      return Sonde::Value(std::move(result.text));
+                  },
+          .description = "runs Lua in the scripts, where the world table is, and gives its results "
+                         "as text" },
     };
     return object;
 }
@@ -1062,6 +1180,41 @@ bool push(Pushed &pushed, std::uint32_t window, const Sonde::InputEvent &event, 
     return SDL_PushEvent(&in);
 }
 
+/// The window an event of the mouse, the keyboard or text is for.
+std::uint32_t window_of(const SDL_Event &event)
+{
+    switch (event.type) {
+    case SDL_EVENT_MOUSE_MOTION:
+        return event.motion.windowID;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        return event.button.windowID;
+    case SDL_EVENT_MOUSE_WHEEL:
+        return event.wheel.windowID;
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        return event.key.windowID;
+    case SDL_EVENT_TEXT_INPUT:
+        return event.text.windowID;
+    default:
+        return 0;
+    }
+}
+
+/// The gamepad a gamepad's event is for.
+SDL_JoystickID pad_of(const SDL_Event &event)
+{
+    switch (event.type) {
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        return event.gbutton.which;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        return event.gaxis.which;
+    default:
+        return event.gdevice.which;
+    }
+}
+
 /// A frame for Sonde's window_screenshot (design 0019, D9), from an image read back.
 Sonde::SurfaceFrame frame_of(Image &&image)
 {
@@ -1170,6 +1323,9 @@ Sonde::PortObject light_object(World &world)
                                      { "light_ms", world.light_seconds() * 1000.0 },
                                  };
                              } };
+    object.description =
+            "the light: the ambient light (ambient_r, _g and _b, which can be set), how many "
+            "lights and glowing cells there are, what was left out, and the light's time";
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         double number = 0;
@@ -1194,15 +1350,18 @@ Sonde::PortObject light_object(World &world)
     };
     using Args = const Sonde::Values &;
     object.methods = {
-        { "light_at",
-          { "x", "y" },
-          [&world](Args a) {
-              const LightAt at = world.light_at(int_argument(a, "x"), int_argument(a, "y"));
-              char text[64];
-              std::snprintf(text, sizeof text, " from %.2f %.2f", static_cast<double>(at.dx),
-                            static_cast<double>(at.dy));
-              return Sonde::Value(colour_text(at.colour) + text);
-          } },
+        { .name = "light_at",
+          .arguments = { "x", "y" },
+          .call =
+                  [&world](Args a) {
+                      const LightAt at = world.light_at(int_argument(a, "x"), int_argument(a, "y"));
+                      char text[64];
+                      std::snprintf(text, sizeof text, " from %.2f %.2f",
+                                    static_cast<double>(at.dx), static_cast<double>(at.dy));
+                      return Sonde::Value(colour_text(at.colour) + text);
+                  },
+          .description = "a cell's light, as \"r g b from dx dy\": its colour, and the way it "
+                         "comes from" },
     };
     return object;
 }
@@ -1226,6 +1385,9 @@ Sonde::PortObject sight_object(World &world)
                                      { "remembered_cells", s.remembered_count() },
                                  };
                              } };
+    object.description = "what the player sees: what it follows, darkvision, range, wall_clarity "
+                         "and outside (\"remembered\" or \"dimmed\"), and the cells seen and "
+                         "remembered; all but following can be set";
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         if (name == "outside") {
@@ -1257,32 +1419,41 @@ Sonde::PortObject sight_object(World &world)
     };
     using Args = const Sonde::Values &;
     object.methods = {
-        { "reveal",
-          { },
-          [&world](Args) {
-              world.remember_all();
-              return Sonde::Value(world.sight().remembered_count());
-          } },
-        { "forget",
-          { },
-          [&world](Args) {
-              world.sight().forget();
-              return Sonde::Value(true);
-          } },
+        { .name = "reveal",
+          .arguments = { },
+          .call =
+                  [&world](Args) {
+                      world.remember_all();
+                      return Sonde::Value(world.sight().remembered_count());
+                  },
+          .description = "remembers every cell, as a scroll of magic mapping does; gives how many "
+                         "are remembered" },
+        { .name = "forget",
+          .arguments = { },
+          .call =
+                  [&world](Args) {
+                      world.sight().forget();
+                      return Sonde::Value(true);
+                  },
+          .description = "forgets every cell remembered" },
         // What it follows, as the camera object's follow (design 0061): a body's id, or 0
         // for none. A method, not a write, so a wrong id is refused with its reason.
-        { "follow",
-          { "body" },
-          [&world](Args a) {
-              const int id = int_argument(a, "body");
-              if (id < 0)
-                  throw std::invalid_argument("\"body\" must be a body's id, or 0 for none");
-              const BodyId body{ static_cast<std::uint32_t>(id) };
-              if (body != BodyId::none && !world.body(body))
-                  throw std::invalid_argument("no body " + std::to_string(id));
-              world.sight().follow = body;
-              return Sonde::Value(true);
-          } },
+        { .name = "follow",
+          .arguments = { "body" },
+          .call =
+                  [&world](Args a) {
+                      const int id = int_argument(a, "body");
+                      if (id < 0)
+                          throw std::invalid_argument(
+                                  "\"body\" must be a body's id, or 0 for none");
+                      const BodyId body{ static_cast<std::uint32_t>(id) };
+                      if (body != BodyId::none && !world.body(body))
+                          throw std::invalid_argument("no body " + std::to_string(id));
+                      world.sight().follow = body;
+                      return Sonde::Value(true);
+                  },
+          .description =
+                  "points the sight at a body, or at nothing for 0; refuses an id no body has" },
     };
     return object;
 }
@@ -1330,6 +1501,8 @@ Sonde::PortObject backdrops_object(const World &world, const WorldRenderer &rend
                                      { "back_shade", world.back_shade() },
                                  };
                              } };
+    object.description = "the backdrops: a row each, with its picture as loaded, its scroll and "
+                         "the area it covers; and whether there is a back layer";
     object.rows = [&world, &renderer](int first, int count) -> std::optional<Sonde::PortRows> {
         const auto &all = world.backdrops();
         Sonde::PortRows rows{ static_cast<int>(all.size()),
@@ -1383,6 +1556,9 @@ Sonde::PortObject renderer_object(const std::string &backend, const WorldRendere
                                  return v;
                              } };
     // A field written takes the look there at once, from where it is easing to.
+    object.description =
+            "the renderer: its GPU backend, its passes (each a surface for window_screenshot), the "
+            "cells it draws, and the look's fields, which can be set and take at once";
     object.write = [&camera](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         double number = 0;
@@ -1426,6 +1602,8 @@ Sonde::PortObject camera_object(Camera &camera)
                                      { "overlay_alpha", static_cast<double>(v.overlay.a) },
                                  };
                              } };
+    object.description = "the view: its centre and size in cells, its scale in pixels a cell, and "
+                         "what it follows; scale, lead, smoothing, trauma and whole can be set";
     object.write = [&camera](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         double number = 0;
@@ -1454,52 +1632,67 @@ Sonde::PortObject camera_object(Camera &camera)
     };
     using Args = const Sonde::Values &;
     object.methods = {
-        { "pan",
-          { "x", "y", "seconds" },
-          [&camera](Args a) {
-              Shot shot;
-              shot.pan = Target{ BodyId::none, { float_argument(a, "x"), float_argument(a, "y") } };
-              shot.seconds = float_argument(a, "seconds");
-              camera.add(shot);
-              return Sonde::Value(true);
-          } },
-        { "zoom",
-          { "scale", "seconds" },
-          [&camera](Args a) {
-              Shot shot;
-              shot.zoom = float_argument(a, "scale");
-              shot.seconds = float_argument(a, "seconds");
-              camera.add(shot);
-              return Sonde::Value(true);
-          } },
-        { "follow",
-          { "body" },
-          [&camera](Args a) {
-              const int id = int_argument(a, "body");
-              if (id <= 0)
-                  camera.stop_following();
-              else
-                  camera.follow({ BodyId{ static_cast<std::uint32_t>(id) }, { } });
-              return Sonde::Value(true);
-          } },
-        { "fit",
-          { },
-          [&camera](Args) {
-              camera.fit(0, 0);
-              return Sonde::Value(true);
-          } },
-        { "snap",
-          { },
-          [&camera](Args) {
-              camera.snap();
-              return Sonde::Value(true);
-          } },
-        { "shake",
-          { "amount" },
-          [&camera](Args a) {
-              camera.shake(float_argument(a, "amount"));
-              return Sonde::Value(static_cast<double>(camera.trauma()));
-          } },
+        { .name = "pan",
+          .arguments = { "x", "y", "seconds" },
+          .call =
+                  [&camera](Args a) {
+                      Shot shot;
+                      shot.pan = Target{ BodyId::none,
+                                         { float_argument(a, "x"), float_argument(a, "y") } };
+                      shot.seconds = float_argument(a, "seconds");
+                      camera.add(shot);
+                      return Sonde::Value(true);
+                  },
+          .description =
+                  "pans to (x, y), in cells, over that many seconds, after the moves queued" },
+        { .name = "zoom",
+          .arguments = { "scale", "seconds" },
+          .call =
+                  [&camera](Args a) {
+                      Shot shot;
+                      shot.zoom = float_argument(a, "scale");
+                      shot.seconds = float_argument(a, "seconds");
+                      camera.add(shot);
+                      return Sonde::Value(true);
+                  },
+          .description =
+                  "zooms to scale pixels a cell over that many seconds, after the moves queued" },
+        { .name = "follow",
+          .arguments = { "body" },
+          .call =
+                  [&camera](Args a) {
+                      const int id = int_argument(a, "body");
+                      if (id <= 0)
+                          camera.stop_following();
+                      else
+                          camera.follow({ BodyId{ static_cast<std::uint32_t>(id) }, { } });
+                      return Sonde::Value(true);
+                  },
+          .description = "follows a body, or nothing for 0" },
+        { .name = "fit",
+          .arguments = { },
+          .call =
+                  [&camera](Args) {
+                      camera.fit(0, 0);
+                      return Sonde::Value(true);
+                  },
+          .description = "zooms to show the whole world" },
+        { .name = "snap",
+          .arguments = { },
+          .call =
+                  [&camera](Args) {
+                      camera.snap();
+                      return Sonde::Value(true);
+                  },
+          .description = "jumps to where the camera is going, without easing" },
+        { .name = "shake",
+          .arguments = { "amount" },
+          .call =
+                  [&camera](Args a) {
+                      camera.shake(float_argument(a, "amount"));
+                      return Sonde::Value(static_cast<double>(camera.trauma()));
+                  },
+          .description = "adds to the trauma, which shakes the view, up to 1; gives the trauma" },
     };
     return object;
 }
@@ -1520,6 +1713,16 @@ struct Introspection::Private
     std::optional<Sonde::PortObjectId> renderer;
     std::optional<Sonde::PortObjectId> backdrops; ///< Design 0042, D10.
     Pushed pushed;
+    std::uint32_t window = 0; ///< The window whose events are reported; 0 before there is one.
+    SDL_JoystickID pad = 0; ///< The gamepad reported as gamepad 0; 0 for none yet.
+    /// The hand-over (design 0065, D5): the last turn Sonde gave, the reply being typed,
+    /// and whether the window was hovered or typed in last frame, whose input isn't
+    /// reported (D4).
+    std::optional<Sonde::PortHandover> turn;
+    std::string reply;
+    bool handover_hovered = false;
+    bool handover_typing = false;
+    bool users_turn = false; ///< Whether the last frame showed the user's turn.
 };
 
 Introspection::Introspection(std::string name, std::string version)
@@ -1527,48 +1730,15 @@ Introspection::Introspection(std::string name, std::string version)
 {
     d->server.setInstructions(
             "A game built on the Mote engine. The game loop is the port \"game-loop\", which "
-            "runs agents' requests once a frame, before the frame's ticks. sim_stats has the "
-            "tick, whether the loop is paused, and whether the chunks' rectangles and the "
-            "bodies' shapes are drawn (all three writable), and the methods step_once, which "
-            "pauses and runs one tick, and step {ticks}, which pauses and runs that many. "
-            "world_debug's methods spawn and carve circles of a material "
-            "and read the world, and its value saved lists the worlds the scripts saved, with "
-            "their sizes; spawn_box and spawn_ball make rigid bodies of a solid "
-            "material and return their ids, and push_body gives one an impulse; its table "
-            "lists the materials. pixel_bodies' table lists the bodies: where they are and "
-            "how they move, and whether each is a character. characters' table lists the "
-            "characters: where they are, how they move, their input (throttle, from -1 to 1), "
-            "whether they stand on ground they can walk on, the fraction of their cells "
-            "in liquid, the cells they touch, counted by material, and, for one with a figure, "
-            "its name, its animation and frame, and which way it faces. sim_stats' hits counts "
-            "the last tick's impacts of the bodies the scripts watch. lua shows the game's Lua "
-            "scripts: whether they are loaded, how "
-            "often they were reloaded, and their errors; its method reload loads them again "
-            "(failing with the error, the old scripts still running), and run(code) runs Lua "
-            "in them and returns its results as text: the world table is there, as in the "
-            "scripts. Script errors and print() also go to Sonde's log, category \"lua\". "
-            "Cells are counted from the top left; y grows downwards. The input tools "
-            "(input_click, input_drag, input_keys...) reach the game as real input does, "
-            "through two surfaces: \"world\", whose x and y are cells, for the world and "
-            "the sandbox's tools, and \"window\", in points, for the panel. Text input "
-            "isn't taken. A click on a cell out of the camera's view is refused. "
-            "window_screenshot takes the window as shown, \"world\" as the whole world at "
-            "a pixel a cell (all of it, seen or not), \"render.cells\" as the renderer's "
-            "image of the cells in view as the player knows them, and \"render.light\" as "
-            "its light there (unseen cells black), and \"render.relief\" as how the "
-            "materials' relief shades that light (grey, 128 for none). light shows the ambient "
-            "light (ambient_r, "
-            "_g, _b, writable), how many lights and glowing cells there are, and the light "
-            "pass's time; light_at(x, y) gives a cell's light and where it comes from. sight "
-            "is what the player sees: what it follows, darkvision, range, wall_clarity and "
-            "outside (\"remembered\" or \"dimmed\"; writable), how "
-            "many cells are seen now and remembered; reveal() fills the memory, as a scroll "
-            "of magic mapping does, and forget() empties it. camera shows the view (its centre x "
-            "and y in cells, width, height and "
-            "scale in pixels a cell), what it follows, and its trauma; set scale, lead, "
-            "smoothing or trauma; pan(x, y, seconds) and zoom(scale, seconds) queue moves, "
-            "busy while they run; follow(body), fit(), snap() and shake(amount). renderer "
-            "names the GPU backend and lists its passes.");
+            "runs agents' requests once a frame, before the frame's ticks. object_inspect of "
+            "each of its objects says what it holds and what its methods do; window_list says "
+            "what each surface shows. Cells are counted from the top left; y grows downwards. "
+            "The input tools (input_click, input_keys, input_gamepad...) reach the game as "
+            "real input does, through two surfaces: \"world\", whose x and y are cells, and "
+            "\"window\", in points, for the panels, keys, text and the gamepad. The render.* "
+            "surfaces are for window_screenshot only. sim_stats' step(ticks) pauses and runs "
+            "that many ticks; lua's run(code) runs Lua in the game's scripts, whose errors and "
+            "print() also go to Sonde's log, category \"lua\".");
     d->running = d->server.start();
 }
 
@@ -1607,6 +1777,9 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                          const World &world, const PointToCell &mapping)
 {
     const std::uint32_t id = window.id();
+    d->window = id;
+    // The hand-over is drawn by show_handover(), from the last turn Sonde gave.
+    d->port.setHandover([this](const Sonde::PortHandover &turn) { d->turn = turn; });
     d->port.addSurface(Sonde::Surface{
             .name = "window",
             .size =
@@ -1633,7 +1806,9 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         window.screenshot().ask();
                         return false;
                     },
-            .gamepads = 1 });
+            .gamepads = 1,
+            .description = "the game's window, in points, its panels and all; keys, text and the "
+                           "gamepad go here" });
     // Cells: (x, y) is the point at the middle of the cell there, so a click at a cell's
     // number lands in it (design 0007, D1). Through the camera: a cell out of view is
     // refused, rather than landing elsewhere (design 0019, D9).
@@ -1677,14 +1852,17 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         frame.rgba.resize(rgba.size() * 4);
                         std::memcpy(frame.rgba.data(), rgba.data(), frame.rgba.size());
                         return true;
-                    } });
+                    },
+            .description = "a logical pixel is a world cell, from the top left, the whole world "
+                           "seen or not; a cell out of the camera's view is refused" });
     // The renderer's passes, for screenshots only (D9; design 0020, D8): with no input
     // function, Sonde's input tools refuse them.
     using Sized = std::function<std::pair<int, int>()>;
     const Sized in_cells = [&renderer] {
         return std::pair{ renderer.cells_wide(), renderer.cells_high() };
     };
-    const auto pass = [](std::string name, Readback &readback, Sized sized) {
+    const auto pass = [](std::string name, Readback &readback, Sized sized,
+                         std::string description) {
         return Sonde::Surface{
             .name = name,
             .size =
@@ -1703,26 +1881,39 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         }
                         readback.ask();
                         return false;
-                    }
+                    },
+            .description = std::move(description)
         };
     };
-    d->port.addSurface(pass("render.cells", renderer.cells(), in_cells));
-    d->port.addSurface(pass("render.light", renderer.light(), in_cells));
+    d->port.addSurface(
+            pass("render.cells", renderer.cells(), in_cells,
+                 "the cells in view as the player knows them, before the light; a pixel a cell"));
+    d->port.addSurface(
+            pass("render.light", renderer.light(), in_cells,
+                 "the light on the cells in view, black where nothing is seen; a pixel a cell"));
     // The scene before the last pass, and the glow added to it, at the window's
     // resolution and half it, untoned, shown clipped to 1 (design 0026, D9).
-    d->port.addSurface(pass("render.scene", renderer.scene(), [&renderer] {
-        return std::pair{ renderer.scene_wide(), renderer.scene_high() };
-    }));
-    d->port.addSurface(pass("render.glow", renderer.glow(), [&renderer] {
-        return std::pair{ renderer.glow_wide(), renderer.glow_high() };
-    }));
+    d->port.addSurface(pass(
+            "render.scene", renderer.scene(),
+            [&renderer] { return std::pair{ renderer.scene_wide(), renderer.scene_high() }; },
+            "the picture before its last pass, untoned and clipped at 1, at the window's device "
+            "pixels"));
+    d->port.addSurface(pass(
+            "render.glow", renderer.glow(),
+            [&renderer] { return std::pair{ renderer.glow_wide(), renderer.glow_high() }; },
+            "the glow added to the picture, at half the window's resolution, clipped at 1"));
     // The flame image as kept, at a texel a cell, clipped to 1 (design 0027, D1).
-    d->port.addSurface(pass("render.flames", renderer.flames(), in_cells));
+    d->port.addSurface(pass("render.flames", renderer.flames(), in_cells,
+                            "the flames' image, clipped at 1; a pixel a cell"));
     // What covers each cell, premultiplied by its covering (design 0031).
-    d->port.addSurface(pass("render.medium", renderer.medium(), in_cells));
+    d->port.addSurface(pass("render.medium", renderer.medium(), in_cells,
+                            "what covers each cell in view, its colour lit and times its covering; "
+                            "a pixel a cell"));
     // The clouds, blurred: the mean of the gases' lit colours times their coverings, and
     // of their coverings in alpha (design 0036, D1).
-    d->port.addSurface(pass("render.cloud", renderer.cloud(), in_cells));
+    d->port.addSurface(pass("render.cloud", renderer.cloud(), in_cells,
+                            "the clouds as blurred, the gases' colours lit and times their "
+                            "coverings; a pixel a cell"));
     // Relief's shading, grey, from the CPU's copy (design 0023, D6).
     d->port.addSurface(Sonde::Surface{
             .name = "render.relief",
@@ -1750,7 +1941,9 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                             frame.rgba[4 * i + 3] = 255;
                         }
                         return true;
-                    } });
+                    },
+            .description = "how the materials' relief shades the light in view, grey, mid-grey "
+                           "where flat; a pixel a cell" });
     // The wind round the view (design 0025, D9): its direction as the hue, its speed as
     // the brightness, full at 10 cells a second.
     d->port.addSurface(Sonde::Surface{
@@ -1787,7 +1980,9 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                             }
                         }
                         return true;
-                    } });
+                    },
+            .description = "the wind in view: its direction as the hue, its speed as the "
+                           "brightness, full at 10 cells a second; a pixel a cell" });
     d->camera = d->port.addObject(camera_object(camera));
     const std::string backend(window.backend());
     d->renderer = d->port.addObject(renderer_object(backend, renderer, camera));
@@ -1796,6 +1991,9 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
 
 void Introspection::hide_surfaces()
 {
+    d->port.setHandover({ });
+    d->turn.reset();
+    d->window = 0;
     d->port.removeSurface("window");
     for (std::size_t pad = 0; pad < d->pushed.pads.size(); ++pad)
         (void)unplug(d->pushed, pad);
@@ -1822,6 +2020,111 @@ void Introspection::hide_surfaces()
 void Introspection::pump()
 {
     d->port.pump();
+}
+
+void Introspection::report(const SDL_Event &event)
+{
+    if (d->window == 0)
+        return;
+    std::optional<Sonde::InputEvent> in = reported(event);
+    if (!in)
+        return;
+    using Kind = Sonde::InputEvent::Kind;
+    switch (in->kind) {
+    case Kind::Move:
+    case Kind::Press:
+    case Kind::Release:
+    case Kind::Wheel:
+    case Kind::KeyDown:
+    case Kind::KeyUp:
+    case Kind::Text: {
+        if (window_of(event) != d->window)
+            return;
+        const bool pointer = in->kind == Kind::Move || in->kind == Kind::Press
+                || in->kind == Kind::Release || in->kind == Kind::Wheel;
+        if (pointer ? d->handover_hovered : d->handover_typing)
+            return;
+        break;
+    }
+    case Kind::GamepadAdded:
+    case Kind::GamepadRemoved:
+    case Kind::GamepadDown:
+    case Kind::GamepadUp:
+    case Kind::GamepadAxis: {
+        // One gamepad: the first plugged in, until it is unplugged.
+        const SDL_JoystickID which = pad_of(event);
+        if (in->kind == Kind::GamepadAdded && d->pad == 0)
+            d->pad = which;
+        if (which != d->pad)
+            return;
+        if (in->kind == Kind::GamepadRemoved)
+            d->pad = 0;
+        break;
+    }
+    }
+    d->port.reportInput("window", *in);
+}
+
+void Introspection::show_handover()
+{
+    d->handover_hovered = false;
+    d->handover_typing = false;
+    // The user's turn ended: the game has the keys again, not the hand-over window, which
+    // a click on "Hand back" or the reply focused (ImGui's focused window takes the keys).
+    const bool users_turn = d->turn && d->turn->userHasControl && !d->turn->closed;
+    if (d->users_turn && !users_turn)
+        ImGui::SetWindowFocus(nullptr);
+    d->users_turn = users_turn;
+    if (!d->turn || d->turn->closed)
+        return;
+    const Sonde::PortHandover &turn = *d->turn;
+    // Whose turn it is, as Sonde's own panel names them (its src/gui/handover.cpp); the
+    // agent's shows too, until it closes the turns, so the user can tell whose it is. A
+    // recording is said inside, not in the title.
+    const char *title = !turn.userHasControl ? "Agent working"
+            : turn.question                  ? "Question for you"
+                                             : "Your turn";
+    const ImGuiViewport *view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos({ view->WorkPos.x + view->WorkSize.x * 0.5f, view->WorkPos.y + 8 },
+                            ImGuiCond_Always, { 0.5f, 0 });
+    // The agent's turn is only shown: it takes no input. In either, no keyboard
+    // navigation: focused by a click, the window would take the game's keys (ImGui wants
+    // them while a window it can navigate has the focus), so only the reply, while it is
+    // typed in, takes them.
+    const ImGuiWindowFlags flags = (turn.userHasControl ? 0 : ImGuiWindowFlags_NoInputs)
+            | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize
+            | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoCollapse
+            | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove;
+    if (ImGui::Begin((std::string(title) + "###sonde handover").c_str(), nullptr, flags)) {
+        if (turn.userHasControl && turn.recording)
+            ImGui::TextColored({ 1.0f, 0.35f, 0.3f, 1.0f }, "Recording what you do, for the agent");
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
+        if (!turn.message.empty())
+            ImGui::TextUnformatted(turn.message.c_str());
+        ImGui::PopTextWrapPos();
+        if (!turn.userHasControl) {
+            ImGui::End();
+            return;
+        }
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 30);
+        const bool entered = ImGui::InputTextWithHint("##reply", "your reply (optional)", &d->reply,
+                                                      ImGuiInputTextFlags_EnterReturnsTrue);
+        d->handover_typing = ImGui::IsItemActive();
+        if (ImGui::Button("Hand back") || entered) {
+            d->port.handBack(d->reply);
+            d->reply.clear();
+            // Sonde tells the application of the agent's turns only when the agent takes
+            // one: the user's ends here, as Sonde's own panel says (its handover.cpp).
+            d->turn->userHasControl = false;
+            d->turn->recording = false;
+            d->turn->question = false;
+            d->turn->message = "Your turn ended; the agent is working.";
+        }
+        d->handover_hovered =
+                ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows
+                                       | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    }
+    ImGui::End();
 }
 
 std::optional<Vec> Introspection::pointer() const
@@ -1860,6 +2163,10 @@ void Introspection::show(Window & /*window*/, WorldRenderer & /*renderer*/, Came
 void Introspection::hide_surfaces() { }
 
 void Introspection::pump() { }
+
+void Introspection::report(const SDL_Event & /*event*/) { }
+
+void Introspection::show_handover() { }
 
 std::optional<Vec> Introspection::pointer() const
 {

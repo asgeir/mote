@@ -226,8 +226,8 @@ changelog and the design documents keep it.
 - Adopting Sonde 1.32: a description on each of Mote's Sonde objects, methods and
   surfaces; `world_debug.clear(chunks_x, chunks_y)` in place of `clear_to`; the user's
   input reported to Sonde, for "show me" and `sonde record`; and a hand-over window the
-  engine draws ([design 0065](design/0065-adopting-sonde-1-32.md)). Accepted; not yet
-  implemented.
+  engine draws ([design 0065](design/0065-adopting-sonde-1-32.md)). Done: "Implement
+  design 0065: adopting Sonde 1.32" (2026-12-31).
 
 ## Later
 

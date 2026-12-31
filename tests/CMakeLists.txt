@@ -40,3 +40,14 @@ target_include_directories(mote-gpu-tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(mote-gpu-tests PRIVATE mote::engine SDL3::SDL3 Catch2::Catch2WithMain)
 mote_set_warnings(mote-gpu-tests)
 catch_discover_tests(mote-gpu-tests)
+
+# The user's input as Sonde takes it (design 0065, D3). It reaches into the engine's
+# introspection, past its public API, so it is a program of its own, built only with Sonde.
+if(MOTE_WITH_SONDE)
+    add_executable(mote-introspection-tests introspection/test_reported.cpp)
+    target_include_directories(mote-introspection-tests PRIVATE ${PROJECT_SOURCE_DIR}/src)
+    target_link_libraries(mote-introspection-tests
+        PRIVATE mote::engine SDL3::SDL3 Catch2::Catch2WithMain)
+    mote_set_warnings(mote-introspection-tests)
+    catch_discover_tests(mote-introspection-tests)
+endif()

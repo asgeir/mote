@@ -20,6 +20,7 @@ add_library(mote_engine STATIC
     bodies/figures.cpp
     bodies/outline.cpp
     introspection/introspection.cpp
+    introspection/reported.cpp
     light/light.cpp
     loop/effects_editor.cpp
     loop/input.cpp
