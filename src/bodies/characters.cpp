@@ -496,6 +496,10 @@ CharacterState state_of(const Body &body)
     state.top = static_cast<float>(where.p.y) + static_cast<float>(body.character->offset_y);
     state.width = body.character->def.width;
     state.height = body.character->def.height;
+    // As spawn_character places it: its capsule's left edge is x - width / 2, and its
+    // feet at the bottom of the capsule's box.
+    state.feet_x = static_cast<int>(std::lround(state.left)) + state.width / 2;
+    state.feet_y = static_cast<int>(std::lround(state.top)) + state.height;
     state.touching = body.character->touching;
     state.facing = body.character->facing;
     if (body.character->animated)

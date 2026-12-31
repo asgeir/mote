@@ -137,6 +137,32 @@ TEST_CASE("a save keeps the back and the backdrops, and clear() empties the back
     CHECK(world.backdrops().size() == 1);
 }
 
+TEST_CASE("clear() keeps the backdrops, for a new level; clear(chunks_x, chunks_y) ends them, "
+          "for a new place",
+          "[back]")
+{
+    // Design 0062, D2.
+    mote::World world(materials(), 1, 1, 1);
+    const std::vector<mote::Backdrop> sky = { { .image = "sky.png", .texel = 2 } };
+    world.set_backdrops(sky);
+    world.clear();
+    CHECK(world.backdrops().size() == 1);
+
+    // A new place, at the same size or another.
+    world.clear(1, 1);
+    CHECK(world.backdrops().empty());
+    world.set_backdrops(sky);
+    world.clear(2, 1);
+    CHECK(world.backdrops().empty());
+
+    // A place read back brings its own.
+    world.set_backdrops(sky);
+    const mote::World::Saved saved = world.save();
+    world.clear(1, 1);
+    world.load(saved);
+    CHECK(world.backdrops().size() == 1);
+}
+
 TEST_CASE("set_backdrops refuses more than four, no image, a texel not above 0, and a "
           "scroll outside 0 to 1",
           "[back]")

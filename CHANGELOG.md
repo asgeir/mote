@@ -7,6 +7,16 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Small fixes to the scripting API ([design
+  0062](docs/design/0062-small-fixes-to-the-scripting-api.md)). An effect's events say who
+  played it: `e.by` in `on_effect`, and `EffectEvent::by` in C++, the body `world.play`
+  was given as `by`, or 0, on its hits, signals and end alike. `world.character(id)`
+  gives `feet_x` and `feet_y`, and `CharacterState` has them too: the cell under the
+  middle of its feet, which `world.spawn_character` takes to make it again where it
+  stood. The roguelike uses both: its spells no longer keep `keep.casts`, and a new
+  adventurer stands where the last one stood, rather than made with its feet about 8
+  cells into the ground and lifted out.
+
 - Sonde's `sight` object has `follow(body)`, as the `camera` object has: it points the
   player's sight at a body, or at nothing for 0, and refuses an id no body has, with the
   reason ([design 0061](docs/design/0061-pointing-the-sight-from-sonde.md)). Its
@@ -563,6 +573,11 @@ What changed in each release of Mote. The design documents in
   table ([design 0034](docs/design/0034-falling-and-spreading.md), D4).
 
 ### Changed
+
+- `world.clear(chunks_x, chunks_y)`, and `World::clear(int, int)`, clear the backdrops
+  too: a new place starts with none, while `world.clear()`, a new level of the same
+  place, keeps them ([design 0062](docs/design/0062-small-fixes-to-the-scripting-api.md),
+  D2). The roguelike no longer calls `world.set_backdrops({})` after making a place.
 
 - The `dev` preset fetches Sonde and builds it with Mote ([design
   0060](docs/design/0060-getting-sonde.md)): the release `src/CMakeLists.txt` pins

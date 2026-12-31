@@ -210,7 +210,7 @@ changelog and the design documents keep it.
 - Small fixes to the scripting API: `e.by` on effect events, `world.clear(chunks_x,
   chunks_y)` clearing the backdrops, and a character's `feet_x` and `feet_y` for
   `world.spawn_character` ([design 0062](design/0062-small-fixes-to-the-scripting-api.md)).
-  Accepted; to implement.
+  Done: "Implement design 0062: small fixes to the scripting API" (2026-12-31).
 - Getting Sonde: the `dev` build fetches Sonde's pinned release by its archive and
   SHA-256 and builds what Mote uses, `sonde run` included; mise puts `build/dev` on
   `PATH` ([design 0060](design/0060-getting-sonde.md)). Done: "Implement design 0060:

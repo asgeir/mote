@@ -93,9 +93,11 @@ TEST_CASE("C casts the open page toward the pointer, and X turns to the next wri
     Game game;
     clear_room(game);
     game.point("400", "246");
+    // What the spell's effect tells the game, and who it says played it (design 0062, D1).
+    game.lua("heard = {} local hook = on_effect "
+             "on_effect = function(e) heard[#heard + 1] = e.type .. ' by ' .. e.by hook(e) end");
     key(game, "C");
     CHECK(game.number("game.mana") < 100 - 31 + 1);
-    CHECK(game.lua("next(keep.casts) ~= nil") == "true");
     // The bolt flies right, and sets fire on its way; on bare stone it soon burns out.
     bool fire = false;
     for (int i = 0; i < 40 && !fire; ++i) {
@@ -104,13 +106,16 @@ TEST_CASE("C casts the open page toward the pointer, and X turns to the next wri
     }
     CHECK(fire);
     game.run(60);
-    CHECK(game.lua("next(keep.casts)") == "nil"); // the spell over, its caster forgotten
+    // The spell ended, played by the player.
+    CHECK(game.lua("heard[#heard]") == "end by " + game.lua("game.player"));
+    const std::string heard = game.lua("#heard");
 
     // Not enough mana: nothing cast, and the game says so.
     game.lua("game.mana = 10");
     key(game, "C");
     CHECK(game.lua("game.message") == "Not enough mana: a bolt of fire costs 31.");
-    CHECK(game.lua("next(keep.casts)") == "nil");
+    game.run(10);
+    CHECK(game.lua("#heard") == heard); // no effect played
 
     // Mana fills again, full in 20 seconds.
     game.lua("game.mana = 0");

@@ -135,6 +135,31 @@ TEST_CASE("a character moved keeps its id, and stands where it was moved to", "[
     CHECK(world.body_count() == 1);
 }
 
+TEST_CASE("a character's feet are where spawn_character puts it back", "[characters]")
+{
+    // Design 0062, D3.
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(60, floor_y, player());
+    world.steer(p, 1.0f, false);
+    run(world, 17); // walking right, to no whole cell
+    world.steer(p, 0.0f, false);
+    run(world, 60);
+    const CharacterState was = state(world, p);
+    REQUIRE(was.on_ground);
+    REQUIRE(was.left != std::floor(was.left));
+    CHECK(was.feet_y == floor_y);
+    CHECK(std::abs(static_cast<float>(was.feet_x) - was.x) <= 0.5f);
+
+    world.remove_body(p);
+    const BodyId again = world.spawn_character(was.feet_x, was.feet_y, player());
+    const CharacterState is = state(world, again);
+    // Made where it stood, to the nearest cell: not in the floor and lifted out of it.
+    CHECK(std::fabs(is.left - was.left) <= 0.5f);
+    CHECK(std::fabs(is.top - was.top) <= 0.5f);
+    CHECK(is.feet_x == was.feet_x);
+    CHECK(is.feet_y == was.feet_y);
+}
+
 TEST_CASE("a character walks where it is steered", "[characters]")
 {
     World world = world_with_floor();
