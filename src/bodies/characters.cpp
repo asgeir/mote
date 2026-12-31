@@ -116,7 +116,7 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
     const auto within = [](float v, float lo, float hi) { return v >= lo && v <= hi; };
     constexpr float any = 1e6f;
     if (!within(def.max_speed, 0, any) || !within(def.jump_speed, 0, any)
-        || !within(def.air_steer, 0, 1)) {
+        || !within(def.air_steer, 0, 1) || !within(def.levitate_speed, 0, any)) {
         throw std::invalid_argument("mote::World: a character's speeds must be 0 or more, and "
                                     "its air_steer from 0 to 1");
     }
@@ -349,6 +349,11 @@ void World::Impl::steer(Body &body, Character &c)
     const float reach = c.on_ground ? rest + static_cast<float>(c.def.step) : rest;
     const RayHit hit = probe(physics, body.b2, capsule, reach, c.throttle);
 
+    // Levitating (design 0053, D2): held, and not while swimming, where a jump is a stroke.
+    const bool swims = body.submerged >= swimming;
+    c.rising = c.rise_wanted && c.def.levitate_speed > 0 && !swims;
+    if (c.rising)
+        c.jumping = false;
     if (c.jumping) {
         // Time to leave the ground; then the jump ends as it comes down to it.
         ++c.jump_ticks;
@@ -357,7 +362,7 @@ void World::Impl::steer(Body &body, Character &c)
             c.jumping = false;
     }
     if (hit.hit) {
-        c.on_ground = !c.jumping;
+        c.on_ground = !c.jumping && !c.rising;
         c.walkable = walkable(hit);
     } else {
         c.on_ground = false;
@@ -385,7 +390,12 @@ void World::Impl::steer(Body &body, Character &c)
     float force = c.def.air_steer * ground_force * weight;
     if (c.on_ground)
         force = c.walkable ? ground_force * weight : 0.0f;
-    b2MoverJoint_SetMaxVelocityForce(c.mover, vec(force, 0));
+    // Rising, the mover lifts it toward its speed up, as hard as it walks on the ground;
+    // otherwise gravity has the vertical to itself.
+    const float lift = c.rising ? ground_force * weight : 0.0f;
+    b2MoverJoint_SetMaxVelocityForce(c.mover, vec(force, lift));
+    if (c.rising)
+        velocity.y = -c.def.levitate_speed;
 
     // Accelerate toward the throttle's speed.
     const float wanted = c.def.max_speed * c.throttle;
@@ -421,10 +431,9 @@ void World::Impl::steer(Body &body, Character &c)
         pogo.hertz = pogo_hertz;
         pogo.dampingRatio = pogo_damping;
         pogo.maxCompressionForce = pogo_force * weight;
-        // Jumping, it mustn't pull the character back down; nor swimming, where a
-        // character lighter than the liquid floats up off the bottom (design 0014, D1).
-        const bool swims = body.submerged >= swimming;
-        pogo.maxTensionForce = c.jumping || swims ? 0.0f : pogo_force * weight;
+        // Jumping or rising, it mustn't pull the character back down; nor swimming, where
+        // a character lighter than the liquid floats up off the bottom (design 0014, D1).
+        pogo.maxTensionForce = c.jumping || c.rising || swims ? 0.0f : pogo_force * weight;
         pogo.impulse = c.pogo_impulse;
         pogo.velocity = c.pogo_velocity;
         c.pogo = b2CreatePogoJoint(physics, &pogo);
@@ -458,6 +467,7 @@ CharacterState state_of(const Body &body)
     state.vy = v.y;
     state.throttle = body.character->throttle;
     state.on_ground = body.character->on_ground && body.character->walkable;
+    state.rising = body.character->rising;
     state.submerged = body.submerged;
     state.touching = body.character->touching;
     state.facing = body.character->facing;
@@ -479,7 +489,7 @@ BodyId World::spawn_character(int x, int y, const CharacterDef &def)
     return d->spawn_character(x, y, def);
 }
 
-bool World::steer(BodyId id, float throttle, bool jump, bool dive)
+bool World::steer(BodyId id, float throttle, bool jump, bool dive, bool rise)
 {
     Body *body = d->character_body(id);
     if (body == nullptr)
@@ -487,6 +497,7 @@ bool World::steer(BodyId id, float throttle, bool jump, bool dive)
     body->character->throttle = std::isfinite(throttle) ? std::clamp(throttle, -1.0f, 1.0f) : 0;
     body->character->jump_wanted = body->character->jump_wanted || jump;
     body->character->dive_wanted = body->character->dive_wanted || dive;
+    body->character->rise_wanted = rise;
     return true;
 }
 

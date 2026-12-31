@@ -12,6 +12,16 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: A character with a figure drifts sideways when it jumps.** Implementing
+  design 0053, the roguelike's player, standing still with no walk input, jumped with
+  `object_invoke input press {action:"jump",ticks:2}`: 5 ticks later `vx` was 0.0, 10
+  ticks later 8.6, and it stayed so until it landed. The same player spawned without
+  `figure = "player"` jumped, and rose, with `vx` 0.0 throughout. So something about
+  the figure, perhaps its jumping frames, pushes the body sideways once, a few ticks
+  into the air. A full rise on the guild's amulet carries the player some 25 cells
+  aside. Not yet looked into: compare the frames' cells, left and right of the capsule,
+  in `figures/player.lua`, and where `characters.cpp` stamps a new frame.
+
 - **2026-12-31: There is no way to move a character to a place.** Checking design 0051
   through Sonde, bringing an adventurer from the guild hall to the road out took
   `object_invoke input push {action:"walk",value:-1,ticks:500}` and 500 ticks stepped;

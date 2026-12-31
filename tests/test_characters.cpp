@@ -258,6 +258,68 @@ TEST_CASE("a character's cells aren't carved", "[characters]")
     CHECK(world.count(100, floor_y - 8, 2, id("flesh")) > 0);
 }
 
+TEST_CASE("a character rises while steered to, from the ground, and falls back", "[characters]")
+{
+    // Design 0053, D2.
+    World world = world_with_floor();
+    CharacterDef def = player();
+    def.levitate_speed = 40;
+    const BodyId p = world.spawn_character(100, floor_y, def);
+    run(world, 30);
+    const float standing = state(world, p).y;
+    for (int i = 0; i < 60; ++i) {
+        world.steer(p, 0, false, false, true);
+        world.step();
+    }
+    const CharacterState risen = state(world, p);
+    INFO("from " << standing << " to " << risen.y << ", at " << risen.vy);
+    CHECK(risen.rising);
+    CHECK_FALSE(risen.on_ground);
+    // A second at 40 cells a second, less the time to reach it.
+    CHECK(standing - risen.y > 30);
+    CHECK(standing - risen.y < 41);
+    CHECK(std::fabs(risen.vy + 40) < 2);
+    world.steer(p, 0, false, false, false);
+    run(world, 120);
+    CHECK_FALSE(state(world, p).rising);
+    CHECK(state(world, p).on_ground);
+    CHECK(std::fabs(state(world, p).y - standing) < 1);
+}
+
+TEST_CASE("a character without a levitate speed doesn't rise", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(100, floor_y, player());
+    run(world, 30);
+    const float standing = state(world, p).y;
+    for (int i = 0; i < 60; ++i) {
+        world.steer(p, 0, false, false, true);
+        world.step();
+    }
+    CHECK_FALSE(state(world, p).rising);
+    CHECK(state(world, p).on_ground);
+    CHECK(std::fabs(state(world, p).y - standing) < 1);
+}
+
+TEST_CASE("a character doesn't levitate while it swims", "[characters]")
+{
+    World world(materials(), 4, 4, 1);
+    world.fill_rect(0, 200, world.width() - 1, world.height() - 1, id("stone"));
+    world.fill_rect(0, 60, world.width() - 1, 199, id("water"));
+    run(world, 60);
+    // Heavier than water, so it lies on the bottom.
+    const BodyId p =
+            world.spawn_character(100, 199, { .material = id("stone"), .levitate_speed = 40 });
+    run(world, 120);
+    const float bottom = state(world, p).y;
+    for (int i = 0; i < 60; ++i) {
+        world.steer(p, 0, false, false, true);
+        world.step();
+    }
+    CHECK_FALSE(state(world, p).rising);
+    CHECK(std::fabs(state(world, p).y - bottom) < 1);
+}
+
 TEST_CASE("characters are checked", "[characters]")
 {
     World world = world_with_floor();
@@ -270,6 +332,9 @@ TEST_CASE("characters are checked", "[characters]")
     CHECK_THROWS_AS(world.spawn_character(50, 50, { .material = 999 }), std::out_of_range);
     CHECK_THROWS_AS(world.spawn_character(50, 50, { .material = id("flesh"), .height = 8 }),
                     std::invalid_argument);
+    CHECK_THROWS_AS(
+            world.spawn_character(50, 50, { .material = id("flesh"), .levitate_speed = -1 }),
+            std::invalid_argument);
     int characters = 0;
     world.spawn_character(60, floor_y, player());
     world.for_each_character([&](BodyId, const CharacterState &) { ++characters; });

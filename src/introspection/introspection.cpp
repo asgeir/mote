@@ -583,8 +583,8 @@ Sonde::PortObject characters(World &world)
                               [count] { return Sonde::Values{ { "count", count() } }; } };
     object.rows = [&world, count](int first, int n) -> std::optional<Sonde::PortRows> {
         Sonde::PortRows rows{ count(),
-                              { "id", "x", "y", "vx", "vy", "throttle", "on_ground", "submerged",
-                                "touching", "animation", "frame", "facing" } };
+                              { "id", "x", "y", "vx", "vy", "throttle", "on_ground", "rising",
+                                "submerged", "touching", "animation", "frame", "facing" } };
         // What it touches (design 0009, D8), as "water 12, oil 3".
         const auto touching = [&world](const CharacterState &c) {
             std::string text;
@@ -603,11 +603,11 @@ Sonde::PortObject characters(World &world)
         int i = 0;
         world.for_each_character([&](BodyId id, const CharacterState &c) {
             if (i >= first && i < first + n)
-                rows.rows.push_back(
-                        { { std::to_string(static_cast<std::uint32_t>(id)), number(c.x),
-                            number(c.y), number(c.vx), number(c.vy), number(c.throttle),
-                            c.on_ground ? "yes" : "no", number(c.submerged), touching(c),
-                            c.animation, c.frame, c.facing > 0 ? "right" : "left" } });
+                rows.rows.push_back({ { std::to_string(static_cast<std::uint32_t>(id)), number(c.x),
+                                        number(c.y), number(c.vx), number(c.vy), number(c.throttle),
+                                        c.on_ground ? "yes" : "no", c.rising ? "yes" : "no",
+                                        number(c.submerged), touching(c), c.animation, c.frame,
+                                        c.facing > 0 ? "right" : "left" } });
             ++i;
         });
         return rows;

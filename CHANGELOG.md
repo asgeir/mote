@@ -7,6 +7,16 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Levitation ([design 0053](docs/design/0053-levitation.md)): a character can rise.
+  `CharacterDef::levitate_speed` (in Lua, `levitate_speed`) is its speed up, 0 by
+  default; `World::steer` and `world.steer` take a fifth argument, `rise`, held while
+  it is to rise; and `CharacterState::rising` (in Lua, `rising`, and a column of
+  Sonde's `characters` table) says whether it does. A character doesn't rise in liquid.
+  In the roguelike, every adventurer wears the guild's amulet of membership: Jump held
+  in the air rises at 40 cells a second, for two seconds, and a meter on the HUD fills
+  again on the ground. A player who has dug or burnt away the step they needed can get
+  out.
+
 - The roguelike's history and its dead ([design
   0051](docs/design/0051-history-and-the-dead.md)): each adventurer has a name made
   from the world's seed, and a home, the settlement they set out from. The world keeps
