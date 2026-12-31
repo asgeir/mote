@@ -4,9 +4,9 @@
 |---|---|
 | **Status** | Implemented |
 | **Created** | 2026-12-27 |
-| **Updated** | 2026-12-29 |
+| **Updated** | 2026-12-31 |
 | **Implemented in** | "Implement design 0007: input from Sonde" (2026-12-27) |
-| **Updated by** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the surfaces through the camera, and their screenshots), [0059](0059-tools-for-checking-through-sonde.md) (places on the surfaces) |
+| **Updated by** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the surfaces through the camera, and their screenshots), [0059](0059-tools-for-checking-through-sonde.md) (places on the surfaces), [0065](0065-adopting-sonde-1-32.md) (the user's input reported to Sonde) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (Sonde, optional), [0003](0003-the-pixel-grid.md) (the loop and the sandbox's tools), [0006](0006-scripting.md) (F5 and the panel's reload) |
 
 ## Summary

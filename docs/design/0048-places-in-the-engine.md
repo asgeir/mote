@@ -4,9 +4,9 @@
 |---|---|
 | **Status** | Implemented |
 | **Created** | 2026-12-30 |
-| **Updated** | 2026-12-30 |
+| **Updated** | 2026-12-31 |
 | **Implemented in** | "Implement design 0048: places in the engine" (2026-12-30) |
-| **Updated by** | [0062](0062-small-fixes-to-the-scripting-api.md) (`world.clear(chunks_x, chunks_y)` clears the backdrops) |
+| **Updated by** | [0062](0062-small-fixes-to-the-scripting-api.md) (`world.clear(chunks_x, chunks_y)` clears the backdrops), [0065](0065-adopting-sonde-1-32.md) (`world_debug.clear` to a size) |
 | **Related** | [0016](0016-the-game-loop.md) (`world.save`, saved worlds in memory), [0046](0046-saving-to-disk.md) (the save file and its folder), [0047](0047-a-world-to-explore.md) (the requirements this builds the engine's part of) |
 
 ## Summary
