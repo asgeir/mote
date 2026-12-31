@@ -6,6 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0008: the player" (2026-12-27) |
+| **Updated by** | [0056](0056-bodies-made-inside-terrain.md) (a character made in terrain is moved to where it fits) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies, buoyancy, units), [0006](0006-scripting.md) (Lua, and its open question on a game's own bindings), [0007](0007-input-from-sonde.md) (checking input through Sonde) |
 
 ## Summary

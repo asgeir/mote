@@ -23,7 +23,10 @@ the entry links to it.
   complaint, and their documentation doesn't say what happens. A fix: make them refuse
   (return 0) or lift what they make to the nearest place where its cells fit, and say
   which in `world.h`. The roguelike now places the chief and its goblins on the amulet's
-  side toward the floor's middle.
+  side toward the floor's middle. The sandbox shows it too: a box of wood made inside a
+  disc of stone (`world_debug` `spawn_circle(300, 120, 24, "stone")`, then
+  `spawn_box(297, 117, 6, 6, "wood")`) sank 5 cells and slept there, unseen. A draft:
+  [design 0056](design/0056-bodies-made-inside-terrain.md).
 
 - **2026-12-31: Sonde: `window_list` calls them surfaces, but the input tools take
   `window`.** Looking into a character's jump in the roguelike, `window_list` listed

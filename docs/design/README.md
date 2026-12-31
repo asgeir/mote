@@ -66,3 +66,4 @@ new one that updates or supersedes it.
 | [0053](0053-levitation.md) | Levitation | Implemented | 2026-12-31 |
 | [0054](0054-risk-reward-and-retiring.md) | Risk, reward and retiring | Implemented | 2026-12-31 |
 | [0055](0055-equipment.md) | Equipment | Implemented | 2026-12-31 |
+| [0056](0056-bodies-made-inside-terrain.md) | Bodies made inside terrain | Accepted | |
