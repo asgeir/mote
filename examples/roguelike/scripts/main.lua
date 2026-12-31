@@ -83,9 +83,6 @@ end
 -- folder, with what of each lives in Lua (design 0049).
 keep.game = keep.game or {}
 game = keep.game
--- Who cast each spell in flight, by its effect's id (design 0057): an effect's hits don't
--- say who played it.
-keep.casts = keep.casts or {}
 
 local player = {
     material = "flesh",
@@ -286,9 +283,9 @@ local function alive()
     return game.health > 0
 end
 
--- At a cell: x and y may be where a character was, which is not whole.
+-- At a cell, the middle of the feet: a place to stand, or a character's feet_x and feet_y.
 local function spawn_player(x, y)
-    game.player = world.spawn_character(math.floor(x + 0.5), math.floor(y + 0.5), player)
+    game.player = world.spawn_character(x, y, player)
     -- Every place the player is put was a place to stand: a floor's mark, the stairs, or
     -- where they stood before (design 0056).
     assert(game.player ~= 0, "no room for the player")
@@ -523,7 +520,6 @@ end
 local function show_map()
     assert(worlds.enter(here(), "map"))
     draw_temples()
-    world.set_backdrops({})
     game.at, game.depth, game.player = "map", nil, nil
     world.set_ambient(white)
     sight.follow = nil
@@ -605,7 +601,6 @@ local function arrive(depth, way, spot)
         make_floor(depth)
     end
     guild.place(game, game.dungeon, depth) -- what the guild's jobs lost here (design 0050)
-    world.set_backdrops({})
     light_floor(depth)
     local at = spot or (way == "up" and game.stairs or game.up)
     spawn_player(at.x, at.y)
@@ -805,7 +800,6 @@ local function show_camps()
     game = keep.game
     assert(worlds.enter(here(), "map"))
     draw_temples()
-    world.set_backdrops({})
     world.set_ambient(white)
     sight.follow = nil
     sight:clear_viewpoints()
@@ -878,7 +872,8 @@ local function open_world(w)
     game.runes = game.runes or magic.new_runes()
     game.mana = game.mana or magic.mana
     local party = w.index.party
-    local spot = party.x and { x = party.x, y = party.y } or nil
+    -- A world saved before design 0062 kept the player's centre, which is not whole.
+    local spot = party.x and { x = math.floor(party.x + 0.5), y = math.floor(party.y + 0.5) } or nil
     if party.at == "map" then
         game.tile = { x = party.x, y = party.y }
         show_map()
@@ -1024,7 +1019,7 @@ local function end_run()
     end
     leave_here(nil)
     if me then
-        spawn_player(me.x, me.y)
+        spawn_player(me.feet_x, me.feet_y) -- where the last one stood (design 0062, D3)
     end
 end
 
@@ -1053,7 +1048,7 @@ function on_quit()
         leave_here({ at = "map", x = game.tile.x, y = game.tile.y })
     else
         local me = world.character(game.player)
-        leave_here({ at = game.at, x = me and me.x, y = me and me.y })
+        leave_here({ at = game.at, x = me and me.feet_x, y = me and me.feet_y })
     end
 end
 
@@ -1314,13 +1309,12 @@ local function cast()
         game.message = "Page " .. game.tome.open .. " of your tome is empty."
         return
     end
-    local mana, id = magic.cast(game, spell, game.player, aim(), game.mana, game.worn)
+    local mana, why = magic.cast(game, spell, game.player, aim(), game.mana, game.worn)
     if not mana then
-        game.message = id
+        game.message = why
         return
     end
     game.mana = mana
-    keep.casts[id] = game.player
 end
 
 -- The aim, shown (design 0058, D7, D8): an arrow at the hand along it, while something
@@ -1508,14 +1502,11 @@ function on_effect(e)
         creatures.hurt(game, e.body, 4, game.player)
     elseif e.type == "hit" and e.body ~= 0 and magic.element_of(e.name) then
         -- A spell's bolt hurts what it hits, by its element (design 0057, D4); not who
-        -- cast it, which the effect's id says.
-        local by = keep.casts[e.effect]
+        -- cast it, whom the event names (design 0062, D1).
         local harm = magic.elements[magic.element_of(e.name)].harm
-        if harm > 0 and e.body ~= by then
-            creatures.hurt(game, e.body, harm, by)
+        if harm > 0 and e.body ~= e.by then
+            creatures.hurt(game, e.body, harm, e.by)
         end
-    elseif e.type == "end" then
-        keep.casts[e.effect] = nil
     end
 end
 

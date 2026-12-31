@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0062: small fixes to the scripting API" (2026-12-31) |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0040](0040-effects.md) (D1: effect events), [0042](0042-a-background-layer.md) and [0048](0048-places-in-the-engine.md) (D2: what `world.clear` keeps), [0008](0008-the-player.md) (D3: a character's place) |
@@ -138,6 +139,30 @@ changelog; the three rough edges move to "Fixed".
 
 - **One design each.** Each is a few lines; their decisions don't depend on each other,
   and together they are one review.
+
+## Implementation notes
+
+From "Implement design 0062: small fixes to the scripting API" (2026-12-31):
+
+- **The roguelike's own tests made the same mistake.** Three of them put a spot at the
+  player's centre: `game.up = { x = me.x, y = me.y }` in two, and `game.stairs = { x =
+  me.x, y = me.y + 8 }` in the test helper `stairs_to_player`. Without the rounding in
+  `spawn_player` these failed with `x must be a whole number`; they now use `feet_x`
+  and `feet_y`.
+- **A saved party's place is rounded once.** Quitting writes where the player is; it now
+  writes the feet, but a world saved before this change kept the centre, so reading the
+  party's place rounds it, with a comment saying why.
+- **The tests.** The design's test "one cleared at its size keeps them" is read as
+  `world.clear()`: by D2, `world.clear(chunks_x, chunks_y)` clears them at any size,
+  the same size included, and the test checks both.
+- **Effects played by an effect** take on its `by` (design 0040's plays already passed
+  it on), so the roguelike's "hit" effect, played where a bolt hits, says the caster too.
+- **Checked in the roguelike through Sonde:** a bolt of fire cast by the player (id 75)
+  gave `hit spell:bolt:fire: by 75; end spell:bolt:fire: by 75; end
+  spell:bolt:fire::hit by 75`. A level given the settlement's two backdrops, then left
+  down the stairs, gave a floor 1 with a `backdrops` count of 0, drawn with no sky. An
+  adventurer killed at feet (38, 341), standing on gold, was made again with its centre
+  at y 332.66 against 332.86 before, and the same feet.
 
 ## References
 

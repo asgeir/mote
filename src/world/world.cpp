@@ -767,6 +767,7 @@ void World::clear(int chunks_x, int chunks_y)
         d->resize(chunks_x, chunks_y);
     }
     clear();
+    d->backdrops.clear(); // a new place starts bare (design 0062, D2)
 }
 
 int World::chunks_x() const noexcept

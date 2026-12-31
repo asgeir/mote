@@ -310,6 +310,8 @@ sol::object character_table(sol::this_state state, const World &world, const Cha
     t["rising"] = c.rising;
     t["submerged"] = c.submerged;
     t["facing"] = c.facing;
+    t["feet_x"] = c.feet_x; // design 0062, D3
+    t["feet_y"] = c.feet_y;
     if (!c.figure.empty())
         t["figure"] = c.figure;
     if (!c.animation.empty()) {

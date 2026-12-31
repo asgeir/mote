@@ -39,7 +39,7 @@ on the loop's thread:
 | `on_hit(e)` | For each impact of a watched body in the last tick, after the tick and before `on_tick` (design 0009). `e.body` is the watched body, `e.other` the body it hit or 0 for the terrain, `e.x` and `e.y` where, and `e.speed` how fast, in cells a second |
 | `on_trigger(e)` | For each change in a trigger volume in the last tick, after `on_hit` and before `on_tick` (design 0039). `e.trigger` is the trigger, and `e.type` is `"enter"`, `"leave"`, `"filled"` or `"emptied"`; `e.body` is the body that entered or left, and `e.count` the count that filled or emptied it |
 | `on_animation(e)` | For each frame with an event that a character's animation showed in the last tick, and each `once` animation that ended, after `on_effect` and before `on_tick` (design 0043). `e.type` is `"event"` or `"end"`; `e.body` is the character, `e.animation` the animation's name, and an event has `e.event`, its name |
-| `on_effect(e)` | For each thing an effect did in the last tick that the scripts hear of, after `on_trigger` and before `on_tick` (design 0040). `e.type` is `"hit"`, `"signal"` or `"end"`; `e.effect` is the effect's id, `e.name` its name, and `e.x` and `e.y` where. A hit has `e.body`, the body it hit or 0, and `e.material`, the material's name; a signal has `e.signal`, its name |
+| `on_effect(e)` | For each thing an effect did in the last tick that the scripts hear of, after `on_trigger` and before `on_tick` (design 0040). `e.type` is `"hit"`, `"signal"` or `"end"`; `e.effect` is the effect's id, `e.name` its name, and `e.x` and `e.y` where, and `e.by` the body that played it, as `world.play`'s `by`, or 0 (design 0062). A hit has `e.body`, the body it hit or 0, and `e.material`, the material's name; a signal has `e.signal`, its name |
 | `on_ui()` | Each frame, while Dear ImGui draws, before the game's `on_ui`: the only place the `ui` table works. Not called without a window |
 | `on_reload()` | After a reload, in place of `on_start` |
 | `on_load(name)` | After a save is read, in place of `on_start`, with the save's name; `on_reload()` if there is none (design 0046) |
@@ -84,7 +84,7 @@ cells, from the top left; y grows downwards.
 | `world.wind_at(x, y)` | The wind there: vx and vy, in cells a second |
 | `world.push_wind(x, y, radius, vx, vy)` | A gust in the next tick, weaker towards its edge |
 | `world.clear()` | Air everywhere, with no bodies, characters or particles: for a new level |
-| `world.clear(chunks_x, chunks_y)` | The same, and the world becomes that many chunks each way: for a new place of its own size. What was defined stays, and the tick goes on |
+| `world.clear(chunks_x, chunks_y)` | The same, and the world becomes that many chunks each way: for a new place of its own size, so it has no backdrops either (design 0062). What was defined stays, and the tick goes on |
 | `world.save(name)` | Keeps the whole world as it is, by name: its cells, its bodies with their ids, and its particles in flight. A reload keeps it |
 | `world.load(name)` | Puts back the world saved by that name, in place of the one there is, at its own size; false if there is none. Bodies keep their ids, and a new body never has a saved one's |
 | `world.forget(name)` | Drops the world saved by that name; false if there was none |
@@ -99,7 +99,7 @@ cells, from the top left; y grows downwards.
 | `world.move_body(id, x, y)` | Moves it at once, its centre of mass to (x, y) as `world.body` gives it, or the nearest place within 32 cells where it fits, up first; stopped, keeping its angle and its id, so a character's sight and camera still follow it ([design 0059](../design/0059-tools-for-checking-through-sonde.md)). False if it is gone or nothing near fits |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id, or 0 |
 | `world.steer(id, throttle, jump, dive [, rise])` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, whether to dive, and whether to rise (false if left out); false if it isn't a character |
-| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `rising`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `figure`, `animation` and `frame`, by name; or nil if it isn't a character |
+| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `rising`, `submerged`, `touching`, `facing` (1 right, -1 left), `feet_x` and `feet_y`, the cell `world.spawn_character` takes to make it again where it stands (design 0062), and with a figure `figure`, `animation` and `frame`, by name; or nil if it isn't a character |
 | `world.define_figure(name, def)` | Keeps a character's figure by name, replacing one of that name (below) |
 | `world.load_figures()` | As `world.load_effects()`, for the files `figures/NAME.lua` |
 | `world.animate(id, name)` | Plays the character's animation of that name over the engine's choice, from its first frame; `nil` gives the choice back. False if it has no figure, or its figure no such animation |
@@ -182,7 +182,8 @@ A backdrop zooms with the view. A field that isn't one of these is an error, and
 are five backdrops, a `texel` that isn't above 0, and a `scroll` outside 0 to 1. A
 picture that doesn't load is drawn as nothing; Sonde's `backdrops` object says why, and
 the log says it once. The pictures are read again after a reload, so an edited picture
-shows with F5. The world keeps the backdrops, and a save; `world.clear()` keeps them.
+shows with F5. The world keeps the backdrops, and a save; `world.clear()`, for a new level, keeps them,
+and `world.clear(chunks_x, chunks_y)`, for a new place, clears them (design 0062).
 Sight and memory treat both as the air in front of them: seen, they are drawn;
 remembered, dimmed and greyed; unknown, black.
 

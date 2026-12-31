@@ -84,7 +84,7 @@ TEST_CASE("quitting writes the world, and the next start goes on with the advent
     const Player p = game.player();
     CHECK(p.on_ground);
     // The first level is kept: up the stairs, it is read, not made.
-    game.lua("local me = world.character(game.player) game.up = { x = me.x, y = me.y }");
+    game.lua("local me = world.character(game.player) game.up = { x = me.feet_x, y = me.feet_y }");
     key(game, "W");
     CHECK(game.lua("game.depth") == "0");
 }

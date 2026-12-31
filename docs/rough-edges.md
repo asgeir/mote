@@ -76,16 +76,6 @@ the entry links to it.
   `world` surface taking cells. A fix in Sonde: let `Sonde::Surface` carry a line of
   text that `window_list` shows, such as "a logical pixel is a world cell".
 
-- **2026-12-31: An effect's events don't say who played it.** Implementing design 0057's
-  spells, a spell's bolt that hits a creature has to hurt it on behalf of its caster, the
-  player or a goblin shaman. `world.play(name, x, y, { by = id })` takes the caster, and
-  the engine keeps it with the effect (`Effect::by`, `src/world/effects.cpp`), but the
-  `EffectEvent` that `on_effect(e)` gets has `effect`, `name`, `x`, `y`, `body` and
-  `material`, and no `by`. The game keeps its own map from each spell's effect id to its
-  caster (`keep.casts`, in the roguelike's `main.lua`), filled when it plays one and
-  emptied on the effect's "end". A fix: add `by` to `EffectEvent` and to its Lua table,
-  0 where the effect was played by no one.
-
 - **2026-12-31: The scripts' `ui` has no tabs.** Design 0057 (D7) puts the tome in "a Tome
   tab" of the guild's and the shrine's windows. `ui` has `window`, `text`, `bar` and
   `button` (`docs/guide/scripting.md`), so the tome's pages follow the window's own
@@ -124,14 +114,6 @@ the entry links to it.
   resets it when it is unplugged. A fix in Sonde: the same in the guide's example,
   with a line on why.
 
-- **2026-12-30: A new place keeps the last place's backdrops.** Giving the roguelike's
-  settlements a sky (design 0050): `world.clear(chunks_x, chunks_y)`, which makes the
-  world "a new place of its own size", keeps the backdrops, as `docs/guide/scripting.md`
-  says. A dungeon floor made after a settlement had the settlement's sky behind it, so
-  every place that has none now calls `world.set_backdrops({})` itself. A loaded world
-  brings its own. A fix: `world.clear(chunks_x, chunks_y)` clears the backdrops too,
-  while `world.clear()`, for a new level of the same place, keeps them.
-
 - **2026-12-30: A script can't time anything.** Measuring how long the roguelike takes to
   make a world (design 0049, D3), which is Lua. Scripts have no `os.clock`, no timing
   marks (`MOTE_MARK` is C++ only, `include/mote/marks.h`) and no clock of their own, so
@@ -145,13 +127,6 @@ the entry links to it.
   "Invoked run -> \"1\""}`, and the `sonde` process's own start costs about 100 ms, so
   a method's time has to be taken as a difference with a bare call. A duration in the
   reply, measured in the application around the invoke, would make it a reading.
-- **2026-12-30: `world.spawn_character` refuses a character's own position.** Bringing
-  the player back where they stood (design 0049, the end of an adventurer's run).
-  `world.character(id)` gives `x` and `y` as fractions, and `world.spawn_character(me.x,
-  me.y, def)` threw `world.spawn_character: x must be a whole number`. The roguelike
-  rounds in `spawn_player`. `spawn_character` could round, as a position given in
-  cells; or `world.character` could give the cell it stands in as well.
-
 - **2026-12-30: Sonde: a port method's arguments can't be left out, and a second method
   of the same name is silently never called.** Giving `world_debug.clear` an optional
   size (design 0048, D8). With the arguments `{"chunks_x","chunks_y"}`, `object_invoke
@@ -256,6 +231,31 @@ the entry links to it.
   ticks, for input-driven changes.
 
 ## Fixed
+
+- **2026-12-31: An effect's events don't say who played it.** Implementing design 0057's
+  spells, a spell's bolt that hits a creature has to hurt it on behalf of its caster, the
+  player or a goblin shaman. `world.play(name, x, y, { by = id })` takes the caster, and
+  the engine keeps it with the effect (`Effect::by`, `src/world/effects.cpp`), but the
+  `EffectEvent` that `on_effect(e)` gets has `effect`, `name`, `x`, `y`, `body` and
+  `material`, and no `by`. The game keeps its own map from each spell's effect id to its
+  caster (`keep.casts`, in the roguelike's `main.lua`), filled when it plays one and
+  emptied on the effect's "end". A fix: add `by` to `EffectEvent` and to its Lua table,
+  0 where the effect was played by no one. Fixed by "Implement design 0062: small fixes to the scripting API" (2026-12-31): `e.by`, and the roguelike no longer keeps `keep.casts`.
+
+- **2026-12-30: A new place keeps the last place's backdrops.** Giving the roguelike's
+  settlements a sky (design 0050): `world.clear(chunks_x, chunks_y)`, which makes the
+  world "a new place of its own size", keeps the backdrops, as `docs/guide/scripting.md`
+  says. A dungeon floor made after a settlement had the settlement's sky behind it, so
+  every place that has none now calls `world.set_backdrops({})` itself. A loaded world
+  brings its own. A fix: `world.clear(chunks_x, chunks_y)` clears the backdrops too,
+  while `world.clear()`, for a new level of the same place, keeps them. Fixed by "Implement design 0062: small fixes to the scripting API" (2026-12-31): `world.clear(chunks_x, chunks_y)` clears them, and the roguelike's three `world.set_backdrops({})` are gone.
+
+- **2026-12-30: `world.spawn_character` refuses a character's own position.** Bringing
+  the player back where they stood (design 0049, the end of an adventurer's run).
+  `world.character(id)` gives `x` and `y` as fractions, and `world.spawn_character(me.x,
+  me.y, def)` threw `world.spawn_character: x must be a whole number`. The roguelike
+  rounds in `spawn_player`. `spawn_character` could round, as a position given in
+  cells; or `world.character` could give the cell it stands in as well. Fixed by "Implement design 0062: small fixes to the scripting API" (2026-12-31): `world.character` gives `feet_x` and `feet_y`, which `spawn_character` takes. Rounding had hidden a second fault: the respawn put the new adventurer's feet at the last one's centre, about 8 cells into the ground.
 
 - **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
   design 0031 in the roguelike, the pool was out of the player's view, so it was drawn

@@ -534,12 +534,11 @@ actions.cast = {
                     return "failed"
                 end
                 local angle = math.atan2(s.you.y - s.me.y, s.you.x - s.me.x)
-                local mana, id = magic.cast(s.game, spell, s.id, angle, mana_of(c))
+                local mana = magic.cast(s.game, spell, s.id, angle, mana_of(c))
                 if not mana then
                     return "failed"
                 end
                 c.mana = mana
-                keep.casts[id] = s.id
                 s.game.message = "The " .. s.kind.name .. " casts " .. magic.name(spell) .. "!"
                 return "done"
             end,

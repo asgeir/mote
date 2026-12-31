@@ -322,6 +322,26 @@ TEST_CASE("the events of a tick are hits and signals as they run, then the ends"
     CHECK(events[1].first == events[2].first);
 }
 
+TEST_CASE("an effect's events say who played it: its hits, signals and end", "[effects]")
+{
+    World world = empty_world();
+    world.fill_rect(25, 90, 25, 110, id("stone"));
+    const BodyId caster = world.spawn_box(100, 40, 8, 8, id("wood"));
+    world.define_effect("shot", effect({ part(mote::SignalPart{ "bang" }), part(bolt(60, 60)) }));
+    world.play("shot", { .x = 20.5f, .y = 100.5f, .vx = 1, .by = caster });
+    const auto played = run(world, 10);
+    REQUIRE(played.size() == 3);
+    for (const auto &[tick, e] : played)
+        CHECK(e.by == caster);
+
+    // Played by no one: none.
+    world.play("shot", { .x = 20.5f, .y = 100.5f, .vx = 1 });
+    const auto unplayed = run(world, 10);
+    REQUIRE(unplayed.size() == 3);
+    for (const auto &[tick, e] : unplayed)
+        CHECK(e.by == BodyId::none);
+}
+
 TEST_CASE("an effect's parts play other effects, fanned round its direction", "[effects]")
 {
     World world = empty_world();

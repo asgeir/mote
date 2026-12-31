@@ -211,6 +211,8 @@ struct EffectEvent
     float y = 0;
     BodyId body = BodyId::none;
     MaterialId material = 0;
+    /// Who played the effect: world.play's `by`, or none (design 0062, D1).
+    BodyId by = BodyId::none;
 };
 
 /// The effect's definition as design 0040's Lua: what the effects editor saves (design

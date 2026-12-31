@@ -91,7 +91,8 @@ public:
     /// tick for the trigger to find them there.
     void stairs_to_player()
     {
-        lua("local me = world.character(game.player) game.stairs = { x = me.x, y = me.y + 8 } "
+        lua("local me = world.character(game.player) game.stairs = { x = me.feet_x, y = me.feet_y "
+            "} "
             "world.move_trigger(game.stairs_at, math.floor(me.x) - 3, math.floor(me.y) + 1)");
         run(1);
     }

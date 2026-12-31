@@ -652,7 +652,7 @@ void Scripts::on_effect(const EffectEvent &event)
     const World *world = &m_world;
     const auto push = [&event, world](lua_State *L) {
         static constexpr std::array<const char *, 3> types = { "hit", "signal", "end" };
-        lua_createtable(L, 0, 7);
+        lua_createtable(L, 0, 8);
         lua_pushstring(L, types[static_cast<std::size_t>(event.type)]);
         lua_setfield(L, -2, "type");
         lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(event.effect)));
@@ -663,6 +663,9 @@ void Scripts::on_effect(const EffectEvent &event)
         lua_setfield(L, -2, "x");
         lua_pushnumber(L, static_cast<double>(event.y));
         lua_setfield(L, -2, "y");
+        // Who played it, or 0 (design 0062, D1).
+        lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(event.by)));
+        lua_setfield(L, -2, "by");
         if (event.type == EffectEvent::Type::signal) {
             lua_pushstring(L, event.signal.c_str());
             lua_setfield(L, -2, "signal");

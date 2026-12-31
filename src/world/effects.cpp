@@ -324,7 +324,8 @@ void World::Impl::end_effects()
                                       effect.x,
                                       effect.y,
                                       BodyId::none,
-                                      0 });
+                                      0,
+                                      BodyId{ effect.by } });
             it = effects.erase(it);
             continue;
         }
@@ -382,7 +383,8 @@ void World::Impl::run_part(const EffectPart::Action &action,
                        },
                        [&](const SignalPart &p) {
                            effect_events.push_back({ EffectEvent::Type::signal, EffectId{ effect },
-                                                     e.name, p.name, x, y, BodyId::none, 0 });
+                                                     e.name, p.name, x, y, BodyId::none, 0,
+                                                     BodyId{ e.by } });
                        },
                },
                action);
@@ -656,7 +658,8 @@ void World::Impl::hit(detail::Projectile &p, int cx, int cy, int nx, int ny)
                               static_cast<float>(nx) + 0.5f,
                               static_cast<float>(ny) + 0.5f,
                               BodyId{ slot != 0 ? bodies[slot].id : 0 },
-                              cell.material });
+                              cell.material,
+                              BodyId{ effect.by } });
     p.x = hx;
     p.y = hy;
     if (!p.def->on_hit.empty())

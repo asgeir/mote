@@ -104,6 +104,10 @@ struct CharacterState
     float top = 0;
     int width = 0;
     int height = 0;
+    /// The cell under the middle of its feet: where spawn_character would make it to put
+    /// it back where it is (design 0062, D3).
+    int feet_x = 0;
+    int feet_y = 0;
     /// The cells beside its cells at its last stamp (design 0009, D2), counted by
     /// material, in the order of their ids; air and its own cells left out.
     std::vector<std::pair<MaterialId, std::uint32_t>> touching;
@@ -226,11 +230,13 @@ public:
     void carve_circle(int x, int y, int radius);
     /// Fills a rectangle, corners included.
     void fill_rect(int x0, int y0, int x1, int y1, MaterialId material);
-    /// Air everywhere, with no bodies, particles, triggers or effects in flight.
+    /// Air everywhere, with no bodies, particles, triggers or effects in flight: a new
+    /// level of the same place, so the backdrops stay.
     void clear();
-    /// As clear(), and the world becomes chunks_x × chunks_y chunks (design 0048, D1).
-    /// What was defined stays: the materials, effects, figures, backdrops and settings,
-    /// the seed, and the tick, which goes on. Throws std::invalid_argument for a size the
+    /// As clear(), and the world becomes chunks_x × chunks_y chunks (design 0048, D1): a
+    /// new place, so it has no backdrops either, even at the same size (design 0062, D2).
+    /// What was defined stays: the materials, effects, figures and settings, the seed,
+    /// and the tick, which goes on. Throws std::invalid_argument for a size the
     /// constructor refuses.
     void clear(int chunks_x, int chunks_y);
     int chunks_x() const noexcept; ///< Its size in chunks.

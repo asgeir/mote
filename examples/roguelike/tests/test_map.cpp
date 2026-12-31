@@ -135,7 +135,7 @@ TEST_CASE("E on a dungeon's tile enters it, and up from its first level comes ou
             "(function() for _, p in ipairs(keep.world.map.places) do if p.kind == 'dungeon' "
             "and p.number == 1 then return p.x .. ',' .. p.y end end end)()");
     CHECK(game.lua("keep.world.index.found['dungeon 1']") == "true");
-    game.lua("local me = world.character(game.player) game.up = { x = me.x, y = me.y }");
+    game.lua("local me = world.character(game.player) game.up = { x = me.feet_x, y = me.feet_y }");
     key(game, "W");
     CHECK(game.lua("game.at, game.dungeon, game.player") == "map, nil, nil");
     CHECK(game.lua("game.tile.x .. ',' .. game.tile.y") == mouth);
