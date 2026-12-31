@@ -75,6 +75,14 @@ Each rule ends with how it is enforced: by a check that fails, or by review.
   wrong, even if it is easy to work around, tell the maintainer in that reply, and
   record it in [docs/rough-edges.md](docs/rough-edges.md) with "Sonde:" at the start of
   its sentence. The maintainer passes these on to Sonde. *Review.*
+- **A probe written a third time is a candidate for a tool.** When checking through
+  Sonde, the same kind of probe written again (a Lua snippet that reads the same state,
+  a screenshot cropped by hand, steps and reads in a loop) is a tool that is missing:
+  propose it as a method or object of Mote's, or as a Sonde rough edge if it is Sonde's
+  to do, and discuss it with the maintainer rather than writing it a fourth time. First
+  look for one that already does it: the Sonde section of
+  [developing.md](docs/guide/developing.md), `window_list`, and `object_inspect` of the
+  objects. *Review.*
 - **Output in the documentation is real.** Examples and walkthroughs show the output of
   an actual run. When the output changes, run them again; don't edit it by hand.
   *Review.*

@@ -315,8 +315,7 @@ In "Implement design 0058: aiming from the hands" (2026-12-31):
   the cell the loop mapped. Q held showed the arrow at the hand and the arc, and let go
   threw the bottle at 120 cells a second toward the pointer. `input_gamepad`'s right
   stick took the aim from the mouse, its right trigger swung along it, and once let go
-  nothing aimed. Sonde's input tools can't name a cell, as Mote's surfaces declare no
-  space for its cells: that is in [the rough edges](../rough-edges.md).
+  nothing aimed.
 
 ## References
 

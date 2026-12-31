@@ -199,6 +199,11 @@ changelog and the design documents keep it.
   aim, and a held throw showing its arc ([design
   0058](design/0058-aiming-from-the-hands.md)). Done: "Implement design 0058: aiming
   from the hands" (2026-12-31).
+- Tools for checking through Sonde: a skill that says which of Mote's Sonde objects and
+  methods gives what, kept true by a check; a Sonde script that steps and watches a
+  value; `world.move_body`; the characters in view as places for Sonde's tools ([design
+  0059](design/0059-tools-for-checking-through-sonde.md)). Accepted; to implement, once
+  Sonde is installed with `sonde run`.
 
 ## Later
 

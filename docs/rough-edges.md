@@ -12,16 +12,40 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-31: Sonde's input tools can't aim at a cell: Mote's surfaces declare no
-  space for its cells.** Checking design 0058's aim through Sonde, `sonde call input_move
-  '{"window":"world","space":"cells","x":300,"y":240}'` answered "The surface has no space
-  'cells': it aims in pixels only", and `window_list` lists no spaces. To point the mouse
-  at a cell, the pixel had to be worked out from two moves and `input.pointer()`: 4
-  logical pixels a cell, from where the camera happens to be. Sonde has the means
-  (`Sonde::SurfaceSpace` in `sonde/threadport.h`, its design 0158): a name and a function
-  from a point of the space to the surface's logical pixels. A fix: give the `window`
-  and `world` surfaces a space `cells`, mapped through the frame's `PointToCell` the other
-  way, in `src/introspection/`; it changes what Sonde shows, so it wants a short design.
+- **2026-12-31: Sonde: an install without `sonde run` doesn't say so.** Looking for a
+  way to step and watch a value in one call (design 0059, D3), Sonde's guide and its
+  skill's `references/repro-scripts.md` describe `sonde run SCRIPT`, and `sonde types`
+  declares the script's arguments "in `sonde run SCRIPT ARG...`". But `sonde run` on the
+  installed Sonde 1.31.0 answers only "sonde: no command 'run' (see sonde --help)", and
+  the help lists `record` and `types` under repro scripts, without `run`. The source
+  (`tools/cli/commands.cpp`) adds the command only `#ifdef SONDE_SCRIPTING`, set by the
+  build option `SONDE_BUILD_SCRIPTING`, so this install was built without it. A fix in
+  Sonde: in a build without scripting, `sonde run` says that it was built without
+  `SONDE_BUILD_SCRIPTING`, and `sonde types` and the skill don't offer it.
+- **2026-12-31: Sonde: a screenshot is always of the whole surface.** Checking design
+  0058's aim arrow, a few cells beside the player in a 1280 × 768 window, each screenshot
+  was cropped and enlarged by hand with `sips` (four times) to see it. `window_screenshot`
+  takes only `window` and `maxSize`. A fix in Sonde: a region (`x`, `y`, `width`,
+  `height`, in the surface's logical pixels or a space), or an `object`, a place to take
+  it around, with a margin.
+- **2026-12-31: Sonde: an object or method can't say what it is for.** Mote's Sonde
+  objects (`characters`, `pixel_bodies`, `world_debug`, ...) already gave the positions
+  and velocities that the checks of designs 0057 and 0058 read with Lua probes, again and
+  again; nothing at the moment of writing the probe said so. `Sonde::PortObject` and
+  `Sonde::PortMethod` (`sonde/threadport.h`) have names and argument names, but no
+  description, so `object_inspect` can't say when to use one. A fix in Sonde: an
+  optional description on each, shown by `object_inspect` and with the object tree.
+  Design 0059 (D1) puts the descriptions in a skill meanwhile.
+
+- **2026-12-31: Sonde: a surface can't say what its logical pixels stand for.** Mote's
+  `world` surface counts in cells: `sonde call input_move '{"window":"world","x":60,"y":320}'`
+  put the pointer at cell (60.5, 320.5) (design 0007, D1). But `window_list` shows it as
+  "'world' (thread game-loop): 640 × 384 logical pixels, device pixel ratio 8", which
+  doesn't say so. Checking design 0058, I took it for screen pixels, worked out a cell's
+  pixel on the `window` surface by hand from two moves, and recorded here that Mote
+  declared no space for its cells, which was wrong: the guide's Sonde section shows the
+  `world` surface taking cells. A fix in Sonde: let `Sonde::Surface` carry a line of
+  text that `window_list` shows, such as "a logical pixel is a world cell".
 
 - **2026-12-31: An effect's events don't say who played it.** Implementing design 0057's
   spells, a spell's bolt that hits a creature has to hurt it on behalf of its caster, the
