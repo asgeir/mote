@@ -863,13 +863,16 @@ Sonde::PortObject lua(Scripts &scripts)
                              } };
     using Args = const Sonde::Values &;
     object.methods = {
+        // A reload that fails is an answer, not a failed call (design 0006, D10; design
+        // 0064, D4): ok, and the error when it isn't.
         { "reload",
+          { },
           { },
           [&scripts](Args) {
               std::string error;
               if (!scripts.reload(&error))
-                  throw std::runtime_error(error);
-              return Sonde::Value(true);
+                  return Sonde::Values{ { "ok", false }, { "error", error } };
+              return Sonde::Values{ { "ok", true } };
           } },
         { "run",
           { "code" },

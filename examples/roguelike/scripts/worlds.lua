@@ -84,6 +84,8 @@ end
 
 -- A new world from the seed (D3): its map made and drawn, and written with its index.
 function worlds.create(seed)
+    -- Timed by `sonde marks --legs lua.world.start,lua.world.done` (design 0064, D2).
+    mark("lua.world.start", seed)
     local t = map.make(seed)
     local s = t.seed
     local name = map.name(s)
@@ -100,6 +102,7 @@ function worlds.create(seed)
     assert(saves.write_data(w.folder .. "/map", t))
     map.draw(t)
     assert(worlds.leave(w, "map"))
+    mark("lua.world.done", seed)
     return w
 end
 

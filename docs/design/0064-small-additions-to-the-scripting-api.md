@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0064: small additions to the scripting API" (2026-12-31) |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0025](0025-visual-particles-and-wind.md) (D1: the specks in Lua), [0006](0006-scripting.md) (D2: marks for scripts; D4: `lua.reload`'s reason), [0009](0009-stains-weapons-and-potions.md) (D3: tabs in the `ui` table) |
@@ -151,6 +152,44 @@ tab; `lua.reload` with an error.
 **Docs:** `scripting.md`'s world table, a line on `mark` in "What scripts can use", the
 ui table, and the `lua` object in "Through Sonde"; `developing.md`'s Sonde section and
 the `checking-mote` skill's table; the changelog; the four rough edges move to "Fixed".
+
+## Implementation notes
+
+From "Implement design 0064: small additions to the scripting API" (2026-12-31):
+
+- **`world.specks` takes whole cells,** as every rectangle in the `world` table does, and
+  counts a speck whose cell is inside, corners included, either way round. A character's
+  centre is not a whole number, so a probe round the player uses `feet_x` and `feet_y`.
+- **`mark` with no id, or a nil one, takes the tick.** A first version read a missing id
+  through an empty `sol::object`, which has no Lua state, and crashed; the test caught it.
+- **`ui.tabs` takes a nil `select` as none,** so `select` can be a condition's result, as
+  in `frames == 3 and "Tome" or nil`. Before Dear ImGui has drawn the bar once, it
+  answers the first label.
+- **The shrine's window calls the tome itself.** `temple.window(game, slots)` and
+  `guild.window` draw `magic.window` in their Tome tab; `main.lua` no longer draws it after
+  them.
+- **The history window's tab follows the tab bar.** `history.window` asks for
+  `{ what = "tab" }` when the tab shown differs from `c.tab`, so `main.lua` keeps it as
+  before.
+- **`lua.reload` is tested through Sonde, not a unit test.** Mote's tests have no harness
+  for its Sonde objects. A reload with `local = 1` added to `main.lua` answered
+  `{"error":"reloading the scripts: main.lua:1937: '<name>' expected near '='…","ok":false}`,
+  and the next, with it taken out, `{"ok":true}`.
+- **Checked through Sonde:**
+  - `world.specks` over six sparks emitted above the player gave all six, with
+    kind `spark`, `vy` -20, life 50 and colour (255, 200, 90), and none in a rectangle
+    beside them. The design named a brazier; sparks made on the spot were simpler to
+    count.
+  - `sonde marks --legs lua.world.start,lua.world.done` over three worlds made gave a
+    median of 287 ms.
+  - The shrine's, the guild's and the history windows showed their tabs; a click on a
+    tab showed it, the tome's "Page 2: write" in the shrine's Tome tab wrote page 2, and
+    the history window's "The world" set `keep.chronicle.tab` to `world`.
+- **`quick_guild()`** was added beside `quick_temple()` to reach the guild's window for
+  the check: the first settlement's guild, with its window open.
+- **A run of its own needs a fresh saves folder.** Worlds made in one run through Sonde
+  were opened by the next. `sonde --app roguelike start -- --saves DIR` gives a run its
+  own; developing.md and the `checking-mote` skill now say so.
 
 ## Alternatives considered
 

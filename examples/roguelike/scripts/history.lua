@@ -237,13 +237,13 @@ end
 function history.window(c)
     local asked
     ui.window("The history of " .. c.name, 340, 230)
-    for _, tab in ipairs({ { "adventurers", "Adventurers" }, { "world", "The world" },
-                           { "honours", "Honours" } }) do
-        if ui.button((c.tab == tab[1] and "> " or "  ") .. tab[2]) then
-            asked = { what = "tab", tab = tab[1] }
-        end
+    -- Tabs (design 0064, D3): the one shown is drawn, and told, so that c.tab follows it.
+    local keys = { Adventurers = "adventurers", ["The world"] = "world", Honours = "honours" }
+    local tab = keys[ui.tabs("history", { "Adventurers", "The world", "Honours" })]
+    if tab ~= c.tab then
+        asked = { what = "tab", tab = tab }
     end
-    if c.tab == "adventurers" then
+    if tab == "adventurers" then
         local list = history.adventurers(c.lines)
         if #list == 0 then
             ui.text("No adventurer has set out yet.")
@@ -263,7 +263,7 @@ function history.window(c)
                 end
             end
         end
-    elseif c.tab == "world" then
+    elseif tab == "world" then
         local any = false
         for i = #c.lines, 1, -1 do
             local line = c.lines[i]

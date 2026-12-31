@@ -1083,6 +1083,15 @@ function quick_temple()
     return true
 end
 
+-- To the first settlement's guild, as quick_start goes to a dungeon, with its window open:
+-- for checking the guild's window through Sonde.
+function quick_guild()
+    quick_start()
+    enter_settlement(camps()[1].number, true)
+    keep.board = game.settlement
+    return game.settlement
+end
+
 -- The screens before play (D5, D9), by keys as well as their buttons: left and right
 -- choose, E or Space takes the choice. What the buttons ask is done here, in a tick.
 local function take(choice)
@@ -1915,9 +1924,7 @@ function on_ui()
         ui.text("A tablet with a rune you don't know: press E to read it.")
     end
     if keep.shrine and at_shrine() then
-        keep.shrine_asked = temple.window(game) or keep.shrine_asked
-        -- The tome is written at a shrine (design 0057, D7), in its window.
-        keep.shrine_asked = magic.window(game, false, items.slots) or keep.shrine_asked
+        keep.shrine_asked = temple.window(game, items.slots) or keep.shrine_asked
     end
     if game.blessing then
         ui.text("Blessed: " .. temple.said(game.blessing) .. ".")
@@ -1928,8 +1935,6 @@ function on_ui()
     end
     if keep.board and keep.board == game.settlement then
         keep.board_asked = guild.window(game, keep.board, keep.retiring) or keep.board_asked
-        -- And at a guild, where a scroll's spell is copied too (design 0057, D6, D7).
-        keep.board_asked = magic.window(game, true, items.slots) or keep.board_asked
     end
     if type(game.retired) == "table" then
         ui.text("You retired, " .. game.retired.title .. ", with a reputation of " .. game.retired.reputation
