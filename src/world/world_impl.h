@@ -743,6 +743,13 @@ struct World::Impl
     void animate(std::uint32_t slot, detail::Character &character);
     /// The character's cells as its animation's frame, facing its way, if they aren't already.
     void show(std::uint32_t slot, detail::Character &character);
+    /// How far to move a body made with its top left corner at (x, y) so that none of its
+    /// cells is on terrain (design 0056): (0, 0) where none is, else the nearest offset
+    /// within 32 cells where none is, up first among those as near; none if there is none.
+    /// `occupied` is its box, `columns` wide, true for each cell it has. The world's cells
+    /// outside it count as terrain.
+    std::optional<std::pair<int, int>> clear_of_terrain(std::span<const std::uint8_t> occupied,
+                                                        int columns, int x, int y) const;
     /// A character's capsule's cells and legs (design 0008), in a box of `box_width` by
     /// `box_height` whose top left corner is at (x0, y0), the capsule at (ox, oy) in it.
     std::vector<detail::Cell> capsule_cells(const CharacterDef &def, int box_width, int box_height,

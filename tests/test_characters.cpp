@@ -91,6 +91,20 @@ TEST_CASE("a character stands on the floor", "[characters]")
     CHECK(body->angle == 0);
 }
 
+TEST_CASE("a character made in the floor is made standing on it", "[characters]")
+{
+    World world = world_with_floor();
+    // Its feet asked for 10 cells into the stone: lifted until they are on it (design 0056).
+    const BodyId p = world.spawn_character(100, floor_y + 10, player());
+    REQUIRE(p != BodyId::none);
+    CHECK(feet(world, 100) == floor_y);
+    run(world, 60);
+    const CharacterState s = state(world, p);
+    CHECK(s.on_ground);
+    CHECK(std::fabs(s.x - 100) < 1);
+    CHECK(std::abs(feet(world, 100) - floor_y) <= 1);
+}
+
 TEST_CASE("a character walks where it is steered", "[characters]")
 {
     World world = world_with_floor();

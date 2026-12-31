@@ -102,10 +102,14 @@ TEST_CASE("a carried torch lights the player's way, and a thrown one where it la
                       "return world.light_at(math.floor(b.x), math.floor(b.y) - 10).luminance "
                       "end)()")
           > 0.3);
-    // Picked up again, it is carried.
+    // Picked up again, it is carried: once it lies still, the player made beside it, where
+    // they fit (design 0056).
+    for (int i = 0; i < 600 && game.lua("world.body((next(game.torches))).awake") == "true"; ++i)
+        game.run(1);
+    REQUIRE(game.lua("world.body((next(game.torches))).awake") == "false");
     game.lua("local id = next(game.torches) local b = world.body(id) "
-             "world.remove_body(game.player) game.player = world.spawn_character(math.floor(b.x), "
-             "math.floor(b.y) - 10, "
+             "world.remove_body(game.player) game.player = world.spawn_character(math.floor(b.x) "
+             "- 8, math.floor(b.y) + 2, "
              "require('creatures').player)");
     game.run(20);
     key(game, "G");

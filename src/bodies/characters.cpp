@@ -159,9 +159,23 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
 
     // Its cells: the capsule's, then legs a cell in from each side. They give it its mass
     // and its shape, as without a figure; the figure's frames take their place after.
-    const int x0 = x - def.width / 2 - ox;
-    const int y0 = y - box_height;
+    int x0 = x - def.width / 2 - ox;
+    int y0 = y - box_height;
     std::vector<Cell> local = capsule_cells(def, box_width, box_height, ox, oy, x0, y0);
+
+    // Where it fits, clear of terrain (design 0056); its cells again there, for their
+    // variants.
+    std::vector<std::uint8_t> occupied(local.size());
+    for (std::size_t k = 0; k < local.size(); ++k)
+        occupied[k] = local[k].material != 0 ? 1 : 0;
+    const auto offset = clear_of_terrain(occupied, box_width, x0, y0);
+    if (!offset)
+        return BodyId::none;
+    if (offset->first != 0 || offset->second != 0) {
+        x0 += offset->first;
+        y0 += offset->second;
+        local = capsule_cells(def, box_width, box_height, ox, oy, x0, y0);
+    }
 
     const std::uint32_t id = next_id++;
     const std::uint32_t slot = create_body(

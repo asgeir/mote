@@ -184,7 +184,10 @@ TEST_CASE("deeper, items are costlier and monsters carry more gold", "[roguelike
         previous = m;
         rest = rest.substr(std::min(rest.size(), rest.find(',') + 2));
     }
+    // The monster made in a room cleared for it: a character isn't made where there is no
+    // room (design 0056).
     CHECK(game.lua("(function() local monsters, g = require('monsters'), { creatures = {} } "
+                   "world.fill_rect(280, 60, 320, 99, 'air') "
                    "local marks = { { x = 300, y = 100 } } "
                    "monsters.place(g, marks, 3, 5, { x = 0, y = 0 }, nil, 10) "
                    "for id, c in pairs(g.creatures) do world.remove_body(id) "

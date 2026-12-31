@@ -512,6 +512,15 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- A body or character isn't made inside terrain ([design
+  0056](docs/design/0056-bodies-made-inside-terrain.md)). If any of its cells would be on
+  solid or powder terrain, or outside the world, `spawn_body`, `spawn_box`, `spawn_ball`
+  and `spawn_character` make it at the nearest place within 32 cells where none is, up
+  first among places as near; with none, they make nothing and return none (0 in Lua).
+  Before, it sank into the rock out of sight, and the grid's queries didn't find it. The
+  roguelike clears a door's frame of the rough stone's bumps before making the door, and
+  its creatures, its chief and the player's followers are skipped where there is no room.
+
 - Mote needs Sonde 1.31.0 in the `dev` preset. Sonde's `input_gamepad` plugs a gamepad
   into the `window` surface, as a virtual gamepad of SDL's own, so an agent can drive
   the actions' gamepad bindings ([design 0045](docs/design/0045-input-as-actions.md)).

@@ -194,11 +194,13 @@ TEST_CASE("a scroll of teleportation moves the reader to where the stairs can be
     CHECK_THAT(game.lua("game.message"), EndsWith("You are somewhere else."));
     CHECK(game.lua("game.player") != before);
     CHECK(game.lua("world.body(" + before + ")") == "nil");
-    // Where they were put is one of the floor's safe places.
+    // Where they were put is one of the floor's safe places: on it, or lifted clear of a
+    // bump in its floor by at most a step, as a spawn in terrain is (design 0056).
     CHECK(game.lua(R"((function()
         local me = world.character(game.player)
         for _, p in ipairs(require("floor").safe_places(world.seed(), game.depth)) do
-            if math.abs(p.x - me.x) < 1 and math.abs(p.y - 8 - me.y) < 1 then return true end
+            local above = p.y - 8 - me.y
+            if math.abs(p.x - me.x) < 1 and above > -1 and above < 4 + 1 then return true end
         end
         return false
     end)())")

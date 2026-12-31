@@ -64,10 +64,14 @@ local function size(game, id)
 end
 
 -- The creature of `kind` standing with its feet at (x, y), with `fields` added to its
--- record. Asleep if its kind sleeps. Returns its id.
+-- record. Asleep if its kind sleeps. Returns its id; or nil, where rock fills the place
+-- and all round it, and there is no room for it (design 0056).
 function creatures.spawn(game, kind, x, y, fields)
     local k = creatures.kinds[kind]
     local id = world.spawn_character(math.floor(x), math.floor(y), k.def)
+    if id == 0 then
+        return nil
+    end
     local c = { kind = kind, side = k.side, state = k.sleeps and "asleep" or "awake",
         health = k.health, stains = stains.new(), pack = {}, gold = k.gold or 0, grudges = {} }
     for f, v in pairs(fields or {}) do
