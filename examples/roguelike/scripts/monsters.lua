@@ -4,6 +4,7 @@
 local random = require("random")
 local gear = require("gear")
 local creatures = require("creatures")
+local magic = require("magic")
 
 local monsters = {}
 
@@ -43,6 +44,19 @@ monsters.kinds = {
         health = 60, reach = 4, harm = 12, sight = 160, darkvision = 100, flee = 0, drop = 18,
         mind = { goals = { "kill", "survive", "rest" }, actions = { "chase", "bite", "wander" } },
     },
+    -- The goblin shaman (design 0057, D9): casts bolts from a short tome of its own, through
+    -- its mind's `cast` (creatures.lua), and carries a scroll of fire bolts, which falls
+    -- where it dies, for a guild to copy into the player's tome.
+    shaman = {
+        name = "goblin shaman",
+        def = { material = "flesh", width = 6, height = 14, step = 4, max_speed = 40, figure = "goblin" },
+        side = "monsters", sleeps = true, gold = 15,
+        health = 24, reach = 3, harm = 4, sight = 160, darkvision = 100, flee = 8, drop = 14,
+        mind = {
+            goals = { "kill", "survive", "rest" },
+            actions = { "chase", "cast", "bite", "flee", "wander" },
+        },
+    },
     slime = {
         name = "acid slime",
         def = { material = "slime", width = 6, height = 8, step = 2, max_speed = 20, jump_speed = 30,
@@ -61,6 +75,9 @@ local function kinds_at(depth)
         list[#list + 1] = "slime"
         list[#list + 1] = "slime"
     end
+    if depth >= 3 then
+        list[#list + 1] = "shaman" -- design 0057, D9
+    end
     return list
 end
 
@@ -68,6 +85,17 @@ end
 -- where there is no room for it.
 function monsters.spawn(game, kind, x, y)
     return creatures.spawn(game, kind, x, y)
+end
+
+-- A shaman's tome, by the level it is drawn for (design 0057, D9): a bolt of fire, and from
+-- level 5 a bolt of acid; full mana; and a scroll of fire bolts in its pack.
+function monsters.equip_shaman(c, level)
+    c.tome = { magic.spell("bolt", "fire") }
+    if level >= 5 then
+        c.tome[2] = magic.spell("bolt", "acid")
+    end
+    c.mana, c.mana_tick = magic.mana, world.tick()
+    c.pack[#c.pack + 1] = { class = "scroll", kind = "fire_bolt" }
 end
 
 monsters.clear_of_start = 96 -- no monster this near where the player arrives, in cells
@@ -92,6 +120,9 @@ function monsters.place(game, marks, seed, depth, start, taken, level)
             if id then
                 local c = game.creatures[id]
                 c.gold = math.floor(c.gold * (1 + level / 5))
+                if kind == "shaman" then
+                    monsters.equip_shaman(c, level)
+                end
             end
         end
     end

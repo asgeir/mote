@@ -6,6 +6,7 @@
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Implemented in** | "Implement design 0045: input as actions" (2026-12-29) |
+| **Updated by** | [0058](0058-aiming-from-the-hands.md) (the roguelike's bindings; `input.pointer()`) |
 | **Related** | [0003](0003-the-pixel-grid.md) (the loop, and the fixed tick), [0006](0006-scripting.md) (`on_event`, and F5 before it), [0007](0007-input-from-sonde.md) (Sonde's input, pushed onto SDL's queue), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0041](0041-an-effects-editor.md) (a panel that takes the keyboard), [0044](0044-sound.md) (an engine object, a Lua global and a Sonde object, as here) |
 
 ## Summary

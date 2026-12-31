@@ -12,6 +12,23 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: An effect's events don't say who played it.** Implementing design 0057's
+  spells, a spell's bolt that hits a creature has to hurt it on behalf of its caster, the
+  player or a goblin shaman. `world.play(name, x, y, { by = id })` takes the caster, and
+  the engine keeps it with the effect (`Effect::by`, `src/world/effects.cpp`), but the
+  `EffectEvent` that `on_effect(e)` gets has `effect`, `name`, `x`, `y`, `body` and
+  `material`, and no `by`. The game keeps its own map from each spell's effect id to its
+  caster (`keep.casts`, in the roguelike's `main.lua`), filled when it plays one and
+  emptied on the effect's "end". A fix: add `by` to `EffectEvent` and to its Lua table,
+  0 where the effect was played by no one.
+
+- **2026-12-31: The scripts' `ui` has no tabs.** Design 0057 (D7) puts the tome in "a Tome
+  tab" of the guild's and the shrine's windows. `ui` has `window`, `text`, `bar` and
+  `button` (`docs/guide/scripting.md`), so the tome's pages follow the window's own
+  buttons, and the shrine's window is now taller than its blessings. A fix: `ui.tabs({
+  "Guild", "Tome" })`, returning the one chosen, over Dear ImGui's tab bar; or
+  `ui.section(label)`, a collapsing header.
+
 - **2026-12-31: Sonde: `window_list` calls them surfaces, but the input tools take
   `window`.** Looking into a character's jump in the roguelike, `window_list` listed
   "Surfaces, which input_* aim at", so `input_keys '{"surface":"window","keys":"Return"}'`

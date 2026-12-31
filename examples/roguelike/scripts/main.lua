@@ -62,6 +62,7 @@ local gear = require("gear")
 local history = require("history")
 local random = require("random")
 local temple = require("temple")
+local magic = require("magic")
 
 -- A death counts toward a dungeon's threat and the guild's jobs (design 0050), and a
 -- chief's is a deed (design 0054, D4).
@@ -82,6 +83,9 @@ end
 -- folder, with what of each lives in Lua (design 0049).
 keep.game = keep.game or {}
 game = keep.game
+-- Who cast each spell in flight, by its effect's id (design 0057): an effect's hits don't
+-- say who played it.
+keep.casts = keep.casts or {}
 
 local player = {
     material = "flesh",
@@ -116,6 +120,9 @@ local actions = {
     next = { bind = { "pad:right_shoulder" } },
     previous = { bind = { "pad:left_shoulder" } },
     restart = { bind = { "key:R", "pad:start" } },
+    -- The tome (design 0057, D10): cast the open page toward the pointer, and turn the page.
+    cast = { bind = { "key:C", "pad:left_trigger" }, dead_zone = 0.5 },
+    page = { bind = { "key:X", "pad:dpad_down" } },
     -- A tile a step on the map, and a choice on the screens before play (design 0049): a
     -- button each way, so a tap is a step.
     west = { bind = { "key:A", "key:Left", "pad:dpad_left", "pad:left_x-" }, dead_zone = 0.5 },
@@ -154,6 +161,12 @@ local function fresh()
     -- What is worn (design 0055, D1): every adventurer sets out with a sword (D9).
     game.worn = { weapon = gear.starting_sword() }
     game.wearing = { burning = 0, acid = 0 } -- the ticks toward the next level of wear (D7)
+    -- The tome, outside the pack, with a bolt of fire; the runes known; full mana (design
+    -- 0057, D1, D2, D5).
+    game.tome = magic.new_tome()
+    game.runes = magic.new_runes()
+    game.mana = magic.mana
+    game.tablets = {} -- the tablets that teach runes, by id (D6)
     game.held_light, game.held_light_on = nil, nil
     game.gold = 50
     game.facing = 1
@@ -295,7 +308,45 @@ end
 
 -- What of the floor in play lives in Lua: kept with its world when the player leaves it.
 local held_with_floor = { "floor", "stairs", "up", "stairs_at", "up_at", "door", "bottles", "scrolls",
-    "amulets", "coins", "torches", "gear", "creatures", "shrine", "shrine_at" }
+    "amulets", "coins", "torches", "gear", "creatures", "shrine", "shrine_at", "tablets" }
+
+-- A tablet of stone that teaches the rune drawn for the place `key` of the world `seed`
+-- (design 0057, D6), standing with its foot's middle at (x, y).
+local tablet_shape = { "sss", "sss", "sss", "sss", "sss" }
+-- It stands on the nearest floor at least `from` cells to either side of (x, y), the feet
+-- of what it stands by, with room above for it; or not at all.
+local function place_tablet(seed, key, x, y, from)
+    x, y = math.floor(x), math.floor(y)
+    local function fits(cx)
+        for dx = -1, 1 do
+            if world.material_at(cx + dx, y) == "air" then
+                return false
+            end
+            for dy = 1, #tablet_shape + 1 do
+                if world.material_at(cx + dx, y - dy) ~= "air" then
+                    return false
+                end
+            end
+        end
+        return true
+    end
+    local at
+    for d = from, from + 40 do
+        for _, side in ipairs({ 1, -1 }) do
+            if not at and fits(x + side * d) then
+                at = x + side * d
+            end
+        end
+    end
+    if not at then
+        return 0
+    end
+    local id = world.spawn_body(at - 1, y - #tablet_shape, tablet_shape, { s = "stone" })
+    if id ~= 0 then
+        game.tablets[id] = { rune = magic.place_rune(seed, key) }
+    end
+    return id
+end
 
 local floor_chunks = { x = 10, y = 6 } -- every floor's size, as before (design 0011)
 local white = { r = 1, g = 1, b = 1 }
@@ -390,7 +441,7 @@ end
 local function make_floor(depth)
     world.clear(floor_chunks.x, floor_chunks.y)
     game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
-    game.torches, game.gear = {}, {}
+    game.torches, game.gear, game.tablets = {}, {}, {}
     if depth == 0 then
         level.build()
         world.set_ambient(daylight)
@@ -421,6 +472,8 @@ local function make_floor(depth)
         item.dungeon = game.dungeon
         amulet.spawn(game.amulets, item, game.floor.amulet.x, game.floor.amulet.y)
         monsters.place_chief(game, game.floor, game.dungeon, threat, level)
+        -- A tablet beside the amulet: a rune to learn (design 0057, D6).
+        place_tablet(here().index.seed, 100 + game.dungeon, game.floor.amulet.x, game.floor.amulet.y, 8)
     end
     local taken = people.place(game, game.floor, game.seed, depth)
     monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start, taken, level)
@@ -520,6 +573,12 @@ local function arrive(depth, way, spot)
             game[k] = kept[k]
         end
         game.gear = game.gear or {} -- a floor kept before design 0055
+        if not game.tablets then -- or design 0057: the amulet's floor gets its tablet now
+            game.tablets = {}
+            if game.floor and game.floor.amulet then
+                place_tablet(w.index.seed, 100 + game.dungeon, game.floor.amulet.x, game.floor.amulet.y, 8)
+            end
+        end
         world.set_ambient(depth == 0 and daylight or { r = 0, g = 0, b = 0 })
     else
         make_floor(depth)
@@ -576,10 +635,11 @@ local function arrive_settlement(number, spot, at_guild)
             game[k] = kept[k]
         end
         game.gear = game.gear or {} -- a settlement kept before design 0055
+        game.tablets = game.tablets or {} -- or design 0057
         world.set_ambient(daylight)
     else
         game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
-        game.torches, game.gear = {}, {}
+        game.torches, game.gear, game.tablets = {}, {}, {}
         game.floor = settlement.make(w.index.seed, number, s)
         game.stairs, game.up, game.door = nil, nil, nil
         mark_stairs()
@@ -637,14 +697,21 @@ local function arrive_temple(number, spot)
             game[k] = kept[k]
         end
         game.gear = game.gear or {} -- a temple kept before design 0055
+        if not game.tablets then -- or design 0057: its shrine gets its tablet now
+            game.tablets = {}
+            place_tablet(w.index.seed, 200 + number, game.shrine.x, game.shrine.y, items.reach + 8)
+        end
     else
         game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
-        game.torches, game.gear = {}, {}
+        game.torches, game.gear, game.tablets = {}, {}, {}
         game.floor = temple.make(game.seed)
         game.stairs, game.door = nil, nil
         game.up, game.shrine = game.floor.start, game.floor.shrine
         mark_stairs()
         game.shrine_at = world.add_trigger(floor.stairs_area(game.shrine))
+        -- A tablet beside the shrine, out of its reach, so that E at each does its own
+        -- thing: a rune to learn (design 0057, D6).
+        place_tablet(here().index.seed, 200 + number, game.shrine.x, game.shrine.y, items.reach + 8)
         items.place(game, game.floor.items, game.seed, temple.threat)
         monsters.place(game, game.floor.monsters, game.seed, temple.threat, game.floor.start)
     end
@@ -785,6 +852,10 @@ local function open_world(w)
     -- One who set out before design 0055 has a sword, as every adventurer now sets out with.
     game.worn = game.worn or { weapon = gear.starting_sword() }
     game.wearing = game.wearing or { burning = 0, acid = 0 }
+    -- And before design 0057: the tome every adventurer now sets out with, and full mana.
+    game.tome = game.tome or magic.new_tome()
+    game.runes = game.runes or magic.new_runes()
+    game.mana = game.mana or magic.mana
     local party = w.index.party
     local spot = party.x and { x = party.x, y = party.y } or nil
     if party.at == "map" then
@@ -830,8 +901,10 @@ local function lay_remains(w, me)
     local index = w.index
     local feet = me.y + player.height / 2
     local home = game.home and index.settlements[game.home]
+    -- Their tome lies with them, and teaches the runes they knew (design 0057, D1, D6).
     local remains = { class = "keepsake", kind = "remains", labelled = true,
-                      name = "the remains of " .. game.name, home = home and home.name }
+                      name = "the remains of " .. game.name, home = home and home.name,
+                      runes = magic.known(game.runes or {}) }
     if game.dungeon and home then
         local job = guild.remains_job(index, game.home, game.name, game.dungeon, game.depth)
         remains.job = job.id
@@ -1116,6 +1189,18 @@ local function broke(item, x, y)
 end
 
 -- Uses the chosen item (D2): drinks a potion, reads a scroll. Either identifies it.
+-- Learns `runes` for life; each new one in the history, learnt from `from` (design 0057,
+-- D6). Returns those that were new.
+local function learn_runes(runes, from)
+    local new = magic.learn(game, runes)
+    for _, rune in ipairs(new) do
+        history.add(here(), { kind = "rune", run = game.run, who = game.name, place = game.at,
+                              text = game.name .. " learnt the rune of " .. rune .. " from " .. from
+                                  .. " on " .. where_words() .. "." })
+    end
+    return new
+end
+
 local function use()
     local item = game.pack[game.chosen]
     if not item then
@@ -1126,8 +1211,15 @@ local function use()
         game.message = game.depth == 0 and "The amulet is yours." or "The amulet: carry it up to the first level."
         return
     elseif item.class == "keepsake" then
+        local from = "the tome among " .. item.name
+        local new = item.runes and learn_runes(item.runes, from) or {}
+        if #new > 0 then
+            game.message = "You read the tome among " .. item.name .. ": you learn the rune"
+                .. (#new > 1 and "s" or "") .. " of " .. table.concat(new, ", ") .. "."
+            return
+        end
         game.message = item.name:sub(1, 1):upper() .. item.name:sub(2) .. ": take it to the guild of "
-            .. item.home .. "."
+            .. (item.home or "their home") .. "."
         return
     elseif item.class == "torch" then
         game.message = "You hold the torch up. Carried, it lights your way; thrown, it lights where it lands."
@@ -1179,6 +1271,56 @@ local function throw()
         items.throw_gear(game, item, game.player, aim())
     else
         scrolls.throw(game.scrolls, item, game.player, aim())
+    end
+end
+
+-- The tablet within reach whose rune the adventurer doesn't know (design 0057, D6), or nil.
+local function tablet_near()
+    local me = world.character(game.player)
+    if not me then
+        return nil
+    end
+    for id, t in pairs(game.tablets or {}) do
+        local b = world.body(id)
+        if b and not game.runes[t.rune] and (b.x - me.x) ^ 2 + (b.y - me.y) ^ 2 <= items.reach ^ 2 then
+            return id, t
+        end
+    end
+    return nil
+end
+
+-- Reads the tablet.
+local function read_tablet(t)
+    learn_runes({ t.rune }, "a tablet")
+    return "You read the tablet, and learn the rune of " .. t.rune .. ". Write it into your tome "
+        .. "at a guild or a shrine."
+end
+
+-- Casts the tome's open page toward the pointer (design 0057, D10).
+local function cast()
+    local spell = game.tome.pages[game.tome.open]
+    if not spell then
+        game.message = "Page " .. game.tome.open .. " of your tome is empty."
+        return
+    end
+    local mana, id = magic.cast(spell, game.player, aim(), game.mana, game.worn)
+    if not mana then
+        game.message = id
+        return
+    end
+    game.mana = mana
+    keep.casts[id] = game.player
+end
+
+-- Turns to the tome's next written page.
+local function turn_page()
+    local tome = game.tome
+    for k = 1, magic.pages do
+        local n = (tome.open - 1 + k) % magic.pages + 1
+        if tome.pages[n] then
+            tome.open = n
+            return
+        end
     end
 end
 
@@ -1251,9 +1393,18 @@ local function act()
     if input.pressed("throw") then
         throw()
     end
+    if input.pressed("cast") then
+        cast()
+    end
+    if input.pressed("page") then
+        turn_page()
+    end
     if input.pressed("use") then
+        local _, tablet = tablet_near()
         if at_shrine() then
             keep.shrine = true -- its window (design 0052, D5)
+        elseif tablet then
+            game.message = read_tablet(tablet)
         else
             use()
         end
@@ -1292,6 +1443,16 @@ function on_effect(e)
         sound.play("explosion", { x = e.x, y = e.y, range = 700 })
     elseif e.type == "hit" and e.name == "fire_bolt" and e.body ~= 0 then
         creatures.hurt(game, e.body, 4, game.player)
+    elseif e.type == "hit" and e.body ~= 0 and magic.element_of(e.name) then
+        -- A spell's bolt hurts what it hits, by its element (design 0057, D4); not who
+        -- cast it, which the effect's id says.
+        local by = keep.casts[e.effect]
+        local harm = magic.elements[magic.element_of(e.name)].harm
+        if harm > 0 and e.body ~= by then
+            creatures.hurt(game, e.body, harm, by)
+        end
+    elseif e.type == "end" then
+        keep.casts[e.effect] = nil
     end
 end
 
@@ -1389,6 +1550,10 @@ function on_tick()
                 .. "nothing I owe you for.\""
         elseif asked.what == "mend" then
             game.message = gear.mend(game)
+        elseif asked.what == "write" then
+            magic.write(game.tome, game.runes, asked.page, asked.change)
+        elseif asked.what == "copy" and game.settlement == keep.board then
+            game.message = magic.copy(game, asked.slot)
         elseif asked.what == "records" then
             local w = here()
             keep.chronicle = history.chronicle(w.index.name, w.folder, w.history, w.index.honours,
@@ -1409,6 +1574,8 @@ function on_tick()
         keep.shrine_asked = nil
         if asked.what == "bless" and at_shrine() then
             game.message = bless(asked.blessing)
+        elseif asked.what == "write" and at_shrine() then
+            magic.write(game.tome, game.runes, asked.page, asked.change)
         elseif asked.what == "close" then
             keep.shrine = nil
         end
@@ -1503,6 +1670,7 @@ function on_tick()
         lift = math.min(1, lift + lift_fill)
     end
     game.lift = lift
+    game.mana = magic.tick(game.mana) -- full again in 20 seconds (design 0057, D5)
     -- Down dives, held, away from the stairs (design 0014, D2); in the air it does nothing.
     world.steer(game.player, throttle, jump, held("dive") and not at_stairs(), rise)
     -- The weapon hurts a creature once a swing (design 0013, D5; design 0055, D2), and it
@@ -1650,6 +1818,10 @@ function on_ui()
     end
     ui.bar("Health", game.health / 100)
     ui.bar("The guild's amulet", game.lift or 1)
+    ui.bar("Mana", (game.mana or 0) / magic.mana) -- design 0057, D10
+    local page = game.tome and game.tome.pages[game.tome.open]
+    ui.text("Tome, page " .. (game.tome and game.tome.open or 1) .. ": " .. magic.name(page)
+        .. (page and (", " .. magic.cost(page, game.worn) .. " mana") or ""))
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
     for _, slot in ipairs(gear.slots) do -- design 0055
@@ -1671,7 +1843,7 @@ function on_ui()
                 .. (item and item.owner and (", unpaid, " .. item.price .. " gold") or ""))
         end
     end
-    ui.text("1-9 choose, G picks up, E uses or wears, Q throws, T talks")
+    ui.text("1-9 choose, G picks up, E uses or wears, Q throws, T talks, C casts, X turns the page")
     if game.message then
         ui.text(game.message)
     end
@@ -1684,9 +1856,13 @@ function on_ui()
     end
     if at_shrine() then
         ui.text("The shrine: press E.")
+    elseif tablet_near() then
+        ui.text("A tablet with a rune you don't know: press E to read it.")
     end
     if keep.shrine and at_shrine() then
         keep.shrine_asked = temple.window(game) or keep.shrine_asked
+        -- The tome is written at a shrine (design 0057, D7), in its window.
+        keep.shrine_asked = magic.window(game, false, items.slots) or keep.shrine_asked
     end
     if game.blessing then
         ui.text("Blessed: " .. temple.said(game.blessing) .. ".")
@@ -1697,6 +1873,8 @@ function on_ui()
     end
     if keep.board and keep.board == game.settlement then
         keep.board_asked = guild.window(game, keep.board, keep.retiring) or keep.board_asked
+        -- And at a guild, where a scroll's spell is copied too (design 0057, D6, D7).
+        keep.board_asked = magic.window(game, true, items.slots) or keep.board_asked
     end
     if type(game.retired) == "table" then
         ui.text("You retired, " .. game.retired.title .. ", with a reputation of " .. game.retired.reputation

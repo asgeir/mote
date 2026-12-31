@@ -14,6 +14,7 @@ local stains = require("stains")
 local mind = require("mind")
 local items = require("items")
 local gear = require("gear")
+local magic = require("magic")
 
 local creatures = {}
 
@@ -285,6 +286,24 @@ local function item_in_sight(game, id, k, me)
     return best
 end
 
+-- A caster's mana now (design 0057, D5), filled since it was last spent.
+local function mana_of(c)
+    local now = world.tick()
+    c.mana = math.min(magic.mana, (c.mana or magic.mana) + (now - (c.mana_tick or now)) * magic.fill)
+    c.mana_tick = now
+    return c.mana
+end
+
+-- The spell a caster can cast now: the first in its tome its mana holds; or nil.
+local function castable(c)
+    for _, spell in ipairs(c.tome or {}) do
+        if magic.cost(spell) <= mana_of(c) then
+            return spell
+        end
+    end
+    return nil
+end
+
 local function holds_throwable(c)
     for _, item in ipairs(c.pack or {}) do
         if item.class == "potion" then
@@ -302,6 +321,7 @@ function creatures.senses(s)
         knows_foe = s.foe ~= nil,
         near_foe = s.sees and within(k, s.me, s.you, s.your),
         holds_throwable = holds_throwable(c),
+        can_cast = castable(c) ~= nil,
         hurt_badly = c.health <= k.flee,
         has_leader = s.lead ~= nil and not c.waiting,
         near_leader = s.lead ~= nil and near(s.me, s.lead, creatures.close),
@@ -450,6 +470,36 @@ actions.throw = {
                     end
                 end
                 return "failed"
+            end,
+        },
+    },
+}
+
+-- A bolt from its tome at its foe (design 0057, D9), aimed as a throw is, if its mana
+-- holds the spell's cost.
+actions.cast = {
+    needs = { sees_foe = true, can_cast = true },
+    gives = { foe_hurt = true },
+    cost = 1.2,
+    start = "aiming",
+    states = {
+        aiming = actions.throw.states.aiming,
+        throwing = {
+            run = function(s)
+                local c = s.m
+                local spell = castable(c)
+                if not spell then
+                    return "failed"
+                end
+                local angle = math.atan2(s.you.y - s.me.y, s.you.x - s.me.x)
+                local mana, id = magic.cast(spell, s.id, angle, mana_of(c))
+                if not mana then
+                    return "failed"
+                end
+                c.mana = mana
+                keep.casts[id] = s.id
+                s.game.message = "The " .. s.kind.name .. " casts " .. magic.name(spell) .. "!"
+                return "done"
             end,
         },
     },
