@@ -6,6 +6,7 @@
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Implemented in** | "Implement design 0051: history and the dead" (2026-12-31) |
+| **Updated by** | [0054](0054-risk-reward-and-retiring.md) (D1: an adventurer retires when the player chooses, at any guild) |
 | **Related** | [0047](0047-a-world-to-explore.md) (the requirements: this is its step 4, and its D6 on a world that outlives a run), [0050](0050-settlements.md) (settlements, their news and the guild's jobs), [0049](0049-the-world-map-and-travel.md) (the world's folder, its index and the adventurers), [0018](0018-people-in-the-dungeon.md) (people: the lost adventurer), [0046](0046-saving-to-disk.md) (plain data on disk) |
 
 ## Summary
