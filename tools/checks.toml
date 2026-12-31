@@ -61,6 +61,15 @@ run = "if grep -rnE '#include \"(render|audio|scripting|loop|introspection)/' sr
 files = ["src/*"]
 stages = ["pre-commit", "pre-push"]
 
+# Design 0059, D2: the checking-mote skill's references are the guide's sections, as
+# tools/skill_references.py copies them, and the skill names every object and surface Mote
+# shows to Sonde.
+[[step]]
+name = "skill"
+run = "python3 tools/skill_references.py --check"
+files = [".claude/skills/*", "docs/guide/developing.md", "src/introspection/*", "tools/skill_references.py"]
+stages = ["pre-commit", "pre-push"]
+
 [[step]]
 name = "configure"
 # The ci preset: Debug at -O1, warnings as errors, no Sonde, in build/ci (designs 0002 and

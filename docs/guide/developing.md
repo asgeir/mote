@@ -176,13 +176,22 @@ on where the last adventurer was. A dungeon's first level tries the player's mov
 The game is its Lua scripts, in `examples/roguelike/scripts/`; it takes the sandbox's
 options.
 
-**Driving it through Sonde.** In the `dev` build, `sonde start` runs the sandbox, and
+### Driving it through Sonde
+
+What a check of a change reaches through Sonde: the objects, the surfaces, and the
+tools for checking. Agents have it as a skill, `checking-mote`
+(`.claude/skills/checking-mote/`), whose references are these sections, copied by
+`tools/skill_references.py`.
+
+#### Starting it
+
+In the `dev` build, `sonde start` runs the sandbox, and
 `sonde start --app roguelike` the roguelike: `.sonde/config.json` names both, and they
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
-nine objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
-`effects`, `light`, `sight` and `lua`, and three more once the window is open: `camera`,
-`renderer` and `backdrops`. Sonde 1.31.0 or later is needed.
+twelve objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
+`effects`, `light`, `sight`, `lua`, `sound`, `input` and `saves`, and three more once the
+window is open: `camera`, `renderer` and `backdrops`. Sonde 1.31.0 or later is needed.
 
 The roguelike's walkthroughs below start in dungeon 1's first level: `quick_start()`
 goes there from the start, with a new adventurer from the world's first settlement:
@@ -206,7 +215,9 @@ sonde call object_invoke '{"object":"world_debug","method":"count_material","arg
 sonde marks --legs tick.start,tick.grid_done --for 3
 ```
 
-**The same shot twice.** The world's randomness is keyed on its seed and its tick, so a
+#### The same shot twice
+
+The world's randomness is keyed on its seed and its tick, so a
 fresh run, started paused and stepped to the same tick, draws the same picture.
 `sonde start --app showcase` runs the showcase that way (`--scene showcase --paused`).
 The `step` method runs many ticks in one call; in the `dev` build, keep each call to 100
@@ -228,7 +239,7 @@ flames: their trail fades by the frame's own time (design 0027), not by the tick
 Everything else matched. A start clears `.sonde/state/showcase/images/`, so copy a shot
 out before starting again.
 
-Bodies:
+#### Bodies, triggers and effects
 
 ```bash
 sonde call object_invoke '{"object":"world_debug","method":"spawn_box","args":[200,60,24,14,"wood"]}'
@@ -272,6 +283,8 @@ y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, a
 puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
 `emit(x, y, particle, n)` emits specks.
 
+#### Figures
+
 Figures ([design 0043](../design/0043-animated-characters.md)): `characters`' rows show
 each character's animation, its frame and which way it faces, and `world_debug`'s
 `animate(id, name)` plays one, as `world.animate` does; an empty name gives the engine
@@ -289,6 +302,8 @@ Invoked animate -> false
 ```
 
 and the player's row ends `"attack"`, `"strike"`, `"right"`.
+
+#### Sound
 
 Sound ([design 0044](../design/0044-sound.md)): the `sound` object shows whether the mix
 reaches a device, the music, and each bus's `gain`, `low_pass` and `peak`, the loudest
@@ -324,6 +339,8 @@ and its properties:
   music.peak = 0.13458004593849182
   playing = 1
 ```
+
+#### Actions and gamepads
 
 Input ([design 0045](../design/0045-input-as-actions.md)): the `input` object's rows are
 the game's actions, with their bindings, whether each is down and its value, and its
@@ -388,6 +405,8 @@ Invoked push -> true
 }
 ```
 
+#### Saves
+
 Saves ([design 0046](../design/0046-saving-to-disk.md)): the `saves` object's `folder`
 is where the game keeps its saves and `settings.lua`, and its rows are what is in that
 folder, newest first: each one's name, its `kind` (`save`, `world`, `data` or
@@ -444,6 +463,8 @@ Invoked write -> {"bytes":3977504,"ms":503.31125}
 ```
 
 The `dev` build is Debug: a release build writes a 3 MB save in about 16 ms.
+
+#### Places in files
 
 Places ([design 0048](../design/0048-places-in-the-engine.md)): `write_world(name)`
 writes the world alone to a new file, as `saves.write_world` does, and answers with the
@@ -509,6 +530,8 @@ Invoked remove -> true
 At 24 × 16 chunks the `dev` build takes over 2 s to write a world; the release build
 takes about 100 ms, and 65 ms to read one.
 
+#### The back layer and backdrops
+
 The back layer ([design 0042](../design/0042-a-background-layer.md)): `world_debug`'s
 `back_at(x, y)` names the back's material and its coating, `paint_back(x0, y0, x1, y1,
 material)` paints it and `coat_back(x, y, coating, amount)` coats it. On a dungeon floor
@@ -542,6 +565,8 @@ properties:
 
 The Mote panel's "Hide what's behind" draws neither, to tell them from the front.
 
+#### Lua
+
 Lua, through the `lua` object ([scripting.md](scripting.md#through-sonde)):
 
 ```bash
@@ -549,6 +574,8 @@ sonde call object_invoke '{"object":"lua","method":"run","args":["world.spawn_ci
 sonde call object_invoke '{"object":"lua","method":"reload"}'
 sonde call event_read '{"sources":["log"]}'
 ```
+
+#### The pointer and keys
 
 Input, as a mouse and keyboard give it ([design 0007](../design/0007-input-from-sonde.md)).
 Sonde's input tools aim at one of two surfaces: `world`, whose x and y are cells, and
@@ -573,6 +600,8 @@ sandbox's script. The last clicks the engine panel's "Reload scripts" button. A 
 press and release come a frame apart; `frames` holds a key or button longer. Text input
 isn't taken. Check what an input did through the objects: `lua`'s `reloads`, or
 `world.count` through `lua.run`.
+
+#### Screenshots, the camera and the look
 
 Screenshots ([design 0019](../design/0019-the-gpu-renderer-and-the-camera.md)):
 `window_screenshot` takes `window` as shown, panels and all; `world` as the whole world
@@ -612,6 +641,55 @@ sonde --app roguelike call object_inspect '{"object":"renderer"}'
 sonde --app roguelike call window_screenshot '{"window":"render.light"}'
 sonde --app roguelike call object_invoke '{"object":"sight","method":"reveal","args":[]}'
 ```
+
+#### Tools for checking
+
+Three things checks kept writing by hand ([design
+0059](../design/0059-tools-for-checking-through-sonde.md)).
+
+**The characters in view are places** on the `window` and `world` surfaces, which
+`window_list` lists and the input tools aim at with `object`. Each is named `character
+<id>`, its id as `characters` gives it, and the one the camera follows is also named
+`camera`, so an agent can point at the player without working out where they are. A
+place is the box of the character's capsule, in points on `window` and in cells on
+`world`. Just after `quick_start()`, the player was body 65:
+
+```bash
+sonde --app roguelike call window_list
+sonde --app roguelike call input_move '{"window":"world","object":"camera"}'
+```
+
+```text
+Surfaces, which input_* aim at in logical pixels, in a space, or at a place:
+'window' (thread game-loop): 1280 × 768 logical pixels, device pixel ratio 2; takes a gamepad (input_gamepad)
+  places ("object"): 'character 65' (139.998, 533.35) 24 × 64, 'camera' (139.998, 533.35) 24 × 64
+...
+Moved at 'camera', at (37.9995, 333.337) in surface 'world': 1 events over 1 pumps of its thread. The application took each. Sonde can't see where in the application an event went: check its effect in the surface's port objects.
+```
+
+**`world_debug`'s `move_body(id, x, y)`** moves a body or a character, as
+`world.move_body` does: its centre of mass to (x, y), or the nearest place where it
+fits, at once, and stopped. It keeps its id, so the sight and the camera still follow
+it.
+
+**`tools/sonde/watch.js`** steps the world and prints what a Lua expression gives every
+few ticks, in one `sonde run`: `sonde run tools/sonde/watch.js TICKS EVERY 'LUA'`. It
+leaves the world paused. The player, moved into the air and watched as they fell:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"move_body","args":{"id":65,"x":90,"y":300}}'
+sonde --app roguelike run tools/sonde/watch.js 60 15 'string.format("%.1f %.1f", world.character(game.player).x, world.character(game.player).y)'
+```
+
+```text
+Invoked move_body -> true
+tick 307: 90.0 303.1
+tick 322: 90.0 312.4
+tick 337: 89.5 319.4
+tick 352: 89.5 319.4
+```
+
+### Tests, benchmarks and presets
 
 **The tests** use the public API only, as a game would. `mote-tests` tests the engine;
 it runs scripts through `mote::Simulation`, a world and its scripts without a window.

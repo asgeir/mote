@@ -96,6 +96,7 @@ cells, from the top left; y grows downwards.
 | `world.body(id)` | A table: `x`, `y`, `angle`, `vx`, `vy`, `spin`, `cells`, `mass`, `awake`, `character`, `category`; or nil once the body is gone |
 | `world.set_category(id, bits)` | Puts the body in the categories `bits`, which a cast's `mask` picks out: by default 2 for a body and 4 for a character, and 1 is the terrain. A body that breaks keeps them in each piece. False if the body is gone |
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
+| `world.move_body(id, x, y)` | Moves it at once, its centre of mass to (x, y) as `world.body` gives it, or the nearest place within 32 cells where it fits, up first; stopped, keeping its angle and its id, so a character's sight and camera still follow it ([design 0059](../design/0059-tools-for-checking-through-sonde.md)). False if it is gone or nothing near fits |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id, or 0 |
 | `world.steer(id, throttle, jump, dive [, rise])` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, whether to dive, and whether to rise (false if left out); false if it isn't a character |
 | `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `rising`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `figure`, `animation` and `frame`, by name; or nil if it isn't a character |

@@ -403,6 +403,15 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
                                                   float_argument(a, "ix"),
                                                   float_argument(a, "iy")));
           } },
+        { "move_body",
+          { "id", "x", "y" },
+          [&world](Args a) {
+              const int id = int_argument(a, "id");
+              if (id < 1)
+                  throw std::invalid_argument("\"id\" must be a body's id, from 1");
+              return Sonde::Value(world.move_body(BodyId{ static_cast<std::uint32_t>(id) },
+                                                  float_argument(a, "x"), float_argument(a, "y")));
+          } },
         { "clear",
           { },
           [&world](Args) {
@@ -1062,6 +1071,69 @@ Sonde::SurfaceFrame frame_of(Image &&image)
     return frame;
 }
 
+/// The characters in the camera's view, as places for Sonde's input tools to aim at with
+/// "object" (design 0059, D6): each its capsule's box, cut to the view, named "character
+/// <id>"; the one the camera follows also as "camera". In cells, for the surface "world",
+/// or in the window's points.
+std::vector<Sonde::SurfacePlace> character_places(const World &world, const Camera &camera,
+                                                  const PointToCell &mapping, bool in_cells)
+{
+    struct Box
+    {
+        float x0, y0, x1, y1;
+    };
+    const float wide = mapping.pixels_wide / mapping.density;
+    const float high = mapping.pixels_high / mapping.density;
+    // The view, and each box, as the box of its corners: exact unless the camera turns.
+    const auto box_of = [](const auto &corner) {
+        Box b{ 1e30f, 1e30f, -1e30f, -1e30f };
+        for (int k = 0; k < 4; ++k) {
+            const auto [x, y] = corner(k);
+            b = { std::fmin(b.x0, x), std::fmin(b.y0, y), std::fmax(b.x1, x), std::fmax(b.y1, y) };
+        }
+        return b;
+    };
+    Box view{ 0, 0, wide, high };
+    if (in_cells) {
+        view = box_of([&](int k) {
+            float x = 0;
+            float y = 0;
+            mapping.map((k & 1) != 0 ? wide : 0, (k & 2) != 0 ? high : 0, x, y);
+            return std::pair{ x, y };
+        });
+    }
+    const auto target = camera.following();
+    std::vector<Sonde::SurfacePlace> places;
+    world.for_each_character([&](BodyId id, const CharacterState &c) {
+        const auto w = static_cast<float>(c.width);
+        const auto h = static_cast<float>(c.height);
+        Box b{ c.left, c.top, c.left + w, c.top + h };
+        if (!in_cells) {
+            b = box_of([&](int k) {
+                float x = 0;
+                float y = 0;
+                mapping.unmap(c.left + ((k & 1) != 0 ? w : 0), c.top + ((k & 2) != 0 ? h : 0), x,
+                              y);
+                return std::pair{ x, y };
+            });
+        }
+        b = { std::fmax(b.x0, view.x0), std::fmax(b.y0, view.y0), std::fmin(b.x1, view.x1),
+              std::fmin(b.y1, view.y1) };
+        if (b.x1 <= b.x0 || b.y1 <= b.y0)
+            return;
+        const Sonde::SurfacePlace place{
+            .name = "", .x = b.x0, .y = b.y0, .width = b.x1 - b.x0, .height = b.y1 - b.y0
+        };
+        places.push_back(place);
+        places.back().name = "character " + std::to_string(static_cast<std::uint32_t>(id));
+        if (target && target->body == id) {
+            places.push_back(place);
+            places.back().name = "camera";
+        }
+    });
+    return places;
+}
+
 /// What the camera follows, as text: "body 7", "point 120, 40", or "".
 std::string following(const Camera &camera)
 {
@@ -1533,6 +1605,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         return push(*pushed, id, event, static_cast<float>(event.x),
                                     static_cast<float>(event.y));
                     },
+            .places = [&world, &camera,
+                       &mapping] { return character_places(world, camera, mapping, false); },
             .frame =
                     [&window](Sonde::SurfaceFrame &frame) {
                         Image image;
@@ -1574,6 +1648,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         mapping.unmap(cx, cy, x, y);
                         return push(*pushed, id, event, x, y);
                     },
+            .places = [&world, &camera,
+                       &mapping] { return character_places(world, camera, mapping, true); },
             // The whole world, at a pixel a cell: an agent's map (D9).
             .frame =
                     [&world](Sonde::SurfaceFrame &frame) {

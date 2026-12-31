@@ -789,6 +789,7 @@ struct World::Impl
     void flow_round(detail::Body &body, b2Vec2 v, std::vector<detail::Displaced> &displaced);
     BodyId spawn(int x, int y, int piece_width, int piece_height,
                  std::span<const MaterialId> materials_);
+    bool move(std::uint32_t slot, float x, float y);
     b2AABB bounds(const detail::Body &body) const;
 };
 
