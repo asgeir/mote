@@ -12,7 +12,7 @@ can run side by side. Give the other commands the same `--app` (`sonde --app rog
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
 twelve objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
 `effects`, `light`, `sight`, `lua`, `sound`, `input` and `saves`, and three more once the
-window is open: `camera`, `renderer` and `backdrops`. Sonde 1.31.0 or later is needed.
+window is open: `camera`, `renderer` and `backdrops`. Sonde 1.32.0 or later is needed.
 
 The roguelike's walkthroughs below start in dungeon 1's first level: `quick_start()`
 goes there from the start, with a new adventurer from the world's first settlement:
@@ -71,7 +71,7 @@ Three things checks kept writing by hand ([design
 <id>`, its id as `characters` gives it, and the one the camera follows is also named
 `camera`, so an agent can point at the player without working out where they are. A
 place is the box of the character's capsule, in points on `window` and in cells on
-`world`. Just after `quick_start()`, the player was body 65:
+`world`. Just after `quick_start()`, the player was body 14:
 
 ```bash
 sonde --app roguelike call window_list
@@ -79,11 +79,11 @@ sonde --app roguelike call input_move '{"window":"world","object":"camera"}'
 ```
 
 ```text
-Surfaces, which input_* aim at in logical pixels, in a space, or at a place:
+Surfaces, which input_* aim at with "window": in logical pixels, in a space, or at a place:
 'window' (thread game-loop): 1280 × 768 logical pixels, device pixel ratio 2; takes a gamepad (input_gamepad)
-  places ("object"): 'character 65' (139.998, 533.35) 24 × 64, 'camera' (139.998, 533.35) 24 × 64
+  places ("object"): 'character 14' (108, 542.667) 24 × 64, 'camera' (108, 542.667) 24 × 64
 ...
-Moved at 'camera', at (37.9995, 333.337) in surface 'world': 1 events over 1 pumps of its thread. The application took each. Sonde can't see where in the application an event went: check its effect in the surface's port objects.
+Moved at 'camera', at (30, 335.667) in surface 'world': 1 events over 1 pumps of its thread. The application took each. Sonde can't see where in the application an event went: check its effect in the surface's port objects.
 ```
 
 **`world_debug`'s `move_body(id, x, y)`** moves a body or a character, as
@@ -96,14 +96,29 @@ few ticks, in one `sonde run`: `sonde run tools/sonde/watch.js TICKS EVERY 'LUA'
 leaves the world paused. The player, moved into the air and watched as they fell:
 
 ```bash
-sonde --app roguelike call object_invoke '{"object":"world_debug","method":"move_body","args":{"id":65,"x":90,"y":300}}'
+sonde --app roguelike call object_invoke '{"object":"world_debug","method":"move_body","args":{"id":14,"x":90,"y":300}}'
 sonde --app roguelike run tools/sonde/watch.js 60 15 'string.format("%.1f %.1f", world.character(game.player).x, world.character(game.player).y)'
 ```
 
 ```text
 Invoked move_body -> true
-tick 307: 90.0 303.1
-tick 322: 90.0 312.4
-tick 337: 89.5 319.4
-tick 352: 89.5 319.4
+tick 253: 90.0 306.1
+tick 268: 90.0 317.8
+tick 283: 89.5 319.4
+tick 298: 89.5 319.4
+```
+
+A script reads a method's value as `object_invoke({...}).value`, as `watch.js` does.
+
+**`"timed": true`** on `object_invoke` says how long the method ran in the game, without
+`sonde`'s own start or the wait for the game's thread:
+
+```bash
+sonde --app roguelike call object_invoke '{"object":"lua","method":"run","args":{"code":"return worlds ~= nil"},"timed":true}'
+sonde --app roguelike call object_invoke '{"object":"sim_stats","method":"step","args":{"ticks":60},"timed":true}'
+```
+
+```text
+Invoked run -> "false" in 0.1 ms
+Invoked step -> 358 in 798.5 ms
 ```

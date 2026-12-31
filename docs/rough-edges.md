@@ -12,6 +12,17 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: Sonde: on macOS, SDL doesn't know the names Sonde gives Alt and GUI.**
+  Checking Sonde 1.32.0's key names, `sonde --app roguelike call input_keys
+  '{"window":"window","keys":"Alt+S"}'` answered "The application didn't take: key down,
+  key up", and so did `Meta+S`; `Ctrl+S` and `Shift+S` were taken. Sonde names the keys
+  "Left Alt" and "Left GUI", and its guide's example passes them to
+  `SDL_GetKeyFromName()`, but SDL's Cocoa backend renames those scancodes "Left Option"
+  and "Left Command" (`SDL_SetScancodeName` in SDL 3.5.2's `SDL_cocoakeyboard.m`), so
+  the call gives `SDLK_UNKNOWN` on macOS. Mote maps the two names itself
+  (`src/introspection/introspection.cpp`). A fix in Sonde: the same two lines in the
+  guide's example, with a line on why.
+
 - **2026-12-31: Sonde: an object can't say which properties can be set, nor why a write
   was refused.** In the roguelike after `quick_start()`, `sonde --app roguelike call
   object_set '{"object":"sight","property":"following","value":0}'` answered "couldn't
@@ -33,30 +44,11 @@ the entry links to it.
   `Sonde::InputEvent`s it already takes, for the recorder; and let an application that
   draws its own hand-over panel learn of a hand-over and hand control back, through the
   port.
+  Sonde 1.32.0 has what this asked for: `ThreadPort::reportInput()` for the user's input
+  on a surface, and `setHandover()` and `handBack()` for a hand-over panel the
+  application draws (Sonde's design 0184). Left open until Mote uses them, which needs a
+  design: where the window reports its input, and an ImGui hand-over panel.
 
-- **2026-12-31: Sonde: a script gets `object_invoke`'s result only as text.** Trying
-  design 0059's step-and-watch script with `sonde run`, each `object_invoke` returned
-  `{"images":[],"text":"Invoked step -> 238"}` and `{"images":[],"text":"Invoked run ->
-  \"38.0 332.9\""}`: the method's value is only inside the text, so a script parses
-  "Invoked NAME -> " off it, and a string comes back quoted. A fix in Sonde: give
-  `object_invoke` structured content with the method's value, as other tools have.
-- **2026-12-31: Sonde: a build without `sonde run` doesn't say so.** Looking for a way
-  to step and watch a value in one call (design 0059, D3), `sonde run` answered only
-  "sonde: no command 'run' (see sonde --help)", and the help listed `record` and `types`
-  under repro scripts, without `run`; yet `sonde types` declares the script's arguments
-  "in `sonde run SCRIPT ARG...`", and the skill's `references/repro-scripts.md`
-  describes it. The command is added only `#ifdef SONDE_SCRIPTING`
-  (`tools/cli/commands.cpp`), from the build option `SONDE_BUILD_SCRIPTING`, and this
-  install had been built with `-DSONDE_BUILD_SCRIPTING=OFF` (by the agent that installed
-  it, to skip fetching QuickJS). Built again from the v1.31.0 tag with it on, `sonde run`
-  is there. A fix in Sonde: in a build without scripting, `sonde run` says that it was
-  built without `SONDE_BUILD_SCRIPTING`, and `sonde types` doesn't offer it.
-- **2026-12-31: Sonde: a screenshot is always of the whole surface.** Checking design
-  0058's aim arrow, a few cells beside the player in a 1280 × 768 window, each screenshot
-  was cropped and enlarged by hand with `sips` (four times) to see it. `window_screenshot`
-  takes only `window` and `maxSize`. A fix in Sonde: a region (`x`, `y`, `width`,
-  `height`, in the surface's logical pixels or a space), or an `object`, a place to take
-  it around, with a margin.
 - **2026-12-31: Sonde: an object or method can't say what it is for.** Mote's Sonde
   objects (`characters`, `pixel_bodies`, `world_debug`, ...) already gave the positions
   and velocities that the checks of designs 0057 and 0058 read with Lua probes, again and
@@ -65,6 +57,8 @@ the entry links to it.
   description, so `object_inspect` can't say when to use one. A fix in Sonde: an
   optional description on each, shown by `object_inspect` and with the object tree.
   Design 0059 (D1) puts the descriptions in a skill meanwhile.
+  Sonde 1.32.0 has an optional `description` on a port object and a method, shown by
+  `object_inspect` (Sonde's design 0181). Left open until Mote's objects carry one.
 
 - **2026-12-31: Sonde: a surface can't say what its logical pixels stand for.** Mote's
   `world` surface counts in cells: `sonde call input_move '{"window":"world","x":60,"y":320}'`
@@ -75,34 +69,10 @@ the entry links to it.
   declared no space for its cells, which was wrong: the guide's Sonde section shows the
   `world` surface taking cells. A fix in Sonde: let `Sonde::Surface` carry a line of
   text that `window_list` shows, such as "a logical pixel is a world cell".
+  Sonde 1.32.0 has a `description` on a surface and a space, shown by `window_list`
+  (Sonde's design 0181). Left open until Mote's `world` surface says "a logical pixel
+  is a world cell".
 
-- **2026-12-31: Sonde: `window_list` calls them surfaces, but the input tools take
-  `window`.** Looking into a character's jump in the roguelike, `window_list` listed
-  "Surfaces, which input_* aim at", so `input_keys '{"surface":"window","keys":"Return"}'`
-  seemed right. It failed with "unknown argument 'surface' (the arguments are: frames,
-  hold, keys, release, repeat, window)". `window_screenshot` did the same. Each tool's
-  reply then says "Pressed 'Return' in surface 'window'". A fix in Sonde: use one word
-  throughout, in the listing, the replies and the argument's name, or accept `surface`
-  as another name for `window`.
-
-- **2026-12-30: Sonde: the guide's SDL gamepad example loses presses while the window
-  is in the background.** Taking Sonde 1.31.0's `input_gamepad` into Mote, as
-  `docs/guide/without-qt.md` shows, with a virtual joystick of SDL's own: `input_gamepad
-  '{"window":"window","buttons":"south","hold":true}'` answered that the application
-  took each event, but the game's `jump` stayed up, and a stick moved after plugging in
-  didn't move the player. SDL drops a gamepad's presses, and a stick moving away from
-  rest, while the program has windows and none has the keyboard focus
-  (`SDL_PrivateJoystickShouldIgnoreEvent` in SDL 3.5's `SDL_joystick.c`), and an agent's
-  game is rarely in front. Only the state when it was plugged in got through. Mote sets
-  `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` while Sonde's gamepad is plugged in, and
-  resets it when it is unplugged. A fix in Sonde: the same in the guide's example,
-  with a line on why.
-
-- **2026-12-30: Sonde: a call's reply doesn't say how long the call took.** The same
-  measurement. `sonde call object_invoke '...' --json` answers `{"images":[],"text":
-  "Invoked run -> \"1\""}`, and the `sonde` process's own start costs about 100 ms, so
-  a method's time has to be taken as a difference with a bare call. A duration in the
-  reply, measured in the application around the invoke, would make it a reading.
 - **2026-12-30: Sonde: a port method's arguments can't be left out, and a second method
   of the same name is silently never called.** Giving `world_debug.clear` an optional
   size (design 0048, D8). With the arguments `{"chunks_x","chunks_y"}`, `object_invoke
@@ -115,6 +85,9 @@ the entry links to it.
   object's could be too; or `PortMethod` could mark arguments optional. Either way, two
   methods of one name should be chosen between or refused. Mote named the sized one
   `clear_to`.
+  Sonde 1.32.0 chooses between methods of one name by the arguments given, and warns of
+  two it can't tell apart (Sonde's design 0177). Left open until Mote decides whether
+  `clear_to` goes back to being `clear(chunks_x, chunks_y)`.
 
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
@@ -162,6 +135,7 @@ the entry links to it.
   1.30.0: `sonde marks roguelike --legs frame.start,render.done --for 1` fails the same
   way. A fix: let `marks`
   take a bare app name as `--app` does, as `here` for that app.
+
 - **2026-12-28: A material's reactions with one neighbour share one random draw, so
   their order matters.** Giving the roguelike's coals a rare spark (0.01) beside their
   fire (0.6): written after the fire's rule, the spark's never fired, since
@@ -171,18 +145,7 @@ the entry links to it.
   less the rare one's. A fix: a draw for each rule (mix in the rule's index), so each
   rule's probability means what it says; it changes which reactions fire for a seed,
   so the determinism tests' worlds change too.
-- **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
-  "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
-  for a window you draw") and its message to this project say the key names suit
-  `SDL_GetKeyFromName`. For the four modifiers they don't: SDL 3.5.2 calls them "Left
-  Ctrl", "Left Shift", "Left Alt" and "Left GUI" (`src/events/SDL_keymap.c`), so the
-  guide's example pushes `SDLK_UNKNOWN` for the Ctrl of `Ctrl+S`. Mote maps the four
-  itself (design 0007). Fix: name them as SDL does, or say in the guide to map them.
-- **2026-12-27: Sonde: the guide's SDL example sets a key event's `key` but not its
-  `scancode` or `mod`.** Dear ImGui's SDL3 backend reads the modifiers from `mod`, and
-  the key from `key` and `scancode`, so with the example, `Ctrl+S` reaches ImGui as a bare
-  S. Mote sets both (design 0007, D3). Fix: set them in the example, from
-  `SDL_GetScancodeFromKey` and the event's `shift`, `control`, `alt` and `meta`.
+
 - **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
   brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
   ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
@@ -190,6 +153,86 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-31: Sonde: a script gets `object_invoke`'s result only as text.** Trying
+  design 0059's step-and-watch script with `sonde run`, each `object_invoke` returned
+  `{"images":[],"text":"Invoked step -> 238"}` and `{"images":[],"text":"Invoked run ->
+  \"38.0 332.9\""}`: the method's value is only inside the text, so a script parses
+  "Invoked NAME -> " off it, and a string comes back quoted. A fix in Sonde: give
+  `object_invoke` structured content with the method's value, as other tools have.
+  Sonde 1.32.0 gives it as `value`: `tools/sonde/watch.js` now reads
+  `object_invoke({...}).value`, and printed the falling player as before: "Upgrade to
+  Sonde 1.32.0" (2026-12-31).
+- **2026-12-31: Sonde: a build without `sonde run` doesn't say so.** Looking for a way
+  to step and watch a value in one call (design 0059, D3), `sonde run` answered only
+  "sonde: no command 'run' (see sonde --help)", and the help listed `record` and `types`
+  under repro scripts, without `run`; yet `sonde types` declares the script's arguments
+  "in `sonde run SCRIPT ARG...`", and the skill's `references/repro-scripts.md`
+  describes it. The command is added only `#ifdef SONDE_SCRIPTING`
+  (`tools/cli/commands.cpp`), from the build option `SONDE_BUILD_SCRIPTING`, and this
+  install had been built with `-DSONDE_BUILD_SCRIPTING=OFF` (by the agent that installed
+  it, to skip fetching QuickJS). Built again from the v1.31.0 tag with it on, `sonde run`
+  is there. A fix in Sonde: in a build without scripting, `sonde run` says that it was
+  built without `SONDE_BUILD_SCRIPTING`, and `sonde types` doesn't offer it.
+  Sonde 1.32.0 says "this sonde was built without scripting (the CMake option
+  SONDE_BUILD_SCRIPTING was ..." (`tools/cli/common.h`); read in the source, not run,
+  as Mote's build has scripting on: "Upgrade to Sonde 1.32.0" (2026-12-31).
+- **2026-12-31: Sonde: a screenshot is always of the whole surface.** Checking design
+  0058's aim arrow, a few cells beside the player in a 1280 × 768 window, each screenshot
+  was cropped and enlarged by hand with `sips` (four times) to see it. `window_screenshot`
+  takes only `window` and `maxSize`. A fix in Sonde: a region (`x`, `y`, `width`,
+  `height`, in the surface's logical pixels or a space), or an `object`, a place to take
+  it around, with a margin.
+  Sonde 1.32.0 takes a region: `window_screenshot
+  '{"window":"window","object":"camera","margin":40}'` gave the player, 104 × 144 points
+  at 209 × 289 pixels: "Upgrade to Sonde 1.32.0" (2026-12-31).
+- **2026-12-31: Sonde: `window_list` calls them surfaces, but the input tools take
+  `window`.** Looking into a character's jump in the roguelike, `window_list` listed
+  "Surfaces, which input_* aim at", so `input_keys '{"surface":"window","keys":"Return"}'`
+  seemed right. It failed with "unknown argument 'surface' (the arguments are: frames,
+  hold, keys, release, repeat, window)". `window_screenshot` did the same. Each tool's
+  reply then says "Pressed 'Return' in surface 'window'". A fix in Sonde: use one word
+  throughout, in the listing, the replies and the argument's name, or accept `surface`
+  as another name for `window`.
+  Sonde 1.32.0's `window_list` says "Surfaces, which input_* aim at with \"window\"";
+  the argument is still `window`: "Upgrade to Sonde 1.32.0" (2026-12-31).
+- **2026-12-30: Sonde: the guide's SDL gamepad example loses presses while the window
+  is in the background.** Taking Sonde 1.31.0's `input_gamepad` into Mote, as
+  `docs/guide/without-qt.md` shows, with a virtual joystick of SDL's own: `input_gamepad
+  '{"window":"window","buttons":"south","hold":true}'` answered that the application
+  took each event, but the game's `jump` stayed up, and a stick moved after plugging in
+  didn't move the player. SDL drops a gamepad's presses, and a stick moving away from
+  rest, while the program has windows and none has the keyboard focus
+  (`SDL_PrivateJoystickShouldIgnoreEvent` in SDL 3.5's `SDL_joystick.c`), and an agent's
+  game is rarely in front. Only the state when it was plugged in got through. Mote sets
+  `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` while Sonde's gamepad is plugged in, and
+  resets it when it is unplugged. A fix in Sonde: the same in the guide's example,
+  with a line on why.
+  Sonde 1.32.0's example sets the hint, with why: "Upgrade to Sonde 1.32.0" (2026-12-31).
+- **2026-12-30: Sonde: a call's reply doesn't say how long the call took.** The same
+  measurement. `sonde call object_invoke '...' --json` answers `{"images":[],"text":
+  "Invoked run -> \"1\""}`, and the `sonde` process's own start costs about 100 ms, so
+  a method's time has to be taken as a difference with a bare call. A duration in the
+  reply, measured in the application around the invoke, would make it a reading.
+  Sonde 1.32.0 has `"timed": true`: `lua.run` of `return worlds ~= nil` answered
+  "Invoked run -> \"false\" in 0.1 ms": "Upgrade to Sonde 1.32.0" (2026-12-31).
+- **2026-12-27: Sonde: `input_keys` names the modifiers "Ctrl", "Shift", "Alt" and
+  "Meta", which `SDL_GetKeyFromName` doesn't know.** Sonde's guide (without-qt.md, "Input
+  for a window you draw") and its message to this project say the key names suit
+  `SDL_GetKeyFromName`. For the four modifiers they don't: SDL 3.5.2 calls them "Left
+  Ctrl", "Left Shift", "Left Alt" and "Left GUI" (`src/events/SDL_keymap.c`), so the
+  guide's example pushes `SDLK_UNKNOWN` for the Ctrl of `Ctrl+S`. Mote maps the four
+  itself (design 0007). Fix: name them as SDL does, or say in the guide to map them.
+  Sonde 1.31.0 already named them as SDL does, "Left Ctrl" and so on, and Mote's own
+  map of "Ctrl", "Shift", "Alt" and "Meta" no longer matched anything; it is gone. But
+  see the open entry on macOS's names for Alt and GUI: "Upgrade to Sonde 1.32.0"
+  (2026-12-31).
+- **2026-12-27: Sonde: the guide's SDL example sets a key event's `key` but not its
+  `scancode` or `mod`.** Dear ImGui's SDL3 backend reads the modifiers from `mod`, and
+  the key from `key` and `scancode`, so with the example, `Ctrl+S` reaches ImGui as a bare
+  S. Mote sets both (design 0007, D3). Fix: set them in the example, from
+  `SDL_GetScancodeFromKey` and the event's `shift`, `control`, `alt` and `meta`.
+  Sonde 1.31.0's example sets `scancode` and `mod`, and says ImGui wants them: checked
+  in its `docs/guide/without-qt.md`, "Upgrade to Sonde 1.32.0" (2026-12-31).
 - **2026-12-31: The scripts' `ui` has no tabs.** Design 0057 (D7) puts the tome in "a Tome
   tab" of the guild's and the shrine's windows. `ui` has `window`, `text`, `bar` and
   `button` (`docs/guide/scripting.md`), so the tome's pages follow the window's own
@@ -249,7 +292,6 @@ the entry links to it.
   Fixed by "Implement design 0063: light where it can be seen" (2026-12-31): only what can reach the sight's area is
   spread. The temple's light took 0.97 ms a tick at its foot and 1.05 at its shrine,
   against 2.77 and 2.54 before.
-
 - **2026-12-31: An effect's events don't say who played it.** Implementing design 0057's
   spells, a spell's bolt that hits a creature has to hurt it on behalf of its caster, the
   player or a goblin shaman. `world.play(name, x, y, { by = id })` takes the caster, and
@@ -259,7 +301,6 @@ the entry links to it.
   caster (`keep.casts`, in the roguelike's `main.lua`), filled when it plays one and
   emptied on the effect's "end". A fix: add `by` to `EffectEvent` and to its Lua table,
   0 where the effect was played by no one. Fixed by "Implement design 0062: small fixes to the scripting API" (2026-12-31): `e.by`, and the roguelike no longer keeps `keep.casts`.
-
 - **2026-12-30: A new place keeps the last place's backdrops.** Giving the roguelike's
   settlements a sky (design 0050): `world.clear(chunks_x, chunks_y)`, which makes the
   world "a new place of its own size", keeps the backdrops, as `docs/guide/scripting.md`
@@ -267,14 +308,12 @@ the entry links to it.
   every place that has none now calls `world.set_backdrops({})` itself. A loaded world
   brings its own. A fix: `world.clear(chunks_x, chunks_y)` clears the backdrops too,
   while `world.clear()`, for a new level of the same place, keeps them. Fixed by "Implement design 0062: small fixes to the scripting API" (2026-12-31): `world.clear(chunks_x, chunks_y)` clears them, and the roguelike's three `world.set_backdrops({})` are gone.
-
 - **2026-12-30: `world.spawn_character` refuses a character's own position.** Bringing
   the player back where they stood (design 0049, the end of an adventurer's run).
   `world.character(id)` gives `x` and `y` as fractions, and `world.spawn_character(me.x,
   me.y, def)` threw `world.spawn_character: x must be a whole number`. The roguelike
   rounds in `spawn_player`. `spawn_character` could round, as a position given in
   cells; or `world.character` could give the cell it stands in as well. Fixed by "Implement design 0062: small fixes to the scripting API" (2026-12-31): `world.character` gives `feet_x` and `feet_y`, which `spawn_character` takes. Rounding had hidden a second fault: the respawn put the new adventurer's feet at the last one's centre, about 8 cells into the ground.
-
 - **2026-12-28: Sonde can't point the sight, and Lua can't move a body.** Checking
   design 0031 in the roguelike, the pool was out of the player's view, so it was drawn
   dimmed and couldn't be judged. `sonde --app roguelike call object_set
@@ -287,7 +326,6 @@ the entry links to it.
   `world.move_body` came with design 0059, in "Implement design 0059: tools for checking through Sonde" (2026-12-31); the
   `sight` object's `following` still can't be set.
   Fixed by the `sight` object's `follow(body)`, in "Implement design 0061: pointing the sight from Sonde" (2026-12-31).
-
 - **2026-12-31: There is no way to move a character to a place.** Checking design 0051
   through Sonde, bringing an adventurer from the guild hall to the road out took
   `object_invoke input push {action:"walk",value:-1,ticks:500}` and 500 ticks stepped;
@@ -298,7 +336,6 @@ the entry links to it.
   the capsule there from the next tick with its velocity zeroed.
   Fixed by `world.move_body(id, x, y)`, and `world_debug.move_body` from Sonde, in
   "Implement design 0059: tools for checking through Sonde" (2026-12-31).
-
 - **2026-12-31: A body or character made inside solid terrain sinks through it, out of
   sight, and nothing says so.** Trying design 0055's gear through Sonde, the goblin chief
   of a floor whose amulet lay at x 12 had been placed at x 0 (design 0054 put it 12
@@ -318,7 +355,6 @@ the entry links to it.
   nearest place within 32 cells where it fits, up first, or makes nothing and returns
   none. The same sandbox calls now make the box on top of the disc, where
   `world.body_at` finds it.
-
 - **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
   actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and
   triggers as well as keys. Sonde's `InputEvent` has the kinds Move, Press, Release,
@@ -529,7 +565,6 @@ the entry links to it.
   over a ledge it walked off by its trailing side, and on the top of a 6-cell wall it
   walked against: only the leading side counts, and only ground a step or less above
   the feet. `tests/test_characters.cpp` has both cases, the floor copied from the game.
-
 - **2026-12-27: `world.cast` stopped at the caster's own cells.** A monster looks from
   its eye, which is inside its own body, so the first cell a cast met was its own
   (`examples/roguelike/scripts/monsters.lua`, `first`). The script cast again from
@@ -593,7 +628,6 @@ the entry links to it.
   table of plain values (numbers, strings, booleans and tables of them) copied into the
   new state, which a design document would settle. Fixed by design 0010's `keep`
   table, in "Implement design 0010: state that survives a reload" (2026-12-27).
-
 - **2026-12-27: The game got no keys until the world was clicked.** Dear ImGui focuses
   the first panel it makes, and with keyboard navigation on, a focused panel takes
   every key. Driving the roguelike through Sonde, `sonde call input_keys

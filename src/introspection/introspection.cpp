@@ -904,17 +904,14 @@ SDL_Keymod modifiers(const Sonde::InputEvent &event)
     return mod;
 }
 
-/// SDL's key for one of Sonde's key names. Sonde names the modifiers as Qt does; SDL
-/// calls them "Left Ctrl" and so on.
+/// SDL's key for one of Sonde's key names, which are SDL's own ("Left Ctrl"). On macOS
+/// SDL renames two of them, "Left Option" and "Left Command" (SDL_cocoakeyboard.m), so
+/// SDL_GetKeyFromName() doesn't know Sonde's "Left Alt" and "Left GUI" there.
 SDL_Keycode keycode(const std::string &name)
 {
-    if (name == "Ctrl")
-        return SDLK_LCTRL;
-    if (name == "Shift")
-        return SDLK_LSHIFT;
-    if (name == "Alt")
+    if (name == "Left Alt")
         return SDLK_LALT;
-    if (name == "Meta")
+    if (name == "Left GUI")
         return SDLK_LGUI;
     return SDL_GetKeyFromName(name.c_str());
 }
