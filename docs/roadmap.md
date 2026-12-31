@@ -171,11 +171,12 @@ changelog and the design documents keep it.
   the mountaintop temple ([design 0052](design/0052-the-mountaintop-temple.md)) is in,
   climbed by levitation ([design 0053](design/0053-levitation.md)). Next is the lost city
   in a jungle, or the necromancer's tower, each with a design of its own.
-- Risk, reward and retiring: a dungeon becomes an optional challenge, its threat felt on
-  its floors, with a goblin chief at its amulet and richer floors deeper; a run ends
-  when the player retires the adventurer at a guild, with a title from their
-  reputation, and deeds count once a guild records them ([design
-  0054](design/0054-risk-reward-and-retiring.md), accepted).
+- Risk, reward and retiring: a dungeon is an optional challenge, its threat felt on its
+  floors, with a goblin chief at its amulet and richer floors deeper; a run ends when
+  the player retires the adventurer at a guild, with a title from their reputation,
+  and deeds count once a guild records them ([design
+  0054](design/0054-risk-reward-and-retiring.md)). Done: "Implement design 0054: risk,
+  reward and retiring" (2026-12-31).
 
 ## Later
 

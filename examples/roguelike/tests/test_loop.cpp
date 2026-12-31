@@ -157,7 +157,8 @@ TEST_CASE("the deepest floor has the amulet where its stairs would be, and no st
     CHECK(game.lua("next(game.amulets) ~= nil") == "true");
 }
 
-TEST_CASE("carrying the amulet up to the first level wins, and R chooses a settlement for the next",
+TEST_CASE("carrying the amulet up to the first level is a deed, the run goes on, and the next "
+          "adventurer finds the floors kept",
           "[roguelike][loop]")
 {
     Game game;
@@ -168,17 +169,25 @@ TEST_CASE("carrying the amulet up to the first level wins, and R chooses a settl
                              "return n end)()";
     REQUIRE(game.number(mark) < 16);
     game.lua("world.fill_rect(400, 100, 403, 103, 'stone')");
-    CHECK(game.lua("game.won") == "nil");
-    game.lua("game.pack[9] = { class = 'amulet', kind = 'amulet', labelled = true }");
+    game.lua("game.pack[9] = { class = 'amulet', kind = 'amulet', labelled = true, dungeon = 1 }");
     game.run(10);
-    CHECK(game.lua("game.won") == "nil"); // not yet: on floor 1
+    CHECK(game.lua("game.pack[9].counted") == "nil"); // not yet: on floor 1
     up(game);
     game.run(1);
-    CHECK(game.number("game.won") > 0);
-    CHECK(game.lua("game.message") == "You have brought the amulet out of the dungeon!");
-    game.run(1); // the tick after, which ends the adventurer's run
-    // The world remembers the win, and has no adventurer (design 0049, D8, D10).
+    CHECK(game.lua("game.pack[9].counted") == "true");
+    CHECK(game.lua("game.message")
+          == "You have brought dungeon 1's amulet out! Tell a guild of it.");
     CHECK(game.lua("keep.world.index.won[1]") == "true");
+    game.run(2);
+    // A deed, not the end (design 0054, D2): the run goes on, and the amulet is kept.
+    CHECK(game.lua("game.over") == "nil");
+    CHECK(game.lua("game.pack[9].class") == "amulet");
+    CHECK(game.lua("(function() local n = 0 for _, l in ipairs(keep.world.history) do "
+                   "if l.kind == 'won' then n = n + 1 end end return n end)()")
+          == "1"); // once, however long it is carried about
+    game.lua("game.health = 0");
+    game.run(2);
+    // The world has no adventurer (design 0049, D8, D10).
     CHECK(game.lua("keep.world.index.adventurer") == "nil");
 
     game.press("R");
