@@ -107,9 +107,13 @@ out from it, with what it gives, in its street by the guild hall ([design
 jobs and its news; the road at either end of the street leads to the map. On the map,
 A, D, W and S or the arrows travel a tile a step, each step taking the land's minutes on
 the world's clock; E on a dungeon's or a settlement's tile goes in. Once a game day the
-world's dungeons and settlements are stepped, whether the player is there or not. Later
-starts list the worlds kept, each in its own folder, and go on where the last adventurer
-was. A dungeon's first level tries the player's moves and tools:
+world's dungeons and settlements are stepped, whether the player is there or not. Each
+adventurer has a name, and the world keeps a history of what they did ([design
+0051](../design/0051-history-and-the-dead.md)): the worlds screen's history button, and
+the guild's records, show it, with the world's ten worthiest deeds. A dead adventurer's
+remains and pack lie where they fell, and their home's guild pays to bring them back; a
+winner retires home. Later starts list the worlds kept, each in its own folder, and go
+on where the last adventurer was. A dungeon's first level tries the player's moves and tools:
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; Down or
   S dives in liquid;
 - F swings a sword toward the pointer: left of the start, a door to cut through, and a

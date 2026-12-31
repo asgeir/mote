@@ -7,6 +7,18 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's history and its dead ([design
+  0051](docs/design/0051-history-and-the-dead.md)): each adventurer has a name made
+  from the world's seed, and a home, the settlement they set out from. The world keeps
+  a history, in a `history` file of its own in its folder: who set out, found a place,
+  did or let lapse a job, was killed and by what, or won; and the settlements' raids
+  and lost villagers. Its ten worthiest deeds, a job by its gold and a win by 100 a
+  point of its dungeon's threat, are its honours. A chronicle window shows it all, from
+  the worlds screen and from the guild's board. A dead adventurer's remains, of a new
+  material, bone, and everything they carried lie where they fell; their home hears of
+  it, and its guild posts a job, with no deadline, to bring the remains home. A winner
+  retires home, where the next adventurer can hear what they did.
+
 - The roguelike's settlements ([design 0050](docs/design/0050-settlements.md)): the
   map's camps are now settlements, named from the world's seed, and a new adventurer
   starts in the one chosen, by its guild hall. A settlement is a street of 640 × 256

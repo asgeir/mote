@@ -149,6 +149,25 @@ void add_coatings(mote::Materials &m)
             .probability = 0.01f });
 }
 
+/// What lasts of what was carried: the amulet's gold, and a dead adventurer's bones.
+void add_keepsakes(mote::Materials &m)
+{
+    // The amulet (design 0016, D5): heavy, and nothing eats or burns it.
+    m.add({ .name = "gold",
+            .state = mote::State::solid,
+            .density = 19.3f,
+            .colours = { mote::rgb(230, 190, 60), mote::rgb(244, 210, 90),
+                         mote::rgb(210, 168, 44) },
+            .hardness = 40 });
+    // A dead adventurer's remains (design 0051, D5): pale, and hard enough to last.
+    m.add({ .name = "bone",
+            .state = mote::State::solid,
+            .density = 1.9f,
+            .colours = { mote::rgb(226, 218, 196), mote::rgb(212, 204, 182),
+                         mote::rgb(236, 230, 210) },
+            .hardness = 30 });
+}
+
 } // namespace
 
 /// The world map's tiles (design 0049, D1): solids that neither fall nor react, a colour
@@ -284,13 +303,7 @@ mote::Materials materials()
             .density = 7.8f,
             .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) },
             .hardness = 60 });
-    // The amulet (design 0016, D5): heavy, and nothing eats or burns it.
-    m.add({ .name = "gold",
-            .state = mote::State::solid,
-            .density = 19.3f,
-            .colours = { mote::rgb(230, 190, 60), mote::rgb(244, 210, 90),
-                         mote::rgb(210, 168, 44) },
-            .hardness = 40 });
+    add_keepsakes(m);
     for (const char *liquid : { "water", "oil", "acid" }) {
         m.add({ .material = "drain",
                 .neighbour = liquid,

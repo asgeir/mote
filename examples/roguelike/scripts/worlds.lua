@@ -2,7 +2,9 @@
 --   map:     the tiles, plain data, written once when the world is made (D4);
 --   index:   plain data, written last: the clock, each place's world file and what of it
 --            lives in Lua, where the party is, and the adventurer, or none;
---   places/: a world file a place, the map's among them.
+--   places/: a world file a place, the map's among them;
+--   history: plain data, the world's history (design 0051), written before the index
+--            when it has new lines.
 --
 -- A place is left by design 0048's order: its world to a new file, then the index naming
 -- it, then its old file removed. A crash at any moment leaves an index whose files are
@@ -11,6 +13,7 @@
 local map = require("map")
 local settlement = require("settlement")
 local days = require("days")
+local history = require("history")
 
 local worlds = {}
 
@@ -42,9 +45,14 @@ function worlds.write_index(w)
 end
 
 -- The world as it is, written as the place `place` left, with `kept`, what of it lives
--- in Lua. The index is written after it, with what the caller set in it. The file's name,
--- or nil and a message, with the files as they were.
+-- in Lua. The world's history goes before it, if it has new lines (design 0051, D3), and
+-- the index after it, with what the caller set in it. The file's name, or nil and a
+-- message, with the place's files as they were.
 function worlds.leave(w, place, kept)
+    local wrote, why = history.write(w)
+    if not wrote then
+        return nil, why
+    end
     local file, err = saves.write_world(w.folder .. "/places/" .. place)
     if not file then
         return nil, err
@@ -88,6 +96,7 @@ function worlds.create(seed)
                           places = {}, found = {}, won = {}, adventurers = 0 } }
     settlement.summaries(w) -- design 0050
     w.index.day = days.of(w.index.clock)
+    history.read(w)
     assert(saves.write_data(w.folder .. "/map", t))
     map.draw(t)
     assert(worlds.leave(w, "map"))
@@ -114,6 +123,7 @@ function worlds.open(folder)
     local w = { folder = folder, map = t, index = index }
     settlement.summaries(w)
     index.day = index.day or days.of(index.clock)
+    history.read(w)
     return w
 end
 

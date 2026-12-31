@@ -17,7 +17,7 @@ mote_set_warnings(mote-roguelike)
 if(MOTE_BUILD_TESTS)
     find_package(Catch2 3 CONFIG REQUIRED)
     include(Catch)
-    add_executable(roguelike-tests tests/test_floor.cpp tests/test_items.cpp tests/test_light.cpp tests/test_loop.cpp tests/test_map.cpp tests/test_minds.cpp
+    add_executable(roguelike-tests tests/test_floor.cpp tests/test_history.cpp tests/test_items.cpp tests/test_light.cpp tests/test_loop.cpp tests/test_map.cpp tests/test_minds.cpp
                                    tests/test_monsters.cpp tests/test_people.cpp tests/test_player.cpp tests/test_saves.cpp tests/test_settlements.cpp
                                    tests/test_tools.cpp)
     target_link_libraries(roguelike-tests PRIVATE roguelike-content Catch2::Catch2WithMain)

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0051: history and the dead" (2026-12-31) |
 | **Related** | [0047](0047-a-world-to-explore.md) (the requirements: this is its step 4, and its D6 on a world that outlives a run), [0050](0050-settlements.md) (settlements, their news and the guild's jobs), [0049](0049-the-world-map-and-travel.md) (the world's folder, its index and the adventurers), [0018](0018-people-in-the-dungeon.md) (people: the lost adventurer), [0046](0046-saving-to-disk.md) (plain data on disk) |
 
 ## Summary
@@ -265,6 +266,43 @@ history.
 - **The adventurer's save kept after death,** to look back on as it was. The history's
   lines tell it in less, and a save of a dead adventurer has nothing to resume.
 
+## Implementation notes
+
+All in "Implement design 0051: history and the dead" (2026-12-31).
+
+- **A line also has its adventurer's number, `run`,** besides `who`: the chronicle groups
+  a life's lines by it, since two adventurers of a world may have the same name. A line
+  of the world's own has none.
+- **The history is written by `worlds.leave`,** before the place's file and the index,
+  rather than by `leave_here`: a world's first write, when it is made, goes the same
+  way.
+- **The day's step tells the history through a function given to `days.catch_up`,**
+  which keeps `days.lua` free of the world's folder. Its lines carry the day they
+  happened, not the day the step ran, for a step that catches up many days. A job that
+  lapses in an adventurer's hands is a line of theirs too.
+- **What killed an adventurer is a creature, fire, acid, poison or a potion,** as D2
+  says, but not a fall: the game has no harm from falling.
+- **The remains are a keepsake of design 0050, of a new material, bone.** They carry the
+  job's id when the adventurer died in a dungeon; one who died in a settlement leaves
+  remains in the street, with news at home but no job. A job's keepsake the adventurer
+  carried lies with their remains, and its job now names that floor. Unpaid goods
+  become the finder's: the dead owe nothing.
+- **A remains job on a dungeon's first level, floor 0, pays as floor 1,** 35 gold, and
+  the board and the news say "the first level" for it.
+- **An adventurer who set out before this design** has no name; they go on as
+  "Adventurer" and their number.
+- **The chronicle is one window** with a button for each tab, since the `ui` table has
+  no tabs.
+- **Checked through Sonde** in the `dev` build: in a new world, Ned of Oakmere was killed
+  by a goblin on dungeon 1's first level; his remains, four potions and 50 gold lay
+  there, Oakmere's news said so, and its board offered 35 gold for the remains, with no
+  deadline. The next adventurer, Sela of Oakmere, took the job, found the remains by the
+  same goblin, brought them home and was paid 35. With an amulet carried out of dungeon
+  1 at threat 2, her win was worth 200, above the job's 35 in the honours; she retired to
+  Oakmere, where the next adventurer, Pia, heard from her: "On day 1 I carried the
+  amulet of dungeon 1 out. I did 1 job for the guild, too. Now I rest." After a restart,
+  the worlds screen's history showed both deeds, read from the world's files.
+
 ## Open questions
 
 - A ghost or undead made from a dead adventurer (D6), once monsters can be balanced by
@@ -273,10 +311,15 @@ history.
   remains telling their story when looked at.
 - A grave or a monument in the street (D7, C), once a settlement's cells can change.
 - Hiring a retired or rescued adventurer (D8, C; 0050, D9).
+- Dungeons as risk for reward, and winning as retiring with a high reputation rather
+  than by an amulet: the maintainer's idea, raised while this was implemented, and on
+  the roadmap.
 
 ## References
 
-- `examples/roguelike/scripts/main.lua`: `begin_at`, `end_run`, `leave_here`, `act`.
+- `examples/roguelike/scripts/history.lua`: the history, the honours and the chronicle.
+- `examples/roguelike/tests/test_history.cpp`: the tests.
+- `examples/roguelike/scripts/main.lua`: `begin_at`, `end_run`, `lay_remains`, `act`.
 - `examples/roguelike/scripts/guild.lua`, `days.lua`, `settlement.lua`: the jobs, the
   day's step, the news and the villagers (0050).
 - `examples/roguelike/scripts/worlds.lua`: the world's folder and its index.

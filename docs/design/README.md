@@ -61,4 +61,4 @@ new one that updates or supersedes it.
 | [0048](0048-places-in-the-engine.md) | Places in the engine | Implemented | 2026-12-30 |
 | [0049](0049-the-world-map-and-travel.md) | The world map and travel | Implemented | 2026-12-30 |
 | [0050](0050-settlements.md) | Settlements | Implemented | 2026-12-30 |
-| [0051](0051-history-and-the-dead.md) | History and the dead | Accepted | |
+| [0051](0051-history-and-the-dead.md) | History and the dead | Implemented | 2026-12-31 |

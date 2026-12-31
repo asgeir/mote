@@ -8,6 +8,7 @@ local creatures = require("creatures")
 local items = require("items")
 local amulet = require("amulet")
 local days = require("days")
+local history = require("history")
 
 local guild = {}
 
@@ -54,7 +55,28 @@ creatures.kinds.guildmaster.talk = function(game, _, c)
     return "The guildmaster: \"Here is what " .. settlement_of(c.settlement).name .. " needs.\""
 end
 
--- A villager: one lost comes along; one at home says what is new.
+-- What a retired adventurer says of themself (design 0051, D8): their win, and the
+-- worth of their deeds, from the history.
+local function retired_words(name, run)
+    local lines = history.of(here().history or {}, run)
+    local won, jobs = nil, 0
+    for _, line in ipairs(lines) do
+        if line.kind == "won" then
+            won = line
+        elseif line.kind == "job" then
+            jobs = jobs + 1
+        end
+    end
+    local said = won and ("On day " .. (won.day + 1) .. " I " .. won.said .. ".")
+        or "I have done my share."
+    if jobs > 0 then
+        said = said .. " I did " .. jobs .. (jobs == 1 and " job" or " jobs") .. " for the guild, too."
+    end
+    return name .. ": \"" .. said .. " Now I rest.\""
+end
+
+-- A villager: one lost comes along; one at home says what is new, and an adventurer who
+-- retired here what they did.
 creatures.kinds.villager.talk = function(game, _, c)
     local name = c.named or "The villager"
     if c.grudges.player then
@@ -65,6 +87,11 @@ creatures.kinds.villager.talk = function(game, _, c)
         return name .. ": \"You found me! Take me home, please.\""
     end
     local s = c.settlement and settlement_of(c.settlement)
+    for _, p in ipairs(s and s.named or {}) do
+        if p.name == c.named and p.retired then
+            return retired_words(name, p.retired)
+        end
+    end
     local line = s and s.news[1]
     if line then
         return name .. ": \"Have you heard? " .. line.text .. "\""
@@ -88,7 +115,7 @@ function guild.take(game, id)
     if held >= guild.most then
         return "You hold " .. guild.most .. " jobs already."
     end
-    job.taker = game.run
+    job.taker, job.taker_name = game.run, game.name
     game.jobs[#game.jobs + 1] = id
     return "You take the job: " .. days.describe(job) .. "."
 end
@@ -130,8 +157,12 @@ function guild.pay(game, number)
             if job.done then
                 total, count = total + job.reward, count + 1
                 days.settle(here().index, job)
-                days.tell(settlement_of(number), days.of(here().index.clock),
-                    "An adventurer did this: " .. days.describe(job) .. ".")
+                local s = settlement_of(number)
+                days.tell(s, days.of(here().index.clock),
+                    (game.name or "An adventurer") .. " did this: " .. days.describe(job) .. ".")
+                history.add(here(), { kind = "job", run = game.run, who = game.name, place = s.name,
+                    worth = job.reward,
+                    text = game.name .. " did this for " .. s.name .. ": " .. days.describe(job) .. "." })
             end
         end
     end
@@ -249,12 +280,33 @@ end
 -- The adventurer's run is over: their jobs go back on the board (D7).
 function guild.release(game)
     for _, job in ipairs(guild.held(game)) do
-        job.taker = nil
+        job.taker, job.taker_name = nil, nil
         if job.kind == "clear" then
             job.slain, job.done = 0, nil
         end
     end
     game.jobs = {}
+end
+
+-- The time a job has left: "4 days left", or none for one with no deadline (design 0051,
+-- D7).
+function guild.left(job, index)
+    if not job.due then
+        return "no deadline"
+    end
+    return (job.due - days.of(index.clock)) .. " days left"
+end
+
+-- The job to bring a dead adventurer's remains home (design 0051, D7): on the board of
+-- their home, `number`, for the remains on floor `depth` of dungeon `dungeon`; paid as a
+-- recovery of that depth, with no deadline. Returns the job.
+function guild.remains_job(index, number, name, dungeon, depth)
+    local job = { id = index.next_job, kind = "recover", settlement = number, dungeon = dungeon,
+                  floor = depth, thing = "the remains of " .. name, placed = true,
+                  reward = 20 + 15 * math.max(depth, 1) }
+    index.next_job = index.next_job + 1
+    index.jobs[job.id] = job
+    return job
 end
 
 -- The board's window (D7), for on_ui: the settlement's jobs, the adventurer's, and the
@@ -276,8 +328,7 @@ function guild.window(game, number)
         local job = index.jobs[id]
         if job.settlement == number then
             any = true
-            local left = job.due - days.of(index.clock)
-            ui.text(days.describe(job) .. ". " .. job.reward .. " gold, " .. left .. " days left.")
+            ui.text(days.describe(job) .. ". " .. job.reward .. " gold, " .. guild.left(job, index) .. ".")
             if job.taker == game.run then
                 ui.text(job.done and "    Done: talk to the guildmaster to be paid." or "    Yours.")
             elseif job.taker then
@@ -296,6 +347,11 @@ function guild.window(game, number)
     ui.text("News:")
     for i = 1, math.min(5, #s.news) do
         ui.text("  Day " .. (s.news[i].day + 1) .. ": " .. s.news[i].text)
+    end
+    ui.text("The world's honours:")
+    history.honours_text(index.honours or {})
+    if ui.button("The guild's records") then
+        asked = { what = "records" }
     end
     if ui.button("Close") then
         asked = { what = "close" }
