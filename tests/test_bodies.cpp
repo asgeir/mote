@@ -433,12 +433,63 @@ TEST_CASE("the world's edges hold bodies in", "[bodies]")
     CHECK(std::fabs(state->y - 124.0f) < 0.2f); // on the bottom edge
     CHECK(world.count(id("stone")) == 64);
 
-    // One wholly outside, as spawned, is gone at the next tick.
-    const BodyId outside = world.spawn_box(-100, -100, 8, 8, id("stone"));
-    REQUIRE(outside != BodyId::none);
-    world.step();
-    CHECK_FALSE(world.body(outside));
+    // One asked for wholly outside isn't made: the world's outside counts as terrain, and
+    // there is no room within reach (design 0056, D4).
+    CHECK(world.spawn_box(-100, -100, 8, 8, id("stone")) == BodyId::none);
     CHECK(world.body_count() == 1);
+}
+
+TEST_CASE("a body made in terrain is made at the nearest place where it fits, up first", "[bodies]")
+{
+    // A body's centre comes back from Box2D a rounding step from where it was made (design
+    // 0028's row in reviewing.md), so positions are checked to a hundredth of a cell.
+    World world = world_with_floor(200);
+    // Half in the stone floor: lifted onto it, its cells all there.
+    const BodyId box = world.spawn_box(100, 195, 16, 16, id("wood"));
+    REQUIRE(box != BodyId::none);
+    auto state = world.body(box);
+    REQUIRE(state);
+    CHECK(std::fabs(state->x - 108.0f) < 0.01f);
+    CHECK(std::fabs(state->y - 192.0f) < 0.01f); // its bottom row at 199, on the floor
+    CHECK(world.count(id("wood")) == 256);
+    CHECK(world.body_at(108, 199) == box);
+
+    // In a bar a cell thick, as near above as below: above.
+    world.fill_rect(0, 100, 255, 100, id("stone"));
+    const BodyId plank = world.spawn_box(40, 100, 4, 1, id("wood"));
+    state = world.body(plank);
+    REQUIRE(state);
+    CHECK(std::fabs(state->y - 99.5f) < 0.01f);
+
+    // Powder counts as terrain; a liquid doesn't, and is pushed aside as before.
+    world.fill_rect(150, 190, 190, 199, id("sand"));
+    const BodyId in_sand = world.spawn_box(160, 195, 4, 4, id("wood"));
+    state = world.body(in_sand);
+    REQUIRE(state);
+    CHECK(std::fabs(state->y - 188.0f) < 0.01f); // its bottom row at 189, on the sand
+    world.fill_rect(200, 190, 240, 199, id("water"));
+    const BodyId in_water = world.spawn_box(210, 195, 4, 4, id("wood"));
+    state = world.body(in_water);
+    REQUIRE(state);
+    CHECK(std::fabs(state->y - 197.0f) < 0.01f);
+}
+
+TEST_CASE("a body made in a wall moves out of its side, and one with no room near isn't made",
+          "[bodies]")
+{
+    World world(materials(), 4, 4, 1); // 256 × 256
+    world.fill_rect(60, 0, 255, 255, id("stone")); // a wall from x = 60 to the edge
+    // A cell in: no room above, below or to the right, so out to the left.
+    const BodyId near_face = world.spawn_box(61, 100, 8, 8, id("wood"));
+    const auto state = world.body(near_face);
+    REQUIRE(state);
+    CHECK(std::fabs(state->x - 56.0f) < 0.01f); // its right column at 59
+    CHECK(std::fabs(state->y - 104.0f) < 0.01f);
+    // Deep in it, beyond the reach of 32 cells, it isn't made; nor is a character.
+    CHECK(world.spawn_box(150, 100, 8, 8, id("wood")) == BodyId::none);
+    CHECK(world.spawn_character(150, 120, { .material = id("wood") }) == BodyId::none);
+    CHECK(world.body_count() == 1);
+    CHECK(world.count(id("wood")) == 64);
 }
 
 TEST_CASE("bodies are deterministic", "[bodies]")

@@ -186,7 +186,7 @@ changelog and the design documents keep it.
 - Bodies made inside terrain: a spawn that would put a body or a character in solid or
   powder terrain moves it to the nearest place within 32 cells where it fits, up first,
   or makes nothing and returns none ([design 0056](design/0056-bodies-made-inside-terrain.md)).
-  Accepted; to implement.
+  Done: "Implement design 0056: bodies made inside terrain" (2026-12-31).
 
 ## Later
 

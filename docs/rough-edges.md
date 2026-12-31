@@ -12,22 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-31: A body or character made inside solid terrain sinks through it, out of
-  sight, and nothing says so.** Trying design 0055's gear through Sonde, the goblin chief
-  of a floor whose amulet lay at x 12 had been placed at x 0 (design 0054 put it 12
-  cells left of the amulet), inside the wall. It sank through 24 cells of brick to the
-  world's bottom, and when it died, its dagger and gold were dropped there, inside the
-  brick: `world.material_at(15, 383)` was `"brick"`, `world.body(id)` gave the dagger's
-  body at 15, 383.5, and `world.bodies_in(15, 383, 3)` found nothing, so it couldn't be
-  picked up. `world.spawn_character` and `world.spawn_body` accept a place in rock without
-  complaint, and their documentation doesn't say what happens. A fix: make them refuse
-  (return 0) or lift what they make to the nearest place where its cells fit, and say
-  which in `world.h`. The roguelike now places the chief and its goblins on the amulet's
-  side toward the floor's middle. The sandbox shows it too: a box of wood made inside a
-  disc of stone (`world_debug` `spawn_circle(300, 120, 24, "stone")`, then
-  `spawn_box(297, 117, 6, 6, "wood")`) sank 5 cells and slept there, unseen. A draft:
-  [design 0056](design/0056-bodies-made-inside-terrain.md).
-
 - **2026-12-31: Sonde: `window_list` calls them surfaces, but the input tools take
   `window`.** Looking into a character's jump in the roguelike, `window_list` listed
   "Surfaces, which input_* aim at", so `input_keys '{"surface":"window","keys":"Return"}'`
@@ -209,6 +193,26 @@ the entry links to it.
   ticks, for input-driven changes.
 
 ## Fixed
+
+- **2026-12-31: A body or character made inside solid terrain sinks through it, out of
+  sight, and nothing says so.** Trying design 0055's gear through Sonde, the goblin chief
+  of a floor whose amulet lay at x 12 had been placed at x 0 (design 0054 put it 12
+  cells left of the amulet), inside the wall. It sank through 24 cells of brick to the
+  world's bottom, and when it died, its dagger and gold were dropped there, inside the
+  brick: `world.material_at(15, 383)` was `"brick"`, `world.body(id)` gave the dagger's
+  body at 15, 383.5, and `world.bodies_in(15, 383, 3)` found nothing, so it couldn't be
+  picked up. `world.spawn_character` and `world.spawn_body` accept a place in rock without
+  complaint, and their documentation doesn't say what happens. A fix: make them refuse
+  (return 0) or lift what they make to the nearest place where its cells fit, and say
+  which in `world.h`. The roguelike now places the chief and its goblins on the amulet's
+  side toward the floor's middle. The sandbox shows it too: a box of wood made inside a
+  disc of stone (`world_debug` `spawn_circle(300, 120, 24, "stone")`, then
+  `spawn_box(297, 117, 6, 6, "wood")`) sank 5 cells and slept there, unseen. Fixed by
+  "Implement design 0056: bodies made inside terrain" (2026-12-31), [design
+  0056](design/0056-bodies-made-inside-terrain.md): a spawn makes what it makes at the
+  nearest place within 32 cells where it fits, up first, or makes nothing and returns
+  none. The same sandbox calls now make the box on top of the disc, where
+  `world.body_at` finds it.
 
 - **2026-12-29: Sonde: its input tools can't send a gamepad.** Checking the roguelike's
   actions (design 0045), whose walk, jump and the rest bind gamepad buttons, sticks and

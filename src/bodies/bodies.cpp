@@ -1169,6 +1169,72 @@ void World::Impl::destroy_all_bodies()
     hits.clear();
 }
 
+namespace {
+
+/// How far a spawn looks for room (design 0056, D3).
+constexpr int spawn_reach = 32;
+
+/// The offsets within `spawn_reach`, nearest first; among those exactly as near, those up,
+/// then left, right, then those down; then in scan order.
+const std::vector<std::pair<int, int>> &spawn_offsets()
+{
+    static const std::vector<std::pair<int, int>> offsets = [] {
+        struct Offset
+        {
+            int squared, direction, dy, dx;
+            auto operator<=>(const Offset &) const = default;
+        };
+        std::vector<Offset> all;
+        for (int dy = -spawn_reach; dy <= spawn_reach; ++dy) {
+            for (int dx = -spawn_reach; dx <= spawn_reach; ++dx) {
+                const int squared = dx * dx + dy * dy;
+                if (squared > spawn_reach * spawn_reach)
+                    continue;
+                // Any way up, then straight left, straight right, and any way down.
+                int direction = 3;
+                if (dy < 0) {
+                    direction = 0;
+                } else if (dy == 0) {
+                    direction = dx < 0 ? 1 : 2;
+                }
+                all.push_back({ squared, direction, dy, dx });
+            }
+        }
+        std::ranges::sort(all);
+        std::vector<std::pair<int, int>> sorted;
+        sorted.reserve(all.size());
+        for (const Offset &o : all)
+            sorted.emplace_back(o.dx, o.dy);
+        return sorted;
+    }();
+    return offsets;
+}
+
+} // namespace
+
+std::optional<std::pair<int, int>>
+World::Impl::clear_of_terrain(std::span<const std::uint8_t> occupied, int columns, int x,
+                              int y) const
+{
+    std::vector<std::pair<int, int>> mine;
+    for (std::size_t k = 0; k < occupied.size(); ++k) {
+        if (occupied[k] != 0)
+            mine.emplace_back(static_cast<int>(k) % columns, static_cast<int>(k) / columns);
+    }
+    const auto clear = [&](int dx, int dy) {
+        return std::ranges::none_of(mine, [&](const std::pair<int, int> &c) {
+            const int cx = x + dx + c.first;
+            const int cy = y + dy + c.second;
+            return !inside(cx, cy) || is_terrain(at(cx, cy));
+        });
+    };
+    for (const auto &[dx, dy] : spawn_offsets()) {
+        if (clear(dx, dy))
+            return std::pair{ dx, dy };
+    }
+    return std::nullopt;
+}
+
 BodyId World::Impl::spawn(int x, int y, int piece_width, int piece_height,
                           std::span<const MaterialId> materials_)
 {
@@ -1182,6 +1248,15 @@ BodyId World::Impl::spawn(int x, int y, int piece_width, int piece_height,
         throw std::invalid_argument("mote::World: a body of " + std::to_string(piece_width) + " × "
                                     + std::to_string(piece_height) + " needs as many cells");
     }
+    // Where it fits, clear of terrain (design 0056).
+    std::vector<std::uint8_t> occupied(materials_.size());
+    for (std::size_t k = 0; k < materials_.size(); ++k)
+        occupied[k] = materials_[k] != 0 ? 1 : 0;
+    const auto offset = clear_of_terrain(occupied, piece_width, x, y);
+    if (!offset)
+        return BodyId::none;
+    x += offset->first;
+    y += offset->second;
     std::vector<Cell> local(materials_.size());
     for (std::size_t k = 0; k < materials_.size(); ++k) {
         const MaterialId m = materials_[k];

@@ -255,6 +255,9 @@ end
 -- At a cell: x and y may be where a character was, which is not whole.
 local function spawn_player(x, y)
     game.player = world.spawn_character(math.floor(x + 0.5), math.floor(y + 0.5), player)
+    -- Every place the player is put was a place to stand: a floor's mark, the stairs, or
+    -- where they stood before (design 0056).
+    assert(game.player ~= 0, "no room for the player")
     gear.dress(game) -- in what they wear (design 0055, D8)
     watch_player()
     see_as_player()
@@ -492,7 +495,9 @@ local function bring_followers(at)
     for i, c in ipairs(game.following or {}) do
         local id = world.spawn_character(at.x + (i % 2 == 1 and -1 or 1) * (6 + 4 * i), at.y,
             creatures.kinds[c.kind].def)
-        game.creatures[id] = c
+        if id ~= 0 then
+            game.creatures[id] = c
+        end
     end
     game.following = nil
     game.swing = nil

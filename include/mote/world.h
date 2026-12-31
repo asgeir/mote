@@ -373,6 +373,10 @@ public:
     /// A body made of `cells` (width × height of them, row by row; 0 where it has none), its
     /// top left cell at (x, y). The materials must be solid. Cells that aren't joined
     /// side to side make separate bodies; this returns the biggest, or none without cells.
+    /// If any of its cells would be on solid or powder terrain, or outside the world, it is
+    /// made at the nearest place within 32 cells where none is, up first among places as
+    /// near; with none, it isn't made, and this returns none (design 0056). The same holds
+    /// for spawn_box, spawn_ball and spawn_character.
     /// Throws std::invalid_argument for a wrong count of cells or a material that isn't
     /// solid, and std::out_of_range for an id that isn't a material.
     BodyId spawn_body(int x, int y, int width, int height, std::span<const MaterialId> cells);
@@ -382,7 +386,9 @@ public:
     BodyId spawn_ball(int x, int y, int radius, MaterialId material);
 
     /// A character (design 0008), the middle of its feet at (x, y): it stands on the
-    /// ground whose top row is y. Its id is a body's: body() and push_body() take it.
+    /// ground whose top row is y. Its id is a body's: body() and push_body() take it. In
+    /// terrain, its capsule's cells and legs are moved, or it isn't made, as spawn_body
+    /// says (design 0056).
     /// Throws std::invalid_argument for a material that isn't solid, a shape whose
     /// capsule doesn't fit over its legs, a figure that isn't defined, or one whose width
     /// and the capsule's aren't both odd or both even (design 0043, D7); and

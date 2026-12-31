@@ -694,6 +694,9 @@ function floor.make(depth, seed, last)
                 local left = (c - 1) * t
                 world.fill_rect(left, (row - 1) * t, left + t - 1, (row - 1) * t, "drain")
             elseif tile == "D" then
+                -- Its frame cleared of the rough stone's bumps, which would move it out of
+                -- its doorway (design 0056).
+                world.fill_rect(x - 3, y - 23, x + 2, y - 1, "air")
                 local id = world.spawn_box(x - 3, y - 23, 6, 23, "wood")
                 info.doors[#info.doors + 1] = id
             elseif tile == "F" then

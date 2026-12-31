@@ -64,7 +64,8 @@ local function kinds_at(depth)
     return list
 end
 
--- The monster of `kind` standing with its feet at (x, y), asleep. Returns its id.
+-- The monster of `kind` standing with its feet at (x, y), asleep. Returns its id, or nil
+-- where there is no room for it.
 function monsters.spawn(game, kind, x, y)
     return creatures.spawn(game, kind, x, y)
 end
@@ -88,8 +89,10 @@ function monsters.place(game, marks, seed, depth, start, taken, level)
         local near = dx * dx + dy * dy < monsters.clear_of_start ^ 2
         if here < chance and not near and not (taken and taken[i]) then
             local id = monsters.spawn(game, kind, m.x, m.y)
-            local c = game.creatures[id]
-            c.gold = math.floor(c.gold * (1 + level / 5))
+            if id then
+                local c = game.creatures[id]
+                c.gold = math.floor(c.gold * (1 + level / 5))
+            end
         end
     end
 end
@@ -98,22 +101,23 @@ monsters.chief_worth = 50 -- a chief slain, a point of its dungeon's threat (des
 
 -- The goblin chief beside the amulet, asleep, with two goblins (design 0054, D4): its
 -- health 60 and 10 a point of the dungeon's threat, its gold 20 and 5 a point. Returns
--- its id.
+-- its id, or nil where there is no room for it.
 function monsters.place_chief(game, floor, dungeon, threat, level)
     local at = floor.amulet
     -- All on the amulet's side toward the floor's middle: an amulet by the world's edge had
-    -- its chief in the wall there, and a goblin beyond the edge, and a character made in
-    -- solid rock sinks through it (docs/rough-edges.md).
+    -- its chief in the wall there, and a goblin beyond the edge.
     local toward = at.x < world.width() / 2 and 1 or -1
     local id = monsters.spawn(game, "chief", at.x + 12 * toward, at.y)
-    local c = game.creatures[id]
-    c.health = 60 + 10 * threat
-    c.gold = 20 + 5 * threat
-    -- A piece of gear drawn two levels deeper than its floor, which falls where it dies
-    -- (design 0055, D9).
-    c.pack = c.pack or {}
-    c.pack[#c.pack + 1] = gear.draw(random.new(game.seed, 0x55000 + dungeon), (level or 0) + 2)
-    c.dungeon, c.threat = dungeon, threat
+    if id then
+        local c = game.creatures[id]
+        c.health = 60 + 10 * threat
+        c.gold = 20 + 5 * threat
+        -- A piece of gear drawn two levels deeper than its floor, which falls where it dies
+        -- (design 0055, D9).
+        c.pack = c.pack or {}
+        c.pack[#c.pack + 1] = gear.draw(random.new(game.seed, 0x55000 + dungeon), (level or 0) + 2)
+        c.dungeon, c.threat = dungeon, threat
+    end
     monsters.spawn(game, "goblin", at.x + 24 * toward, at.y)
     monsters.spawn(game, "goblin", at.x + 36 * toward, at.y)
     return id

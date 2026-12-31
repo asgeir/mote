@@ -94,7 +94,7 @@ cells, from the top left; y grows downwards.
 | `world.body(id)` | A table: `x`, `y`, `angle`, `vx`, `vy`, `spin`, `cells`, `mass`, `awake`, `character`, `category`; or nil once the body is gone |
 | `world.set_category(id, bits)` | Puts the body in the categories `bits`, which a cast's `mask` picks out: by default 2 for a body and 4 for a character, and 1 is the terrain. A body that breaks keeps them in each piece. False if the body is gone |
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
-| `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
+| `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id, or 0 |
 | `world.steer(id, throttle, jump, dive [, rise])` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, whether to dive, and whether to rise (false if left out); false if it isn't a character |
 | `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `rising`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `figure`, `animation` and `frame`, by name; or nil if it isn't a character |
 | `world.define_figure(name, def)` | Keeps a character's figure by name, replacing one of that name (below) |
@@ -116,6 +116,12 @@ cells, from the top left; y grows downwards.
 | `world.play(name, x, y [, opts])` | Starts the effect from the next tick; `opts` may give `vx` and `vy`, or `angle` and `speed` (1 by default), for its direction, and `by`, the body that played it. Returns its id, or 0 with 4096 in flight |
 | `world.stop_effect(id)` | Ends the effect, its projectiles and its lights, with no event; false if it had ended |
 | `world.effect(id)` | A table: `name`, `x`, `y` (where it was played), `age` in ticks, and `projectiles`; or nil once it has ended |
+
+A body or character isn't made inside terrain. If any of its cells would be on solid or
+powder terrain, or outside the world, it is made at the nearest place within 32 cells
+where none is, up first among places as near. With no such place it isn't made, and the
+spawn returns 0. Liquids and gases don't count: a body pushes them aside. `world.body(id)`
+and `world.character(id)` say where it was made.
 
 A body's materials must be solid (stone, wood). In `spawn_body`, each character of the
 rows is a cell. The legend names the material of each character, and a space is air:

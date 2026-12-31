@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0056: bodies made inside terrain" (2026-12-31) |
 | **Updates** | [0005](0005-rigid-bodies.md) (`spawn_body`, `spawn_box`), [0008](0008-the-player.md) (`spawn_character`) |
 | **Related** | [0055](0055-equipment.md) (where it was found) |
 
@@ -178,3 +179,40 @@ asked, so a none there is an error worth seeing.
 - `src/bodies/characters.cpp`: `World::Impl::spawn_character` and `capsule_cells`.
 - `include/mote/world.h`: `spawn_body`, `spawn_box`, `spawn_ball`, `spawn_character`.
 - docs/rough-edges.md: the entry of 2026-12-31 this design answers.
+
+## Implementation notes
+
+All in "Implement design 0056: bodies made inside terrain" (2026-12-31).
+
+- **Nearest by exact distance.** D3 said nearest "by distance in whole cells", up first
+  among those as near. Rounded, a step 9 cells left and 1 up (9.06) tied with 9 left,
+  and went first, as up: a box in a wall's face came out a cell higher than it needed.
+  The offsets are sorted by exact distance, and among those exactly as near: up, then
+  straight left, straight right, then down. A diagonal step down counts as down: sorted
+  as left, it had put the player, made under a low ceiling on a kept floor, a cell to
+  the side of where they stood. Within 32 cells is within a radius of 32.
+- **A character's legs count,** as D2 says. Characters stand with their legs in bumps of
+  the floor, up to their step. Made at such a place, one is lifted clear of the bump
+  and drops onto it. The roguelike's test of a scroll of teleportation allows for that:
+  the reader is at one of the floor's safe places, or up to a step above it.
+- **Doors.** The roguelike's floors scatter small bumps of stone where rock meets the
+  air, doorways included, and a door is 23 cells tall in a 24-cell doorway. A bump in
+  one moved its door 4 cells out of it. The floor now clears a door's frame before
+  making the door.
+- **Kept floors.** An item lying on a bumpy floor can overlap it by a rounded cell. Made
+  again where it lay when the floor is come back to, it is lifted that cell.
+- **Callers that weren't ready for none.** The roguelike's `creatures.spawn` returns nil
+  for a creature not made; monsters, the chief and the player's followers are skipped
+  then. `spawn_player` asserts, since the player is always put at a place to stand.
+- **Tests.** The engine's test of the world's edges made a box wholly outside the world
+  to check that such a body is removed. That spawn is now refused, so the test checks
+  the refusal; the removal itself stays, for a body Box2D carries out, but no test
+  reaches it. The roguelike's torch test made the player on the lying torch while it
+  still slid, and caught it by landing on it. It now waits for the torch to lie still,
+  and makes the player beside it. Another test made a monster at a place in rock, and
+  now clears a room for it first.
+- **Tried** in the sandbox through Sonde: `world_debug` `spawn_circle(300, 120, 24,
+  "stone")`, then `spawn_box(297, 117, 6, 6, "wood")`, made the box on top of the disc,
+  at 296.5, 93.9; `world.body_at(296, 93)` gave its id, and it was still there 100
+  ticks later. A box asked for 60 cells deep in a larger disc wasn't made: `spawn_box`
+  returned 0.
