@@ -223,6 +223,11 @@ changelog and the design documents keep it.
   SHA-256 and builds what Mote uses, `sonde run` included; mise puts `build/dev` on
   `PATH` ([design 0060](design/0060-getting-sonde.md)). Done: "Implement design 0060:
   getting Sonde" (2026-12-31).
+- Adopting Sonde 1.32: a description on each of Mote's Sonde objects, methods and
+  surfaces; `world_debug.clear(chunks_x, chunks_y)` in place of `clear_to`; the user's
+  input reported to Sonde, for "show me" and `sonde record`; and a hand-over window the
+  engine draws ([design 0065](design/0065-adopting-sonde-1-32.md)). Accepted; not yet
+  implemented.
 
 ## Later
 
