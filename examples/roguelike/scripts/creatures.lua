@@ -36,6 +36,48 @@ creatures.foes = {
     people = {},
 }
 
+-- Where an attack of the character `id` starts (design 0058, D5): the torso's middle, a
+-- cell above the capsule's, and the arm's reach along `angle`; nearer where something
+-- solid is in the way, the last cell before it. For a thrown thing `size` cells wide and
+-- high ({ w, h }), out along `angle` until its box is clear of the thrower's capsule
+-- (D6), so that it doesn't hit them as it starts. Returns x, y, or nil if `id` is gone.
+creatures.arm = 7
+function creatures.hand(game, id, angle, size)
+    local me = world.character(id)
+    if not me then
+        return nil
+    end
+    local c = game.creatures[id]
+    local def = c and creatures.kinds[c.kind].def or creatures.player
+    local dx, dy = math.cos(angle), math.sin(angle)
+    local tx, ty = me.x, me.y - 1
+    local reach = creatures.arm
+    local margin = 0
+    if size then
+        -- Clear of the capsule's box, a cell between, measured from the capsule's middle,
+        -- which is a cell below the torso's.
+        local need = math.huge
+        if math.abs(dx) > 0.01 then
+            need = (def.width / 2 + size.w / 2 + 1) / math.abs(dx)
+        end
+        if math.abs(dy) > 0.01 then
+            local beyond = def.height / 2 + size.h / 2 + 1
+            need = math.min(need, (beyond + (dy < 0 and -1 or 1)) / math.abs(dy))
+        end
+        reach = math.max(reach, need)
+        margin = math.max(size.w, size.h) / 2
+    end
+    local x, y = tx + dx * reach, ty + dy * reach
+    local hx, hy = world.cast(math.floor(tx), math.floor(ty), math.floor(x), math.floor(y),
+        { through = id })
+    if hx then
+        local wall = math.sqrt((hx - tx) ^ 2 + (hy - ty) ^ 2)
+        local back = math.max(0, wall - 1 - margin)
+        x, y = tx + dx * back, ty + dy * back
+    end
+    return x, y
+end
+
 -- Who `id` is, to remember: "player" for the player.
 function creatures.key(game, id)
     return id == game.player and "player" or id
@@ -464,7 +506,7 @@ actions.throw = {
                         -- A little above its foe, more the further they are: an arc.
                         local dx, dy = s.you.x - s.me.x, s.you.y - s.me.y
                         local angle = math.atan2(dy - math.abs(dx) * 0.3, dx)
-                        require("potions").throw(s.game.bottles, item, s.id, angle)
+                        items.throw(s.game, item, s.id, angle)
                         s.game.message = "The " .. s.kind.name .. " throws a potion!"
                         return "done"
                     end
@@ -492,7 +534,7 @@ actions.cast = {
                     return "failed"
                 end
                 local angle = math.atan2(s.you.y - s.me.y, s.you.x - s.me.x)
-                local mana, id = magic.cast(spell, s.id, angle, mana_of(c))
+                local mana, id = magic.cast(s.game, spell, s.id, angle, mana_of(c))
                 if not mana then
                     return "failed"
                 end

@@ -68,4 +68,4 @@ new one that updates or supersedes it.
 | [0055](0055-equipment.md) | Equipment | Implemented | 2026-12-31 |
 | [0056](0056-bodies-made-inside-terrain.md) | Bodies made inside terrain | Implemented | 2026-12-31 |
 | [0057](0057-magic.md) | Magic | Implemented | 2026-12-31 |
-| [0058](0058-aiming-from-the-hands.md) | Aiming from the hands | Accepted | |
+| [0058](0058-aiming-from-the-hands.md) | Aiming from the hands | Implemented | 2026-12-31 |

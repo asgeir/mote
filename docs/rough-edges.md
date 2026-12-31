@@ -12,6 +12,17 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: Sonde's input tools can't aim at a cell: Mote's surfaces declare no
+  space for its cells.** Checking design 0058's aim through Sonde, `sonde call input_move
+  '{"window":"world","space":"cells","x":300,"y":240}'` answered "The surface has no space
+  'cells': it aims in pixels only", and `window_list` lists no spaces. To point the mouse
+  at a cell, the pixel had to be worked out from two moves and `input.pointer()`: 4
+  logical pixels a cell, from where the camera happens to be. Sonde has the means
+  (`Sonde::SurfaceSpace` in `sonde/threadport.h`, its design 0158): a name and a function
+  from a point of the space to the surface's logical pixels. A fix: give the `window`
+  and `world` surfaces a space `cells`, mapped through the frame's `PointToCell` the other
+  way, in `src/introspection/`; it changes what Sonde shows, so it wants a short design.
+
 - **2026-12-31: An effect's events don't say who played it.** Implementing design 0057's
   spells, a spell's bolt that hits a creature has to hurt it on behalf of its caster, the
   player or a goblin shaman. `world.play(name, x, y, { by = id })` takes the caster, and

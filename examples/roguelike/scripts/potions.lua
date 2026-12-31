@@ -43,31 +43,6 @@ function potions.spawn(bottles, item, x, y)
     return id
 end
 
--- Throws a bottle of the item from the character `self`, toward `angle`, and records it
--- in `bottles`. Returns its id. A throw is never steeper down than a little below level,
--- so that the bottle starts clear of the floor.
-function potions.throw(bottles, item, self, angle)
-    local me = world.character(self)
-    local dx, dy = math.cos(angle), math.sin(angle)
-    if dy > 0.3 then
-        dx, dy = (dx < 0 and -1 or 1) * math.sqrt(1 - 0.09), 0.3
-    end
-    -- Clear of the thrower's capsule, so that it doesn't hit them at once.
-    local x = math.floor(me.x + dx * 8 - 1)
-    local y = math.floor(me.y + dy * 12 - 2)
-    local id = world.spawn_body(x, y, potions.bottle, glass)
-    if id == 0 then
-        return 0
-    end
-    local b = world.body(id)
-    world.push_body(id, dx * potions.speed * b.mass, dy * potions.speed * b.mass)
-    world.watch_hits(id, potions.shatters)
-    item.cells = b.cells
-    item.by = self -- who threw it: a creature it hits holds a grudge (design 0018, D9)
-    bottles[id] = item
-    return id
-end
-
 -- Fills the air within `radius` of (x, y) with `material`, leaving the rest as it is.
 local function spill(x, y, radius, material)
     x, y = math.floor(x), math.floor(y)

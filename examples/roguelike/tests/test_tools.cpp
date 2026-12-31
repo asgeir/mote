@@ -146,7 +146,10 @@ TEST_CASE("a thrown bottle of oil shatters, and spills its oil", "[roguelike][to
     game.run(10);
     game.press("2");
     game.point(80, 300); // up and to the right
-    game.press("Q");
+    game.press("Q"); // held, the arc; let go, the throw (design 0058, D8)
+    game.run(1);
+    CHECK(game.lua("next(game.bottles)") == "nil");
+    game.release("Q");
     game.run(1);
     CHECK(game.lua("next(game.bottles) ~= nil") == "true");
     REQUIRE(game.run_until([&](const Player &) { return game.lua("next(game.bottles)") == "nil"; },

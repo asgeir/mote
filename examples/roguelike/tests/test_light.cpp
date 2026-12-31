@@ -93,7 +93,7 @@ TEST_CASE("a carried torch lights the player's way, and a thrown one where it la
     CHECK(game.lua("require('items').name(game, game.pack[5])") == "a torch");
     // Thrown: the player's light goes, and the torch's own lights where it is.
     key(game, "5");
-    game.lua("local me = world.character(game.player) game.pointer = { x = me.x + 60, y = me.y }");
+    game.point("world.character(game.player).x + 60", "world.character(game.player).y");
     key(game, "Q");
     game.run(120);
     CHECK(game.lua("game.held_light") == "nil");

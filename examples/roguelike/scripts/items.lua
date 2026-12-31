@@ -162,6 +162,80 @@ function items.spawn(game, item, x, y)
     return scrolls.spawn(game.scrolls, item, x, y)
 end
 
+-- How each kind of thing flies when thrown: its speed, in cells a second, and how much
+-- more upward it goes, as a part of that speed: a torch goes a fair way, the amulet a
+-- short way.
+items.throws = {
+    potion = { speed = potions.speed, lift = 0 },
+    torch = { speed = 90, lift = 0.3 },
+    amulet = { speed = 30, lift = 0 },
+    keepsake = { speed = 30, lift = 0 },
+    gear = { speed = 70, lift = 0.3 },
+    scroll = { speed = 40, lift = 0 },
+}
+
+local function throw_kind(item)
+    if gear.is(item) then
+        return "gear"
+    end
+    return items.throws[item.class] and item.class or "scroll"
+end
+
+-- The rows a thing lies in, as `items.spawn` makes it.
+function items.shape(item)
+    if item.class == "gold" then
+        return items.coins
+    elseif item.class == "potion" then
+        return potions.bottle
+    elseif item.class == "keepsake" then
+        return amulet.keepsake
+    elseif item.class == "amulet" then
+        return amulet.shape
+    elseif item.class == "torch" then
+        return torches.shape
+    elseif gear.is(item) then
+        return items.gear_shapes[item.class == "cloak" and "cloak" or item.kind]
+    end
+    return scrolls.roll
+end
+
+-- Where a throw of `item` by the character `self` toward `angle` starts, its middle, and
+-- its velocity, in cells a second (design 0058, D5, D6): from the hand, clear of the
+-- thrower; never steeper down than a little below level, so that it starts clear of the
+-- floor. Returns nil if `self` is gone.
+function items.throw_start(game, item, self, angle)
+    local dx, dy = math.cos(angle), math.sin(angle)
+    if dy > 0.3 then
+        dx, dy = (dx < 0 and -1 or 1) * math.sqrt(1 - 0.09), 0.3
+    end
+    local rows = items.shape(item)
+    local x, y = require("creatures").hand(game, self, math.atan2(dy, dx),
+        { w = #rows[1], h = #rows })
+    if not x then
+        return nil
+    end
+    local t = items.throws[throw_kind(item)]
+    return x, y, dx * t.speed, (dy - t.lift) * t.speed
+end
+
+-- Throws `item` from the character `self` toward `angle`: made at the throw's start and
+-- given its speed. Returns its id, or 0.
+function items.throw(game, item, self, angle)
+    local x, y, vx, vy = items.throw_start(game, item, self, angle)
+    if not x then
+        return 0
+    end
+    local id = items.spawn(game, item, x, y + #items.shape(item) / 2)
+    if id ~= 0 then
+        local b = world.body(id)
+        world.push_body(id, vx * b.mass, vy * b.mass)
+        if item.class == "potion" then
+            item.by = self -- who threw it: a creature it hits holds a grudge (design 0018, D9)
+        end
+    end
+    return id
+end
+
 -- How a piece lies (design 0055), flat, so it settles where it falls: a blade on a
 -- wooden grip, an axe's head on its haft, a folded coat or cloak; `i` and `m` are its
 -- material.
@@ -173,18 +247,6 @@ items.gear_shapes = {
     mail = { "mmm", "mmm" },
     cloak = { "mmmm", "mmmm" },
 }
-
--- Throws a piece of gear from the character `self` toward `angle`, as a scroll is thrown.
-function items.throw_gear(game, item, self, angle)
-    local me = world.character(self)
-    local dx, dy = math.cos(angle), math.min(math.sin(angle), 0.3)
-    local id = items.spawn(game, item, me.x + dx * 9, me.y + 2)
-    if id ~= 0 then
-        local b = world.body(id)
-        world.push_body(id, dx * 70 * b.mass, (dy - 0.3) * 70 * b.mass)
-    end
-    return id
-end
 
 -- One of `kinds`, by `r`: each as likely as the next, or, at `level`, weighted by its
 -- price to the power of a fifth of the level, so the costlier are likelier deeper

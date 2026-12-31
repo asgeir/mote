@@ -71,7 +71,6 @@ TEST_CASE("an adventurer sets out with a sword, and wears what they find in its 
                    "w.reach end)()")
           == "38, 12, 9");
     // Its swing is its own.
-    game.lua("game.pointer = nil");
     key(game, "F");
     game.run(12);
     CHECK(game.lua("game.swing.ticks, game.swing.reach") == "12, 9");

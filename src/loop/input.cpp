@@ -144,6 +144,8 @@ struct Input::Impl
     std::map<std::string, Held> held; ///< By action (D9).
     bool listening = false;
     std::optional<std::string> heard;
+    std::optional<Pointer> pointing; ///< As the loop last said (design 0058, D3).
+    std::optional<Pointer> pointer; ///< As the last take() found it.
 
     template <typename Self>
     static auto &find(Self &self, std::string_view name)
@@ -430,8 +432,19 @@ void Input::hold(std::string_view name, float value, int ticks)
     d->held[a.name] = Impl::Held{ .value = std::clamp(value, -1.0f, 1.0f), .ticks = ticks };
 }
 
+std::optional<Pointer> Input::pointer() const
+{
+    return d->pointer;
+}
+
+void Input::point(std::optional<Pointer> at)
+{
+    d->pointing = at;
+}
+
 void Input::take()
 {
+    d->pointer = d->pointing;
     for (Impl::Action &a : d->actions) {
         d->take(a);
     }

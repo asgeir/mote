@@ -149,12 +149,19 @@ public:
     }
 
     double number(const std::string &code) { return std::stod(m_simulation.lua(code)); }
+    /// As point(x, y), at Lua expressions.
+    void point(const std::string &x, const std::string &y)
+    {
+        point(static_cast<float>(number(x)), static_cast<float>(number(y)));
+    }
     std::string lua(const std::string &code) { return m_simulation.lua(code); }
     mote::Simulation &simulation() { return m_simulation; }
 
-    /// Moves the pointer to (x, y), in cells.
+    /// Moves the pointer to (x, y), in cells: the mouse over that cell, as the loop says each
+    /// frame, and a move there, so that it aims (design 0058, D3, D4). The next tick sees it.
     void point(float x, float y)
     {
+        m_simulation.input().point(mote::Pointer{ .x = x, .y = y });
         m_simulation.event(mote::Event{ .type = mote::Event::Type::mouse_move, .x = x, .y = y });
     }
 

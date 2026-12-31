@@ -165,9 +165,8 @@ TEST_CASE("a scroll of fire bolts blasts a hole where the bolt hits", "[roguelik
     Game game;
     game.run(10);
     // Down into the floor, ahead of the reader; the game's on_effect still runs.
-    game.lua("local me = world.character(game.player) "
-             "game.pointer = { x = me.x + 20, y = me.y + 30 } "
-             "local was = on_effect "
+    game.point("world.character(game.player).x + 20", "world.character(game.player).y + 30");
+    game.lua("local was = on_effect "
              "on_effect = function(e) if e.type == 'hit' then hit = e end was(e) end");
     give(game, 5, "scroll", "fire_bolt");
     key(game, "5");

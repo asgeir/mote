@@ -403,6 +403,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         });
         if (!open)
             break;
+        sdl_input.point(mapping); // the cell under the mouse (design 0058, D3)
 
         const std::uint64_t now = SDL_GetTicksNS();
         int ticks = 0;

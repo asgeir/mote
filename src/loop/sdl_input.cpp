@@ -1,5 +1,7 @@
 #include "loop/sdl_input.h"
 
+#include "loop/point_to_cell.h"
+
 #include <mote/input.h>
 
 #include <SDL3/SDL.h>
@@ -8,7 +10,9 @@
 #include <array>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace mote {
 
@@ -40,6 +44,9 @@ struct SdlInput::Impl
     Input &input;
     bool started = false;
     std::map<SDL_JoystickID, SDL_Gamepad *> pads;
+    // Where the mouse is in the window, in points, from its motion, over a panel or not:
+    // Sonde's moves come the same way. None once it has left the window.
+    std::optional<std::pair<float, float>> mouse;
 };
 
 SdlInput::SdlInput(Input &input, const std::filesystem::path &folder)
@@ -66,9 +73,25 @@ SdlInput::~SdlInput()
         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
 }
 
+void SdlInput::point(const PointToCell &mapping)
+{
+    if (!d->mouse) {
+        d->input.point(std::nullopt);
+        return;
+    }
+    Pointer at;
+    mapping.map(d->mouse->first, d->mouse->second, at.x, at.y);
+    d->input.point(at);
+}
+
 void SdlInput::handle(const SDL_Event &event, bool panel_has_keyboard, bool panel_has_mouse)
 {
     Input &input = d->input;
+    if (event.type == SDL_EVENT_MOUSE_MOTION) {
+        d->mouse = std::pair{ event.motion.x, event.motion.y };
+    } else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE) {
+        d->mouse.reset();
+    }
     switch (event.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:

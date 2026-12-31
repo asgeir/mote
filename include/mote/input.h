@@ -24,6 +24,13 @@ struct ActionDef
     float dead_zone = 0.2f;
 };
 
+/// A place in the world, in cells: where the mouse points (design 0058, D3).
+struct Pointer
+{
+    float x = 0;
+    float y = 0;
+};
+
 /// The actions, the bindings and the gamepads (design 0045, D2). The loop hands it each
 /// input as it comes; take() starts each tick. Everything runs on the loop's thread.
 class Input
@@ -63,6 +70,10 @@ public:
     /// The gamepads connected, by name (D6).
     std::vector<std::string> pads() const;
 
+    /// The cell under the mouse at the last take(), through that frame's camera, or
+    /// nullopt while the mouse isn't over the window (design 0058, D3).
+    std::optional<Pointer> pointer() const;
+
     // What the loop hands it, as it comes (D4).
     /// A key, by SDL's name ("Space", "A").
     void key(std::string_view name, bool down);
@@ -75,6 +86,9 @@ public:
     void pad_button(std::uint32_t id, std::string_view button, bool down);
     /// An axis by its name in a binding ("left_x"): a stick -1 to 1, a trigger 0 to 1.
     void pad_axis(std::uint32_t id, std::string_view axis, float value);
+    /// Where the mouse points now, in cells, or nullopt off the window: the loop says so
+    /// each frame, as the camera moves (design 0058, D3). The next take() keeps it.
+    void point(std::optional<Pointer> at);
 
     /// Holds an action at `value` (1 for a button) for the next `ticks` ticks, as a binding
     /// of its own: what Sonde's press and push do (D9). Throws for no such action.

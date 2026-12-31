@@ -27,18 +27,6 @@ function scrolls.spawn(lying, item, x, y)
     return id
 end
 
--- Throws a scroll from the character `self`, toward `angle`: light, it goes a short way.
-function scrolls.throw(lying, item, self, angle)
-    local me = world.character(self)
-    local dx, dy = math.cos(angle), math.min(math.sin(angle), 0.3)
-    local id = scrolls.spawn(lying, item, me.x + dx * 9, me.y + 4)
-    if id ~= 0 then
-        local b = world.body(id)
-        world.push_body(id, dx * 40 * b.mass, dy * 40 * b.mass)
-    end
-    return id
-end
-
 local read = {}
 
 -- Flames thrown out all round the reader (design 0040): effects/fire_burst.lua. They
@@ -51,12 +39,11 @@ end
 
 -- A bolt of fire toward `angle` (design 0040): effects/fire_bolt.lua.
 function read.fire_bolt(game, _, _, angle)
-    local me = world.character(game.player)
-    local dx, dy = math.cos(angle), math.sin(angle)
-    -- From the player's middle, where `angle` is aimed from, as a spell's bolt (design
-    -- 0057): from 6 cells higher it passed over what was low and near. The effect passes
-    -- through the player's own cells until it has left them.
-    world.play("fire_bolt", me.x + dx * 5, me.y + dy * 5, { angle = angle, by = game.player })
+    -- From the hand, as a spell's bolt (design 0058, D5).
+    local x, y = require("creatures").hand(game, game.player, angle)
+    if x then
+        world.play("fire_bolt", x, y, { angle = angle, by = game.player })
+    end
     return "A bolt of fire flies from your hands!"
 end
 

@@ -197,7 +197,8 @@ changelog and the design documents keep it.
   triggers, so the player can attack while getting away; the pointer read afresh each
   tick; every attack starting at the hand, toward the aim; an arrow of specks showing the
   aim, and a held throw showing its arc ([design
-  0058](design/0058-aiming-from-the-hands.md)). Accepted; to implement.
+  0058](design/0058-aiming-from-the-hands.md)). Done: "Implement design 0058: aiming
+  from the hands" (2026-12-31).
 
 ## Later
 

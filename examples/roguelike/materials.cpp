@@ -39,8 +39,8 @@ void add_brazier(mote::Materials &m)
             .probability = 0.3f });
 }
 
-/// Visual particles (design 0025, D10): dust in the light, drips from wet ceilings, and a
-/// broken bottle's glass. The floor script drips, and the potions' break throws shards.
+/// Visual particles (design 0025, D10): dust in the light, drips from wet ceilings, a
+/// broken bottle's glass, and the aim (design 0058). The floor script drips, and the potions' break throws shards.
 void add_particles(mote::Materials &m)
 {
     m.add_particle({ .name = "mote",
@@ -59,6 +59,16 @@ void add_particles(mote::Materials &m)
                      .drag = 0.01f,
                      .wind = 0.05f,
                      .touch = mote::Touch::vanish });
+    // The aim's arrow and a held throw's arc (design 0058, D7, D8): made again each tick,
+    // still, a little glow so that they are seen in the dark.
+    m.add_particle({ .name = "aim",
+                     .colours = { mote::rgb(214, 226, 240) },
+                     .life = 1,
+                     .gravity = 0,
+                     .drag = 0,
+                     .wind = 0,
+                     .touch = mote::Touch::vanish,
+                     .glow = { 0.10f, 0.11f, 0.13f } });
     m.add_particle({ .name = "shard",
                      .colours = { mote::rgb(176, 214, 226), mote::rgb(196, 228, 236),
                                   mote::rgb(160, 200, 214) },

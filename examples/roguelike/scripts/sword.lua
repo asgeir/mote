@@ -41,8 +41,9 @@ function sword.update(swing, self)
     local quarter = math.pi / 2
     local a = swing.angle - quarter / 2 + quarter * swing.tick / (ticks - 1)
     local dx, dy = math.cos(a), math.sin(a)
+    -- At its reach from the torso's middle, a cell above the capsule's (design 0058, D5).
     local x = math.floor(me.x + dx * reach + 0.5)
-    local y = math.floor(me.y + dy * reach + 0.5)
+    local y = math.floor(me.y - 1 + dy * reach + 0.5)
     swing.tick = swing.tick + 1
     swing.x, swing.y = x, y
 

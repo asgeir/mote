@@ -7,6 +7,21 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike aims from the hands ([design
+  0058](docs/design/0058-aiming-from-the-hands.md)). The mouse aims, or on a gamepad the
+  right stick while the left stick walks, so the player can strike one way while getting
+  away the other; without either, the player aims the way they face. The left mouse
+  button swings and the right casts; F, C and Q still work. On a gamepad, the right
+  trigger swings, the left casts, the right shoulder throws, the left shoulder jumps, and
+  the d-pad's left and right choose the pack's slot. A swing cuts at its reach from the
+  torso's middle, and spells, the scroll of fire bolts and every throw start at the
+  hand, 7 cells along the aim or before a wall; a throw starts clear of the thrower, and
+  goes the way it is aimed. A small arrow at the hand shows the aim. Q held shows the
+  chosen item's arc, to where it would land; let go, it throws.
+- `input.pointer()`, the cell under the mouse through this tick's camera, or nil off the
+  window; `world.gravity()`, in cells a second each second; and `world.state_at(x, y)`,
+  whether the material there is solid, powder, liquid or gas (design 0058).
+
 - The roguelike's magic ([design 0057](docs/design/0057-magic.md)). Every adventurer
   carries a tome of five pages, outside the pack, and sets out with a bolt of fire on its
   first page. C casts the open page toward the pointer and X turns to the next written

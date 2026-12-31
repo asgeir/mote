@@ -25,18 +25,6 @@ function amulet.spawn(lying, item, x, y)
     return id
 end
 
--- Throws it from the character `self`, toward `angle`: small and heavy, it goes a short way.
-function amulet.throw(lying, item, self, angle)
-    local me = world.character(self)
-    local dx, dy = math.cos(angle), math.min(math.sin(angle), 0.3)
-    local id = amulet.spawn(lying, item, me.x + dx * 9, me.y + 4)
-    if id ~= 0 then
-        local b = world.body(id)
-        world.push_body(id, dx * 30 * b.mass, dy * 30 * b.mass)
-    end
-    return id
-end
-
 -- Whether the pack holds it.
 function amulet.carried(pack)
     for slot = 1, 9 do

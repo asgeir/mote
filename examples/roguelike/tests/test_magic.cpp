@@ -92,7 +92,7 @@ TEST_CASE("C casts the open page toward the pointer, and X turns to the next wri
 {
     Game game;
     clear_room(game);
-    game.lua("game.pointer = { x = 400, y = 246 }");
+    game.point("400", "246");
     key(game, "C");
     CHECK(game.number("game.mana") < 100 - 31 + 1);
     CHECK(game.lua("next(keep.casts) ~= nil") == "true");
@@ -137,8 +137,8 @@ TEST_CASE("a spell's bolt hurts the creature it hits, by its element, and the cr
     game.lua("game.creatures[" + rat + "].health = 100 game.creatures[" + rat
              + "].state = 'awake'");
     game.run(5);
-    game.lua("local r = world.character(" + rat
-             + ") game.pointer = { x = r.x, y = r.y } game.mana = 100");
+    game.lua("local r = world.character(" + rat + ") game.mana = 100");
+    game.point("world.character(" + rat + ").x", "world.character(" + rat + ").y");
     key(game, "C");
     bool hit = false;
     for (int i = 0; i < 40 && !hit; ++i) {
@@ -164,9 +164,8 @@ TEST_CASE("a scroll of fire bolts' bolt starts where a spell's does, and hits a 
     game.lua("game.creatures[" + rat + "].health = 100 game.creatures[" + rat
              + "].state = 'awake'");
     game.run(5);
-    game.lua("local r = world.character(" + rat
-             + ") game.pointer = { x = r.x, y = r.y } "
-               "game.pack[5] = { class = 'scroll', kind = 'fire_bolt' } game.chosen = 5");
+    game.point("world.character(" + rat + ").x", "world.character(" + rat + ").y");
+    game.lua("game.pack[5] = { class = 'scroll', kind = 'fire_bolt' } game.chosen = 5");
     key(game, "E");
     bool hit = false;
     for (int i = 0; i < 40 && !hit; ++i) {
@@ -182,7 +181,7 @@ TEST_CASE("a burst of light lights the dark around the caster, and harms nothing
     Game game;
     clear_room(game);
     const std::string id = game.lua(
-            "local m = require('magic') local mana, id = m.cast(m.spell('burst', 'light'), "
+            "local m = require('magic') local mana, id = m.cast(game, m.spell('burst', 'light'), "
             "game.player, 0, 100, {}) return id");
     REQUIRE(id != "nil");
     game.run(2);
