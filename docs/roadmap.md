@@ -166,7 +166,8 @@ changelog and the design documents keep it.
   with an index of plain data. So is its second, the world map and travel ([design
   0049](design/0049-the-world-map-and-travel.md)), and its third, settlements and their
   goals on the world's clock ([design 0050](design/0050-settlements.md)). Next is its
-  fourth step, the world's history and what a dead adventurer leaves behind.
+  fourth step, the world's history and what a dead adventurer leaves behind, in [design
+  0051](design/0051-history-and-the-dead.md), accepted.
 
 ## Later
 
