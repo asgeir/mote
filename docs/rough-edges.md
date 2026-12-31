@@ -12,16 +12,35 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-31: Sonde: an install without `sonde run` doesn't say so.** Looking for a
-  way to step and watch a value in one call (design 0059, D3), Sonde's guide and its
-  skill's `references/repro-scripts.md` describe `sonde run SCRIPT`, and `sonde types`
-  declares the script's arguments "in `sonde run SCRIPT ARG...`". But `sonde run` on the
-  installed Sonde 1.31.0 answers only "sonde: no command 'run' (see sonde --help)", and
-  the help lists `record` and `types` under repro scripts, without `run`. The source
-  (`tools/cli/commands.cpp`) adds the command only `#ifdef SONDE_SCRIPTING`, set by the
-  build option `SONDE_BUILD_SCRIPTING`, so this install was built without it. A fix in
-  Sonde: in a build without scripting, `sonde run` says that it was built without
-  `SONDE_BUILD_SCRIPTING`, and `sonde types` and the skill don't offer it.
+- **2026-12-31: Sonde: "show me" and `sonde record` can't record an application that
+  draws its own window.** The maintainer has found `app_handover {"to": "show"}` useful:
+  the user shows the bug, and the agent gets the steps as a repro script to run while it
+  fixes it. In Mote it can't work. The recorder (`src/gui/recorder.cpp`) sees input
+  through a Qt application event filter, on Qt windows, and the hand-over panel
+  (`src/gui/handover.cpp`) is a Qt window; both are in Sonde's Gui library. Mote's
+  window is SDL's, a `Sonde::Surface`, whose input Sonde only ever sends, never sees.
+  A fix in Sonde: let a surface report the input its user gave, as the
+  `Sonde::InputEvent`s it already takes, for the recorder; and let an application that
+  draws its own hand-over panel learn of a hand-over and hand control back, through the
+  port.
+
+- **2026-12-31: Sonde: a script gets `object_invoke`'s result only as text.** Trying
+  design 0059's step-and-watch script with `sonde run`, each `object_invoke` returned
+  `{"images":[],"text":"Invoked step -> 238"}` and `{"images":[],"text":"Invoked run ->
+  \"38.0 332.9\""}`: the method's value is only inside the text, so a script parses
+  "Invoked NAME -> " off it, and a string comes back quoted. A fix in Sonde: give
+  `object_invoke` structured content with the method's value, as other tools have.
+- **2026-12-31: Sonde: a build without `sonde run` doesn't say so.** Looking for a way
+  to step and watch a value in one call (design 0059, D3), `sonde run` answered only
+  "sonde: no command 'run' (see sonde --help)", and the help listed `record` and `types`
+  under repro scripts, without `run`; yet `sonde types` declares the script's arguments
+  "in `sonde run SCRIPT ARG...`", and the skill's `references/repro-scripts.md`
+  describes it. The command is added only `#ifdef SONDE_SCRIPTING`
+  (`tools/cli/commands.cpp`), from the build option `SONDE_BUILD_SCRIPTING`, and this
+  install had been built with `-DSONDE_BUILD_SCRIPTING=OFF` (by the agent that installed
+  it, to skip fetching QuickJS). Built again from the v1.31.0 tag with it on, `sonde run`
+  is there. A fix in Sonde: in a build without scripting, `sonde run` says that it was
+  built without `SONDE_BUILD_SCRIPTING`, and `sonde types` doesn't offer it.
 - **2026-12-31: Sonde: a screenshot is always of the whole surface.** Checking design
   0058's aim arrow, a few cells beside the player in a 1280 × 768 window, each screenshot
   was cropped and enlarged by hand with `sips` (four times) to see it. `window_screenshot`
