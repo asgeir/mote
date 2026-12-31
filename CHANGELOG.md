@@ -738,6 +738,10 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- The roguelike's scroll of fire bolts starts its bolt at the player's middle, where it
+  is aimed from, as a spell's does ([design 0057](docs/design/0057-magic.md)). It started
+  6 cells higher, and passed over a rat on the floor ahead that it was aimed at.
+
 - The roguelike's goblin chief and its goblins were placed to either side of the amulet,
   so an amulet by the world's edge had its chief in the wall there and a goblin beyond
   the edge; made in rock, they sank through it, and what the chief carried was dropped

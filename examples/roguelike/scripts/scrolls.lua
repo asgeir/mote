@@ -53,7 +53,10 @@ end
 function read.fire_bolt(game, _, _, angle)
     local me = world.character(game.player)
     local dx, dy = math.cos(angle), math.sin(angle)
-    world.play("fire_bolt", me.x + dx * 5, me.y - 6 + dy * 5, { angle = angle, by = game.player })
+    -- From the player's middle, where `angle` is aimed from, as a spell's bolt (design
+    -- 0057): from 6 cells higher it passed over what was low and near. The effect passes
+    -- through the player's own cells until it has left them.
+    world.play("fire_bolt", me.x + dx * 5, me.y + dy * 5, { angle = angle, by = game.player })
     return "A bolt of fire flies from your hands!"
 end
 

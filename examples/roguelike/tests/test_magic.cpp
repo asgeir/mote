@@ -153,6 +153,29 @@ TEST_CASE("a spell's bolt hurts the creature it hits, by its element, and the cr
           == "true");
 }
 
+TEST_CASE("a scroll of fire bolts' bolt starts where a spell's does, and hits a rat on the floor "
+          "ahead",
+          "[roguelike][magic]")
+{
+    Game game;
+    clear_room(game);
+    const std::string rat = game.lua("require('monsters').spawn(game, 'rat', 360, 260)");
+    REQUIRE(rat != "nil");
+    game.lua("game.creatures[" + rat + "].health = 100 game.creatures[" + rat
+             + "].state = 'awake'");
+    game.run(5);
+    game.lua("local r = world.character(" + rat
+             + ") game.pointer = { x = r.x, y = r.y } "
+               "game.pack[5] = { class = 'scroll', kind = 'fire_bolt' } game.chosen = 5");
+    key(game, "E");
+    bool hit = false;
+    for (int i = 0; i < 40 && !hit; ++i) {
+        game.run(1);
+        hit = game.number("game.creatures[" + rat + "].health") < 100;
+    }
+    CHECK(hit);
+}
+
 TEST_CASE("a burst of light lights the dark around the caster, and harms nothing",
           "[roguelike][magic]")
 {
