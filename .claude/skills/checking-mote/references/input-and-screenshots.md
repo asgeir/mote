@@ -1,0 +1,72 @@
+<!-- Written by tools/skill_references.py from docs/guide/developing.md: edit that, then run it. -->
+
+# The pointer, keys and screenshots
+
+Read this for clicking, dragging and pressing keys on the surfaces, and the screenshots of the window, the world and the renderer's passes. Sections of docs/guide/developing.md.
+
+## The pointer and keys
+
+Input, as a mouse and keyboard give it ([design 0007](../../../../docs/design/0007-input-from-sonde.md)).
+Sonde's input tools aim at one of two surfaces: `world`, whose x and y are cells, and
+`window`, in points, for the panels. The events go through SDL's queue, so the game,
+the scripts and the panels take them as real input:
+
+```bash
+sonde call input_click '{"window":"world","x":500,"y":200}'
+sonde call input_drag '{"window":"world","x":520,"y":250,"toX":600,"toY":250,"steps":20}'
+sonde call input_keys '{"window":"world","keys":"F5"}'
+sonde call input_keys '{"window":"world","keys":"R","frames":60}'
+sonde call input_click '{"window":"window","x":80,"y":227}'
+```
+
+```text
+Clicked at (500, 200) in surface 'world': 3 events over 3 pumps of its thread. The application took each. Sonde can't see where in the application an event went: check its effect in the surface's port objects.
+```
+
+The first paints the brush's sand at cell (500, 200), the second a line of it, the third
+reloads the scripts, and the fourth holds R for 60 frames, which rains sand from the
+sandbox's script. The last clicks the engine panel's "Reload scripts" button. A click's
+press and release come a frame apart; `frames` holds a key or button longer. Text input
+isn't taken. Check what an input did through the objects: `lua`'s `reloads`, or
+`world.count` through `lua.run`.
+
+## Screenshots, the camera and the look
+
+Screenshots ([design 0019](../../../../docs/design/0019-the-gpu-renderer-and-the-camera.md)):
+`window_screenshot` takes `window` as shown, panels and all; `world` as the whole world
+at a pixel a cell, whatever the camera shows, and all of it, seen or not;
+`render.cells`, the renderer's image of the cells in view, as the player knows them;
+and `render.light`, its light there ([design
+0020](../../../../docs/design/0020-light-sight-and-memory.md)), black where nothing is seen; and
+`render.relief`, how the materials' relief shades that light, grey, mid-grey where flat
+([design 0023](../../../../docs/design/0023-how-materials-look.md)); and `render.wind`, the wind there,
+its direction as the hue and its speed as the brightness, full at 10 cells a second
+([design 0025](../../../../docs/design/0025-visual-particles-and-wind.md)); and, at the window's
+resolution, `render.scene`, the picture before its last pass, untoned and clipped at
+1, and `render.glow`, the glow added to it, at half the resolution ([design
+0026](../../../../docs/design/0026-post-processing.md)); and `render.flames`, the flames' image as the
+renderer keeps it, at a pixel a cell, clipped at 1 ([design
+0027](../../../../docs/design/0027-fire-that-holds-together.md)); and `render.medium`, what covers each
+cell, its colour lit and times its covering, at a pixel a cell ([design
+0031](../../../../docs/design/0031-liquids-and-gases-drawn-as-a-medium.md)); and `render.cloud`, the
+clouds as blurred, the gases' colours lit and times their coverings, at a pixel a cell
+([design 0036](../../../../docs/design/0036-gases-drawn-as-clouds.md)). Sonde saves each in
+`.sonde/state/<app>/images/`. The `camera` object shows the view and moves it, and
+`renderer` names the GPU backend (`metal` on macOS, `vulkan` on Linux), how many levels
+the glow has and the first that adds at this zoom, and the camera's look, whose fields
+`object_set` changes at once: `exposure`, `glow`, `saturation`, `contrast`, `tint_r`,
+`vignette_strength`, `memory_dim` and the others.
+`light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows
+a whole dark floor, for a screenshot, and its `wall_clarity` and `outside` can be set,
+to compare how sight looks ([design
+0021](../../../../docs/design/0021-firelight-and-the-edges-of-sight.md)). A method's arguments can be
+given by name, as `object_inspect` lists them:
+
+```bash
+sonde --app roguelike call window_screenshot '{"window":"window"}'
+sonde --app roguelike call object_invoke '{"object":"camera","method":"pan","args":{"x":300,"y":300,"seconds":0.5}}'
+sonde --app roguelike call object_invoke '{"object":"camera","method":"shake","args":[0.5]}'
+sonde --app roguelike call object_inspect '{"object":"renderer"}'
+sonde --app roguelike call window_screenshot '{"window":"render.light"}'
+sonde --app roguelike call object_invoke '{"object":"sight","method":"reveal","args":[]}'
+```

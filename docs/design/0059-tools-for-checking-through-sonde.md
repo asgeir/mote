@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0059: tools for checking through Sonde" (2026-12-31) |
 | **Updates** | [0007](0007-input-from-sonde.md) (the surfaces gain places) |
 | **Related** | [0056](0056-bodies-made-inside-terrain.md) (where a body fits), [0019](0019-the-gpu-renderer-and-the-camera.md) (the surfaces through the camera), [0058](0058-aiming-from-the-hands.md) (where these probes were written) |
 
@@ -256,6 +257,49 @@ and its install steps say Sonde needs `sonde run`; `scripting.md` gains
 - Screenshots of a part of a surface, or around a place, are Sonde's to add
   (`window_screenshot` takes only `window` and `maxSize`). With D6's places, a
   screenshot around `camera` would need no more from Mote. In the rough edges.
+
+## Implementation notes
+
+In "Implement design 0059: tools for checking through Sonde" (2026-12-31), after design 0060 made the `dev`
+build give `sonde run`:
+
+- **A character's pogo is let go, not its mover.** The Design says the mover joint is
+  set to the new place, so it doesn't pull the character back. The mover drives a
+  velocity, not a place, so it needs nothing. The pogo joint does hold a place: the
+  ground under the character, until the next tick casts afresh. `move` destroys it and
+  clears `on_ground`, as a jump does. A test moves a walking player into the air, 120
+  cells on, and it falls and stands there.
+- **What a moved body displaces stays at its new place.** The lift keeps the cells a
+  body left, for the next stamp to put what it displaces into. After a move those are
+  far away, so `move` clears them, as for a body just made.
+- **`CharacterState` gains its capsule's box,** `left`, `top`, `width` and `height`: the
+  places need it, and the state gave only the centre. Not in the Design; a small
+  addition to the C++ API. The Lua table doesn't show it.
+- **A place is cut to the view,** so that `"object"` aims at the part on screen; a
+  character wholly out of view isn't listed.
+- **`watch.js` reads the text.** The Design's sketch read `tick.result`, which doesn't
+  exist: a script gets `object_invoke`'s result only as text, `Invoked step -> 1109`
+  (in the rough edges). The script reads the value after the arrow. It also takes an
+  expression without `return`, and checks its arguments.
+- **The check is a step of `checks.toml`, named `skill`,** run by `python3
+  tools/check.py run skill` and at each commit and push, not a built-in of `check.py`. It
+  also checks that the skill names each of the guide's reference files, and each
+  surface, besides each object. Its first run caught a gap: the skill named `lua.run`
+  but not the object `lua`.
+- **The guide's Sonde part has headings now.** It was one section, "Build and test",
+  with each subject a run-in paragraph, so a script had nothing to copy by. It has
+  "Driving it through Sonde", with a heading for each subject, and a new section,
+  "Tools for checking", with output from a run. Its count of the objects was out of
+  date: nine, leaving out `sound`, `input` and `saves`.
+- **Checked through Sonde** in the roguelike, after `quick_start()`, the player body 65:
+  - `window_list` listed `character 65` and `camera` on both surfaces.
+  - `input_move` with `"object": "camera"` put the pointer at cell (38.5, 333.8), the
+    middle of the player's box, as `input.pointer()` read it.
+  - `world_debug.move_body` to (90, 300) answered true. The player was there, stopped,
+    with the same id. After 90 ticks they stood on the ground below, and a screenshot of
+    `window` showed them lit there, with the camera following.
+  - `watch.js 60 15` printed the fall: 303.1, 312.4, then 319.4 twice. With EVERY 0 it
+    stopped with its usage, exit 1.
 
 ## References
 

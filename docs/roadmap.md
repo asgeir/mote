@@ -202,7 +202,8 @@ changelog and the design documents keep it.
 - Tools for checking through Sonde: a skill that says which of Mote's Sonde objects and
   methods gives what, kept true by a check; a Sonde script that steps and watches a
   value; `world.move_body`; the characters in view as places for Sonde's tools ([design
-  0059](design/0059-tools-for-checking-through-sonde.md)). Accepted; to implement.
+  0059](design/0059-tools-for-checking-through-sonde.md)). Done: "Implement design 0059:
+  tools for checking through Sonde" (2026-12-31).
 - Getting Sonde: the `dev` build fetches Sonde's pinned release by its archive and
   SHA-256 and builds what Mote uses, `sonde run` included; mise puts `build/dev` on
   `PATH` ([design 0060](design/0060-getting-sonde.md)). Done: "Implement design 0060:

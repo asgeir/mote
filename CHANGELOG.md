@@ -7,6 +7,24 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Tools for checking through Sonde ([design
+  0059](docs/design/0059-tools-for-checking-through-sonde.md)):
+  - `world.move_body(id, x, y)` in Lua and `World::move_body` in C++, and
+    `world_debug.move_body` from Sonde, move a body or a character at once: its centre of
+    mass to (x, y), or the nearest place within 32 cells where it fits, up first. It
+    arrives stopped, keeping its angle and its id, so a character's sight and camera
+    still follow it. False if the body is gone or nothing near fits.
+  - The characters in the camera's view are places on Sonde's `window` and `world`
+    surfaces, named `character <id>`, and the one the camera follows also `camera`:
+    `window_list` lists them, and `input_move {"object": "camera"}` points at the player.
+    `CharacterState` gains `left`, `top`, `width` and `height`, its capsule's box.
+  - `tools/sonde/watch.js`, run by `sonde run`, steps the world and prints a Lua value
+    every few ticks.
+  - A skill for agents, `.claude/skills/checking-mote/`, says which object, surface,
+    method or script gives what. Its references are sections of `developing.md`,
+    written by `tools/skill_references.py`; the check step `skill` fails when they differ
+    from the guide, or when the skill leaves out an object or surface Mote shows to
+    Sonde. The guide's Sonde part has headings now, so a script can copy its sections.
 - The roguelike aims from the hands ([design
   0058](docs/design/0058-aiming-from-the-hands.md)). The mouse aims, or on a gamepad the
   right stick while the left stick walks, so the player can strike one way while getting

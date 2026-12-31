@@ -439,6 +439,65 @@ TEST_CASE("the world's edges hold bodies in", "[bodies]")
     CHECK(world.body_count() == 1);
 }
 
+TEST_CASE("a body moved is at once where it was asked to be, stopped, with its cells", "[bodies]")
+{
+    World world = world_with_floor(200);
+    const BodyId box = world.spawn_box(40, 100, 16, 16, id("wood"));
+    run(world, 20); // falling
+    auto before = world.body(box);
+    REQUIRE(before);
+    REQUIRE(before->vy > 10);
+
+    // Its centre of mass to (150, 120), as body() gives it (design 0059, D4).
+    REQUIRE(world.move_body(box, 150.0f, 120.0f));
+    const auto after = world.body(box);
+    REQUIRE(after);
+    CHECK(std::fabs(after->x - 150.0f) < 0.01f);
+    CHECK(std::fabs(after->y - 120.0f) < 0.01f);
+    CHECK(after->angle == before->angle);
+    // Stopped, and awake (D5).
+    CHECK(after->vx == 0);
+    CHECK(after->vy == 0);
+    CHECK(after->spin == 0);
+    CHECK(after->awake);
+    // Its cells went with it, none left behind, none lost.
+    CHECK(world.body_at(150, 120) == box);
+    CHECK(world.material_at(static_cast<int>(before->x), static_cast<int>(before->y)) == 0);
+    CHECK(world.count(id("wood")) == 256);
+    // It falls from there.
+    run(world, 120);
+    const auto landed = world.body(box);
+    REQUIRE(landed);
+    CHECK(std::fabs(landed->x - 150.0f) < 0.5f);
+    CHECK(std::fabs(landed->y - 192.0f) < 0.2f);
+}
+
+TEST_CASE("a body moved into terrain goes where it fits, or stays", "[bodies]")
+{
+    World world = world_with_floor(200);
+    const BodyId box = world.spawn_box(40, 100, 16, 16, id("wood"));
+    // Half in the floor: up onto it, as a body made there would be (design 0056).
+    REQUIRE(world.move_body(box, 100.0f, 200.0f));
+    auto state = world.body(box);
+    REQUIRE(state);
+    CHECK(std::fabs(state->x - 100.0f) < 0.01f);
+    CHECK(std::fabs(state->y - 192.0f) < 0.01f); // its bottom row at 199
+    CHECK(world.count(id("wood")) == 256);
+
+    // Deep in the stone, more than 32 cells from room: it stays where it was.
+    CHECK_FALSE(world.move_body(box, 100.0f, 248.0f));
+    state = world.body(box);
+    REQUIRE(state);
+    CHECK(std::fabs(state->y - 192.0f) < 0.01f);
+    CHECK(world.body_at(100, 192) == box);
+    CHECK(world.count(id("wood")) == 256);
+
+    // Gone, or asked for nowhere.
+    CHECK_THROWS_AS(world.move_body(box, std::nanf(""), 0.0f), std::invalid_argument);
+    REQUIRE(world.remove_body(box));
+    CHECK_FALSE(world.move_body(box, 100.0f, 100.0f));
+}
+
 TEST_CASE("a body made in terrain is made at the nearest place where it fits, up first", "[bodies]")
 {
     // A body's centre comes back from Box2D a rounding step from where it was made (design

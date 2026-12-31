@@ -98,6 +98,12 @@ struct CharacterState
     bool on_ground = false; ///< It stands on ground it can walk on.
     bool rising = false; ///< It levitates, steered to rise (design 0053).
     float submerged = 0; ///< The fraction of its cells beside liquid.
+    /// Its capsule's box, legs included: its top left corner, in cells, and its
+    /// CharacterDef's width and height. Without its figure (design 0059, D6).
+    float left = 0;
+    float top = 0;
+    int width = 0;
+    int height = 0;
     /// The cells beside its cells at its last stamp (design 0009, D2), counted by
     /// material, in the order of their ids; air and its own cells left out.
     std::vector<std::pair<MaterialId, std::uint32_t>> touching;
@@ -530,6 +536,13 @@ public:
     /// An impulse at the body's centre of mass, in density × cells × cells a second (a
     /// cell of water weighs 1). False if the body is gone.
     bool push_body(BodyId id, float ix, float iy);
+    /// Moves the body, at once, so that its centre of mass, where body() says it is, is at
+    /// (x, y), keeping its angle, its id and, for a character, what follows it. It goes
+    /// where it fits, as a body made there would: the nearest place within 32 cells where
+    /// none of its cells is on solid or powder terrain or outside the world, up first. It
+    /// arrives stopped, and awake (design 0059, D4 and D5). False if the body is gone or
+    /// nothing near fits, and then it stays where it was.
+    bool move_body(BodyId id, float x, float y);
     /// Each body, in an order that depends only on the world.
     void for_each_body(const std::function<void(BodyId, const BodyState &)> &f) const;
     std::size_t body_count() const noexcept;

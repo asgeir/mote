@@ -1300,6 +1300,73 @@ BodyId World::Impl::spawn(int x, int y, int piece_width, int piece_height,
     return result;
 }
 
+/// Moves a body's centre of mass to (x, y) where it fits (design 0059, D4), stopped
+/// (D5). False, and left where it was, if nothing near fits.
+bool World::Impl::move(std::uint32_t slot, float x, float y)
+{
+    Body &body = bodies[slot];
+    const b2WorldTransform from = b2Body_GetTransform(body.b2);
+    const b2Vec2 centre = b2Body_GetWorldCenter(body.b2);
+    b2WorldTransform to = from;
+    to.p.x += x - centre.x;
+    to.p.y += y - centre.y;
+    // The world cells it would cover there, mapped back into its grid as stamp() does.
+    const auto w = static_cast<float>(body.width);
+    const auto h = static_cast<float>(body.height);
+    b2AABB box{ vec(1e30f, 1e30f), vec(-1e30f, -1e30f) };
+    for (const b2Vec2 corner : { vec(0, 0), vec(w, 0), vec(0, h), vec(w, h) }) {
+        const b2Vec2 p = b2TransformPoint(to, corner);
+        box.lowerBound = b2Min(box.lowerBound, p);
+        box.upperBound = b2Max(box.upperBound, p);
+    }
+    const int x0 = static_cast<int>(std::floor(box.lowerBound.x));
+    const int y0 = static_cast<int>(std::floor(box.lowerBound.y));
+    const int columns = static_cast<int>(std::ceil(box.upperBound.x)) - x0 + 1;
+    const int rows = static_cast<int>(std::ceil(box.upperBound.y)) - y0 + 1;
+    std::vector<std::uint8_t> occupied(static_cast<std::size_t>(columns)
+                                       * static_cast<std::size_t>(rows));
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < columns; ++c) {
+            const b2Vec2 l = b2InvTransformPoint(
+                    to, vec(static_cast<float>(x0 + c) + 0.5f, static_cast<float>(y0 + r) + 0.5f));
+            const int i = static_cast<int>(std::floor(l.x));
+            const int j = static_cast<int>(std::floor(l.y));
+            if (i < 0 || j < 0 || i >= body.width || j >= body.height)
+                continue;
+            if (body.cells[static_cast<std::size_t>(j * body.width + i)].material != 0)
+                occupied[static_cast<std::size_t>(r * columns + c)] = 1;
+        }
+    }
+    // Where it fits, as a body made there would (design 0056).
+    const auto offset = clear_of_terrain(occupied, columns, x0, y0);
+    if (!offset)
+        return false;
+    lift(slot, true);
+    // What it displaces at its new place stays there, not where it was.
+    body.was.clear();
+    b2Body_SetTransform(body.b2,
+                        { to.p.x + static_cast<float>(offset->first),
+                          to.p.y + static_cast<float>(offset->second) },
+                        to.q);
+    b2Body_SetLinearVelocity(body.b2, vec(0, 0));
+    b2Body_SetAngularVelocity(body.b2, 0);
+    b2Body_SetAwake(body.b2, true);
+    if (detail::Character *c = body.character.get()) {
+        // Its pogo held it to the ground it left; the next tick casts afresh.
+        if (B2_IS_NON_NULL(c->pogo) && b2Joint_IsValid(c->pogo))
+            b2DestroyJoint(c->pogo);
+        c->pogo = b2_nullJointId;
+        c->pogo_impulse = 0;
+        c->pogo_velocity = 0;
+        c->on_ground = false;
+        c->walkable = false;
+        c->jumping = false;
+        c->last_x = b2Body_GetWorldCenter(body.b2).x;
+    }
+    stamp(slot);
+    return true;
+}
+
 // ---- The public API ----
 
 BodyId World::spawn_body(int x, int y, int width, int height, std::span<const MaterialId> cells)
@@ -1427,6 +1494,16 @@ bool World::push_body(BodyId id, float ix, float iy)
         return false;
     b2Body_ApplyLinearImpulseToCenter(d->bodies[it->second].b2, vec(ix, iy), true);
     return true;
+}
+
+bool World::move_body(BodyId id, float x, float y)
+{
+    if (!std::isfinite(x) || !std::isfinite(y))
+        throw std::invalid_argument("mote::World: a body's place must be a number");
+    const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
+    if (it == d->slot_of_id.end())
+        return false;
+    return d->move(it->second, x, y);
 }
 
 bool World::watch_hits(BodyId id, float speed)

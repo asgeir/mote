@@ -490,6 +490,12 @@ CharacterState state_of(const Body &body)
     state.on_ground = body.character->on_ground && body.character->walkable;
     state.rising = body.character->rising;
     state.submerged = body.submerged;
+    // A character doesn't turn: its grid's corner is where Box2D puts its origin.
+    const b2WorldTransform where = b2Body_GetTransform(body.b2);
+    state.left = static_cast<float>(where.p.x) + static_cast<float>(body.character->offset_x);
+    state.top = static_cast<float>(where.p.y) + static_cast<float>(body.character->offset_y);
+    state.width = body.character->def.width;
+    state.height = body.character->def.height;
     state.touching = body.character->touching;
     state.facing = body.character->facing;
     if (body.character->animated)

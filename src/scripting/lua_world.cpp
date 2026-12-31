@@ -460,6 +460,12 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
                        const auto iy = static_cast<float>(a.number(2, "iy", 1e9));
                        return w->push_body(id, ix, iy);
                    }));
+    t.set_function("move_body", bound("world.move_body", 3, [w](A a, S) {
+                       const BodyId id = a.body(0, "id");
+                       const auto x = static_cast<float>(a.number(1, "x", 1e9));
+                       const auto y = static_cast<float>(a.number(2, "y", 1e9));
+                       return w->move_body(id, x, y);
+                   }));
 
     bind_characters(t, w);
     bind_tools(t, w);

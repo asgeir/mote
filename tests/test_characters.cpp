@@ -105,6 +105,36 @@ TEST_CASE("a character made in the floor is made standing on it", "[characters]"
     CHECK(std::abs(feet(world, 100) - floor_y) <= 1);
 }
 
+TEST_CASE("a character moved keeps its id, and stands where it was moved to", "[characters]")
+{
+    World world = world_with_floor();
+    const BodyId p = world.spawn_character(60, floor_y, player());
+    REQUIRE(p != BodyId::none);
+    run(world, 60);
+    REQUIRE(state(world, p).on_ground);
+    world.steer(p, 1.0f, false);
+    run(world, 10); // walking right
+
+    // Above the floor further on, by its centre (design 0059, D4): it arrives stopped (D5).
+    REQUIRE(world.move_body(p, 180.0f, 150.0f));
+    CharacterState s = state(world, p);
+    CHECK(std::fabs(s.x - 180.0f) < 0.01f);
+    CHECK(std::fabs(s.y - 150.0f) < 0.01f);
+    CHECK(s.vx == 0);
+    CHECK(s.vy == 0);
+    CHECK_FALSE(s.on_ground);
+
+    // It falls, and stands there: its pogo let go of the floor it left.
+    world.steer(p, 0.0f, false);
+    run(world, 120);
+    s = state(world, p);
+    CHECK(s.on_ground);
+    CHECK(std::fabs(s.x - 180.0f) < 1);
+    CHECK(std::abs(feet(world, 180) - floor_y) <= 1);
+    CHECK(feet(world, 60) == -1);
+    CHECK(world.body_count() == 1);
+}
+
 TEST_CASE("a character walks where it is steered", "[characters]")
 {
     World world = world_with_floor();

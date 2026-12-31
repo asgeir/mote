@@ -101,15 +101,6 @@ the entry links to it.
   fire (design 0021, D2), can't touch the camera's view or the eye's field of view,
   with the memory of what is out of view kept as it is now.
 
-- **2026-12-31: There is no way to move a character to a place.** Checking design 0051
-  through Sonde, bringing an adventurer from the guild hall to the road out took
-  `object_invoke input push {action:"walk",value:-1,ticks:500}` and 500 ticks stepped;
-  the tests, in `test_settlements.cpp` and `test_history.cpp`, instead remove the
-  player's body and spawn another with `world.spawn_character`, which loses its
-  animation's state, and must repeat the player's definition. A fix:
-  `world.move_character(id, x, y)`, as `world.move_trigger` moves a trigger, putting
-  the capsule there from the next tick with its velocity zeroed.
-
 - **2026-12-30: Sonde: the guide's SDL gamepad example loses presses while the window
   is in the background.** Taking Sonde 1.31.0's `input_gamepad` into Mote, as
   `docs/guide/without-qt.md` shows, with a virtual joystick of SDL's own: `input_gamepad
@@ -201,6 +192,8 @@ the entry links to it.
   `sight:viewpoint{x=300, y=345, radius=80}`. A fix: make the `sight` object's
   `following` writable, as `sight.follow` is, and bind a `world.move_body(id, x, y)`
   for tests and debugging; the second changes the Lua API, so it needs a design.
+  `world.move_body` came with design 0059, in "Implement design 0059: tools for checking through Sonde" (2026-12-31); the
+  `sight` object's `following` still can't be set.
 - **2026-12-28: Neither Lua nor Sonde can list the specks, only count them.** Checking
   design 0027's sparks, whether they start with the flame's speed and whether they gather
   under the roguelike's lintel, `world.specks()` in Lua failed: `World::specks()` is in
@@ -264,6 +257,17 @@ the entry links to it.
   ticks, for input-driven changes.
 
 ## Fixed
+
+- **2026-12-31: There is no way to move a character to a place.** Checking design 0051
+  through Sonde, bringing an adventurer from the guild hall to the road out took
+  `object_invoke input push {action:"walk",value:-1,ticks:500}` and 500 ticks stepped;
+  the tests, in `test_settlements.cpp` and `test_history.cpp`, instead remove the
+  player's body and spawn another with `world.spawn_character`, which loses its
+  animation's state, and must repeat the player's definition. A fix:
+  `world.move_character(id, x, y)`, as `world.move_trigger` moves a trigger, putting
+  the capsule there from the next tick with its velocity zeroed.
+  Fixed by `world.move_body(id, x, y)`, and `world_debug.move_body` from Sonde, in
+  "Implement design 0059: tools for checking through Sonde" (2026-12-31).
 
 - **2026-12-31: A body or character made inside solid terrain sinks through it, out of
   sight, and nothing says so.** Trying design 0055's gear through Sonde, the goblin chief
