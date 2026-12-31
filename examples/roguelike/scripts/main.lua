@@ -13,6 +13,10 @@
 -- adventurer to the next. A world lives in a folder of its own, written at each change
 -- of place and at quit; several may be kept.
 --
+-- Settlements (design 0050) give the adventurer a home and a guild's jobs. Each
+-- adventurer has a name, and the world keeps a history of what they did (design 0051):
+-- a dead one's remains and pack lie where they fell, and a winner retires home.
+--
 --   On the screens before play: left and right choose, E takes the choice
 --   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it
 --
@@ -50,6 +54,8 @@ local worlds = require("worlds")
 local settlement = require("settlement")
 local days = require("days")
 local guild = require("guild")
+local history = require("history")
+local random = require("random")
 
 -- A death counts toward a dungeon's threat and the guild's jobs (design 0050).
 creatures.on_die = function(g, _, c)
@@ -301,7 +307,29 @@ end
 
 -- The day's step, whenever the clock moves (design 0050, D4).
 local function tick_days()
-    days.catch_up(here().index)
+    local w = here()
+    days.catch_up(w.index, function(line)
+        history.add(w, line)
+    end)
+end
+
+-- The adventurer's name (design 0051, D1): from the world's seed and their number, and
+-- their home, "Ada of Oakmere".
+local function name_of(index, run, home)
+    local r = random.new(index.seed, 0x51000 + run)
+    return r:pick(settlement.givens) .. " of " .. home
+end
+
+-- A place found (design 0047): marked in the index, and, the first time, a line of the
+-- history.
+local function discover(key, words)
+    local w = here()
+    if w.index.found[key] then
+        return
+    end
+    w.index.found[key] = true
+    history.add(w, { kind = "found", run = game.run, who = game.name, place = key,
+                     text = game.name .. " found " .. words .. "." })
 end
 
 -- What of the adventurer goes in the index (D8): the game table, without what belongs to
@@ -472,7 +500,7 @@ local function enter_dungeon(number)
     game.dungeon = number
     leave_here({ at = place_name(number, 0) })
     arrive(0, "down")
-    here().index.found["dungeon " .. number] = true
+    discover(dungeon_place(number).name, dungeon_place(number).name)
     game.message = "You enter dungeon " .. number .. "."
 end
 
@@ -562,6 +590,10 @@ local function begin_at(camp, plain)
     game.run = w.index.adventurers
     game.seed = w.index.seed + game.run * 7919 -- the adventurer's own: the potions' looks
     fresh()
+    game.name, game.home = name_of(w.index, game.run, camp.name), camp.number
+    w.index.found[camp.name] = true -- their home is known to them
+    history.add(w, { kind = "set_out", run = game.run, who = game.name, place = camp.name,
+                     text = game.name .. " set out from " .. camp.name .. "." })
     local gift = plain and {} or map.camps[camp.land]
     game.gold = gift.gold or game.gold
     local function give(item)
@@ -586,7 +618,8 @@ local function begin_at(camp, plain)
     sight:forget()
     game.at = "map"
     enter_settlement(camp.number, true) -- in the settlement, by its guild hall (design 0050)
-    game.message = "You set out from " .. settlement_words(camp) .. ". The guildmaster has work."
+    game.message = "You are " .. game.name .. ". You set out from " .. settlement_words(camp)
+        .. ". The guildmaster has work."
 end
 
 -- A world opened: its adventurer goes on where the index left them, or, with none, the
@@ -600,6 +633,7 @@ local function open_world(w)
     keep.screen = nil
     keep.game = w.index.adventurer
     game = keep.game
+    game.name = game.name or ("Adventurer " .. game.run) -- one who set out before design 0051
     local party = w.index.party
     local spot = party.x and { x = party.x, y = party.y } or nil
     if party.at == "map" then
@@ -625,8 +659,57 @@ local function show_worlds()
     keep.worlds = worlds.list()
 end
 
+-- Where the adventurer is, as the history says it: "floor 3 of dungeon 2", "Oakmere".
+local function where_words()
+    if game.settlement then
+        return settlement_place(game.settlement).name
+    end
+    return game.depth == 0 and ("the first level of dungeon " .. game.dungeon)
+        or ("floor " .. game.depth .. " of dungeon " .. game.dungeon)
+end
+
+-- A dead adventurer's remains, where they fell, and all they carried beside them (design
+-- 0051, D5); their home hears of it, and in a dungeon its guild posts a job to bring them
+-- home (D7). The pack is emptied, as it now lies here.
+local function lay_remains(w, me)
+    local index = w.index
+    local feet = me.y + player.height / 2
+    local home = game.home and index.settlements[game.home]
+    local remains = { class = "keepsake", kind = "remains", labelled = true,
+                      name = "the remains of " .. game.name, home = home and home.name }
+    if game.dungeon and home then
+        local job = guild.remains_job(index, game.home, game.name, game.dungeon, game.depth)
+        remains.job = job.id
+    end
+    amulet.spawn(game.amulets, remains, me.x, feet)
+    local n = 0
+    for slot = 1, items.slots do
+        local item = game.pack[slot]
+        if item then
+            n = n + 1
+            item.owner, item.price = nil, nil -- the dead owe nothing
+            local job = item.class == "keepsake" and item.job and index.jobs[item.job]
+            if job and game.dungeon then -- a job's thing they carried lies here now
+                job.dungeon, job.floor = game.dungeon, game.depth
+            end
+            items.spawn(game, item, me.x + (n % 2 == 1 and -1 or 1) * (4 + 3 * n), feet)
+            game.pack[slot] = nil
+        end
+    end
+    if game.gold > 0 then
+        items.spawn(game, { class = "gold", amount = game.gold }, me.x + 6, feet)
+        game.gold = 0
+    end
+    if home then
+        days.tell(home, days.of(index.clock), game.name .. " died on " .. where_words() .. "."
+            .. (remains.job and " The guild pays to bring them home." or ""))
+    end
+end
+
 -- The adventurer's run is over, lost or won: the place they are in is written, and the
--- index with no adventurer. The player stands on, for the screen, until R.
+-- index with no adventurer. The player stands on, for the screen, until R. The history
+-- has a line of it (design 0051): a dead adventurer's remains lie where they fell; a
+-- winner retires home.
 local function end_run()
     if game.over then
         return
@@ -639,6 +722,30 @@ local function end_run()
     guild.release(game) -- the jobs held go back on the board (design 0050, D7)
     keep.board = nil
     local me = world.character(game.player)
+    local home = game.home and w.index.settlements[game.home]
+    if game.won then
+        local threat = w.index.dungeons[game.dungeon] and w.index.dungeons[game.dungeon].threat or 1
+        local said = "carried the amulet of dungeon " .. game.dungeon .. " out"
+        history.add(w, { kind = "won", run = game.run, who = game.name, place = "dungeon " .. game.dungeon,
+                         worth = history.per_threat * math.max(threat, 1), said = said,
+                         text = game.name .. " " .. said .. ", when its threat was " .. threat .. "." })
+        if home then -- they retire home (D8)
+            home.named[#home.named + 1] = { name = game.name, home = #home.named % home.houses + 1,
+                                            alive = true, retired = game.run }
+            home.people = home.people + 1
+            days.tell(home, days.of(w.index.clock), game.name .. " came home with dungeon "
+                .. game.dungeon .. "'s amulet, and has retired here.")
+            history.add(w, { kind = "retired", run = game.run, who = game.name, place = home.name,
+                             text = game.name .. " retired to " .. home.name .. "." })
+        end
+    else
+        history.add(w, { kind = "killed", run = game.run, who = game.name, place = game.at,
+                         text = game.name .. " was killed by " .. (game.hurt_by or "something unseen")
+                             .. " on " .. where_words() .. "." })
+        if me then
+            lay_remains(w, me)
+        end
+    end
     leave_here(nil)
     if me then
         spawn_player(me.x, me.y)
@@ -649,7 +756,7 @@ end
 function on_start()
     world.load_effects() -- each a file in effects/ (designs 0040 and 0041)
     world.load_figures() -- the characters' figures, each a file in figures/ (design 0043)
-    keep.world, keep.pending = nil, nil
+    keep.world, keep.pending, keep.chronicle = nil, nil, nil
     keep.game = {}
     game = keep.game
     if #worlds.list() == 0 then
@@ -714,6 +821,8 @@ local function take(choice)
         begin_at(camps()[choice.camp])
     elseif choice.what == "worlds" then
         show_worlds()
+    elseif choice.what == "history" then
+        keep.chronicle = history.chronicle(choice.name, choice.folder)
     end
 end
 
@@ -756,7 +865,7 @@ local function step_party(dx, dy)
     mark_party()
     local p = map.place_at(t, x, y)
     if p then
-        w.index.found[p.name] = true
+        discover(p.name, p.kind == "dungeon" and p.name or settlement_words(p))
         game.message = p.kind == "dungeon" and ("The mouth of " .. p.name .. ": E to enter.")
             or (settlement_words(p) .. ": E to enter.")
     else
@@ -835,7 +944,11 @@ local function use()
     end
     local was = items.name(game, item)
     if item.class == "potion" then
-        game.health = game.health - potions.drink(potions.kind(item.kind), game.stains)
+        local harm = potions.drink(potions.kind(item.kind), game.stains)
+        game.health = game.health - harm
+        if harm > 0 then
+            game.hurt_by = "a potion of " .. item.kind
+        end
         items.learn(game, item)
         game.message = "You drink " .. was .. ": " .. item.kind .. "."
     else
@@ -1004,7 +1117,24 @@ local function hear(me)
     end
 end
 
+-- What the chronicle's window asked, in the frame before (design 0051, D4).
+local function chronicle_tick()
+    local asked = keep.chronicle_asked
+    keep.chronicle_asked = nil
+    if not asked or not keep.chronicle then
+        return
+    end
+    if asked.what == "tab" then
+        keep.chronicle.tab = asked.tab
+    elseif asked.what == "run" then
+        keep.chronicle.run = keep.chronicle.run ~= asked.run and asked.run or nil
+    else
+        keep.chronicle = nil
+    end
+end
+
 function on_tick()
+    chronicle_tick()
     if keep.pending then -- what a screen's button asked, in the frame before
         local choice = keep.pending
         keep.pending = nil
@@ -1038,6 +1168,9 @@ function on_tick()
         elseif asked.what == "pay" then
             game.message = guild.pay(game, keep.board) or "The guildmaster: \"You have done "
                 .. "nothing I owe you for.\""
+        elseif asked.what == "records" then
+            local w = here()
+            keep.chronicle = history.chronicle(w.index.name, w.folder, w.history, w.index.honours)
         elseif asked.what == "close" then
             keep.board = nil
         end
@@ -1080,7 +1213,12 @@ function on_tick()
         game.message = "You have brought the amulet out of the dungeon!"
     end
 
-    game.health = math.max(0, game.health - stains.update(game.stains, me.touching))
+    local lost = stains.update(game.stains, me.touching)
+    if lost > 0 then
+        game.hurt_by = (game.stains.burning > 0 and "fire") or (game.stains.acid > 0 and "acid")
+            or "poison"
+    end
+    game.health = math.max(0, game.health - lost)
     if not alive() then
         world.steer(game.player, 0, false, false)
         return
@@ -1154,6 +1292,9 @@ local function show_screen()
             if ui.button("Play " .. w.name) then
                 keep.pending = { what = "open", folder = w.folder }
             end
+            if ui.button("The history of " .. w.name) then
+                keep.pending = { what = "history", name = w.name, folder = w.folder }
+            end
             if keep.removing == w.folder then
                 if ui.button("Remove " .. w.name .. ": sure?") then
                     keep.pending = { what = "remove", folder = w.folder }
@@ -1191,7 +1332,7 @@ local function show_travel()
     local w = here()
     ui.window("You", 10, 10)
     ui.text(w.index.name .. ", " .. worlds.time(w.index.clock))
-    ui.text("Adventurer " .. game.run .. ", on the map")
+    ui.text(game.name .. ", on the map")
     ui.bar("Health", game.health / 100)
     ui.text("Gold: " .. game.gold)
     if game.following and #game.following > 0 then
@@ -1200,7 +1341,7 @@ local function show_travel()
     ui.text("The arrows travel, E enters a dungeon or a settlement")
     for _, job in ipairs(guild.held(game)) do
         ui.text("Job: " .. days.describe(job) .. (job.done and ", done" or (", "
-            .. (job.due - days.of(here().index.clock)) .. " days left")))
+            .. guild.left(job, here().index))))
     end
     if game.message then
         ui.text(game.message)
@@ -1208,6 +1349,9 @@ local function show_travel()
 end
 
 function on_ui()
+    if keep.chronicle then -- the world's history (design 0051, D4)
+        keep.chronicle_asked = history.window(keep.chronicle) or keep.chronicle_asked
+    end
     if keep.screen then
         show_screen()
         return
@@ -1225,10 +1369,10 @@ function on_ui()
     ui.window("You", 10, 10)
     ui.text(here().index.name .. ", " .. worlds.time(here().index.clock))
     if game.settlement then
-        ui.text(settlement_words(settlement_place(game.settlement)) .. ", adventurer " .. game.run)
+        ui.text(game.name .. ", in " .. settlement_words(settlement_place(game.settlement)))
     else
-        ui.text("Dungeon " .. game.dungeon .. ", " .. (game.depth == 0 and "the first level"
-            or ("floor " .. game.depth)) .. ", adventurer " .. game.run)
+        ui.text(game.name .. ", in dungeon " .. game.dungeon .. ", " .. (game.depth == 0
+            and "the first level" or ("floor " .. game.depth)))
     end
     ui.bar("Health", game.health / 100)
     local on = stains.on(game.stains)
@@ -1255,7 +1399,7 @@ function on_ui()
     end
     for _, job in ipairs(guild.held(game)) do
         ui.text("Job: " .. days.describe(job) .. (job.done and ", done" or (", "
-            .. (job.due - days.of(here().index.clock)) .. " days left")))
+            .. guild.left(job, here().index))))
     end
     if keep.board and keep.board == game.settlement then
         keep.board_asked = guild.window(game, keep.board) or keep.board_asked

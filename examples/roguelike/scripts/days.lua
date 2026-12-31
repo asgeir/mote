@@ -12,6 +12,10 @@ local random = require("random")
 
 local days = {}
 
+-- Where a day's step tells the world's history what happened (design 0051, D2): a
+-- function of a line, set for the length of a catch_up, or nil.
+local record
+
 -- The rules' numbers (D5): tuning is editing these.
 days.rules = {
     threat_every = 3, -- days for a dungeon's threat to grow by 1
@@ -87,13 +91,19 @@ local function post(index, s, trouble, day, r)
     return job
 end
 
+-- Where a job's floor is: "floor 3 of dungeon 2", or its first level, floor 0, where a
+-- dead adventurer's remains may lie (design 0051).
+local function on_floor(job)
+    return (job.floor == 0 and "the first level" or ("floor " .. job.floor)) .. " of dungeon "
+        .. job.dungeon
+end
+
 -- The job's words, for the board and the news.
 function days.describe(job)
     if job.kind == "rescue" then
-        return "Find " .. job.who .. ", lost on floor " .. job.floor .. " of dungeon " .. job.dungeon
+        return "Find " .. job.who .. ", lost on " .. on_floor(job)
     elseif job.kind == "recover" then
-        return "Bring back " .. job.thing .. ", lost on floor " .. job.floor .. " of dungeon "
-            .. job.dungeon
+        return "Bring back " .. job.thing .. ", lost on " .. on_floor(job)
     end
     return "Slay " .. job.count .. " of dungeon " .. job.dungeon .. "'s monsters"
 end
@@ -155,6 +165,10 @@ local function cost(index, s, trouble, day, r)
             s.people = s.people - 1
         end
         days.tell(s, day, trouble.who .. " was never found.")
+        if record then
+            record({ kind = "lost", day = day, place = s.name, text = trouble.who .. " of " .. s.name
+                .. " was lost in dungeon " .. trouble.dungeon .. " and never found." })
+        end
     elseif trouble.kind == "recover" then
         s.stores = clamp(s.stores - days.rules.lost_takes, 0, 10)
         days.tell(s, day, "Without " .. (index.jobs[trouble.job] and index.jobs[trouble.job].thing
@@ -166,8 +180,12 @@ local function cost(index, s, trouble, day, r)
             p.alive = false
             s.people = s.people - 1
         end
-        days.tell(s, day, "Monsters from dungeon " .. trouble.dungeon .. " raided " .. s.name
-            .. (p and (": " .. p.name .. " was killed.") or "."))
+        local text = "Monsters from dungeon " .. trouble.dungeon .. " raided " .. s.name
+            .. (p and (": " .. p.name .. " was killed.") or ".")
+        days.tell(s, day, text)
+        if record then
+            record({ kind = "raid", day = day, place = s.name, text = text })
+        end
     end
     if trouble.job then
         index.jobs[trouble.job] = nil
@@ -267,7 +285,7 @@ local function step(index, day)
     end
     for _, id in ipairs(sorted(index.jobs)) do
         local job = index.jobs[id]
-        if not job.done and job.due < day then
+        if not job.done and job.due and job.due < day then
             local s = index.settlements[job.settlement]
             for _, t in ipairs(s.troubles) do
                 if t.job == id then
@@ -277,6 +295,11 @@ local function step(index, day)
             end
             index.jobs[id] = nil
             days.tell(s, day, "The guild gave up on this: " .. days.describe(job) .. ".")
+            if record and job.taker then
+                record({ kind = "lapsed", day = day, run = job.taker, who = job.taker_name, place = s.name,
+                         text = (job.taker_name or "An adventurer") .. " let a job of "
+                             .. s.name .. "'s lapse: " .. days.describe(job) .. "." })
+            end
         end
     end
     for _, n in ipairs(sorted(index.dungeons)) do
@@ -288,8 +311,10 @@ local function step(index, day)
 end
 
 -- Steps every day the clock has crossed since the last step: the first catch_up of them
--- one by one, and the rest in one. Returns how many steps were taken.
-function days.catch_up(index)
+-- one by one, and the rest in one. Returns how many steps were taken. `told`, if given,
+-- is called with each line for the world's history (design 0051).
+function days.catch_up(index, told)
+    record = told
     local now = days.of(index.clock)
     index.day = index.day or now
     local steps = 0
@@ -300,6 +325,7 @@ function days.catch_up(index)
         end
     end
     index.day = now
+    record = nil
     return steps
 end
 

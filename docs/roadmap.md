@@ -165,9 +165,9 @@ changelog and the design documents keep it.
   is in: worlds that change size, saved to files of their own, in folders, kept in step
   with an index of plain data. So is its second, the world map and travel ([design
   0049](design/0049-the-world-map-and-travel.md)), and its third, settlements and their
-  goals on the world's clock ([design 0050](design/0050-settlements.md)). Next is its
-  fourth step, the world's history and what a dead adventurer leaves behind, in [design
-  0051](design/0051-history-and-the-dead.md), accepted.
+  goals on the world's clock ([design 0050](design/0050-settlements.md)), and its fourth,
+  the world's history and what a dead adventurer leaves behind ([design
+  0051](design/0051-history-and-the-dead.md)). Next is its fifth, more kinds of place.
 
 ## Later
 
@@ -194,8 +194,15 @@ Each needs a design document of its own.
      (done, design 0049);
   3. settlements, with the people of design 0018, their goals stepped on the world's
      clock, and an adventurers' guild's board of jobs (done, design 0050);
-  4. the world's history, and what a dead adventurer leaves behind;
+  4. the world's history, and what a dead adventurer leaves behind (done, design 0051);
   5. more kinds of place, one at a time: a mountaintop temple, a lost city in a jungle.
+- **Dungeons as risk for reward, and winning as retiring:** today, carrying a dungeon's
+  amulet out ends the run (design 0016, D1; [design 0051](design/0051-history-and-the-dead.md),
+  D8). A player who enjoys the game then has a reason not to enter dungeons. Instead, a
+  dungeon would be a challenge of greater risk and greater reward: reputation for beating
+  its boss, or a better chance of enchanted gear. Winning would be retiring with a high
+  reputation, which could be the sum of an adventurer's deeds' worth (design 0051, D2).
+  The maintainer's idea, raised on 2026-12-31 while design 0051 was being implemented.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.

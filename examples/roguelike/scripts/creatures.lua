@@ -646,6 +646,14 @@ end
 function creatures.hurt(game, id, harm, by)
     if id == game.player then
         game.health = math.max(0, game.health - harm)
+        -- What last hurt the player, for the history if it kills them (design 0051, D2).
+        local c = by and game.creatures[by]
+        if c then
+            local name = creatures.kinds[c.kind].name
+            game.hurt_by = (name:match("^[aeiou]") and "an " or "a ") .. name
+        elseif by == game.player then
+            game.hurt_by = "their own hand"
+        end
         return true
     end
     local c = game.creatures[id]

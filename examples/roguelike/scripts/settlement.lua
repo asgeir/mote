@@ -18,6 +18,7 @@ settlement.door = 24 -- a doorway's height, in cells
 local givens = { "Ada", "Bram", "Cora", "Dag", "Edda", "Finn", "Greta", "Hob", "Ines", "Jory",
                  "Kett", "Lina", "Mabe", "Ned", "Odo", "Pia", "Quill", "Rolf", "Sela", "Tam",
                  "Una", "Vin", "Wren" }
+settlement.givens = givens -- for the adventurers' names too (design 0051, D1)
 local trades = { "miller", "smith", "baker", "weaver", "cooper", "farmer", "shepherd", "potter",
                  "tanner", "brewer", "carter", "fisher" }
 

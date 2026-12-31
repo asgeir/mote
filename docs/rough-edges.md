@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: There is no way to move a character to a place.** Checking design 0051
+  through Sonde, bringing an adventurer from the guild hall to the road out took
+  `object_invoke input push {action:"walk",value:-1,ticks:500}` and 500 ticks stepped;
+  the tests, in `test_settlements.cpp` and `test_history.cpp`, instead remove the
+  player's body and spawn another with `world.spawn_character`, which loses its
+  animation's state, and must repeat the player's definition. A fix:
+  `world.move_character(id, x, y)`, as `world.move_trigger` moves a trigger, putting
+  the capsule there from the next tick with its velocity zeroed.
+
 - **2026-12-30: Sonde: the guide's SDL gamepad example loses presses while the window
   is in the background.** Taking Sonde 1.31.0's `input_gamepad` into Mote, as
   `docs/guide/without-qt.md` shows, with a virtual joystick of SDL's own: `input_gamepad
