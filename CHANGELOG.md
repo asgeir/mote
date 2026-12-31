@@ -7,6 +7,18 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's mountaintop temple ([design
+  0052](docs/design/0052-the-mountaintop-temple.md)): a world's map has a temple, on
+  snow or hills beside a mountain. It is one tall place of 8 × 12 chunks, laid out by
+  the floor's generator with a shape of its own, 3 rooms across and 8 up, its path
+  climbing. Its foot is the mountain's snowy flank, outdoors; above are its halls, dark
+  and lit by braziers; at the top is a shrine, where the adventurer chooses one of three
+  blessings for the rest of their life: no harm from fire, none from poison, or darkvision.
+  The deed goes in the history, worth 150. The climb is made by rising on the guild's
+  amulet, which the floor's search now knows (design 0053, D6); the dungeon's floors are
+  as they were. New materials: loose snow, which packs where it lies beside packed snow,
+  stone or ice; packed snow; and ice. All three melt beside fire.
+
 - Levitation ([design 0053](docs/design/0053-levitation.md)): a character can rise.
   `CharacterDef::levitate_speed` (in Lua, `levitate_speed`) is its speed up, 0 by
   default; `World::steer` and `world.steer` take a fifth argument, `rise`, held while

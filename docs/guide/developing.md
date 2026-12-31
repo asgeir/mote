@@ -106,7 +106,11 @@ out from it, with what it gives, in its street by the guild hall ([design
 0050](../design/0050-settlements.md)). T to the guildmaster opens the guild's board of
 jobs and its news; the road at either end of the street leads to the map. On the map,
 A, D, W and S or the arrows travel a tile a step, each step taking the land's minutes on
-the world's clock; E on a dungeon's or a settlement's tile goes in. Once a game day the
+the world's clock; E on a dungeon's or a settlement's tile goes in, and on the
+mountain temple's, in purple beside a mountain, climbs it ([design
+0052](../design/0052-the-mountaintop-temple.md)): from the snowy flank at its foot, up
+through its halls by rising on the guild's amulet, to a shrine at the top whose one
+blessing lasts the adventurer's life. Up or W at its foot goes back out. Once a game day the
 world's dungeons and settlements are stepped, whether the player is there or not. Each
 adventurer has a name, and the world keeps a history of what they did ([design
 0051](../design/0051-history-and-the-dead.md)): the worlds screen's history button, and
@@ -114,8 +118,9 @@ the guild's records, show it, with the world's ten worthiest deeds. A dead adven
 remains and pack lie where they fell, and their home's guild pays to bring them back; a
 winner retires home. Later starts list the worlds kept, each in its own folder, and go
 on where the last adventurer was. A dungeon's first level tries the player's moves and tools:
-- A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; Down or
-  S dives in liquid;
+- A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; held in
+  the air, it rises on the guild's amulet while its meter lasts ([design
+  0053](../design/0053-levitation.md)); Down or S dives in liquid;
 - F swings a sword toward the pointer: left of the start, a door to cut through, and a
   brazier beyond it;
 - the pack holds nine items, chosen with 1 to 9: it starts with a labelled potion of
@@ -162,6 +167,9 @@ sonde --app roguelike call object_invoke '{"object":"lua","method":"run","args":
 ```text
 Invoked run -> "dungeon 1 floor 0"
 ```
+
+`quick_temple()` does the same, then goes on to the foot of the world's temple, and
+answers false if the world has none.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'

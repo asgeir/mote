@@ -35,7 +35,8 @@ void stand_west_of(Game &game, const std::string &test)
 
 } // namespace
 
-TEST_CASE("a world's map is the same for its seed, with 3 dungeons and 3 to 5 camps",
+TEST_CASE("a world's map is the same for its seed, with 3 dungeons, 3 to 5 camps and a temple at "
+          "most",
           "[roguelike][map]")
 {
     Game game(Start::screens);
@@ -46,10 +47,12 @@ TEST_CASE("a world's map is the same for its seed, with 3 dungeons and 3 to 5 ca
         CHECK(a == game.lua(make + "return table.concat(t.land) .. table.concat(t.road)"));
         const std::string counts =
                 game.lua(make
-                         + "local d, c = 0, 0 for _, p in ipairs(t.places) do "
-                           "if p.kind == 'dungeon' then d = d + 1 else c = c + 1 end end "
-                           "return d, c >= 3 and c <= 5");
-        CHECK(counts == "3, true");
+                         + "local d, c, temples = 0, 0, 0 for _, p in ipairs(t.places) do "
+                           "if p.kind == 'dungeon' then d = d + 1 "
+                           "elseif p.kind == 'temple' then temples = temples + 1 "
+                           "else c = c + 1 end end "
+                           "return d, c >= 3 and c <= 5, temples <= 1");
+        CHECK(counts == "3, true, true");
     }
 }
 

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted: D1 to D5 implemented; D6 comes with 0052's temple |
-| **Implemented in** | "Implement design 0053: levitation" (2026-12-31), D1 to D5 |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0053: levitation" (2026-12-31), D1 to D5; "Implement design 0052: the mountaintop temple" (2026-12-31), D6 |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0052](0052-the-mountaintop-temple.md): its climb (D4) needs a move the player doesn't have |
@@ -244,14 +244,24 @@ D1 to D5 are in "Implement design 0053: levitation" (2026-12-31).
   rise; the meter was empty about 130 ticks after the jump, and the player fell. About a
   second after landing, the meter was full again. Sonde's `characters` table shows the
   new column, `rising`.
-- **The player drifts sideways while rising,** at about 10 cells a second, with no walk
-  input. That isn't levitation's doing: a plain jump drifts the same way when the
-  character has its figure, and doesn't without one. It is a rough edge, in
-  [rough-edges.md](../rough-edges.md), for a fix of its own; a full rise makes it plain,
-  some 25 cells.
+- **The player went sideways while rising,** at about 10 cells a second, with no walk
+  input, in the runs above. It was first taken for a fault of the player's figure and
+  recorded as a rough edge. It wasn't. A character's cells have no collision shapes,
+  only its capsule, so a frame can't push anything. The spot, x 40 on dungeon 1's first
+  level, had filled with debris as the dungeon ran: glass shards and loose pieces of
+  shattered bodies. A run there gave one push right and down within 10 ticks, which is
+  a contact, and the speed lasted until landing, as nothing slows a body sideways in
+  the air. Paused, at the same spot and in the same world, a jump kept `vx` at 0. The
+  entry was taken out of the rough edges.
 - **D6 is not built yet.** The search's rise is part of the shape of a floor that
   0052's `floor.layout` takes (0052, D4), and the dungeon's floors don't have it (D6).
   It comes with the temple.
+- **D6, in "Implement design 0052: the mountaintop temple" (2026-12-31).** A shape's
+  `rise` is the tiles a rise climbs: 8 for the temple, 0 for the dungeon. From a tile
+  stood in, the search goes up the column while the tile over the head is clear, and at
+  each height off to either side, onto a tile stood in or into a fall. Through Sonde,
+  the player rose from the ledge under the temple's first hole, 60 cells, into the hall
+  above, and stepped off onto its floor.
 
 ## Open questions
 

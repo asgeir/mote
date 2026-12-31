@@ -12,15 +12,14 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-31: A character with a figure drifts sideways when it jumps.** Implementing
-  design 0053, the roguelike's player, standing still with no walk input, jumped with
-  `object_invoke input press {action:"jump",ticks:2}`: 5 ticks later `vx` was 0.0, 10
-  ticks later 8.6, and it stayed so until it landed. The same player spawned without
-  `figure = "player"` jumped, and rose, with `vx` 0.0 throughout. So something about
-  the figure, perhaps its jumping frames, pushes the body sideways once, a few ticks
-  into the air. A full rise on the guild's amulet carries the player some 25 cells
-  aside. Not yet looked into: compare the frames' cells, left and right of the capsule,
-  in `figures/player.lua`, and where `characters.cpp` stamps a new frame.
+- **2026-12-31: The light spreads every glow in the world each tick, also those far out
+  of view.** Measuring design 0052's temple in the optimised build (`build/measure`),
+  `object_inspect sim_stats` gave `light_ms` 2.5 to 2.8 with 24 braziers lit and 0.9
+  with their coals turned to stone, the same at the temple's foot as at its shrine, 700
+  cells above: about 0.075 ms a brazier, wherever the player is. A place of many lights
+  pays for all of them. A fix: skip a glow whose reach, about 36 cells for a tile of
+  fire (design 0021, D2), can't touch the camera's view or the eye's field of view,
+  with the memory of what is out of view kept as it is now.
 
 - **2026-12-31: There is no way to move a character to a place.** Checking design 0051
   through Sonde, bringing an adventurer from the guild hall to the road out took

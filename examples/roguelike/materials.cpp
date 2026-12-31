@@ -168,6 +168,50 @@ void add_keepsakes(mote::Materials &m)
             .hardness = 30 });
 }
 
+/// The mountain's snow and ice (design 0052, D6). Loose snow is a powder that piles; beside
+/// packed snow, stone or ice it packs, now and then, into a solid of the same look, so a
+/// pile packs from the ground up and fresh snow sticks to a packed edge, and overhangs.
+/// All three melt to water beside fire, embers, a brazier's coals or a torch.
+void add_snow(mote::Materials &m)
+{
+    m.add({ .name = "snow",
+            .state = mote::State::powder,
+            .density = 0.4f,
+            .colours = { mote::rgb(236, 240, 246), mote::rgb(224, 230, 240),
+                         mote::rgb(244, 246, 250) },
+            .friction = 0.5f,
+            .hardness = 1 });
+    m.add({ .name = "packed snow",
+            .state = mote::State::solid,
+            .density = 0.6f,
+            .colours = { mote::rgb(226, 232, 242), mote::rgb(214, 222, 234),
+                         mote::rgb(234, 238, 246) },
+            .hardness = 4 });
+    m.add({ .name = "ice",
+            .state = mote::State::solid,
+            .density = 0.92f,
+            .colours = { mote::rgb(170, 206, 230), mote::rgb(156, 196, 224),
+                         mote::rgb(186, 216, 236) },
+            .clarity = 0.6f,
+            .hardness = 10 });
+    for (const char *under : { "packed snow", "stone", "ice" }) {
+        m.add({ .material = "snow",
+                .neighbour = under,
+                .material_becomes = "packed snow",
+                .probability = 0.004f });
+    }
+    for (const char *cold : { "snow", "packed snow", "ice" }) {
+        for (const auto &[hot, chance] :
+             { std::pair{ "fire", 0.2f }, std::pair{ "embers", 0.1f }, std::pair{ "coals", 0.1f },
+               std::pair{ "pitch", 0.05f } }) {
+            m.add({ .material = cold,
+                    .neighbour = hot,
+                    .material_becomes = "water",
+                    .probability = chance });
+        }
+    }
+}
+
 } // namespace
 
 /// The world map's tiles (design 0049, D1): solids that neither fall nor react, a colour
@@ -196,6 +240,7 @@ void add_map(mote::Materials &m)
     tile("map road", { mote::rgb(150, 112, 72), mote::rgb(140, 104, 66) });
     tile("map dungeon", { mote::rgb(30, 26, 30), mote::rgb(70, 30, 30) });
     tile("map camp", { mote::rgb(230, 140, 40), mote::rgb(250, 190, 70) });
+    tile("map temple", { mote::rgb(200, 150, 230), mote::rgb(170, 110, 210) });
     tile("map party", { mote::rgb(250, 250, 250) });
 }
 
@@ -304,6 +349,7 @@ mote::Materials materials()
             .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) },
             .hardness = 60 });
     add_keepsakes(m);
+    add_snow(m);
     for (const char *liquid : { "water", "oil", "acid" }) {
         m.add({ .material = "drain",
                 .neighbour = liquid,

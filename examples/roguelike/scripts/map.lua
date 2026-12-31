@@ -4,8 +4,8 @@
 -- A map is plain data, written once when the world is made (D4):
 --   { width, height, land = { row, ... }, road = { row, ... }, places = { place, ... } }
 -- Each row is a string, a character a tile: land by `map.kinds`' codes, road "#" or " ".
--- A place is { kind = "dungeon" or "settlement", x, y, name, number, ... }; a settlement
--- also has its `land` and the `line` of what it gives (design 0050).
+-- A place is { kind = "dungeon", "settlement" or "temple", x, y, name, number, ... }; a
+-- settlement also has its `land` and the `line` of what it gives (design 0050).
 
 local random = require("random")
 local noise = require("noise")
@@ -237,8 +237,38 @@ function map.settlement_name(seed, number)
     return r:pick(firsts) .. r:pick(endings)
 end
 
+-- The temple (design 0052, D2): one a world, on snow or hills beside a mountain, at least
+-- 24 tiles from each dungeon, on a tile the settlements can reach on foot; by a random of
+-- its own, so the map's other draws are as they were. None, if no tile fits.
+map.temple_name = "the mountain temple"
+local function place_temple(t)
+    local dungeons, settlements = {}, {}
+    for _, p in ipairs(t.places) do
+        if p.kind == "temple" then
+            return
+        elseif p.kind == "dungeon" then
+            dungeons[#dungeons + 1] = p
+        else
+            settlements[#settlements + 1] = p
+        end
+    end
+    local cost = cheapest(t, settlements)
+    local r = random.new(t.seed, 0x52001)
+    for _, at in ipairs(tiles_of(t, r, { ["*"] = true, h = true })) do
+        local x, y = at.x, at.y
+        local mountain = map.land(t, x - 1, y) == "M" or map.land(t, x + 1, y) == "M"
+            or map.land(t, x, y - 1) == "M" or map.land(t, x, y + 1) == "M"
+        if mountain and cost[index(x, y)] and not map.place_at(t, x, y)
+            and far_from(dungeons, x, y, 24) then
+            t.places[#t.places + 1] = { kind = "temple", x = x, y = y, number = 1,
+                                        name = map.temple_name }
+            return
+        end
+    end
+end
+
 -- The camps of a map made before design 0050 become settlements, in place: numbered in
--- the order they were placed, and named.
+-- the order they were placed, and named. A map made before design 0052 gets its temple.
 function map.settle(t)
     local n = 0
     for _, p in ipairs(t.places) do
@@ -248,6 +278,7 @@ function map.settle(t)
             p.name = map.settlement_name(t.seed, n)
         end
     end
+    place_temple(t)
 end
 
 -- A name for the world, from its seed (D9): letters and spaces, so it names a folder.
@@ -341,7 +372,8 @@ end
 function map.draw_tile(t, x, y, party)
     local x0, y0, s = x * map.scale, y * map.scale, map.scale
     local p = map.place_at(t, x, y)
-    local material = p and (p.kind == "dungeon" and "map dungeon" or "map camp")
+    local material = p and ((p.kind == "dungeon" and "map dungeon")
+        or (p.kind == "temple" and "map temple") or "map camp")
         or map.kinds[map.land(t, x, y)].material
     world.fill_rect(x0, y0, x0 + s - 1, y0 + s - 1, material)
     if not p and map.road(t, x, y) then
