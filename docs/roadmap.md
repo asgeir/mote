@@ -229,6 +229,22 @@ Each needs a design document of its own.
      (the maintainer's idea, 2026-12-31). Perhaps a temple is a structure set in an
      environment that changes it: a mountaintop, a jungle, a volcano, a city buried
      underground (also the maintainer's, 2026-12-31; see design 0052's open questions).
+- **Magic:** a magic system for the roguelike, with a design to settle:
+  - how the player and the world's people use magic, and meet it used against them;
+  - how a player advances their knowledge of it;
+  - how spells are acquired or learnt, and what they cost to cast;
+  - how a spell's look and effects are made. The engine already has the pieces:
+    effects as data in Lua, with an editor ([design 0040](design/0040-effects.md),
+    [design 0041](design/0041-an-effects-editor.md)); light, which changes sight ([design
+    0020](design/0020-light-sight-and-memory.md)); and stains on characters ([design
+    0009](design/0009-stains-weapons-and-potions.md)). The scrolls of fire and of fire
+    bolts are spells already, used once.
+
+  One possibility, up for discussion (the maintainer's, 2026-12-31): a wizard's spells
+  all come from a tome they carry. Learning or crafting a spell means travelling to a
+  hidden temple or dungeon and exploring it, which lets them add a new spell to the tome
+  or change one in it. It ties magic to the places of a world to explore, above.
+
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
