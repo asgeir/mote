@@ -7,7 +7,7 @@
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0021: firelight and the edges of sight" (2026-12-28) |
 | **Updates** | [0020](0020-light-sight-and-memory.md) (D3, D4, D5 and D8) |
-| **Updated by** | [0026](0026-post-processing.md) (D3: the tone curve is Khronos PBR Neutral, after the glow; D8: memory's edge filtered at the screen's resolution) |
+| **Updated by** | [0026](0026-post-processing.md) (D3: the tone curve is Khronos PBR Neutral, after the glow; D8: memory's edge filtered at the screen's resolution), [0063](0063-light-where-it-can-be-seen.md) (D7: "dimmed" is lit as far as the sight's area) |
 | **Related** | [0019](0019-the-gpu-renderer-and-the-camera.md) (the composite) |
 
 ## Summary
