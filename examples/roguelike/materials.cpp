@@ -269,6 +269,13 @@ mote::Materials materials()
     cloth("eye", mote::rgb(40, 30, 28), mote::rgb(34, 26, 24), mote::rgb(46, 36, 32));
     cloth("goblin skin", mote::rgb(118, 156, 76), mote::rgb(106, 144, 68), mote::rgb(128, 168, 86));
     cloth("fur", mote::rgb(124, 112, 100), mote::rgb(112, 100, 90), mote::rgb(136, 124, 110));
+    // Mail, blades and axe heads (design 0055): grey, heavy, and nothing eats or burns it.
+    m.add({ .name = "iron",
+            .state = mote::State::solid,
+            .density = 7.8f,
+            .colours = { mote::rgb(150, 156, 166), mote::rgb(132, 138, 148),
+                         mote::rgb(168, 174, 182) },
+            .hardness = 20 });
     // Potion bottles (design 0009, D7): they shatter into shards that stay. Light passes
     // them (design 0020).
     m.add({ .name = "glass",

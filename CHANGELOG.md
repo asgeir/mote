@@ -7,6 +7,25 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's equipment ([design 0055](docs/design/0055-equipment.md)). An
+  adventurer wields a weapon and wears body armour and a cloak, out of the pack: E on a
+  piece in the pack wears it. A dagger, a sword and an axe each swing their own way.
+  Leather takes 2 off each blow and mail 4, and a blow does at least 1. A cloak halves
+  how fast acid and poison stain the player from what they touch, and fire catches at
+  half. A piece has an enchantment from -1 to +3 and may have a property (of fire, of
+  venom, of warding, of the healthy, proofed), both likelier deeper. It is unknown until
+  worn for a minute of play, or read by a scroll of identify. Fire burns cloth and
+  leather and acid corrodes iron; wear eats a piece's bonus down to +0, never the piece,
+  though a cloak burns away; any guild mends what is worn, at 15 gold a level. A fifth
+  of a floor's items, and of a shop's, are gear; the goblin chief carries a piece. What
+  the player wears shows on their figure. A new material: iron.
+
+- `World::set_figure` and `world.set_figure(id, name)` give a character another figure
+  after it is made, going on with its animation where the new figure has it; an empty
+  name, or `nil`, takes its figure away. `CharacterState::figure` (in Lua, `figure`, and
+  a column of Sonde's `characters` table) names a character's figure ([design
+  0055](docs/design/0055-equipment.md), D8).
+
 - The roguelike's dungeons as risk for reward, and retiring as winning ([design
   0054](docs/design/0054-risk-reward-and-retiring.md)). Carrying an amulet out is a deed,
   and the run goes on. A run ends when the adventurer dies, or when the player retires
@@ -695,6 +714,11 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- The roguelike's goblin chief and its goblins were placed to either side of the amulet,
+  so an amulet by the world's edge had its chief in the wall there and a goblin beyond
+  the edge; made in rock, they sank through it, and what the chief carried was dropped
+  where none could reach it. They are now placed on the amulet's side toward the floor's
+  middle, and an item dropped by the world's edge lies inside it.
 - A key let go while a panel had the keyboard, as after clicking into the effects
   editor's name field with a key held, never reached the scripts' `on_event`, so a game
   went on as if it were held. A release now always comes.

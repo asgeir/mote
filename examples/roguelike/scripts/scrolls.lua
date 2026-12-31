@@ -70,13 +70,20 @@ function read.teleportation(game, spawn_player)
     return "You are somewhere else."
 end
 
--- One unknown kind in the pack becomes known.
+-- One unknown thing becomes known: a kind in the pack, or a piece of gear worn or in the
+-- pack, each by itself (design 0055, D6).
 function read.identify(game, _, items)
     local unknown, seen = {}, {}
+    local carried = {}
     for slot = 1, 9 do
-        local item = game.pack[slot]
+        carried[#carried + 1] = game.pack[slot]
+    end
+    for _, slot in ipairs({ "weapon", "armour", "cloak" }) do
+        carried[#carried + 1] = game.worn and game.worn[slot]
+    end
+    for n, item in ipairs(carried) do
         if item and not item.labelled and not items.known(game, item) then
-            local k = item.class .. ":" .. item.kind
+            local k = item.known ~= nil and ("piece:" .. n) or (item.class .. ":" .. item.kind)
             if not seen[k] then
                 seen[k] = true
                 unknown[#unknown + 1] = item

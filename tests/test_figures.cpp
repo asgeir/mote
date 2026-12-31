@@ -457,3 +457,108 @@ TEST_CASE("a still character jumps straight up, however lopsided its figure", "[
         CHECK(state(world, p).on_ground);
     }
 }
+
+namespace {
+
+/// The figure, with one material in place of another: the same character in other clothes.
+FigureDef recoloured(const char *from, const char *to)
+{
+    FigureDef def = figure();
+    for (mote::FigureFrame &f : def.frames) {
+        for (mote::MaterialId &m : f.cells) {
+            if (m == id(from))
+                m = id(to);
+        }
+    }
+    return def;
+}
+
+} // namespace
+
+TEST_CASE("a character's figure can be changed, going on with its animation", "[figures]")
+{
+    World world = world_with_floor();
+    world.define_figure("p", figure());
+    world.define_figure("q", recoloured("wood", "stone"));
+    const BodyId p = world.spawn_character(100, floor_y, player("p"));
+    run(world, 60);
+    CHECK(state(world, p).figure == "p");
+    CHECK(columns(world, "wood"));
+    REQUIRE(world.animate(p, "attack"));
+    run(world, 1);
+    const float mass = world.body(p)->mass;
+    const auto wood = columns(world, "wood");
+    REQUIRE(wood);
+
+    REQUIRE(world.set_figure(p, "q"));
+    CHECK(state(world, p).figure == "q");
+    CHECK(state(world, p).animation == "attack");
+    CHECK(state(world, p).frame == "swing");
+    // Its cells are the new figure's at once, before the next tick.
+    CHECK_FALSE(columns(world, "wood"));
+    CHECK(columns(world, "stone") == wood); // its eye, where it was
+    CHECK(world.body(p)->mass == mass);
+
+    // The swing ends as it would have, and the engine's choice comes back.
+    std::vector<std::string> events;
+    for (int tick = 0; tick < 20; ++tick) {
+        world.step();
+        for (const AnimationEvent &e : world.animation_events())
+            events.push_back(e.type == AnimationEvent::Type::end ? "end" : e.event);
+    }
+    CHECK(events == std::vector<std::string>{ "hit", "end" });
+    CHECK(state(world, p).animation == "stand");
+
+    // A save keeps the figure it was given.
+    const World::Saved saved = world.save();
+    REQUIRE(world.set_figure(p, "p"));
+    world.load(saved);
+    CHECK(state(world, p).figure == "q");
+    CHECK_FALSE(columns(world, "wood"));
+    CHECK(columns(world, "stone"));
+}
+
+TEST_CASE("a character's figure can be taken away, and one that doesn't fit is refused",
+          "[figures]")
+{
+    World world = world_with_floor();
+    world.define_figure("p", figure());
+    FigureDef wide = figure();
+    wide.width = 10;
+    for (mote::FigureFrame &f : wide.frames) {
+        std::vector<mote::MaterialId> cells;
+        for (std::size_t k = 0; k < f.cells.size(); ++k) {
+            if (k % 8 == 0)
+                cells.push_back(0);
+            cells.push_back(f.cells[k]);
+            if (k % 8 == 7)
+                cells.push_back(0);
+        }
+        f.cells = std::move(cells);
+    }
+    world.define_figure("wide", std::move(wide));
+    const BodyId p = world.spawn_character(100, floor_y, player("p"));
+    run(world, 60);
+
+    CHECK_FALSE(world.set_figure(p, "wide")); // wider than the box it was made with
+    CHECK_FALSE(world.set_figure(p, "none"));
+    CHECK_FALSE(world.set_figure(BodyId{ 999 }, "p"));
+    CHECK(state(world, p).figure == "p");
+
+    REQUIRE(world.set_figure(p, ""));
+    CHECK(state(world, p).figure.empty());
+    CHECK(state(world, p).animation.empty());
+    CHECK_FALSE(columns(world, "wood"));
+    const auto flesh = columns(world, "flesh");
+    REQUIRE(flesh);
+    CHECK(flesh->second - flesh->first == 5); // its capsule's six cells
+    // It stands where it stood, and still walks.
+    world.steer(p, 1, false, false);
+    run(world, 30);
+    CHECK(state(world, p).x > 101);
+    CHECK(state(world, p).on_ground);
+
+    // Without a figure, it can have one again.
+    REQUIRE(world.set_figure(p, "p"));
+    CHECK(columns(world, "wood"));
+}

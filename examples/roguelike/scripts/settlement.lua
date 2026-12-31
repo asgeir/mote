@@ -165,7 +165,7 @@ local function stock(game, info, seed, number, round)
     local shop = info.shop
     local g = random.new(seed, 0x43000 + number * 64 + round)
     local taken = {}
-    for _, list in ipairs({ game.bottles, game.scrolls, game.torches }) do
+    for _, list in ipairs({ game.bottles, game.scrolls, game.torches, game.gear or {} }) do
         for id, item in pairs(list) do
             local b = world.body(id)
             if item.owner == shop.keeper and b then

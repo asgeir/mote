@@ -126,11 +126,13 @@ on where the last adventurer was. A dungeon's first level tries the player's mov
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; held in
   the air, it rises on the guild's amulet while its meter lasts ([design
   0053](../design/0053-levitation.md)); Down or S dives in liquid;
-- F swings a sword toward the pointer: left of the start, a door to cut through, and a
-  brazier beyond it;
+- F swings the weapon wielded toward the pointer, a sword at the start: left of the
+  start, a door to cut through, and a brazier beyond it;
 - the pack holds nine items, chosen with 1 to 9: it starts with a labelled potion of
   water, oil, acid and poison. E uses the chosen item (drinks a potion, reads a
-  scroll), Q throws it toward the pointer, and G picks up the item nearest;
+  scroll, wears a weapon, armour or a cloak in place of what was worn), Q throws it
+  toward the pointer, and G picks up the item nearest. What is worn is out of the pack,
+  and the HUD lists it ([design 0055](../design/0055-equipment.md));
 - what the player touches stains them (wet, oiled, burning, acid, poisoned), and the
   HUD at the top left shows the world's clock, their health and stains; once they are
   dead, R chooses a settlement for the next adventurer, in the same world;

@@ -201,7 +201,7 @@ local function to_shopkeeper(game, id, c)
     end
     -- The player's items lying in the shop: it buys them, for half (D6).
     local shop, paid, bought = game.floor.shop, 0, 0
-    for _, list in ipairs({ game.bottles, game.scrolls, game.torches }) do
+    for _, list in ipairs({ game.bottles, game.scrolls, game.torches, game.gear or {} }) do
         for item_id, item in pairs(list) do
             local b = world.body(item_id)
             local price = items.price(item)

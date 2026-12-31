@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -301,6 +302,18 @@ void World::Impl::animate(std::uint32_t slot, Character &c)
                   figure.def.animations[static_cast<std::size_t>(a.animation)].name, step.event });
     }
 
+    show(slot, c);
+}
+
+void World::Impl::show(std::uint32_t slot, Character &c)
+{
+    if (!c.animated)
+        return;
+    Body &body = bodies[slot];
+    Animated &a = *c.animated;
+    const Figure::Animation &animation =
+            a.figure->animations[static_cast<std::size_t>(a.animation)];
+    const Figure::Step &step = animation.steps[static_cast<std::size_t>(a.step)];
     // Its cells: the frame's, mirrored when it faces left (D6).
     if (step.frame == a.shown_frame && c.facing == a.shown_facing)
         return;
@@ -388,6 +401,91 @@ bool World::animate(BodyId id, std::string_view name)
     a.step = 0;
     a.ticks = -1;
     a.backward = false;
+    return true;
+}
+
+namespace {
+
+/// The name of `figure`'s animation, or empty for none.
+std::string_view animation_name(const Figure &figure, int animation)
+{
+    return animation < 0
+            ? std::string_view{ }
+            : std::string_view{ figure.def.animations[static_cast<std::size_t>(animation)].name };
+}
+
+/// `next` going on with what `was` played, where its figure has it (design 0055, D8), else
+/// with what the game played, else standing.
+void carry_on(Animated &next, const Animated *was)
+{
+    if (was != nullptr) {
+        next.walked = was->walked;
+        next.played = was->played >= 0
+                ? next.figure->find(animation_name(*was->figure, was->played))
+                : -1;
+        const int animation = next.figure->find(animation_name(*was->figure, was->animation));
+        if (animation >= 0
+            && static_cast<std::size_t>(was->step)
+                    < next.figure->animations[static_cast<std::size_t>(animation)].steps.size()) {
+            next.animation = animation;
+            next.step = was->step;
+            next.ticks = was->ticks;
+            next.backward = was->backward;
+        }
+    }
+    if (next.animation < 0) {
+        next.animation = next.played >= 0 ? next.played : next.figure->chosen[detail::stand];
+        next.step = 0;
+        next.ticks = 0;
+    }
+}
+
+} // namespace
+
+bool World::set_figure(BodyId id, std::string_view name)
+{
+    Body *body = d->character_body(id);
+    if (body == nullptr)
+        return false;
+    Character &c = *body->character;
+    const auto slot = static_cast<std::uint32_t>(body - d->bodies.data());
+    // Its cells' variants are fixed where it stands now, as a spawn fixes them where it is made.
+    const b2Vec2 origin = b2Body_GetPosition(body->b2);
+    const auto x0 = static_cast<int>(std::lround(origin.x));
+    const auto y0 = static_cast<int>(std::lround(origin.y));
+    std::optional<Animated> next;
+    if (!name.empty()) {
+        const auto found = d->figures.find(name);
+        if (found == d->figures.end())
+            return false;
+        const FigureDef &def = found->second->def;
+        // It must fit the box of cells the character was made with (D8).
+        if (def.width > body->width || def.height > body->height
+            || (body->width - def.width) % 2 != 0) {
+            return false;
+        }
+        next = d->animated(found->second, body->width, body->height, x0, y0);
+        carry_on(*next, c.animated ? &*c.animated : nullptr);
+    }
+    const bool stamped = body->in_world;
+    if (stamped)
+        d->lift(slot, false);
+    if (next) {
+        c.animated = std::move(next);
+        c.def.figure = std::string(name);
+        d->show(slot, c);
+    } else if (c.animated) {
+        // Its capsule's cells, where the spawn put them (design 0043, D7).
+        c.animated.reset();
+        c.def.figure.clear();
+        body->cells =
+                d->capsule_cells(c.def, body->width, body->height, c.offset_x, c.offset_y, x0, y0);
+        body->count = static_cast<std::size_t>(
+                std::count_if(body->cells.begin(), body->cells.end(),
+                              [](const Cell &cell) { return cell.material != 0; }));
+    }
+    if (stamped)
+        d->stamp(slot);
     return true;
 }
 

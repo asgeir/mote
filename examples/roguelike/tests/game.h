@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <random>
 #include <string>
 
 namespace roguelike::testing {
@@ -33,10 +34,14 @@ class Folder
 public:
     Folder()
     {
+        // Each test case runs in a process of its own, many at once (ctest -j), and the
+        // count and this object's address were the same in each: two tests shared a folder,
+        // and one removed it while the other wrote in it. A random number tells them apart.
         static std::atomic<int> next = 0;
+        static const std::uint64_t process =
+                (std::uint64_t{ std::random_device{ }() } << 32U) | std::random_device{ }();
         m_path = std::filesystem::temp_directory_path()
-                / ("roguelike-saves-" + std::to_string(next++) + "-"
-                   + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+                / ("roguelike-saves-" + std::to_string(process) + "-" + std::to_string(next++));
         std::filesystem::remove_all(m_path);
         std::filesystem::create_directories(m_path);
     }
