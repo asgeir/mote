@@ -425,3 +425,35 @@ TEST_CASE("a figure doesn't change how deep a character floats", "[figures]")
     CHECK(state(plain, a).y < floor_y - 90); // afloat
     CHECK(std::fabs(state(plain, a).y - state(posed, b).y) < 0.25f);
 }
+
+TEST_CASE("a still character jumps straight up, however lopsided its figure", "[figures]")
+{
+    // A frame's cells have no shape: only the capsule collides, and swapping frames moves
+    // nothing. Its jump and fall frames here lean all to one side, facing either way.
+    FigureDef lopsided = figure();
+    lopsided.frames[5] = frame("up", body_rows("    ffff"));
+    lopsided.frames[6] = frame("down", body_rows("ffff    "));
+    for (const int facing : { 1, -1 }) {
+        World world = world_with_floor();
+        world.define_figure("p", lopsided);
+        const BodyId p = world.spawn_character(100, floor_y, player("p"));
+        world.face(p, facing);
+        run(world, 60);
+        const float x = state(world, p).x;
+        world.steer(p, 0, true, false);
+        bool rose = false;
+        bool fell = false;
+        for (int tick = 0; tick < 90; ++tick) {
+            world.step();
+            const CharacterState s = state(world, p);
+            rose = rose || s.frame == "up";
+            fell = fell || s.frame == "down";
+            INFO("facing " << facing << ", tick " << tick << ": " << s.frame);
+            CHECK(std::fabs(s.vx) < 0.01f);
+            CHECK(std::fabs(s.x - x) < 0.01f);
+        }
+        CHECK(rose);
+        CHECK(fell);
+        CHECK(state(world, p).on_ground);
+    }
+}
