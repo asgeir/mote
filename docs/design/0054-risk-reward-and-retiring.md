@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0054: risk, reward and retiring" (2026-12-31) |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0016](0016-the-game-loop.md) (D1: carrying the amulet up no longer ends the run), [0051](0051-history-and-the-dead.md) (D8: an adventurer retires when the player chooses, not when they win) |
@@ -263,6 +264,41 @@ ties to the earlier.
 **Worlds made before this design:** their deeds' lines have no `confirmed`, and count
 as confirmed. Their won adventurers retired under 0051 and are in the history; opening one fills `index.retired` from the history's `retired` lines,
 with their reputation. An adventurer out on the map or in a dungeon goes on.
+
+## Implementation notes
+
+All in "Implement design 0054: risk, reward and retiring" (2026-12-31).
+
+- **A hero's title names their home.** D6's "a hero of their home" is written with the
+  home's name, "a hero of Oakmere", since an adventurer may retire somewhere else.
+- **The roll says where they retired,** "retired to Stonedale": the entry's `home` is
+  the settlement they retired to, which for a world made before this design, whose
+  winners retired home, is the same.
+- **An amulet knows its dungeon.** The amulet on floor 5 carries `dungeon`, so one
+  carried into another dungeon and out of its first level still counts for its own;
+  `counted` marks one already counted, so it is a deed once, however long it is carried
+  about. An amulet left with a dead adventurer's remains stays counted, and its
+  dungeon won: the next adventurer to carry it out has no deed of it.
+- **A line has `said`,** the deed as its adventurer tells it, for a retired villager's
+  words, which now give their greatest confirmed deed rather than their win: the won
+  line had it, and the chief's and the blessing's have it too.
+- **The guildmaster records deeds when the player talks to them or asks to be paid,**
+  in `guild.pay`, so one place pays for jobs and records the rest.
+- **The chief's figure** is a goblin's made larger, 10 cells by 18 over a capsule of 8
+  by 18, with a crown of gold: `figures/chief.lua`.
+- **Measured** in the `dev` build through Sonde and the tests:
+  - floor 1 of dungeon 1, made at threat 0, had 1 monster and no slimes; made at threat
+    10, 3 monsters, a slime among them, on the same layout;
+  - of 2,000 items drawn at each level, the mean shop price was 25 with no level (as
+    before), 27 at level 1, 30 at 5 and 32 at 10; scrolls of teleportation went from 94
+    to 172, and potions of water from 264 to 13;
+  - at threat 6, the chief on floor 5 had 120 health and 50 gold, stood on the ground
+    12 cells from the amulet, and woke as the player came near. Slain, it was a deed
+    worth 300; the amulet carried out, 600. Both were unconfirmed until the guildmaster
+    of another settlement recorded them, "your name is worth 900 more to the guild".
+    Retiring there gave "a hero of Oakmere", the roll, the news line and a villager.
+  - The old world in the `dev` saves, whose adventurer Sela had won and retired under
+    design 0051, opened with Sela on the roll, at a reputation of 235.
 
 ## Alternatives considered
 

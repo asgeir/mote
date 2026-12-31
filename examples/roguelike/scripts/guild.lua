@@ -42,7 +42,8 @@ local function settlement_of(number)
     return here().index.settlements[number]
 end
 
--- The guildmaster: opens the board, and pays for the jobs done.
+-- The guildmaster: opens the board, pays for the jobs done, and records the deeds not yet
+-- told to a guild (design 0054, D7).
 creatures.kinds.guildmaster.talk = function(game, _, c)
     if c.grudges.player then
         return "The guildmaster: \"Get out of my hall!\""
@@ -55,24 +56,24 @@ creatures.kinds.guildmaster.talk = function(game, _, c)
     return "The guildmaster: \"Here is what " .. settlement_of(c.settlement).name .. " needs.\""
 end
 
--- What a retired adventurer says of themself (design 0051, D8): their win, and the
--- worth of their deeds, from the history.
-local function retired_words(name, run)
+-- What a retired adventurer says of themself (design 0051, D8): their title (design 0054,
+-- D6), their greatest deed, and their jobs, from the history.
+local function retired_words(name, run, title)
     local lines = history.of(here().history or {}, run)
-    local won, jobs = nil, 0
+    local best, jobs = nil, 0
     for _, line in ipairs(lines) do
-        if line.kind == "won" then
-            won = line
-        elseif line.kind == "job" then
+        if line.kind == "job" then
             jobs = jobs + 1
+        elseif line.said and line.confirmed ~= false and (not best or line.worth > best.worth) then
+            best = line
         end
     end
-    local said = won and ("On day " .. (won.day + 1) .. " I " .. won.said .. ".")
+    local said = best and ("On day " .. (best.day + 1) .. " I " .. best.said .. ".")
         or "I have done my share."
     if jobs > 0 then
         said = said .. " I did " .. jobs .. (jobs == 1 and " job" or " jobs") .. " for the guild, too."
     end
-    return name .. ": \"" .. said .. " Now I rest.\""
+    return name .. (title and (", " .. title) or "") .. ": \"" .. said .. " Now I rest.\""
 end
 
 -- A villager: one lost comes along; one at home says what is new, and an adventurer who
@@ -89,7 +90,7 @@ creatures.kinds.villager.talk = function(game, _, c)
     local s = c.settlement and settlement_of(c.settlement)
     for _, p in ipairs(s and s.named or {}) do
         if p.name == c.named and p.retired then
-            return retired_words(name, p.retired)
+            return retired_words(name, p.retired, p.title)
         end
     end
     local line = s and s.news[1]
@@ -144,7 +145,9 @@ end
 
 -- Pays for the jobs of this settlement the adventurer has done (D7): a rescue whose
 -- villager came home, a recovery whose thing they carry, a clearing whose monsters are
--- slain. Returns what the guildmaster says, or nil if nothing was due.
+-- slain. A job is a deed the guild records as it pays (design 0054, D7), and the
+-- adventurer's other deeds not yet told to a guild are recorded too. Returns what the
+-- guildmaster says, or nil if there was nothing to pay or record.
 function guild.pay(game, number)
     local total, count = 0, 0
     for _, job in ipairs(guild.held(game)) do
@@ -161,16 +164,25 @@ function guild.pay(game, number)
                 days.tell(s, days.of(here().index.clock),
                     (game.name or "An adventurer") .. " did this: " .. days.describe(job) .. ".")
                 history.add(here(), { kind = "job", run = game.run, who = game.name, place = s.name,
-                    worth = job.reward,
+                    worth = job.reward, confirmed = true,
                     text = game.name .. " did this for " .. s.name .. ": " .. days.describe(job) .. "." })
             end
         end
     end
-    if count == 0 then
+    local told, worth = history.confirm(here(), game.run)
+    if count == 0 and told == 0 then
         return nil
     end
     game.gold = game.gold + total
-    return "The guildmaster: \"Well done. " .. total .. " gold, as promised.\""
+    local said = {}
+    if count > 0 then
+        said[#said + 1] = "Well done. " .. total .. " gold, as promised."
+    end
+    if told > 0 then
+        said[#said + 1] = "I have recorded " .. (told == 1 and "your deed" or ("your " .. told .. " deeds"))
+            .. ": your name is worth " .. worth .. " more to the guild."
+    end
+    return "The guildmaster: \"" .. table.concat(said, " ") .. "\""
 end
 
 -- On arriving in a settlement: a lost villager who came along is home, and their job
@@ -309,10 +321,12 @@ function guild.remains_job(index, number, name, dungeon, depth)
     return job
 end
 
--- The board's window (D7), for on_ui: the settlement's jobs, the adventurer's, and the
--- news. Returns what was asked, for the next tick: { what = "take", id } or
--- { what = "pay" } or { what = "close" }.
-function guild.window(game, number)
+-- The board's window (D7), for on_ui: the settlement's jobs, the adventurer's, the news,
+-- and retiring (design 0054, D1). Returns what was asked, for the next tick:
+-- { what = "take", id }, { what = "pay" }, { what = "retire" }, { what = "retire_yes" },
+-- { what = "retire_no" }, { what = "records" } or { what = "close" }. `retiring` is true
+-- while the window asks whether to retire.
+function guild.window(game, number, retiring)
     local index = here().index
     local s = index.settlements[number]
     local asked
@@ -350,6 +364,23 @@ function guild.window(game, number)
     end
     ui.text("The world's honours:")
     history.honours_text(index.honours or {})
+    history.retired_text(index.retired)
+    if retiring then
+        local reputation, untold = history.reputation(here().history, game.run)
+        reputation = reputation + untold
+        local home = game.home and index.settlements[game.home]
+        ui.text("Retire " .. game.name .. " here, as " .. history.title(reputation, home and home.name)
+            .. ", with a "
+            .. "reputation of " .. reputation .. "? Deeds not yet recorded will be.")
+        if ui.button("Yes, retire here") then
+            asked = { what = "retire_yes" }
+        end
+        if ui.button("No, not yet") then
+            asked = { what = "retire_no" }
+        end
+    elseif ui.button("Retire here") then
+        asked = { what = "retire" }
+    end
     if ui.button("The guild's records") then
         asked = { what = "records" }
     end

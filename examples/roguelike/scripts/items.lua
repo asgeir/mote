@@ -137,23 +137,45 @@ function items.spawn(game, item, x, y)
     return scrolls.spawn(game.scrolls, item, x, y)
 end
 
+-- One of `kinds`, by `r`: each as likely as the next, or, at `level`, weighted by its
+-- price to the power of a fifth of the level, so the costlier are likelier deeper
+-- (design 0054, D5). Draws one number from `r` either way.
+local function pick_kind(r, class, kinds, level)
+    if not level or level <= 0 then
+        return r:pick(kinds).name
+    end
+    local total, weights = 0, {}
+    for i, k in ipairs(kinds) do
+        weights[i] = (items.prices[class][k.name] or 1) ^ (level / 5)
+        total = total + weights[i]
+    end
+    local at = r:next() * total
+    for i, k in ipairs(kinds) do
+        at = at - weights[i]
+        if at < 0 then
+            return k.name
+        end
+    end
+    return kinds[#kinds].name
+end
+
 -- A new item, by a draw from 0 to 1: six in ten a potion, a quarter a scroll, and the
--- rest a torch (design 0020); its kind by `r`.
-function items.draw(r, draw)
+-- rest a torch (design 0020); its kind by `r`, weighted by `level` if given.
+function items.draw(r, draw, level)
     if draw < 0.6 then
-        return { class = "potion", kind = r:pick(potions.kinds).name }
+        return { class = "potion", kind = pick_kind(r, "potion", potions.kinds, level) }
     elseif draw < 0.85 then
-        return { class = "scroll", kind = r:pick(scrolls.kinds).name }
+        return { class = "scroll", kind = pick_kind(r, "scroll", scrolls.kinds, level) }
     end
     return { class = "torch", kind = "torch", labelled = true }
 end
 
 -- What lies at a floor's marks (D6), by the floor's own random numbers, so the same seed
 -- and depth hold the same items.
-function items.place(game, marks, seed, depth)
+function items.place(game, marks, seed, depth, level)
     local r = random.new(seed, depth + 0x30000)
     for _, m in ipairs(marks) do
-        items.spawn(game, items.draw(r, r:next()), m.x, m.y)
+        items.spawn(game, items.draw(r, r:next(), level), m.x, m.y)
     end
 end
 

@@ -7,6 +7,16 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's dungeons as risk for reward, and retiring as winning ([design
+  0054](docs/design/0054-risk-reward-and-retiring.md)). Carrying an amulet out is a deed,
+  and the run goes on. A run ends when the adventurer dies, or when the player retires
+  them at any settlement's guild, where they settle with a title from their reputation,
+  the worth of their deeds; the guild keeps a roll of the ten best. A deed counts once a
+  guildmaster records it; one never recorded is a rumour once its adventurer is dead. A
+  dungeon's threat is felt on a floor made: drawn half the threat deeper, with more
+  monsters, worse ones, costlier items and more gold. A goblin chief guards each amulet,
+  stronger with the threat, and slaying it is a deed.
+
 - The roguelike's mountaintop temple ([design
   0052](docs/design/0052-the-mountaintop-temple.md)): a world's map has a temple, on
   snow or hills beside a mountain. It is one tall place of 8 × 12 chunks, laid out by

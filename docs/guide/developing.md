@@ -115,8 +115,13 @@ world's dungeons and settlements are stepped, whether the player is there or not
 adventurer has a name, and the world keeps a history of what they did ([design
 0051](../design/0051-history-and-the-dead.md)): the worlds screen's history button, and
 the guild's records, show it, with the world's ten worthiest deeds. A dead adventurer's
-remains and pack lie where they fell, and their home's guild pays to bring them back; a
-winner retires home. Later starts list the worlds kept, each in its own folder, and go
+remains and pack lie where they fell, and their home's guild pays to bring them back. A
+run ends when the adventurer dies, or when the player retires them at a guild, "Retire
+here" on its board ([design 0054](../design/0054-risk-reward-and-retiring.md)): they
+settle there with a title from their reputation, the worth of their deeds, and the
+guild keeps a roll of the ten best. A deed counts once a guild records it, when the
+player talks to a guildmaster; one never recorded is a rumour once its adventurer is
+dead. Later starts list the worlds kept, each in its own folder, and go
 on where the last adventurer was. A dungeon's first level tries the player's moves and tools:
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; held in
   the air, it rises on the guild's amulet while its meter lasts ([design
@@ -133,8 +138,11 @@ on where the last adventurer was. A dungeon's first level tries the player's mov
 - beyond the pool of oil, the stairs: Down or S, standing under the archway, goes down
   to the dungeon. Each floor is made from the world's seed, the dungeon's number and
   the floor's depth (`--seed` changes them), with doors, fountains, items to pick up,
-  and stairs down to the next. The dungeon is kept from one adventurer to the next; the
-  deepest floor has its amulet, and carrying it out wins.
+  and stairs down to the next. The dungeon is kept from one adventurer to the next. A
+  floor is drawn deeper the greater the dungeon's threat: more monsters, worse ones,
+  costlier items and more gold. The deepest floor has its amulet, guarded by a goblin
+  chief: slaying the chief, and carrying the amulet out, are deeds, and the run goes
+  on.
   A fountain gives so much and no more, and drains in its room's floor take its
   overflow.
   An item found there is unknown, "a murky potion", until what it does is seen. From

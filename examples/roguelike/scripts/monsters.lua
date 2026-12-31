@@ -35,6 +35,15 @@ monsters.kinds = {
             actions = { "chase", "bite", "throw", "goto_item", "pick_up", "flee", "wander" },
         },
     },
+    -- The goblin chief (design 0054, D4): guards a dungeon's amulet. Its health is set by
+    -- the dungeon's threat when it is placed (`monsters.place_chief`).
+    chief = {
+        name = "goblin chief",
+        def = { material = "flesh", width = 8, height = 18, step = 4, max_speed = 40, figure = "chief" },
+        side = "monsters", sleeps = true, gold = 20,
+        health = 60, reach = 4, harm = 12, sight = 160, darkvision = 100, flee = 0, drop = 18,
+        mind = { goals = { "kill", "survive", "rest" }, actions = { "chase", "bite", "wander" } },
+    },
     slime = {
         name = "acid slime",
         def = { material = "slime", width = 6, height = 8, step = 2, max_speed = 20, jump_speed = 30,
@@ -66,19 +75,41 @@ monsters.clear_of_start = 96 -- no monster this near where the player arrives, i
 -- The floor's monsters, at its marks (D7): each mark holds one with a chance that grows
 -- with depth, by the floor's own random numbers, so the same floor holds the same ones.
 -- None are near `start`, so that the player isn't bitten as they arrive, and none at a
--- mark in `taken`, by index: where a person stands (design 0018).
-function monsters.place(game, marks, seed, depth, start, taken)
+-- mark in `taken`, by index: where a person stands (design 0018). `level`, if given, is
+-- the depth they are drawn for, deeper in a dungeon of greater threat, and their gold
+-- grows a fifth a level (design 0054, D3, D5); the random numbers stay the depth's.
+function monsters.place(game, marks, seed, depth, start, taken, level)
+    level = level or depth
     local r = random.new(seed, depth + 0x40000)
-    local chance = math.min(1, 0.4 + 0.1 * depth)
-    local kinds = kinds_at(depth)
+    local chance = math.min(1, 0.4 + 0.1 * level)
+    local kinds = kinds_at(level)
     for i, m in ipairs(marks) do
         local here, kind = r:next(), r:pick(kinds)
         local dx, dy = m.x - start.x, m.y - start.y
         local near = dx * dx + dy * dy < monsters.clear_of_start ^ 2
         if here < chance and not near and not (taken and taken[i]) then
-            monsters.spawn(game, kind, m.x, m.y)
+            local id = monsters.spawn(game, kind, m.x, m.y)
+            local c = game.creatures[id]
+            c.gold = math.floor(c.gold * (1 + level / 5))
         end
     end
+end
+
+monsters.chief_worth = 50 -- a chief slain, a point of its dungeon's threat (design 0054, D4)
+
+-- The goblin chief beside the amulet, asleep, with two goblins (design 0054, D4): its
+-- health 60 and 10 a point of the dungeon's threat, its gold 20 and 5 a point. Returns
+-- its id.
+function monsters.place_chief(game, floor, dungeon, threat)
+    local at = floor.amulet
+    local id = monsters.spawn(game, "chief", at.x - 12, at.y)
+    local c = game.creatures[id]
+    c.health = 60 + 10 * threat
+    c.gold = 20 + 5 * threat
+    c.dungeon, c.threat = dungeon, threat
+    monsters.spawn(game, "goblin", at.x + 12, at.y)
+    monsters.spawn(game, "goblin", at.x - 24, at.y)
+    return id
 end
 
 -- Whether the monster `id` sees the player, within `range`.

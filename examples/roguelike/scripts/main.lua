@@ -2,8 +2,8 @@
 -- is stained by what they touch, swings a sword, and drinks and throws potions (design
 -- 0009), goes down the dungeon's floors (design 0011), and finds items (design 0012)
 -- and monsters (design 0013) there. They dive, and the fountains have drains (design
--- 0014). The amulet lies on floor 5: carried back up to the first level, it wins the
--- run. The floors are kept as the player left them, and the stairs go up (design 0016).
+-- 0014). The amulet lies on floor 5, guarded by a goblin chief: carried back up to the
+-- first level, it is a deed (design 0054, D2, D4). The floors are kept as the player left them, and the stairs go up (design 0016).
 -- There are people too (design 0018): a lost adventurer who follows, and shops. Below
 -- the first level the floors are dark (design 0020): the player sees what is lit, and a
 -- little way in the dark; torches light the way, carried or thrown.
@@ -15,7 +15,9 @@
 --
 -- Settlements (design 0050) give the adventurer a home and a guild's jobs. Each
 -- adventurer has a name, and the world keeps a history of what they did (design 0051):
--- a dead one's remains and pack lie where they fell, and a winner retires home.
+-- a dead one's remains and pack lie where they fell. A run ends when the adventurer dies,
+-- or retires at a guild, with a title from their reputation: the worth of the deeds a
+-- guild has recorded (design 0054).
 --
 --   On the screens before play: left and right choose, E takes the choice
 --   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it,
@@ -29,13 +31,13 @@
 --   E: use the chosen item (drink a potion, read a scroll); Q: throw it at the pointer
 --   Down or S, at the stairs: go down; elsewhere, in liquid, dive (design 0014)
 --   Up or W, at the archway where a floor starts: go up; on the first level, out to the map
---   R, once dead or once the run is won: the next adventurer, from a camp
+--   R, once dead or retired: the next adventurer, from a camp
 --   T: talk to the person nearest: ask an adventurer to follow or wait, pay a
 --      shopkeeper, or sell it what you put down in its shop (design 0018)
 --   M: show or hide the creatures' minds: each one's goal and plan (design 0017)
 --
 -- Quitting writes where the party is to the world's folder, and the next start goes on
--- from there (design 0049, D8). A death or a win ends the adventurer, not the world.
+-- from there (design 0049, D8). A death or retiring ends the adventurer, not the world.
 --
 -- Edit a script and press F5: the change takes effect, and the world stays as it is.
 
@@ -60,9 +62,17 @@ local history = require("history")
 local random = require("random")
 local temple = require("temple")
 
--- A death counts toward a dungeon's threat and the guild's jobs (design 0050).
+-- A death counts toward a dungeon's threat and the guild's jobs (design 0050), and a
+-- chief's is a deed (design 0054, D4).
 creatures.on_die = function(g, _, c)
     guild.died(g, c)
+    if c.kind == "chief" and keep.world and g.run then
+        local said = "slew the goblin chief of dungeon " .. (c.dungeon or g.dungeon)
+        history.add(keep.world, { kind = "slew", run = g.run, who = g.name,
+                                  place = "dungeon " .. (c.dungeon or g.dungeon),
+                                  worth = monsters.chief_worth * math.max(c.threat or 1, 1), said = said,
+                                  text = g.name .. " " .. said .. ", when its threat was " .. (c.threat or 1) .. "." })
+    end
 end
 
 -- The game's state, for the scripts, and for agents through Sonde's lua.run. It lives in
@@ -388,16 +398,23 @@ local function make_floor(depth)
     game.up = game.floor.start
     mark_stairs()
     game.door = nil
-    items.place(game, game.floor.items, game.seed, depth)
+    -- The dungeon's threat is felt on a floor made now: it is drawn as one half the
+    -- threat deeper (design 0054, D3, D5).
+    local d = here().index.dungeons[game.dungeon]
+    local threat = d and d.threat or 0
+    local level = depth + math.floor(threat / 2)
+    items.place(game, game.floor.items, game.seed, depth, level)
     if game.floor.amulet then
         local item = {}
         for k, v in pairs(amulet.item) do
             item[k] = v
         end
+        item.dungeon = game.dungeon
         amulet.spawn(game.amulets, item, game.floor.amulet.x, game.floor.amulet.y)
+        monsters.place_chief(game, game.floor, game.dungeon, threat)
     end
     local taken = people.place(game, game.floor, game.seed, depth)
-    monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start, taken)
+    monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start, taken, level)
 end
 
 -- The party on the map (D1): its marker drawn on its tile, what it sees from there, and
@@ -666,7 +683,7 @@ local function bless(key)
     kept.blessed[game.run] = true
     local place = temple_place(game.temple).name
     history.add(w, { kind = "blessed", run = game.run, who = game.name, place = place,
-                     worth = temple.worth,
+                     worth = temple.worth, said = "climbed to " .. place .. " and was blessed",
                      text = game.name .. " climbed to " .. place .. " and was blessed: "
                          .. temple.said(key) .. "." })
     keep.shrine = nil
@@ -827,38 +844,57 @@ local function lay_remains(w, me)
     end
 end
 
--- The adventurer's run is over, lost or won: the place they are in is written, and the
--- index with no adventurer. The player stands on, for the screen, until R. The history
--- has a line of it (design 0051): a dead adventurer's remains lie where they fell; a
--- winner retires home.
+-- An amulet in the pack, back on the first level and not yet counted, is a deed (design
+-- 0054, D2): worth 100 a point of its dungeon's threat, and its dungeon is won.
+local function carried_out()
+    local w = here()
+    for slot = 1, items.slots do
+        local item = game.pack[slot]
+        if item and item.class == "amulet" and not item.counted then
+            item.counted = true
+            local number = item.dungeon or game.dungeon
+            local d = w.index.dungeons[number]
+            local threat = d and d.threat or 1
+            local said = "carried the amulet of dungeon " .. number .. " out"
+            history.add(w, { kind = "won", run = game.run, who = game.name, place = "dungeon " .. number,
+                             worth = history.per_threat * math.max(threat, 1), said = said,
+                             text = game.name .. " " .. said .. ", when its threat was " .. threat .. "." })
+            w.index.won[number] = true
+            game.message = "You have brought dungeon " .. number .. "'s amulet out! Tell a guild of it."
+        end
+    end
+end
+
+-- The adventurer's run is over, by death or retiring: the place they are in is written,
+-- and the index with no adventurer. The player stands on, for the screen, until R. The
+-- history has a line of it (design 0051): a dead adventurer's remains lie where they
+-- fell, and their deeds no guild recorded are rumours; a retired one settles where they
+-- retired, with a title, on the guild's roll (design 0054, D1, D6, D7).
 local function end_run()
     if game.over then
         return
     end
     game.over = true
     local w = here()
-    if game.won then
-        w.index.won[game.dungeon] = true
-    end
     guild.release(game) -- the jobs held go back on the board (design 0050, D7)
     keep.board = nil
     local me = world.character(game.player)
-    local home = game.home and w.index.settlements[game.home]
-    if game.won then
-        local threat = w.index.dungeons[game.dungeon] and w.index.dungeons[game.dungeon].threat or 1
-        local said = "carried the amulet of dungeon " .. game.dungeon .. " out"
-        history.add(w, { kind = "won", run = game.run, who = game.name, place = "dungeon " .. game.dungeon,
-                         worth = history.per_threat * math.max(threat, 1), said = said,
-                         text = game.name .. " " .. said .. ", when its threat was " .. threat .. "." })
-        if home then -- they retire home (D8)
-            home.named[#home.named + 1] = { name = game.name, home = #home.named % home.houses + 1,
-                                            alive = true, retired = game.run }
-            home.people = home.people + 1
-            days.tell(home, days.of(w.index.clock), game.name .. " came home with dungeon "
-                .. game.dungeon .. "'s amulet, and has retired here.")
-            history.add(w, { kind = "retired", run = game.run, who = game.name, place = home.name,
-                             text = game.name .. " retired to " .. home.name .. "." })
-        end
+    if game.retired then
+        local there = w.index.settlements[game.settlement]
+        history.confirm(w, game.run)
+        local reputation = history.reputation(w.history, game.run)
+        local home = game.home and w.index.settlements[game.home]
+        local title = history.title(reputation, home and home.name)
+        game.retired = { title = title, reputation = reputation }
+        there.named[#there.named + 1] = { name = game.name, home = #there.named % there.houses + 1,
+                                          alive = true, retired = game.run, title = title }
+        there.people = there.people + 1
+        days.tell(there, days.of(w.index.clock), game.name .. ", " .. title .. ", has retired here.")
+        history.add(w, { kind = "retired", run = game.run, who = game.name, place = there.name,
+                         text = game.name .. " retired to " .. there.name .. ", " .. title
+                             .. ", with a reputation of " .. reputation .. "." })
+        history.enrol(w.index, { run = game.run, name = game.name, home = there.name, title = title,
+                                 reputation = reputation })
     else
         history.add(w, { kind = "killed", run = game.run, who = game.name, place = game.at,
                          text = game.name .. " was killed by " .. (game.hurt_by or "something unseen")
@@ -1143,11 +1179,11 @@ end
 -- The player's actions at the start of a tick (design 0045, D4). False if the tick should
 -- go no further: the run was started again, or the player went to another floor.
 local function act()
-    if input.pressed("restart") and (not alive() or game.won) then
+    if input.pressed("restart") and (not alive() or game.retired) then
         show_camps() -- the next adventurer, in the same world (design 0049, D6)
         return false
     end
-    if not alive() or game.won then
+    if not alive() or game.retired then
         end_run()
     end
     if not alive() then
@@ -1317,9 +1353,17 @@ function on_tick()
                 .. "nothing I owe you for.\""
         elseif asked.what == "records" then
             local w = here()
-            keep.chronicle = history.chronicle(w.index.name, w.folder, w.history, w.index.honours)
+            keep.chronicle = history.chronicle(w.index.name, w.folder, w.history, w.index.honours,
+                w.index.retired)
+        elseif asked.what == "retire" then
+            keep.retiring = true
+        elseif asked.what == "retire_no" then
+            keep.retiring = nil
+        elseif asked.what == "retire_yes" and alive() and game.settlement == keep.board then
+            keep.retiring, keep.board = nil, nil
+            game.retired = true -- end_run, at the start of the next tick, retires them here
         elseif asked.what == "close" then
-            keep.board = nil
+            keep.board, keep.retiring = nil, nil
         end
     end
     if keep.shrine_asked then -- what the shrine's window asked, in the frame before
@@ -1352,7 +1396,7 @@ function on_tick()
         end
         local post = game.floor.guild.post
         if keep.board and me and math.abs(me.x - post.x) > 60 then
-            keep.board = nil -- walked away from the guildmaster: the board closes
+            keep.board, keep.retiring = nil, nil -- walked away: the board closes
         end
     end
     if game.depth and game.depth ~= 0 then
@@ -1373,10 +1417,10 @@ function on_tick()
     sight.darkvision = sight_of_player.darkvision + sight_of_player.potion * game.stains.darkvision
         + (game.blessing == "darkvision" and sight_of_player.blessed or 0)
     camera:look(look_of(keep.look_depth or game.depth or 0, game.stains.darkvision))
-    -- Back on the first level with the amulet, the run is won (design 0016, D1).
-    if game.depth == 0 and not game.won and alive() and amulet.carried(game.pack) then
-        game.won = world.tick() - game.started
-        game.message = "You have brought the amulet out of the dungeon!"
+    -- Back on the first level with an amulet, a deed, and the run goes on (design 0054,
+    -- D2); it counts once a guild records it (D7).
+    if game.depth == 0 and alive() then
+        carried_out()
     end
 
     local lost = stains.update(game.stains, me.touching, game.blessing)
@@ -1561,6 +1605,9 @@ function on_ui()
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
     local owed = game.floor and game.floor.shop and people.owed(game, game.floor.shop.keeper) or 0
     ui.text("Gold: " .. game.gold .. (owed > 0 and (", owing " .. owed) or ""))
+    local reputation, untold = history.reputation(here().history, game.run)
+    ui.text("Reputation: " .. reputation .. (untold > 0 and (", and " .. untold .. " not yet told to a guild")
+        or ""))
     for slot = 1, items.slots do
         local item = game.pack[slot]
         if item or slot == game.chosen then
@@ -1594,10 +1641,11 @@ function on_ui()
             .. guild.left(job, here().index))))
     end
     if keep.board and keep.board == game.settlement then
-        keep.board_asked = guild.window(game, keep.board) or keep.board_asked
+        keep.board_asked = guild.window(game, keep.board, keep.retiring) or keep.board_asked
     end
-    if game.won then
-        ui.text("You won, in " .. game.won .. " ticks. Press R for the next adventurer.")
+    if type(game.retired) == "table" then
+        ui.text("You retired, " .. game.retired.title .. ", with a reputation of " .. game.retired.reputation
+            .. ". Press R for the next adventurer.")
     elseif not alive() then
         ui.text("You died. Press R for the next adventurer.")
     end

@@ -1,6 +1,6 @@
 // History and the dead (design 0051): adventurers' names, the world's history and its
-// honours, the remains a dead adventurer leaves, the job to bring them home, and a winner
-// who retires.
+// honours, the remains a dead adventurer leaves, the job to bring them home, and an
+// adventurer who retires (design 0054, D1).
 
 #include "game.h"
 
@@ -178,40 +178,65 @@ TEST_CASE("the honours keep the ten worthiest deeds, ties to the earlier", "[rog
     Game game;
     game.lua("local history = require('history') keep.world.index.honours = {} "
              "for i = 1, 15 do history.add(keep.world, { kind = 'job', text = 'deed ' .. i, "
-             "worth = i % 4 * 10 }) end "
+             "worth = i % 4 * 10, confirmed = true }) end "
              "history.add(keep.world, { kind = 'found', text = 'nothing' })");
     CHECK(game.lua("(function() local out = {} for _, h in ipairs(keep.world.index.honours) do "
                    "out[#out + 1] = h.text end return table.concat(out, ',') end)()")
           == "deed 3,deed 7,deed 11,deed 15,deed 2,deed 6,deed 10,deed 14,deed 1,deed 5");
 }
 
-TEST_CASE("a winner retires home, where the next adventurer meets them", "[roguelike][history]")
+TEST_CASE("an adventurer who retires at a guild settles there, where the next meets them",
+          "[roguelike][history]")
 {
     Game game(Start::screens);
     key(game, "E");
     key(game, "E");
     const std::string name = game.lua("game.name");
+    const std::string home = game.lua("keep.world.index.settlements[1].name");
     game.road_out();
     enter(game, "dungeon", 1);
     game.lua("keep.world.index.dungeons[1].threat = 4 "
-             "game.pack[9] = { class = 'amulet', kind = 'amulet', labelled = true }");
+             "game.pack[9] = { class = 'amulet', kind = 'amulet', labelled = true, dungeon = 1 }");
     game.run(3);
-    REQUIRE(game.lua("game.over") == "true");
+    CHECK(game.lua("game.over") == "nil"); // the run goes on (design 0054, D2)
     CHECK(game.lua("(function() for _, l in ipairs(keep.world.history) do if l.kind == 'won' "
                    "then return l.worth end end end)()")
           == "400");
-    CHECK(lines(game).ends_with("retired: " + name + " retired to "
-                                + game.lua("keep.world.index.settlements[1].name") + "."));
+    game.lua("local at = game.up world.remove_body(game.player) "
+             "game.player = world.spawn_character(at.x, at.y, "
+             "{ material = 'flesh', width = 6, height = 16, step = 4 })");
+    game.run(20);
+    key(game, "W");
+    REQUIRE(game.lua("game.at") == "map");
+    enter(game, "settlement", 1);
+    REQUIRE(game.lua("game.at") == "settlement 1");
+    // To the guildmaster: the board closes on walking away.
+    game.lua("for id, c in pairs(game.creatures) do if c.kind == 'guildmaster' then "
+             "local me = world.character(id) world.remove_body(game.player) "
+             "game.player = world.spawn_character(math.floor(me.x) - 10, math.floor(me.y), "
+             "{ material = 'flesh', width = 6, height = 16, step = 4 }) end end");
+    game.run(20);
+    game.lua("keep.board = 1 keep.board_asked = { what = 'retire' }");
+    game.run(1);
+    CHECK(game.lua("keep.retiring") == "true");
+    game.lua("keep.board_asked = { what = 'retire_yes' }");
+    game.run(3);
+    REQUIRE(game.lua("game.over") == "true");
+    std::string retired = "retired: " + name;
+    retired += " retired to " + home;
+    retired += ", a veteran, with a reputation of 400.";
+    CHECK(lines(game).ends_with(retired));
     CHECK(game.lua("(function() local s = keep.world.index.settlements[1] local p = "
-                   "s.named[#s.named] return p.name, p.alive, p.retired end)()")
-          == name + ", true, 1");
+                   "s.named[#s.named] return p.name, p.alive, p.retired, p.title end)()")
+          == name + ", true, 1, a veteran");
     key(game, "R");
     key(game, "E"); // the next adventurer sets out from the same settlement
     const std::string said =
             game.lua("(function() for id, c in pairs(game.creatures) do if c.named == '" + name
                      + "' then return require('creatures').kinds.villager.talk(game, id, c) end "
                        "end end)()");
-    CHECK(said == name + ": \"On day 1 I carried the amulet of dungeon 1 out. Now I rest.\"");
+    CHECK(said
+          == name + ", a veteran: \"On day 1 I carried the amulet of dungeon 1 out. Now I rest.\"");
 }
 
 TEST_CASE("a trouble's cost is a line of the world's history, with no adventurer",
