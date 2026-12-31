@@ -82,3 +82,18 @@ sonde --app roguelike call window_screenshot '{"window":"render.light"}'
 sonde --app roguelike call object_invoke '{"object":"sight","method":"reveal","args":[]}'
 sonde --app roguelike call object_invoke '{"object":"sight","method":"follow","args":{"body":16}}'
 ```
+
+A screenshot can be of part of a surface: `x`, `y`, `width` and `height` in its logical
+pixels, or `object`, one of its places, with a `margin` around it. On `window` it is taken
+at the device pixels, two to a point, so the player stands out without enlarging it by
+hand:
+
+```bash
+sonde --app roguelike call window_screenshot '{"window":"window","object":"camera","margin":40}'
+sonde --app roguelike call window_screenshot '{"window":"world","x":70,"y":290,"width":40,"height":40}'
+```
+
+```text
+Surface 'window', region (305.803, 439.399) 104 × 144 logical pixels, 209x289 px. Surface pixel = (305.803 + px / 2, 439.399 + py / 2) for image pixel (px, py).
+Surface 'world', region (70, 290) 40 × 40 logical pixels, 40x40 px. Surface pixel = (70 + px / 1, 290 + py / 1) for image pixel (px, py).
+```

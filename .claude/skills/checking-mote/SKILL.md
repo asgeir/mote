@@ -45,6 +45,8 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 | Click a panel's button | `input_click` on `window`, in points |
 | What is on screen, and its places | `window_list` |
 | A screenshot | `window_screenshot` of `window`; `world` for the whole world |
+| A close look at part of it | `window_screenshot` with `x`, `y`, `width`, `height`, or `object` and `margin` |
+| How long a method ran in the game | `object_invoke` with `"timed": true` |
 | A pass of the renderer | `window_screenshot` of `render.cells`, `render.light`, `render.scene`, `render.glow`, `render.flames`, `render.medium`, `render.cloud`, `render.relief` or `render.wind` |
 | The view and its look | `camera`, `renderer` |
 | What is lit and what the player sees | `light`, `sight` (`sight.reveal()` lights a floor for a shot) |
@@ -68,8 +70,8 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
   old one, and screenshots show nothing. Move the player with `move_body` instead, which
   keeps the id. If one is made anew, point both at it again: the `sight` and `camera`
   objects' `follow(body)`.
-- **In a script, `object_invoke` gives only its text,** `Invoked step -> 1109`: read the
-  value from after the arrow, as `tools/sonde/watch.js` does.
+- **In a script, read a method's value as `object_invoke({...}).value`,** not from its
+  text, as `tools/sonde/watch.js` does.
 - **A screenshot is one moment.** What changes over ticks wants `watch.js` or rows read
   after each step.
 

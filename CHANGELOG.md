@@ -583,6 +583,9 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Mote needs Sonde 1.32.0 in the `dev` preset. `tools/sonde/watch.js` reads a method's
+  value from `object_invoke`'s `value` rather than from its text, and the developing
+  guide shows `window_screenshot` of a region and `object_invoke`'s `"timed": true`.
 - Sonde's `lua.reload` answers `{ ok, error }` rather than failing the call when the
   scripts don't load ([design 0064](docs/design/0064-small-additions-to-the-scripting-api.md)).
 - The light is worked out only where the sight could see it: a tick leaves out a glowing
@@ -819,6 +822,9 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- Sonde's `input_keys` reaches the game with Alt and Meta on macOS. Sonde names them
+  "Left Alt" and "Left GUI", as SDL does, but SDL on macOS calls them "Left Option" and
+  "Left Command", so Mote didn't know them and refused their events.
 - The roguelike's scroll of fire bolts starts its bolt at the player's middle, where it
   is aimed from, as a spell's does ([design 0057](docs/design/0057-magic.md)). It started
   6 cells higher, and passed over a rat on the floor ahead that it was aimed at.
