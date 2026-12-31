@@ -5,6 +5,7 @@
 | **Status** | Accepted |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Updated by** | [0053](0053-levitation.md): the climb (D4) needs levitation, which the player didn't have |
 | **Related** | [0047](0047-a-world-to-explore.md) (the requirements: this is its step 5, and its D2 on a place's size), [0049](0049-the-world-map-and-travel.md) (the map, its places and the world's folder), [0011](0011-the-dungeon-floor.md) (floors made from rooms on a path), [0051](0051-history-and-the-dead.md) (the history and its honours), [0050](0050-settlements.md) (the world's summaries) |
 
 ## Summary
