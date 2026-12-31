@@ -205,7 +205,8 @@ changelog and the design documents keep it.
   0059](design/0059-tools-for-checking-through-sonde.md)). Accepted; to implement.
 - Getting Sonde: the `dev` build fetches Sonde's pinned release by its archive and
   SHA-256 and builds what Mote uses, `sonde run` included; mise puts `build/dev` on
-  `PATH` ([design 0060](design/0060-getting-sonde.md)). Accepted; to implement.
+  `PATH` ([design 0060](design/0060-getting-sonde.md)). Done: "Implement design 0060:
+  getting Sonde" (2026-12-31).
 
 ## Later
 

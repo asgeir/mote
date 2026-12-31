@@ -32,12 +32,15 @@ in `~/.cache/vcpkg/archives`, so later configures take seconds. On Linux, SDL3 n
 X11 and Wayland development packages; `.github/workflows/checks.yml` lists them for
 Ubuntu.
 
-**Sonde** is only in the `dev` preset. It isn't in vcpkg: install it (it needs Qt 6.8 or
-later), and point CMake at the install:
-
-```bash
-export CMAKE_PREFIX_PATH=/path/to/sonde/install
-```
+**Sonde** is only in the `dev` preset, which fetches the release `src/CMakeLists.txt`
+pins and builds it with Mote ([design 0060](../design/0060-getting-sonde.md)). It needs
+Qt 6.8 or later from the system: on macOS `brew install qt`; on Linux, the
+distribution's if it is new enough (Ubuntu 24.04's is 6.4), or Qt's own installer. The `dev` build makes the `sonde` command at `build/dev/sonde`, and mise
+puts `build/dev` on `PATH`, so in a shell where mise is active `sonde` is this checkout's.
+mise sets `PATH` from a hook that runs at each prompt of an interactive shell; in a
+script, or an agent's tool that runs commands without a prompt, use `mise x -- sonde`.
+To work on Sonde itself, point `CMAKE_PREFIX_PATH` at an install of the same version,
+and the `dev` build uses it in place of the release.
 
 Then install the git hooks:
 
@@ -66,7 +69,7 @@ runs without a window, Lua or Sonde; a check (`simulation includes`) holds it to
 Inside `src/`, an include names its header's directory: `#include "world/world_impl.h"`.
 The public headers stay in `include/mote/`, the tests in `tests/`, flat.
 
-Without Sonde installed, use the `ci` preset in place of `dev`.
+Without Qt, use the `ci` preset in place of `dev`.
 
 ```bash
 cmake --preset dev                  # Debug, with Sonde, in build/dev

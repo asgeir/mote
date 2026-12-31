@@ -542,6 +542,14 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The `dev` preset fetches Sonde and builds it with Mote ([design
+  0060](docs/design/0060-getting-sonde.md)): the release `src/CMakeLists.txt` pins
+  (1.31.0), as GitHub's archive of its tag, checked by its SHA-256. It builds what Mote
+  uses, the `sonde` command with `sonde run` included, into `build/dev/sonde`, and
+  `mise.toml` puts `build/dev` on `PATH`. Sonde no longer needs installing by hand, nor
+  `CMAKE_PREFIX_PATH`; Qt 6.8 or later still comes from the system. An install of the
+  same version named on `CMAKE_PREFIX_PATH` is used in place of the release, for work on
+  Sonde itself.
 - A body or character isn't made inside terrain ([design
   0056](docs/design/0056-bodies-made-inside-terrain.md)). If any of its cells would be on
   solid or powder terrain, or outside the world, `spawn_body`, `spawn_box`, `spawn_ball`

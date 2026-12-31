@@ -93,9 +93,17 @@ target_compile_options(mote_engine PRIVATE
 mote_set_warnings(mote_engine)
 
 if(MOTE_WITH_SONDE)
-    # Sonde isn't in vcpkg: point CMAKE_PREFIX_PATH at an install of it. Sonde::Embedded
-    # brings QtCore and QtNetwork into the process (Sonde's design 0068).
-    find_package(Sonde 1.31.0 REQUIRED COMPONENTS Embedded)
+    # Sonde, built with Mote at the release pinned here (design 0060), unless an install of
+    # this version is on CMAKE_PREFIX_PATH. It needs Qt 6.8 or later from the system.
+    # Sonde::Embedded brings QtCore and QtNetwork into the process (Sonde's design 0068).
+    mote_add_sonde(1.31.0 311473cbff13d515d5e956b158f77396471a893a1edbbb6e7339e3cff83375aa)
+    # Built from the release, its programs come with any build of the engine, as
+    # `sonde start` builds only the app it runs: build/dev/sonde, which mise puts on PATH.
+    foreach(program IN ITEMS sonde-cli sonde-bridge)
+        if(TARGET ${program})
+            add_dependencies(mote_engine ${program})
+        endif()
+    endforeach()
     # Public: <mote/marks.h> calls Sonde::mark() in the game's own code.
     target_link_libraries(mote_engine PUBLIC Sonde::Embedded)
     target_compile_definitions(mote_engine PUBLIC MOTE_WITH_SONDE=1)
