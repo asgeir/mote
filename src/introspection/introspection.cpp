@@ -1267,6 +1267,20 @@ Sonde::PortObject sight_object(World &world)
               world.sight().forget();
               return Sonde::Value(true);
           } },
+        // What it follows, as the camera object's follow (design 0061): a body's id, or 0
+        // for none. A method, not a write, so a wrong id is refused with its reason.
+        { "follow",
+          { "body" },
+          [&world](Args a) {
+              const int id = int_argument(a, "body");
+              if (id < 0)
+                  throw std::invalid_argument("\"body\" must be a body's id, or 0 for none");
+              const BodyId body{ static_cast<std::uint32_t>(id) };
+              if (body != BodyId::none && !world.body(body))
+                  throw std::invalid_argument("no body " + std::to_string(id));
+              world.sight().follow = body;
+              return Sonde::Value(true);
+          } },
     };
     return object;
 }
