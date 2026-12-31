@@ -6,6 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0016: the game loop" (2026-12-27) |
+| **Updated by** | [0054](0054-risk-reward-and-retiring.md) (D2: carrying the amulet up is a deed, and the run goes on) |
 | **Updates** | [0011](0011-the-dungeon-floor.md) (D4: going down clears the world; floors are now kept) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies and their ids), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0012](0012-items-and-identification.md) (items), [0013](0013-monsters.md) (monsters) |
 

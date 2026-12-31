@@ -64,3 +64,4 @@ new one that updates or supersedes it.
 | [0051](0051-history-and-the-dead.md) | History and the dead | Implemented | 2026-12-31 |
 | [0052](0052-the-mountaintop-temple.md) | The mountaintop temple | Implemented | 2026-12-31 |
 | [0053](0053-levitation.md) | Levitation | Implemented | 2026-12-31 |
+| [0054](0054-risk-reward-and-retiring.md) | Risk, reward and retiring | Accepted | |

@@ -171,6 +171,11 @@ changelog and the design documents keep it.
   the mountaintop temple ([design 0052](design/0052-the-mountaintop-temple.md)) is in,
   climbed by levitation ([design 0053](design/0053-levitation.md)). Next is the lost city
   in a jungle, or the necromancer's tower, each with a design of its own.
+- Risk, reward and retiring: a dungeon becomes an optional challenge, its threat felt on
+  its floors, with a goblin chief at its amulet and richer floors deeper; a run ends
+  when the player retires the adventurer at a guild, with a title from their
+  reputation, and deeds count once a guild records them ([design
+  0054](design/0054-risk-reward-and-retiring.md), accepted).
 
 ## Later
 
@@ -204,13 +209,9 @@ Each needs a design document of its own.
      (the maintainer's idea, 2026-12-31). Perhaps a temple is a structure set in an
      environment that changes it: a mountaintop, a jungle, a volcano, a city buried
      underground (also the maintainer's, 2026-12-31; see design 0052's open questions).
-- **Dungeons as risk for reward, and winning as retiring:** today, carrying a dungeon's
-  amulet out ends the run (design 0016, D1; [design 0051](design/0051-history-and-the-dead.md),
-  D8). A player who enjoys the game then has a reason not to enter dungeons. Instead, a
-  dungeon would be a challenge of greater risk and greater reward: reputation for beating
-  its boss, or a better chance of enchanted gear. Winning would be retiring with a high
-  reputation, which could be the sum of an adventurer's deeds' worth (design 0051, D2).
-  The maintainer's idea, raised on 2026-12-31 while design 0051 was being implemented.
+- **Equipment:** armour, and weapons other than the sword, in slots, and enchanted gear
+  found deeper in a dungeon and in a stronger one ([design
+  0054](design/0054-risk-reward-and-retiring.md), D5). The game has one sword now.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
