@@ -96,10 +96,11 @@ cells, from the top left; y grows downwards.
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
 | `world.steer(id, throttle, jump, dive [, rise])` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, whether to dive, and whether to rise (false if left out); false if it isn't a character |
-| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `rising`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `animation` and `frame`, by name; or nil if it isn't a character |
+| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `rising`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `figure`, `animation` and `frame`, by name; or nil if it isn't a character |
 | `world.define_figure(name, def)` | Keeps a character's figure by name, replacing one of that name (below) |
 | `world.load_figures()` | As `world.load_effects()`, for the files `figures/NAME.lua` |
 | `world.animate(id, name)` | Plays the character's animation of that name over the engine's choice, from its first frame; `nil` gives the choice back. False if it has no figure, or its figure no such animation |
+| `world.set_figure(id, name)` | Gives the character the figure of that name in place of its own, going on with its animation if the new figure has it; `nil` takes the figure away. False if it isn't a character, there is no such figure, or it doesn't fit (below) |
 | `world.face(id, dir)` | Turns the character: `1` right, `-1` left; false if it isn't a character |
 | `world.watch_hits(id, speed)` | Calls `on_hit` for the body's impacts at `speed` cells a second or faster; 0 stops it. False if the body is gone |
 | `world.shatter_body(id)` | Breaks the body into its cells, which fly off and land; false if it is gone |
@@ -271,6 +272,10 @@ return {
   `event` is sent to `on_animation` each time the frame is shown.
 - **Facing:** the way it steers, else the way it moves when faster than 2 cells a
   second, else the way it last faced. `world.face(id, dir)` turns it.
+- **Changing figure:** a character keeps the figure it was spawned with until
+  `world.set_figure(id, name)` gives it another, such as the same figure in other
+  clothes. Its body stays as it was made: the new figure must be no bigger than the
+  capsule and the first figure, each way, and as odd or even in width.
 
 The roguelike's player swings its sword from its `attack`'s `"hit"` frame:
 

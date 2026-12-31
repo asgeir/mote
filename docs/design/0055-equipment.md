@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0055: equipment" (2026-12-31) |
 | **Related** | [0054](0054-risk-reward-and-retiring.md) (D5: enchanted gear left for this design, and the level a floor is drawn at), [0009](0009-stains-weapons-and-potions.md) (stains and the sword), [0012](0012-items-and-identification.md) (items, unknown until seen), [0043](0043-animated-characters.md) (figures), [0013](0013-monsters.md) (harm), [0018](0018-people-in-the-dungeon.md) (shops) |
 
 ## Summary
@@ -312,3 +313,64 @@ blades and axe heads.
 - `examples/roguelike/scripts/figures/player.lua`: the player's figure.
 - `src/bodies/figures.cpp`: `World::define_figure`, and a character's figure.
 - `include/mote/world.h`: `CharacterDef::figure`.
+
+## Implementation notes
+
+All in "Implement design 0055: equipment" (2026-12-31).
+
+- **A cloak halves a stain by halving how much of it there is.** A stain's harm is the
+  same while it is on, whatever its amount (design 0009), so filling it at half the rate
+  alone would cost a dash through acid as much as before. Half the stain wears off in
+  half the time, so the harm after the dash is halved. Fire catches at once, so under a
+  cloak it catches at half, and goes out in half the time.
+- **Acid corrodes mail unless a cloak covers it, and then the weapon.** D7 named mail,
+  else the weapon; D4 says a cloak keeps the armour beneath from wearing. Both hold: a
+  cloak isn't iron, so acid passes it by, and the weapon, held outside it, corrodes. A
+  proofed cloak doesn't burn, and spares the armour beneath from fire too.
+- **`set_figure` fits the body the character was made with.** A character's cells are a
+  box as big as its capsule and its first figure, fixed at the spawn (design 0043, D7).
+  A new figure must fit that box, and be as odd or even in width; one that doesn't is
+  refused, and `set_figure` returns false. A figure taken away leaves the capsule's
+  cells, as a character made without one has. The player's figures are all its own
+  size, 8 by 16.
+- **The player's figures are made from `figures/player.lua`** by `gear.lua`: its tunic,
+  rows 6 to 10, in the armour's material (cloth without armour), and a cloak in the cells
+  its arms leave free down its back. Each is defined the first time it is worn, named
+  `player:<torso>:<cloak>`, such as `player:iron:leather`.
+- **Pieces lie flat:** a blade on its grip one cell high, an axe, a coat and a cloak two.
+  An axe first stood up, its iron head on top, and toppled and rolled; the test of a
+  floor left and come back to counted its wood differently, since it was still moving
+  when the floor was left.
+- **Names in `gear.lua`:** the Design section's `gear.erode` is `gear.tick`, which also
+  counts the minute worn, and `gear.figure` is `gear.dress`.
+- **Leather armour is "a leather coat",** as mail is "a coat of mail".
+- **A shop's piece is paid for before it is worn:** wearing it would take it out of the
+  pack, where what is owed is counted (design 0018, D7).
+- **Items are drawn** almost half potions, a fifth scrolls, an eighth torches and a fifth
+  gear, so floors and shops hold fewer potions than before.
+- **The goblin chief's party moved** (design 0054, D4). Through Sonde, a floor whose
+  amulet lay at x 12 had its chief at x 0, inside the wall, and a goblin at x -12: the
+  chief sank through 24 cells of brick, and the dagger it dropped at its death lay
+  inside the brick, out of reach. The chief and its goblins now stand 12, 24 and 36
+  cells from the amulet, on its side toward the floor's middle, and an item dropped by
+  the world's edge lies inside it. That anything made in rock sinks through it unseen is
+  in [docs/rough-edges.md](../rough-edges.md).
+- **The roguelike's tests shared folders.** With this design's tests, two tests failed
+  at once in `check.py pre-push`, one with `remove_all: Directory not empty`. Each test
+  case runs in a process of its own, several at once, and the temporary saves folder was
+  named by a count and an object's address, the same in each process. It now has a
+  random number of the process's in its name; the problem is a row of
+  [reviewing.md](../guide/reviewing.md#problems-we-have-actually-hit)'s table.
+- **Tried** in the `dev` build through Sonde:
+  - a coat of mail and a leather cloak of warding, put on with E, showed on the HUD, and
+    the player's cells were iron on the torso and leather down the back;
+  - fire at the player's feet for six seconds, under that cloak, caught at 0.5 and did
+    2.5 health a second, 15 in all, and the cloak was "a burnt leather cloak" at five;
+  - a new world's dungeon 1 had a cloth cloak on floor 1, none on floor 2, an axe and a
+    coat of mail on floor 3, four pieces on floor 4 and one on floor 5, all lying still,
+    and the chief there carried a dagger;
+  - a +1 dagger of venom took a rat from 100 to 83 in one swing (16, and its poison),
+    a swing of 5 ticks at reach 6;
+  - a new adventurer at their guild, in a very corroded +2 coat of mail with a corroded
+    sword, was offered "Mend what you wear, 45 gold"; mended, the mail was "a +2 coat of
+    mail", protecting 6.

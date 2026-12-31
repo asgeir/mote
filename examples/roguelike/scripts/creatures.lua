@@ -13,6 +13,7 @@
 local stains = require("stains")
 local mind = require("mind")
 local items = require("items")
+local gear = require("gear")
 
 local creatures = {}
 
@@ -247,7 +248,7 @@ end
 -- The items lying in the world, still, by list and id: what a creature may pick up.
 local function lying_items(game)
     local out = {}
-    for _, list in ipairs({ game.bottles, game.scrolls, game.amulets, game.torches }) do
+    for _, list in ipairs({ game.bottles, game.scrolls, game.amulets, game.torches, game.gear or {} }) do
         local ids = {}
         for id in pairs(list) do
             ids[#ids + 1] = id
@@ -511,7 +512,8 @@ actions.pick_up = {
                 world.steer(s.id, 0, false, false)
                 local game, c = s.game, s.m
                 local id = c.target
-                for _, list in ipairs({ game.bottles, game.scrolls, game.amulets, game.torches }) do
+                for _, list in ipairs({ game.bottles, game.scrolls, game.amulets, game.torches,
+                                        game.gear or {} }) do
                     local item = id and list[id]
                     if item then
                         list[id] = nil
@@ -645,6 +647,8 @@ end
 -- behind it. Returns false if `id` is neither.
 function creatures.hurt(game, id, harm, by)
     if id == game.player then
+        -- Armour takes a flat amount off each blow, which does at least 1 (design 0055, D3).
+        harm = gear.blow(game, harm)
         game.health = math.max(0, game.health - harm)
         -- What last hurt the player, for the history if it kills them (design 0051, D2).
         local c = by and game.creatures[by]

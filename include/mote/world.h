@@ -101,7 +101,9 @@ struct CharacterState
     /// The cells beside its cells at its last stamp (design 0009, D2), counted by
     /// material, in the order of their ids; air and its own cells left out.
     std::vector<std::pair<MaterialId, std::uint32_t>> touching;
-    /// Its animation and the name of the frame it shows (design 0043); empty without a figure.
+    /// Its figure's name (design 0043; world.set_figure, design 0055), its animation and the
+    /// name of the frame it shows; empty without a figure.
+    std::string figure;
     std::string animation;
     std::string frame;
     int facing = 1; ///< 1 to the right, -1 to the left.
@@ -400,7 +402,7 @@ public:
 
     /// Figures (design 0043): a character's frames, swapped into its cells before each stamp.
     /// Keeps a figure by name, replacing one of that name; a character keeps the figure it was
-    /// made with. A clear or a load keeps the definitions. Throws std::invalid_argument for
+    /// made with, or given by set_figure. A clear or a load keeps the definitions. Throws std::invalid_argument for
     /// an empty name, a size out of range, a frame of the wrong size or with no cells, a
     /// name used twice, a step naming no frame, or no `stand`; and std::out_of_range for a
     /// cell that isn't a material, or std::invalid_argument for one that isn't solid.
@@ -414,6 +416,13 @@ public:
     /// name gives the choice back to the engine. False if the id isn't a character's with
     /// a figure, or its figure has no such animation.
     bool animate(BodyId id, std::string_view name);
+    /// Gives the character the figure of that name in place of its own (design 0055, D8): it
+    /// goes on with the animation it was playing if the new figure has one of that name, else
+    /// with the engine's choice. An empty name takes its figure away, leaving its capsule's
+    /// cells. False if the id isn't a character's, there is no such figure, or the figure
+    /// doesn't fit the box of cells the character was made with: as big as its capsule and
+    /// the figure it was spawned with, and as odd or even in width.
+    bool set_figure(BodyId id, std::string_view name);
     /// Turns the character to the right (`dir` > 0) or left (< 0) (D6). False if the id
     /// isn't a character's, or `dir` is 0.
     bool face(BodyId id, int dir);

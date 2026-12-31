@@ -58,6 +58,7 @@ local worlds = require("worlds")
 local settlement = require("settlement")
 local days = require("days")
 local guild = require("guild")
+local gear = require("gear")
 local history = require("history")
 local random = require("random")
 local temple = require("temple")
@@ -149,6 +150,10 @@ local function fresh()
     game.creatures = {} -- monsters and people, by their characters' ids (design 0018)
     game.coins = {} -- the gold lying in the world, by id
     game.torches = {} -- the torches lying in the world, by id (design 0020)
+    game.gear = {} -- the weapons, armour and cloaks lying in the world, by id (design 0055)
+    -- What is worn (design 0055, D1): every adventurer sets out with a sword (D9).
+    game.worn = { weapon = gear.starting_sword() }
+    game.wearing = { burning = 0, acid = 0 } -- the ticks toward the next level of wear (D7)
     game.held_light, game.held_light_on = nil, nil
     game.gold = 50
     game.facing = 1
@@ -250,6 +255,7 @@ end
 -- At a cell: x and y may be where a character was, which is not whole.
 local function spawn_player(x, y)
     game.player = world.spawn_character(math.floor(x + 0.5), math.floor(y + 0.5), player)
+    gear.dress(game) -- in what they wear (design 0055, D8)
     watch_player()
     see_as_player()
 end
@@ -286,7 +292,7 @@ end
 
 -- What of the floor in play lives in Lua: kept with its world when the player leaves it.
 local held_with_floor = { "floor", "stairs", "up", "stairs_at", "up_at", "door", "bottles", "scrolls",
-    "amulets", "coins", "torches", "creatures", "shrine", "shrine_at" }
+    "amulets", "coins", "torches", "gear", "creatures", "shrine", "shrine_at" }
 
 local floor_chunks = { x = 10, y = 6 } -- every floor's size, as before (design 0011)
 local white = { r = 1, g = 1, b = 1 }
@@ -381,7 +387,7 @@ end
 local function make_floor(depth)
     world.clear(floor_chunks.x, floor_chunks.y)
     game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
-    game.torches = {}
+    game.torches, game.gear = {}, {}
     if depth == 0 then
         level.build()
         world.set_ambient(daylight)
@@ -411,7 +417,7 @@ local function make_floor(depth)
         end
         item.dungeon = game.dungeon
         amulet.spawn(game.amulets, item, game.floor.amulet.x, game.floor.amulet.y)
-        monsters.place_chief(game, game.floor, game.dungeon, threat)
+        monsters.place_chief(game, game.floor, game.dungeon, threat, level)
     end
     local taken = people.place(game, game.floor, game.seed, depth)
     monsters.place(game, game.floor.monsters, game.seed, depth, game.floor.start, taken, level)
@@ -508,6 +514,7 @@ local function arrive(depth, way, spot)
         for _, k in ipairs(held_with_floor) do
             game[k] = kept[k]
         end
+        game.gear = game.gear or {} -- a floor kept before design 0055
         world.set_ambient(depth == 0 and daylight or { r = 0, g = 0, b = 0 })
     else
         make_floor(depth)
@@ -563,10 +570,11 @@ local function arrive_settlement(number, spot, at_guild)
         for _, k in ipairs(held_with_floor) do
             game[k] = kept[k]
         end
+        game.gear = game.gear or {} -- a settlement kept before design 0055
         world.set_ambient(daylight)
     else
         game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
-        game.torches = {}
+        game.torches, game.gear = {}, {}
         game.floor = settlement.make(w.index.seed, number, s)
         game.stairs, game.up, game.door = nil, nil, nil
         mark_stairs()
@@ -623,9 +631,10 @@ local function arrive_temple(number, spot)
         for _, k in ipairs(held_with_floor) do
             game[k] = kept[k]
         end
+        game.gear = game.gear or {} -- a temple kept before design 0055
     else
         game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
-        game.torches = {}
+        game.torches, game.gear = {}, {}
         game.floor = temple.make(game.seed)
         game.stairs, game.door = nil, nil
         game.up, game.shrine = game.floor.start, game.floor.shrine
@@ -768,6 +777,9 @@ local function open_world(w)
     keep.game = w.index.adventurer
     game = keep.game
     game.name = game.name or ("Adventurer " .. game.run) -- one who set out before design 0051
+    -- One who set out before design 0055 has a sword, as every adventurer now sets out with.
+    game.worn = game.worn or { weapon = gear.starting_sword() }
+    game.wearing = game.wearing or { burning = 0, acid = 0 }
     local party = w.index.party
     local spot = party.x and { x = party.x, y = party.y } or nil
     if party.at == "map" then
@@ -832,6 +844,14 @@ local function lay_remains(w, me)
             end
             items.spawn(game, item, me.x + (n % 2 == 1 and -1 or 1) * (4 + 3 * n), feet)
             game.pack[slot] = nil
+        end
+    end
+    for _, slot in ipairs(gear.slots) do -- what they wore, too (design 0055)
+        local item = game.worn and game.worn[slot]
+        if item then
+            n = n + 1
+            items.spawn(game, item, me.x + (n % 2 == 1 and -1 or 1) * (4 + 3 * n), feet)
+            game.worn[slot] = nil
         end
     end
     if game.gold > 0 then
@@ -1107,6 +1127,15 @@ local function use()
     elseif item.class == "torch" then
         game.message = "You hold the torch up. Carried, it lights your way; thrown, it lights where it lands."
         return
+    elseif gear.is(item) then
+        -- Worn or wielded, out of the pack (design 0055, D1); the shop's must be paid for.
+        if item.owner then
+            game.message = "The shopkeeper: \"Pay for it before you put it on.\""
+            return
+        end
+        game.message = gear.wear(game, game.chosen)
+        gear.dress(game)
+        return
     end
     game.pack[game.chosen] = nil
     if item.owner then
@@ -1141,6 +1170,8 @@ local function throw()
         amulet.throw(game.amulets, item, game.player, aim())
     elseif item.class == "torch" then
         torches.throw(game.torches, item, game.player, aim())
+    elseif gear.is(item) then
+        items.throw_gear(game, item, game.player, aim())
     else
         scrolls.throw(game.scrolls, item, game.player, aim())
     end
@@ -1194,7 +1225,7 @@ local function act()
     end
     if input.pressed("swing") then
         -- The swing's cut starts on its "hit" frame (on_animation).
-        if not game.swing or game.swing.tick >= sword.ticks then
+        if not sword.on(game.swing) then
             game.aim = aim()
             world.animate(game.player, "attack")
         end
@@ -1268,7 +1299,7 @@ function on_animation(e)
     end
     local c = world.character(e.body)
     if e.event == "hit" and e.body == game.player and alive() then
-        game.swing = sword.start(game.swing, game.aim or aim())
+        game.swing = sword.start(game.swing, game.aim or aim(), gear.weapon(game))
         sound.play("swing", { x = c.x, y = c.y })
     elseif e.event == "step" and c and c.on_ground then
         sound.play("step", { x = c.x, y = c.y, gain = e.body == game.player and 1 or 0.6,
@@ -1351,6 +1382,8 @@ function on_tick()
         elseif asked.what == "pay" then
             game.message = guild.pay(game, keep.board) or "The guildmaster: \"You have done "
                 .. "nothing I owe you for.\""
+        elseif asked.what == "mend" then
+            game.message = gear.mend(game)
         elseif asked.what == "records" then
             local w = here()
             keep.chronicle = history.chronicle(w.index.name, w.folder, w.history, w.index.honours,
@@ -1423,7 +1456,13 @@ function on_tick()
         carried_out()
     end
 
-    local lost = stains.update(game.stains, me.touching, game.blessing)
+    local lost = stains.update(game.stains, me.touching, game.blessing, gear.against_stains(game))
+    -- What is worn is learnt, and worn by fire and acid (design 0055, D6, D7); and the
+    -- player is seen in it, a cloak burnt away and all (D8).
+    game.message = gear.tick(game) or game.message
+    if me.figure ~= gear.figure_name(game) then
+        gear.dress(game)
+    end
     if lost > 0 then
         game.hurt_by = (game.stains.burning > 0 and "fire") or (game.stains.acid > 0 and "acid")
             or "poison"
@@ -1461,13 +1500,18 @@ function on_tick()
     game.lift = lift
     -- Down dives, held, away from the stairs (design 0014, D2); in the air it does nothing.
     world.steer(game.player, throttle, jump, held("dive") and not at_stairs(), rise)
-    -- The sword hurts a creature once a swing (design 0013, D5), and it holds a grudge
-    -- (design 0018, D9).
+    -- The weapon hurts a creature once a swing (design 0013, D5; design 0055, D2), and it
+    -- holds a grudge (design 0018, D9). Fire and venom stain it (D5).
+    local weapon = gear.weapon(game)
     for _, id in ipairs(sword.update(game.swing, game.player)) do
         game.swing.hurt = game.swing.hurt or {}
         if not game.swing.hurt[id] then
             game.swing.hurt[id] = true
-            monsters.hurt(game, id, monsters.sword, game.player)
+            local c = game.creatures[id]
+            if weapon.stain and c and c.stains then
+                c.stains[weapon.stain] = 1
+            end
+            monsters.hurt(game, id, weapon.harm, game.player)
         end
     end
 end
@@ -1603,6 +1647,12 @@ function on_ui()
     ui.bar("The guild's amulet", game.lift or 1)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
+    for _, slot in ipairs(gear.slots) do -- design 0055
+        local item = game.worn and game.worn[slot]
+        if item then
+            ui.text(capital(slot) .. ": " .. gear.name(item))
+        end
+    end
     local owed = game.floor and game.floor.shop and people.owed(game, game.floor.shop.keeper) or 0
     ui.text("Gold: " .. game.gold .. (owed > 0 and (", owing " .. owed) or ""))
     local reputation, untold = history.reputation(here().history, game.run)
@@ -1616,7 +1666,7 @@ function on_ui()
                 .. (item and item.owner and (", unpaid, " .. item.price .. " gold") or ""))
         end
     end
-    ui.text("1-9 choose, G picks up, E uses, Q throws, T talks")
+    ui.text("1-9 choose, G picks up, E uses or wears, Q throws, T talks")
     if game.message then
         ui.text(game.message)
     end

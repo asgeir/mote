@@ -2,11 +2,10 @@
 -- they are placed. What they do is creatures.lua's, shared with people (design 0018).
 
 local random = require("random")
+local gear = require("gear")
 local creatures = require("creatures")
 
 local monsters = {}
-
-monsters.sword = 20 -- what a sword's hit takes
 
 -- The kinds (D6). `def` is the character's; `reach` is in cells between their bodies;
 -- `harm` is what a bite takes, or `stain` the stain it gives instead; `sight` is in
@@ -100,15 +99,23 @@ monsters.chief_worth = 50 -- a chief slain, a point of its dungeon's threat (des
 -- The goblin chief beside the amulet, asleep, with two goblins (design 0054, D4): its
 -- health 60 and 10 a point of the dungeon's threat, its gold 20 and 5 a point. Returns
 -- its id.
-function monsters.place_chief(game, floor, dungeon, threat)
+function monsters.place_chief(game, floor, dungeon, threat, level)
     local at = floor.amulet
-    local id = monsters.spawn(game, "chief", at.x - 12, at.y)
+    -- All on the amulet's side toward the floor's middle: an amulet by the world's edge had
+    -- its chief in the wall there, and a goblin beyond the edge, and a character made in
+    -- solid rock sinks through it (docs/rough-edges.md).
+    local toward = at.x < world.width() / 2 and 1 or -1
+    local id = monsters.spawn(game, "chief", at.x + 12 * toward, at.y)
     local c = game.creatures[id]
     c.health = 60 + 10 * threat
     c.gold = 20 + 5 * threat
+    -- A piece of gear drawn two levels deeper than its floor, which falls where it dies
+    -- (design 0055, D9).
+    c.pack = c.pack or {}
+    c.pack[#c.pack + 1] = gear.draw(random.new(game.seed, 0x55000 + dungeon), (level or 0) + 2)
     c.dungeon, c.threat = dungeon, threat
-    monsters.spawn(game, "goblin", at.x + 12, at.y)
-    monsters.spawn(game, "goblin", at.x - 24, at.y)
+    monsters.spawn(game, "goblin", at.x + 24 * toward, at.y)
+    monsters.spawn(game, "goblin", at.x + 36 * toward, at.y)
     return id
 end
 

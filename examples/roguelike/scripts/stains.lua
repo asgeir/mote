@@ -45,9 +45,17 @@ end
 -- as before.
 local spared = { fireproof = "burning", poisonproof = "poisoned" }
 
--- One tick for a character: `touching` is world.character(id).touching, and `blessing`
--- the temple's, if any. Returns the health lost.
-function stains.update(s, touching, blessing)
+-- What a cloak does (design 0055, D4): the stains from what its wearer touches fill at
+-- half the rate, and fire catches at half; water, oil and darkvision as before. Warding
+-- and the healthy (D5) halve burning's and poison's harm.
+local cloaked = { acid = true, poisoned = true }
+local halved = { warding = "burning", healthy = "poisoned" }
+
+-- One tick for a character: `touching` is world.character(id).touching, `blessing` the
+-- temple's, if any, and `worn` what the player's gear does (gear.against_stains), if any.
+-- Returns the health lost.
+function stains.update(s, touching, blessing, worn)
+    worn = worn or {}
     local touched = {}
     for material, cells in pairs(touching) do
         if makes[material] then
@@ -60,7 +68,7 @@ function stains.update(s, touching, blessing)
 
     for _, name in ipairs(stains.names) do
         if touched[name] then
-            s[name] = clamp(s[name] + fill)
+            s[name] = clamp(s[name] + ((worn.cloak and cloaked[name]) and fill / 2 or fill))
         elseif name ~= "burning" then
             s[name] = clamp(s[name] - (wears[name] or wear))
         end
@@ -71,7 +79,7 @@ function stains.update(s, touching, blessing)
         if s.wet > 0 then
             s.wet = clamp(s.wet - 2 * fill)
         else
-            s.burning = 1
+            s.burning = math.max(s.burning, worn.cloak and 0.5 or 1)
         end
     end
     -- Oil keeps it burning longer; water and acid put it out. Oil doesn't: it burns.
@@ -89,7 +97,8 @@ function stains.update(s, touching, blessing)
     local lost = 0
     for _, name in ipairs(stains.names) do
         if harm[name] and s[name] > 0 and spared[blessing] ~= name then
-            lost = lost + harm[name] * tick
+            local half = (worn.warding and halved.warding == name) or (worn.healthy and halved.healthy == name)
+            lost = lost + harm[name] * tick * (half and 0.5 or 1)
         end
     end
     return lost

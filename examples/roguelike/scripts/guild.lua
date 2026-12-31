@@ -9,6 +9,7 @@ local items = require("items")
 local amulet = require("amulet")
 local days = require("days")
 local history = require("history")
+local gear = require("gear")
 
 local guild = {}
 
@@ -357,6 +358,11 @@ function guild.window(game, number, retiring)
     end
     if ui.button("Be paid for the jobs done") then
         asked = { what = "pay" }
+    end
+    -- Mending (design 0055, D7): what is worn, its wear taken away, for gold.
+    local levels, cost = gear.mend_cost(game)
+    if levels > 0 and ui.button("Mend what you wear, " .. cost .. " gold") then
+        asked = { what = "mend" }
     end
     ui.text("News:")
     for i = 1, math.min(5, #s.news) do

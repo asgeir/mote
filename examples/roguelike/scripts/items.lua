@@ -8,13 +8,15 @@
 -- with `labelled = true` for one whose label names it, as the first level's potions do
 -- (D7): it is known itself, but tells nothing of other items of its kind. An item of a
 -- shop has `owner`, its shopkeeper's id, and `price`; in the pack, it is unpaid for
--- (design 0018, D7). Coins are { class = "gold", amount = 12 }.
+-- (design 0018, D7). Coins are { class = "gold", amount = 12 }. Weapons, armour and
+-- cloaks (design 0055) are items too, each piece known by itself: gear.lua.
 
 local random = require("random")
 local potions = require("potions")
 local scrolls = require("scrolls")
 local amulet = require("amulet")
 local torches = require("torches")
+local gear = require("gear")
 
 local items = {}
 
@@ -31,6 +33,9 @@ items.prices = {
 }
 
 function items.price(item)
+    if gear.is(item) then
+        return gear.price(item)
+    end
     local p = items.prices[item.class]
     return p and p[item.kind]
 end
@@ -85,6 +90,9 @@ function items.appearances(seed)
 end
 
 function items.known(game, item)
+    if gear.is(item) then
+        return item.known == true -- each piece its own (design 0055, D6)
+    end
     return game.known[item.class .. ":" .. item.kind] == true
 end
 
@@ -92,6 +100,10 @@ end
 function items.learn(game, item)
     if item.labelled or items.known(game, item) then
         return false
+    end
+    if gear.is(item) then
+        item.known = true
+        return true
     end
     game.known[item.class .. ":" .. item.kind] = true
     return true
@@ -110,6 +122,8 @@ function items.name(game, item)
         return item.name
     elseif item.class == "torch" then
         return "a torch"
+    elseif gear.is(item) then
+        return gear.name(item)
     end
     local known = item.labelled or items.known(game, item)
     if item.class == "potion" then
@@ -119,8 +133,10 @@ function items.name(game, item)
         or ("a scroll labelled " .. game.appearances.scroll[item.kind])
 end
 
--- The item's body, lying with its foot's middle at (x, y). Returns its id, or 0.
+-- The item's body, lying with its foot's middle at (x, y), kept inside the world: what a
+-- creature dies with by the world's edge falls in it. Returns its id, or 0.
 function items.spawn(game, item, x, y)
+    x = math.max(4, math.min(world.width() - 4, x))
     if item.class == "gold" then
         local id = world.spawn_body(math.floor(x) - 1, math.floor(y) - #items.coins, items.coins, gold)
         if id ~= 0 then
@@ -133,8 +149,41 @@ function items.spawn(game, item, x, y)
         return amulet.spawn(game.amulets, item, x, y)
     elseif item.class == "torch" then
         return torches.spawn(game.torches, item, x, y)
+    elseif gear.is(item) then
+        local shape = items.gear_shapes[item.class == "cloak" and "cloak" or item.kind]
+        local id = world.spawn_body(math.floor(x) - 1, math.floor(y) - #shape, shape,
+            { i = item.material, w = "wood", m = item.material })
+        if id ~= 0 then
+            game.gear = game.gear or {}
+            game.gear[id] = item
+        end
+        return id
     end
     return scrolls.spawn(game.scrolls, item, x, y)
+end
+
+-- How a piece lies (design 0055), flat, so it settles where it falls: a blade on a
+-- wooden grip, an axe's head on its haft, a folded coat or cloak; `i` and `m` are its
+-- material.
+items.gear_shapes = {
+    dagger = { "wii" },
+    sword = { "wiiii" },
+    axe = { "wwwi", "wwwi" },
+    leather = { "mmm", "mmm" },
+    mail = { "mmm", "mmm" },
+    cloak = { "mmmm", "mmmm" },
+}
+
+-- Throws a piece of gear from the character `self` toward `angle`, as a scroll is thrown.
+function items.throw_gear(game, item, self, angle)
+    local me = world.character(self)
+    local dx, dy = math.cos(angle), math.min(math.sin(angle), 0.3)
+    local id = items.spawn(game, item, me.x + dx * 9, me.y + 2)
+    if id ~= 0 then
+        local b = world.body(id)
+        world.push_body(id, dx * 70 * b.mass, (dy - 0.3) * 70 * b.mass)
+    end
+    return id
 end
 
 -- One of `kinds`, by `r`: each as likely as the next, or, at `level`, weighted by its
@@ -159,15 +208,18 @@ local function pick_kind(r, class, kinds, level)
     return kinds[#kinds].name
 end
 
--- A new item, by a draw from 0 to 1: six in ten a potion, a quarter a scroll, and the
--- rest a torch (design 0020); its kind by `r`, weighted by `level` if given.
+-- A new item, by a draw from 0 to 1: almost half a potion, a fifth a scroll, an eighth a
+-- torch (design 0020), and a fifth gear (design 0055, D9); its kind by `r`, weighted by
+-- `level` if given.
 function items.draw(r, draw, level)
-    if draw < 0.6 then
+    if draw < 0.48 then
         return { class = "potion", kind = pick_kind(r, "potion", potions.kinds, level) }
-    elseif draw < 0.85 then
+    elseif draw < 0.68 then
         return { class = "scroll", kind = pick_kind(r, "scroll", scrolls.kinds, level) }
+    elseif draw < 0.8 then
+        return { class = "torch", kind = "torch", labelled = true }
     end
-    return { class = "torch", kind = "torch", labelled = true }
+    return gear.draw(r, level)
 end
 
 -- What lies at a floor's marks (D6), by the floor's own random numbers, so the same seed
@@ -185,7 +237,7 @@ function items.nearest(game, self)
     local best, best_d
     for _, id in ipairs(world.bodies_in(math.floor(me.x), math.floor(me.y), items.reach)) do
         if game.bottles[id] or game.scrolls[id] or game.amulets[id] or game.coins[id]
-            or game.torches[id] then
+            or game.torches[id] or (game.gear and game.gear[id]) then
             local b = world.body(id)
             local d = (b.x - me.x) ^ 2 + (b.y - me.y) ^ 2
             if not best_d or d < best_d then
@@ -195,7 +247,7 @@ function items.nearest(game, self)
     end
     if best then
         return best, game.bottles[best] or game.scrolls[best] or game.amulets[best] or game.coins[best]
-            or game.torches[best]
+            or game.torches[best] or game.gear[best]
     end
     return nil
 end
@@ -216,6 +268,7 @@ function items.pick_up(game, self)
     for slot = 1, items.slots do
         if not game.pack[slot] then
             game.bottles[id], game.scrolls[id], game.amulets[id], game.torches[id] = nil, nil, nil, nil
+            game.gear[id] = nil
             world.remove_body(id)
             item.cells, item.by = nil, nil
             game.pack[slot] = item
@@ -233,7 +286,7 @@ end
 -- cells, cut by a sword, breaks. Returns the items of the bottles that broke, with where.
 function items.tidy(game)
     local broke = {}
-    for _, lying in ipairs({ game.scrolls, game.amulets, game.coins, game.torches }) do
+    for _, lying in ipairs({ game.scrolls, game.amulets, game.coins, game.torches, game.gear or {} }) do
         for id in pairs(lying) do
             if not world.body(id) then
                 lying[id] = nil

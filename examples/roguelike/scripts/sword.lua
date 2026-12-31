@@ -1,6 +1,8 @@
 -- The sword (design 0009, D5): a swing is a quarter circle round the player, toward the
 -- pointer, swept over a few ticks. Each tick it cuts bodies within a small circle on the
--- arc, and pushes what it finds away. The terrain and characters aren't cut.
+-- arc, and pushes what it finds away. The terrain and characters aren't cut. Each weapon
+-- (design 0055, D2) sweeps its own: `weapon` is gear.weapon's numbers, the sword's below
+-- if none is given.
 
 local sword = {}
 
@@ -9,38 +11,47 @@ sword.width = 2 -- the cut's radius: a cut, not a hole
 sword.ticks = 8 -- the swing's length
 sword.speed = 40 -- what it gives a body it hits, in cells a second, spread over the swing
 
--- A new swing from (x, y), toward `angle` (radians, y downwards), or nil if one is on.
-function sword.start(swing, angle)
-    if swing and swing.tick < sword.ticks then
+-- Whether a swing is still sweeping.
+function sword.on(swing)
+    return swing ~= nil and swing.tick < (swing.ticks or sword.ticks)
+end
+
+-- A new swing toward `angle` (radians, y downwards) with `weapon`, or the swing that is on.
+function sword.start(swing, angle, weapon)
+    if sword.on(swing) then
         return swing
     end
-    return { tick = 0, angle = angle }
+    weapon = weapon or sword
+    return { tick = 0, angle = angle, reach = weapon.reach, width = weapon.width,
+             ticks = weapon.ticks, speed = weapon.speed }
 end
 
 -- One tick of a swing by the character `self`. Returns the characters it hit this tick.
 function sword.update(swing, self)
-    if not swing or swing.tick >= sword.ticks then
+    if not sword.on(swing) then
         return {}
     end
+    local ticks = swing.ticks or sword.ticks
+    local reach, width = swing.reach or sword.reach, swing.width or sword.width
     local me = world.character(self)
     if not me then
-        swing.tick = sword.ticks
+        swing.tick = ticks
         return {}
     end
     local quarter = math.pi / 2
-    local a = swing.angle - quarter / 2 + quarter * swing.tick / (sword.ticks - 1)
+    local a = swing.angle - quarter / 2 + quarter * swing.tick / (ticks - 1)
     local dx, dy = math.cos(a), math.sin(a)
-    local x = math.floor(me.x + dx * sword.reach + 0.5)
-    local y = math.floor(me.y + dy * sword.reach + 0.5)
+    local x = math.floor(me.x + dx * reach + 0.5)
+    local y = math.floor(me.y + dy * reach + 0.5)
     swing.tick = swing.tick + 1
     swing.x, swing.y = x, y
 
-    world.cut_circle(x, y, sword.width)
+    world.cut_circle(x, y, width)
     local hit = {}
-    for _, id in ipairs(world.bodies_in(x, y, sword.width)) do
+    for _, id in ipairs(world.bodies_in(x, y, width)) do
         if id ~= self then
             local body = world.body(id)
-            local push = body.mass * sword.speed / sword.ticks
+            local push = body.mass * (swing.speed or sword.speed) / ticks
             world.push_body(id, dx * push, dy * push)
             if body.character then
                 hit[#hit + 1] = id

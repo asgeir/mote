@@ -310,6 +310,8 @@ sol::object character_table(sol::this_state state, const World &world, const Cha
     t["rising"] = c.rising;
     t["submerged"] = c.submerged;
     t["facing"] = c.facing;
+    if (!c.figure.empty())
+        t["figure"] = c.figure;
     if (!c.animation.empty()) {
         t["animation"] = c.animation;
         t["frame"] = c.frame;
@@ -1143,6 +1145,16 @@ void bind_characters(sol::table &t, World *w)
                        if (name.empty())
                            a.fail("name must not be empty; nil gives the engine its choice back");
                        return w->animate(id, name);
+                   }));
+    // Equipment (design 0055, D8): a character's figure changed; nil takes it away.
+    t.set_function("set_figure", bound_between("world.set_figure", 1, 2, [w](A a, S, int count) {
+                       const BodyId id = a.body(0, "id");
+                       if (count < 2 || a.nil(1))
+                           return w->set_figure(id, "");
+                       const std::string name = a.string(1, "name");
+                       if (name.empty())
+                           a.fail("name must not be empty; nil takes the figure away");
+                       return w->set_figure(id, name);
                    }));
     t.set_function("face", bound("world.face", 2, [w](A a, S) {
                        const BodyId id = a.body(0, "id");

@@ -181,7 +181,8 @@ changelog and the design documents keep it.
   sword and an axe; armour against blows, a cloak against stains; enchantment and a
   property, likelier deeper, unknown until worn a minute; wear from acid and fire that
   eats a piece's bonus, mended at a guild; and gear seen on the player, by a new
-  `world.set_figure` ([design 0055](design/0055-equipment.md), accepted).
+  `world.set_figure` ([design 0055](design/0055-equipment.md)). Done: "Implement design
+  0055: equipment" (2026-12-31).
 
 ## Later
 

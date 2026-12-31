@@ -99,6 +99,33 @@ float cast_callback(b2ShapeId shape, b2Vec2 point, b2Vec2 normal, float fraction
 
 } // namespace
 
+std::vector<Cell> World::Impl::capsule_cells(const CharacterDef &def, int box_width, int box_height,
+                                             int ox, int oy, int x0, int y0) const
+{
+    const Capsule capsule = capsule_of(def);
+    std::vector<Cell> local(static_cast<std::size_t>(box_width * box_height));
+    for (int j = 0; j < def.height; ++j) {
+        for (int i = 0; i < def.width; ++i) {
+            const float px = static_cast<float>(i) + 0.5f;
+            const float py = static_cast<float>(j) + 0.5f;
+            bool in = false;
+            if (j < def.height - def.step) {
+                const float sy = std::clamp(py, capsule.top.y, capsule.bottom.y);
+                const float dx = px - capsule.top.x;
+                const float dy = py - sy;
+                in = dx * dx + dy * dy <= capsule.radius * capsule.radius;
+            } else {
+                in = def.width < 4 || (i > 0 && i < def.width - 1);
+            }
+            if (in) {
+                local[static_cast<std::size_t>((j + oy) * box_width + i + ox)] =
+                        new_cell(x0 + ox + i, y0 + oy + j, def.material);
+            }
+        }
+    }
+    return local;
+}
+
 BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
 {
     if (def.material == 0 || def.material >= compiled.count())
@@ -132,29 +159,9 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
 
     // Its cells: the capsule's, then legs a cell in from each side. They give it its mass
     // and its shape, as without a figure; the figure's frames take their place after.
-    const Capsule capsule = capsule_of(def);
     const int x0 = x - def.width / 2 - ox;
     const int y0 = y - box_height;
-    std::vector<Cell> local(static_cast<std::size_t>(box_width * box_height));
-    for (int j = 0; j < def.height; ++j) {
-        for (int i = 0; i < def.width; ++i) {
-            const float px = static_cast<float>(i) + 0.5f;
-            const float py = static_cast<float>(j) + 0.5f;
-            bool in = false;
-            if (j < def.height - def.step) {
-                const float sy = std::clamp(py, capsule.top.y, capsule.bottom.y);
-                const float dx = px - capsule.top.x;
-                const float dy = py - sy;
-                in = dx * dx + dy * dy <= capsule.radius * capsule.radius;
-            } else {
-                in = def.width < 4 || (i > 0 && i < def.width - 1);
-            }
-            if (in) {
-                local[static_cast<std::size_t>((j + oy) * box_width + i + ox)] =
-                        new_cell(x0 + ox + i, y0 + oy + j, def.material);
-            }
-        }
-    }
+    std::vector<Cell> local = capsule_cells(def, box_width, box_height, ox, oy, x0, y0);
 
     const std::uint32_t id = next_id++;
     const std::uint32_t slot = create_body(
@@ -471,6 +478,8 @@ CharacterState state_of(const Body &body)
     state.submerged = body.submerged;
     state.touching = body.character->touching;
     state.facing = body.character->facing;
+    if (body.character->animated)
+        state.figure = body.character->def.figure;
     if (const auto &animated = body.character->animated; animated && animated->animation >= 0) {
         const detail::Figure &figure = *animated->figure;
         state.animation = figure.def.animations[static_cast<std::size_t>(animated->animation)].name;

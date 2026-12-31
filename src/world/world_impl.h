@@ -741,6 +741,12 @@ struct World::Impl
     // its frame in its cells, before the stamp.
     void animate_characters();
     void animate(std::uint32_t slot, detail::Character &character);
+    /// The character's cells as its animation's frame, facing its way, if they aren't already.
+    void show(std::uint32_t slot, detail::Character &character);
+    /// A character's capsule's cells and legs (design 0008), in a box of `box_width` by
+    /// `box_height` whose top left corner is at (x0, y0), the capsule at (ox, oy) in it.
+    std::vector<detail::Cell> capsule_cells(const CharacterDef &def, int box_width, int box_height,
+                                            int ox, int oy, int x0, int y0) const;
     /// The character's figure, or null for none. Throws std::invalid_argument for one that
     /// isn't defined, or whose width and the capsule's aren't both odd or both even.
     std::shared_ptr<const detail::Figure> figure_of(const CharacterDef &def) const;
