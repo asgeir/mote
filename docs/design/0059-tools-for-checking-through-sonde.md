@@ -7,6 +7,7 @@
 | **Updated** | 2026-12-31 |
 | **Implemented in** | "Implement design 0059: tools for checking through Sonde" (2026-12-31) |
 | **Updates** | [0007](0007-input-from-sonde.md) (the surfaces gain places) |
+| **Updated by** | [0065](0065-adopting-sonde-1-32.md) (descriptions in Sonde) |
 | **Related** | [0056](0056-bodies-made-inside-terrain.md) (where a body fits), [0019](0019-the-gpu-renderer-and-the-camera.md) (the surfaces through the camera), [0058](0058-aiming-from-the-hands.md) (where these probes were written) |
 
 ## Summary
