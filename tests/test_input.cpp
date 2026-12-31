@@ -254,3 +254,28 @@ end
     CHECK_THROWS_WITH(simulation.lua("input.bind('jump', 'key:J')"),
                       ContainsSubstring("must be a list of bindings"));
 }
+
+TEST_CASE("the pointer is the cell the loop last said the mouse is over, as each tick starts, "
+          "or nil off the window")
+{
+    // Design 0058, D3: the loop says each frame where the mouse points, through that
+    // frame's camera; a tick takes it as it takes the actions.
+    const Folder folder("function on_tick() seen = input.pointer() end");
+    mote::Simulation simulation(mote::standard_materials(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    mote::Input &input = simulation.input();
+    CHECK_FALSE(input.pointer().has_value());
+    input.point(mote::Pointer{ .x = 12.5f, .y = 40.0f });
+    CHECK_FALSE(input.pointer().has_value()); // not until a tick starts
+    simulation.step();
+    REQUIRE(input.pointer().has_value());
+    CHECK_THAT(input.pointer()->x, WithinAbs(12.5, 1e-6));
+    CHECK(simulation.lua("seen.x, seen.y") == "12.5, 40");
+    // It stays while the loop says so, and goes when the mouse leaves.
+    simulation.step();
+    CHECK(simulation.lua("seen.x") == "12.5");
+    input.point(std::nullopt);
+    simulation.step();
+    CHECK(simulation.lua("seen") == "nil");
+    CHECK_FALSE(input.pointer().has_value());
+}

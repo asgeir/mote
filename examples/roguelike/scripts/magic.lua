@@ -261,22 +261,19 @@ function magic.element_of(effect_name)
     return element and magic.elements[element] and element or nil
 end
 
--- Casts `spell` from the character `by`, toward `angle`, if `mana` holds its cost.
--- Returns the mana left and the effect's id, or nil and why not.
-function magic.cast(spell, by, angle, mana, worn)
+-- Casts `spell` from the hand of the character `by` (design 0058, D5), toward `angle`, if
+-- `mana` holds its cost. Returns the mana left and the effect's id, or nil and why not.
+function magic.cast(game, spell, by, angle, mana, worn)
     local cost = magic.cost(spell, worn)
     if cost > mana then
         return nil, "Not enough mana: " .. magic.name(spell) .. " costs " .. cost .. "."
     end
-    local me = world.character(by)
-    if not me then
+    local x, y = require("creatures").hand(game, by, angle)
+    if not x then
         return nil, "No one to cast it."
     end
     local name = magic.define(spell)
-    -- From the caster's middle, where the angle is aimed from: the effect passes through
-    -- the caster's own cells until it has left them.
-    local dx, dy = math.cos(angle), math.sin(angle)
-    local id = world.play(name, me.x + dx * 5, me.y + dy * 5, { angle = angle, by = by })
+    local id = world.play(name, x, y, { angle = angle, by = by })
     if id == 0 then
         return nil, "The spell fizzles."
     end

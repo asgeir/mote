@@ -11,6 +11,7 @@
 namespace mote {
 
 class Input;
+struct PointToCell;
 
 class SdlInput
 {
@@ -27,6 +28,10 @@ public:
     /// Hands `event` to the actions. A press while a panel has the keyboard or the mouse
     /// doesn't reach them; a release always does (D8).
     void handle(const SDL_Event &event, bool panel_has_keyboard, bool panel_has_mouse);
+    /// Tells the actions the cell under the mouse, through `mapping`, this frame's camera,
+    /// or that the mouse is off the window (design 0058, D3). Called each frame after the
+    /// events, so that the cell follows the camera while the mouse is still.
+    void point(const PointToCell &mapping);
 
 private:
     struct Impl;

@@ -350,6 +350,7 @@ double id_number(BodyId id)
 }
 
 void bind_tools(sol::table &t, World *w);
+void bind_cells(sol::table &t, const World *w);
 void bind_saves(sol::table &t, World *w, SavedWorlds &saves);
 void bind_coatings(sol::table &t, World *w);
 void bind_back(sol::table &t, World *w);
@@ -374,22 +375,9 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
                    bound("world.tick", 0, [w](A, S) { return static_cast<double>(w->tick()); }));
     t.set_function("seed",
                    bound("world.seed", 0, [w](A, S) { return static_cast<double>(w->seed()); }));
+    t.set_function("gravity", bound("world.gravity", 0, [](A, S) { return World::gravity(); }));
 
-    t.set_function(
-            "material_at", bound("world.material_at", 2, [w](A a, S) {
-                return w->materials()[w->material_at(a.integer(0, "x"), a.integer(1, "y"))].name;
-            }));
-    // world.count(material) counts the whole world; world.count(x, y, radius, material)
-    // within a circle.
-    t.set_function("count", [w](S state, const sol::variadic_args &args) {
-        const Arguments a(state, "world.count", args);
-        if (args.size() == 1)
-            return static_cast<double>(w->count(a.material(*w, 0)));
-        if (args.size() != 4)
-            a.fail("takes 1 or 4 arguments, not " + std::to_string(args.size()));
-        return static_cast<double>(w->count(a.integer(0, "x"), a.integer(1, "y"),
-                                            a.integer(2, "radius"), a.material(*w, 3)));
-    });
+    bind_cells(t, w);
     t.set_function("spawn_circle", bound("world.spawn_circle", 4, [w](A a, S) {
                        const int x = a.integer(0, "x");
                        const int y = a.integer(1, "y");
@@ -483,6 +471,37 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
 namespace {
 
 /// world's functions for impacts, breaking and cutting (design 0009, D3 to D5).
+/// What is in the cells: a cell's material and its state, and how many cells of a material.
+void bind_cells(sol::table &t, const World *w)
+{
+    using A = const Arguments &;
+    using S = sol::this_state;
+    t.set_function(
+            "material_at", bound("world.material_at", 2, [w](A a, S) {
+                return w->materials()[w->material_at(a.integer(0, "x"), a.integer(1, "y"))].name;
+            }));
+    // Whether the cell is solid, powder, liquid or gas, by its material: what a throw's arc
+    // stops at (design 0058, D9). Air outside the world, which is a gas.
+    t.set_function("state_at", bound("world.state_at", 2, [w](A a, S) {
+                       constexpr std::array<const char *, 4> states = { "solid", "powder", "liquid",
+                                                                        "gas" };
+                       const MaterialDef &m =
+                               w->materials()[w->material_at(a.integer(0, "x"), a.integer(1, "y"))];
+                       return std::string(states.at(static_cast<std::size_t>(m.state)));
+                   }));
+    // world.count(material) counts the whole world; world.count(x, y, radius, material)
+    // within a circle.
+    t.set_function("count", [w](S state, const sol::variadic_args &args) {
+        const Arguments a(state, "world.count", args);
+        if (args.size() == 1)
+            return static_cast<double>(w->count(a.material(*w, 0)));
+        if (args.size() != 4)
+            a.fail("takes 1 or 4 arguments, not " + std::to_string(args.size()));
+        return static_cast<double>(w->count(a.integer(0, "x"), a.integer(1, "y"),
+                                            a.integer(2, "radius"), a.material(*w, 3)));
+    });
+}
+
 void bind_tools(sol::table &t, World *w)
 {
     using A = const Arguments &;

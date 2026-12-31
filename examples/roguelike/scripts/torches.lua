@@ -32,19 +32,6 @@ function torches.spawn(lying, item, x, y)
     return id
 end
 
--- Throws a torch from the character `self`, toward `angle`: it goes a fair way, lighting
--- where it lands.
-function torches.throw(lying, item, self, angle)
-    local me = world.character(self)
-    local dx, dy = math.cos(angle), math.min(math.sin(angle), 0.3)
-    local id = torches.spawn(lying, item, me.x + dx * 9, me.y + 2)
-    if id ~= 0 then
-        local b = world.body(id)
-        world.push_body(id, dx * 90 * b.mass, (dy - 0.3) * 90 * b.mass)
-    end
-    return id
-end
-
 -- Whether the pack holds a torch.
 function torches.carried(pack)
     for slot = 1, 9 do

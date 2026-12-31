@@ -59,6 +59,8 @@ cells, from the top left; y grows downwards.
 | `world.chunks_x()`, `world.chunks_y()` | The world's size, in chunks of 64 × 64 cells |
 | `world.tick()`, `world.seed()` | The tick, and the world's seed |
 | `world.material_at(x, y)` | The material's name there: `"air"` outside the world |
+| `world.state_at(x, y)` | Whether the material there is `"solid"`, `"powder"`, `"liquid"` or `"gas"`: `"gas"` outside the world, as air is ([design 0058](../design/0058-aiming-from-the-hands.md)) |
+| `world.gravity()` | Gravity, in cells a second each second (98): what pulls bodies, characters, cells in flight and specks, for working out where a throw lands |
 | `world.count(x, y, radius, material)` | Cells of the material within the radius |
 | `world.count(material)` | Cells of the material in the whole world |
 | `world.spawn_circle(x, y, radius, material)` | Fills a circle |
@@ -632,6 +634,7 @@ and D together gives 0.
 | `input.bindings(name)` | Its bindings, as a list of text |
 | `input.listen()` | The next control pressed, as a binding, or nil until there is one. That press reaches no action. `input.listen(false)` stops listening |
 | `input.pads()` | The gamepads connected, by name |
+| `input.pointer()` | The cell under the mouse, as `{ x, y }`, through this tick's camera, or nil while the mouse is off the window ([design 0058](../design/0058-aiming-from-the-hands.md)). The loop turns the mouse's place into a cell each frame, so the cell follows the camera even while the mouse is still |
 
 An action's name that isn't defined fails, so a misspelt one doesn't quietly read as
 never pressed. Outside a tick, in `on_event` or `on_ui`, the calls give what the last

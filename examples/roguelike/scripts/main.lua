@@ -107,21 +107,23 @@ local lift_fill = 1 / 60
 -- are those the game had before actions; a pad's buttons are named by place: south is
 -- Xbox's A and PlayStation's cross.
 local actions = {
-    walk = { axis = true, bind = { "key:A-", "key:D", "key:Left-", "key:Right", "pad:left_x",
-                                   "pad:dpad_left-", "pad:dpad_right" } },
-    jump = { bind = { "key:Space", "key:W", "key:Up", "pad:south" } },
+    -- Attacks on the mouse's buttons and the pad's triggers and shoulders, so that the hand
+    -- or thumb that aims stays on the aim, and the player can strike while getting away
+    -- (design 0058, D1, D2).
+    walk = { axis = true, bind = { "key:A-", "key:D", "key:Left-", "key:Right", "pad:left_x" } },
+    jump = { bind = { "key:Space", "key:W", "key:Up", "pad:south", "pad:left_shoulder" } },
     climb = { bind = { "key:W", "key:Up", "pad:left_y-" }, dead_zone = 0.5 }, -- the way up
     dive = { bind = { "key:S", "key:Down", "pad:left_y+" }, dead_zone = 0.5 }, -- and stairs
-    swing = { bind = { "key:F", "pad:west" } },
-    throw = { bind = { "key:Q", "pad:right_trigger" }, dead_zone = 0.5 },
+    swing = { bind = { "key:F", "mouse:left", "pad:right_trigger" }, dead_zone = 0.5 },
+    throw = { bind = { "key:Q", "pad:right_shoulder" } }, -- held, it shows the arc (D8)
     use = { bind = { "key:E", "pad:north" } },
     pick_up = { bind = { "key:G", "pad:east" } },
     talk = { bind = { "key:T", "pad:dpad_up" } },
-    next = { bind = { "pad:right_shoulder" } },
-    previous = { bind = { "pad:left_shoulder" } },
+    next = { bind = { "pad:dpad_right" } },
+    previous = { bind = { "pad:dpad_left" } },
     restart = { bind = { "key:R", "pad:start" } },
     -- The tome (design 0057, D10): cast the open page toward the pointer, and turn the page.
-    cast = { bind = { "key:C", "pad:left_trigger" }, dead_zone = 0.5 },
+    cast = { bind = { "key:C", "mouse:right", "pad:left_trigger" }, dead_zone = 0.5 },
     page = { bind = { "key:X", "pad:dpad_down" } },
     -- A tile a step on the map, and a choice on the screens before play (design 0049): a
     -- button each way, so a tap is a step.
@@ -170,7 +172,6 @@ local function fresh()
     game.held_light, game.held_light_on = nil, nil
     game.gold = 50
     game.facing = 1
-    game.pointer = nil
     game.swing = nil
     game.broken = nil -- where the last bottle broke, and its potion
     game.message = nil
@@ -248,15 +249,35 @@ local function stands_in(trigger)
     return false
 end
 
--- Where the right stick points, toward the pointer, or ahead, as an angle (y downwards).
-local function aim()
-    local me = world.character(game.player)
-    local x, y = input.value("aim_x"), input.value("aim_y")
-    if x ~= 0 or y ~= 0 then
-        return math.atan2(y, x)
+-- What aims (design 0058, D4): the right stick while it is pushed; else the pointer, if
+-- the mouse moved since the stick was last pushed; else nothing, and the player faces.
+local function aiming_with()
+    if input.value("aim_x") ~= 0 or input.value("aim_y") ~= 0 then
+        keep.aim_with = "stick"
+    elseif keep.mouse_moved then
+        keep.aim_with = "mouse"
     end
-    if game.pointer and me then
-        return math.atan2(game.pointer.y - me.y, game.pointer.x - me.x)
+    keep.mouse_moved = nil
+    if keep.aim_with == "stick" and input.value("aim_x") == 0 and input.value("aim_y") == 0 then
+        return nil
+    end
+    if keep.aim_with == "mouse" and not input.pointer() then
+        return nil
+    end
+    return keep.aim_with
+end
+
+-- Where the player aims, as an angle (y downwards), from the torso's middle, where the
+-- hand reaches from (D5).
+local function aim()
+    local with = keep.aiming
+    if with == "stick" then
+        return math.atan2(input.value("aim_y"), input.value("aim_x"))
+    end
+    local me = world.character(game.player)
+    local at = input.pointer()
+    if with == "mouse" and me and at then
+        return math.atan2(at.y - (me.y - 1), at.x - me.x)
     end
     return game.facing > 0 and 0 or math.pi
 end
@@ -1261,17 +1282,7 @@ local function throw()
         return
     end
     game.pack[game.chosen] = nil
-    if item.class == "potion" then
-        potions.throw(game.bottles, item, game.player, aim())
-    elseif item.class == "amulet" or item.class == "keepsake" then
-        amulet.throw(game.amulets, item, game.player, aim())
-    elseif item.class == "torch" then
-        torches.throw(game.torches, item, game.player, aim())
-    elseif gear.is(item) then
-        items.throw_gear(game, item, game.player, aim())
-    else
-        scrolls.throw(game.scrolls, item, game.player, aim())
-    end
+    items.throw(game, item, game.player, aim()) -- from the hand (design 0058, D5)
 end
 
 -- The tablet within reach whose rune the adventurer doesn't know (design 0057, D6), or nil.
@@ -1303,13 +1314,63 @@ local function cast()
         game.message = "Page " .. game.tome.open .. " of your tome is empty."
         return
     end
-    local mana, id = magic.cast(spell, game.player, aim(), game.mana, game.worn)
+    local mana, id = magic.cast(game, spell, game.player, aim(), game.mana, game.worn)
     if not mana then
         game.message = id
         return
     end
     game.mana = mana
     keep.casts[id] = game.player
+end
+
+-- The aim, shown (design 0058, D7, D8): an arrow at the hand along it, while something
+-- aims; and while the throw is held, the arc of what is chosen, from where it would
+-- start, stepped under the world's gravity as a body falls, to the first cell that isn't
+-- a gas or the first body, for at most two seconds.
+local arrow = { shaft = 5, head = 2 }
+local arc = { ticks = 120, every = 3 }
+local function show_aim()
+    if not alive() or not keep.aiming then
+        return
+    end
+    local angle = aim()
+    local hx, hy = creatures.hand(game, game.player, angle)
+    if not hx then
+        return
+    end
+    local dx, dy = math.cos(angle), math.sin(angle)
+    for k = 0, arrow.shaft - 1 do
+        world.emit(hx + dx * k, hy + dy * k, "aim", 1)
+    end
+    local tx, ty = hx + dx * (arrow.shaft - 1), hy + dy * (arrow.shaft - 1)
+    for _, side in ipairs({ 0.75 * math.pi, -0.75 * math.pi }) do
+        local bx, by = math.cos(angle + side), math.sin(angle + side)
+        for k = 1, arrow.head do
+            world.emit(tx + bx * k, ty + by * k, "aim", 1)
+        end
+    end
+    local item = game.pack[game.chosen]
+    if not (input.down("throw") and item) then
+        return
+    end
+    local x, y, vx, vy = items.throw_start(game, item, game.player, angle)
+    if not x then
+        return
+    end
+    local step, g = 1 / 60, world.gravity()
+    for t = 1, arc.ticks do
+        vy = vy + g * step
+        local nx, ny = x + vx * step, y + vy * step
+        local hit = world.cast(math.floor(x), math.floor(y), math.floor(nx), math.floor(ny),
+            { through = game.player })
+        if hit or world.state_at(math.floor(nx), math.floor(ny)) ~= "gas" then
+            return
+        end
+        x, y = nx, ny
+        if t % arc.every == 0 then
+            world.emit(x, y, "aim", 1)
+        end
+    end
 end
 
 -- Turns to the tome's next written page.
@@ -1338,8 +1399,8 @@ end
 
 -- The pointer aims, and M shows the minds: a key for debugging, not an action.
 function on_event(e)
-    if e.type == "mouse_move" or e.type == "mouse_down" then
-        game.pointer = { x = e.x, y = e.y }
+    if e.type == "mouse_move" then
+        keep.mouse_moved = true -- the mouse aims now (design 0058, D4)
     elseif e.type == "key_down" and e.key == "M" then
         game.show_minds = not game.show_minds
     end
@@ -1357,6 +1418,7 @@ end
 -- The player's actions at the start of a tick (design 0045, D4). False if the tick should
 -- go no further: the run was started again, or the player went to another floor.
 local function act()
+    keep.aiming = aiming_with()
     if input.pressed("restart") and (not alive() or game.retired) then
         show_camps() -- the next adventurer, in the same world (design 0049, D6)
         return false
@@ -1390,7 +1452,8 @@ local function act()
     if input.pressed("pick_up") then
         game.message = items.pick_up(game, game.player)
     end
-    if input.pressed("throw") then
+    -- Held, the throw shows its arc; let go, it throws (design 0058, D8).
+    if input.released("throw") then
         throw()
     end
     if input.pressed("cast") then
@@ -1583,6 +1646,7 @@ function on_tick()
     if not act() then
         return
     end
+    show_aim()
     if game.temple then
         local outdoors = temple_light()
         if keep.shrine and not at_shrine() then

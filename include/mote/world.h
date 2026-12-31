@@ -206,6 +206,9 @@ public:
     int width() const noexcept; ///< In cells.
     int height() const noexcept; ///< In cells.
     const Materials &materials() const noexcept;
+    /// How fast the world pulls things down, in cells a second squared: what a body and a
+    /// cell in flight fall by (design 0058, D9).
+    static float gravity() noexcept;
 
     /// Air outside the world.
     MaterialId material_at(int x, int y) const noexcept;

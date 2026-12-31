@@ -126,15 +126,25 @@ on where the last adventurer was. A dungeon's first level tries the player's mov
 - A and D or the arrows walk, and Space, W or Up jumps, or swims up in liquid; held in
   the air, it rises on the guild's amulet while its meter lasts ([design
   0053](../design/0053-levitation.md)); Down or S dives in liquid;
-- F swings the weapon wielded toward the pointer, a sword at the start: left of the
-  start, a door to cut through, and a brazier beyond it;
+- on a gamepad, the left stick walks, climbs and dives, and south or the left shoulder
+  jumps; the d-pad's left and right choose the pack's slot, its up talks and its down
+  turns the tome's page; north uses and east picks up;
+- the mouse aims, or on a gamepad the right stick, while the left stick walks: the
+  player can strike one way while getting away the other. An arrow at the hand shows the
+  aim, and without either the player aims the way they face ([design
+  0058](../design/0058-aiming-from-the-hands.md));
+- the left mouse button or F swings the weapon wielded along the aim, a sword at the
+  start (on a gamepad, the right trigger): left of the start, a door to cut through, and
+  a brazier beyond it;
 - the pack holds nine items, chosen with 1 to 9: it starts with a labelled potion of
   water, oil, acid and poison. E uses the chosen item (drinks a potion, reads a
-  scroll, wears a weapon, armour or a cloak in place of what was worn), Q throws it
-  toward the pointer, and G picks up the item nearest. What is worn is out of the pack,
+  scroll, wears a weapon, armour or a cloak in place of what was worn), and G picks up
+  the item nearest. Q held shows where the chosen item would fly, as an arc, and let go
+  throws it from the hand along the aim (on a gamepad, the right shoulder). What is worn is out of the pack,
   and the HUD lists it ([design 0055](../design/0055-equipment.md));
-- C casts the tome's open page toward the pointer, a bolt of fire at the start, if the
-  mana bar under health holds its cost; X turns to the next written page. A stone tablet
+- the right mouse button or C casts the tome's open page along the aim (on a gamepad, the
+  left trigger), a bolt of fire at the start, if the mana bar under health holds its
+  cost; X turns to the next written page. A stone tablet
   by a temple's shrine or a dungeon's amulet teaches a rune with E, and the tome is
   written at a guild or a shrine, in its window ([design 0057](../design/0057-magic.md));
 - what the player touches stains them (wet, oiled, burning, acid, poisoned), and the
@@ -348,7 +358,7 @@ sonde --app roguelike call model_read '{"object":"input","rows":5,"compact":true
 
 ```text
 Invoked push -> true
-@0xb597e2a00 mote::Input#input: read on its thread, from its port: 27 row(s) x 5 column(s).
+@0xa1d8131e0 mote::Input#input: read on its thread, from its port: 29 row(s) x 5 column(s).
 {
     "columnCount": 5,
     "headers": [
@@ -359,17 +369,17 @@ Invoked push -> true
         "value"
     ],
     "more": false,
-    "rowCount": 27,
+    "rowCount": 29,
     "rows": [
         {
             "cells": [
                 "walk",
                 "axis",
-                "key:A- key:D key:Left- key:Right pad:left_x pad:dpad_left- pad:dpad_right",
+                "key:A- key:D key:Left- key:Right pad:left_x",
                 "yes",
                 "0.50"
             ],
-            "row": 25
+            "row": 27
         }
     ]
 }

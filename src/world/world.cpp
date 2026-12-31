@@ -682,6 +682,11 @@ std::uint64_t World::seed() const noexcept
     return d->seed;
 }
 
+float World::gravity() noexcept
+{
+    return detail::gravity;
+}
+
 int World::width() const noexcept
 {
     return d->width;

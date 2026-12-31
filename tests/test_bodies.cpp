@@ -567,3 +567,20 @@ TEST_CASE("a tick with 100 bodies falling into a pool", "[.][benchmark]")
         world.step();
     };
 }
+
+TEST_CASE("a body in the air falls by the world's gravity, as the scripts are told it", "[bodies]")
+{
+    // Design 0058, D9: a throw's arc is stepped under World::gravity(), so it must be what
+    // a body falls by, with no drag in air.
+    World world = world_with_floor();
+    const BodyId block = world.spawn_box(120, 20, 4, 4, id("stone"));
+    REQUIRE(world.body(block).has_value());
+    world.step();
+    const float vy0 = world.body(block)->vy;
+    for (int i = 0; i < 30; ++i)
+        world.step();
+    const float vy = world.body(block)->vy;
+    INFO("from " << vy0 << " to " << vy << " in 30 ticks; gravity " << World::gravity());
+    CHECK(World::gravity() == 98.0f);
+    CHECK(std::fabs(vy - (vy0 + World::gravity() * 30.0f / 60.0f)) < 0.5f);
+}

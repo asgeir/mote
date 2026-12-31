@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0058: aiming from the hands" (2026-12-31) |
 | **Updates** | [0045](0045-input-as-actions.md) (the roguelike's bindings, and the pointer), [0057](0057-magic.md) (D10: where casting is bound, and where a spell starts), [0009](0009-stains-weapons-and-potions.md) (where the sword cuts from) |
 | **Related** | [0025](0025-visual-particles-and-wind.md) (visual particles), [0012](0012-items-and-identification.md) (throwing), [0055](0055-equipment.md) (weapons), [0056](0056-bodies-made-inside-terrain.md) (a body made inside terrain) |
 
@@ -279,6 +280,43 @@ meets or two seconds; on release, the throw.
 - Whether the arrow should hide after the aim has been still a while.
 - Whether the swing should show its arc too, at its reach.
 - Rebinding these through `input.bind` in a settings screen.
+
+## Implementation notes
+
+In "Implement design 0058: aiming from the hands" (2026-12-31):
+
+- **`creatures.hand` takes the game:** `creatures.hand(game, id, angle, size)`, not
+  `creatures.hand(id, angle, size)`. A thrown thing clears the thrower's capsule (D6),
+  and a goblin's capsule isn't the player's: the hand finds the size by the creature's
+  kind in `game.creatures`.
+- **One throw for every kind.** The five throws, `potions.throw`, `torches.throw`,
+  `amulet.throw`, `scrolls.throw` and `items.throw_gear`, are gone. `items.throw_start`
+  gives a throw's start and velocity, from the hand and a table of each kind's speed and
+  lift (`items.throws`), and `items.throw` makes the thing there. The held throw's arc
+  starts from the same `items.throw_start`, so the arc and the throw can't drift apart.
+  The goblins' throws use `items.throw` too, so they also start at the hand.
+- **`world.state_at(x, y)`, a function the design didn't name.** D9 stops the arc at
+  the first cell that isn't air or gas, and a script had no way to tell a material's
+  state: `world.material_at` gives only its name. `world.state_at` gives `"solid"`,
+  `"powder"`, `"liquid"` or `"gas"`. The arc stops where it isn't `"gas"`, and at a body
+  or a character by `world.cast`, which meets their stamped cells: a line through a
+  character beside the player met its flesh, as the character's own body.
+- **The arc matches the throw.** In a clear room, a potion's arc, stepped under
+  `world.gravity()` at 60 ticks a second, was within 0.3 cells of the thrown bottle's
+  path over 30 ticks. The arc stops after its 2 seconds (D9) even with the bottle still
+  in the air: a test that aimed 30 cells up found its end 24 cells short of where the
+  bottle broke, which is as designed. The test aims level instead, to land within 2
+  seconds.
+- **The tests point the mouse as the loop does.** `Game::point` in
+  `examples/roguelike/tests/game.h` sets the input's pointer and sends a `mouse_move`,
+  where tests used to set `game.pointer`. The test for the oil bottle presses Q, sees no
+  bottle until it lets go, then sees one.
+- **Checked through Sonde.** `input_move` over the window set the aim to the mouse, at
+  the cell the loop mapped. Q held showed the arrow at the hand and the arc, and let go
+  threw the bottle at 120 cells a second toward the pointer. `input_gamepad`'s right
+  stick took the aim from the mouse, its right trigger swung along it, and once let go
+  nothing aimed. Sonde's input tools can't name a cell, as Mote's surfaces declare no
+  space for its cells: that is in [the rough edges](../rough-edges.md).
 
 ## References
 

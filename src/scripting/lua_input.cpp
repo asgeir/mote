@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -162,6 +163,16 @@ void bind_input(sol::state_view lua, Input &input)
         return sol::make_object(s, sol::lua_nil);
     });
     t.set_function("pads", [&input](sol::this_state s) { return list(s, input.pads()); });
+    // The cell under the mouse this tick (design 0058, D3), or nil.
+    t.set_function("pointer", [&input](sol::this_state s) -> sol::object {
+        const std::optional<Pointer> at = input.pointer();
+        if (!at)
+            return sol::make_object(s, sol::lua_nil);
+        sol::table point = sol::state_view(s).create_table();
+        point["x"] = at->x;
+        point["y"] = at->y;
+        return point;
+    });
 }
 
 } // namespace mote
