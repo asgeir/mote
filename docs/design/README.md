@@ -71,3 +71,4 @@ new one that updates or supersedes it.
 | [0058](0058-aiming-from-the-hands.md) | Aiming from the hands | Implemented | 2026-12-31 |
 | [0059](0059-tools-for-checking-through-sonde.md) | Tools for checking through Sonde | Implemented | 2026-12-31 |
 | [0060](0060-getting-sonde.md) | Getting Sonde | Implemented | 2026-12-31 |
+| [0061](0061-pointing-the-sight-from-sonde.md) | Pointing the sight from Sonde | Accepted | |
