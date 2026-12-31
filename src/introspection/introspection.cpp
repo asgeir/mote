@@ -176,6 +176,7 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "hits", world.hits().size() },
                                      { "trigger_events", world.trigger_events().size() },
                                      { "light_ms", world.light_seconds() * 1000.0 },
+                                     { "light_skipped", world.light_skipped() }, // design 0063
                                      { "coatings_picked", world.coatings_picked() },
                                      { "coatings_grown", world.coatings_grown() },
                                      { "specks", world.speck_count() },
@@ -1165,6 +1166,7 @@ Sonde::PortObject light_object(World &world)
                                      { "ambient_b", static_cast<double>(a.b) },
                                      { "lights", world.light_count() },
                                      { "glowing_cells", world.glowing_cells() },
+                                     { "light_skipped", world.light_skipped() },
                                      { "light_ms", world.light_seconds() * 1000.0 },
                                  };
                              } };

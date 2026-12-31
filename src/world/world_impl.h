@@ -701,6 +701,8 @@ struct World::Impl
 
     // Light, sight and memory (design 0020): light.cpp.
     void light_step();
+    void light_area();
+    bool reaches_area(float x, float y, float reach) const noexcept;
     void glow_fill();
     bool find_glow(std::size_t i);
     int seed_glow(std::size_t i);

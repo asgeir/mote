@@ -3,6 +3,7 @@
 #include <mote/light.h>
 #include <mote/sight.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -75,7 +76,11 @@ struct Lighting
     std::vector<std::uint8_t> crowd; ///< Glowing cells found, a tile (design 0021, D1).
     int crowd_width = 0; ///< Tiles across.
 
+    /// Where the sight can see (design 0063, D1): circles of x, y and radius, the eye's
+    /// and each viewpoint's. None: everything is lit.
+    std::vector<std::array<float, 3>> area;
     std::size_t glowing = 0;
+    std::size_t skipped = 0; ///< Glowing cells and lights left out, out of the area's reach.
     double seconds = 0;
 
     Colour at(std::size_t i) const noexcept

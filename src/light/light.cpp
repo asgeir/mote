@@ -37,6 +37,17 @@ constexpr float glow_ratio = 0.97f;
 // Design 0021, D1: glowing cells crowded in a tile of this many cells across shine more.
 constexpr int crowd_tile = 8;
 constexpr float crowd_most = 4;
+/// How many cells a glow of `most`, its brightest channel, reaches before it is gone: each
+/// cell keeps glow_keep of it, less glow_step (design 0021, D2), so after d cells it is
+/// (most + s) × glow_keep^d − s, with s = glow_step / (1 − glow_keep). Diagonal steps lose
+/// more, so the straight line is the farthest (design 0063).
+float glow_reach(float most) noexcept
+{
+    constexpr float s = glow_step / (1 - glow_keep);
+    if (!(most > 0))
+        return 0;
+    return std::ceil(std::log(s / (most + s)) / std::log(glow_keep)) + 1;
+}
 constexpr std::array<std::array<int, 2>, 8> around = {
     { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }
 };
@@ -258,7 +269,7 @@ bool World::Impl::find_glow(std::size_t i)
 
 /// Seeds the fill from glowing cell i, its glow flickered, and boosted by its tile's
 /// crowd: √n at most 4 times, wavering by the tile's own flicker (design 0021, D1, D5).
-/// Returns its bucket.
+/// Returns its bucket, or -1 if it can't reach the sight's area and is left out.
 int World::Impl::seed_glow(std::size_t i)
 {
     detail::Lighting &l = lighting;
@@ -277,6 +288,13 @@ int World::Impl::seed_glow(std::size_t i)
         const float boost = std::min(std::sqrt(static_cast<float>(n)), detail::crowd_most)
                 * (1 - def.flicker.amount * tile_dip);
         c = { c.r * boost, c.g * boost, c.b * boost };
+    }
+    // Left out if it can't reach what the sight sees (design 0063, D1).
+    if (!reaches_area(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f,
+                      detail::glow_reach(std::max({ c.r, c.g, c.b })))) {
+        ++l.skipped;
+        ++l.glowing;
+        return -1;
     }
     float *v = l.glow_at(i);
     v[0] = std::max(v[0], c.r);
@@ -712,6 +730,39 @@ void World::Impl::see()
     std::erase_if(sight.viewpoints, [](const Viewpoint &v) { return v.ticks == 0; });
 }
 
+/// Where the sight can see (design 0063, D1): its range round its eye, and each
+/// viewpoint's radius round it, a cell more each for the field of view's rounding.
+void World::Impl::light_area()
+{
+    auto &area = lighting.area;
+    area.clear();
+    if (sight.follow != BodyId::none) {
+        const auto it = slot_of_id.find(static_cast<std::uint32_t>(sight.follow));
+        if (it != slot_of_id.end()) {
+            const b2Vec2 centre = b2Body_GetWorldCenter(bodies[it->second].b2);
+            area.push_back({ centre.x + sight.eye_x, centre.y + sight.eye_y,
+                             std::ceil(std::max(0.0f, sight.range)) + 1 });
+        }
+    }
+    for (const Viewpoint &v : sight.viewpoints)
+        area.push_back({ v.x, v.y, std::ceil(std::max(0.0f, v.radius)) + 1 });
+}
+
+/// Whether something at (x, y) that reaches `reach` cells can light a cell of the area;
+/// always, with no area.
+bool World::Impl::reaches_area(float x, float y, float reach) const noexcept
+{
+    const auto &area = lighting.area;
+    if (area.empty())
+        return true;
+    return std::ranges::any_of(area, [&](const std::array<float, 3> &c) {
+        const float r = c[2] + reach;
+        const float dx = x - c[0];
+        const float dy = y - c[1];
+        return dx * dx + dy * dy <= r * r;
+    });
+}
+
 void World::Impl::light_step()
 {
     const auto start = std::chrono::steady_clock::now();
@@ -734,6 +785,8 @@ void World::Impl::light_step()
         std::fill(l.glow_mark.begin(), l.glow_mark.end(), 0);
         l.mark = 1;
     }
+    light_area();
+    l.skipped = 0;
     glow_fill();
     // A light whose body is gone goes with it.
     std::erase_if(l.lights, [&](const detail::LightSlot &slot) {
@@ -743,8 +796,13 @@ void World::Impl::light_step()
     for (const detail::LightSlot &slot : l.lights) {
         float x = 0;
         float y = 0;
-        if (light_position(slot, x, y))
+        if (!light_position(slot, x, y))
+            continue;
+        if (reaches_area(x, y, slot.light.radius + 1)) {
             shine(slot, x, y);
+        } else {
+            ++l.skipped;
+        }
     }
     see();
     l.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -876,6 +934,11 @@ LightAt World::light_at(int x, int y) const noexcept
 std::size_t World::glowing_cells() const noexcept
 {
     return d->lighting.glowing;
+}
+
+std::size_t World::light_skipped() const noexcept
+{
+    return d->lighting.skipped;
 }
 
 double World::light_seconds() const noexcept

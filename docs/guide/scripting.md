@@ -749,6 +749,16 @@ brighter and farther, up to four times, as a whole fire does ([design
 0021](../design/0021-firelight-and-the-edges-of-sight.md)). Light above 1 brightens what
 it falls on without washing it out to white.
 
+**Where light is worked out.** While the sight sees, a tick lights only what it could
+see: the cells within its `range` of its eye, and within each viewpoint's radius, and
+as far beyond as a glow or a light reaches. A glow or light that can't reach them is
+left out, and a cell out of their reach has the ambient light, for `world.light_at` and
+`world.sees` alike: a creature far from the player sees by its darkvision, or by the
+daylight outdoors. Inside, the light is as if everything were lit. With the sight off,
+everything is ([design 0063](../design/0063-light-where-it-can-be-seen.md)). Sonde's
+`sim_stats` and `light` objects give `light_skipped`, the glowing cells and lights left
+out in the last tick.
+
 **Surfaces** ([design 0023](../design/0023-how-materials-look.md)) are set in C++ too:
 - `pattern`, rows of indices into `colours` (`0`–`9`, then `a`–`z`), anchored to the
   world where a cell is made; the cell keeps its colour as it moves, so a body cut from
@@ -898,7 +908,9 @@ walls as far as the light on their faces allows: a few cells by a candle, more i
 hall. What it sees fades into the dark as the light gets too dim, and over the last 16
 cells of its range. What it has seen is remembered, drawn dimmed and grey, and the rest
 is black; with `sight.outside = "dimmed"`, as on a lit floor, what is out of view is
-drawn as it is now, dimmed, rather than as remembered. The memory is saved with the
+drawn as it is now, dimmed, rather than as remembered. It is lit only as far as the
+sight's range and a light's reach (design 0063), so keep the range at least as far as
+the camera's view reaches, as the roguelike does. The memory is saved with the
 world, and `world.clear()` forgets it.
 
 | | |

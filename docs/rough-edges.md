@@ -92,15 +92,6 @@ the entry links to it.
   throughout, in the listing, the replies and the argument's name, or accept `surface`
   as another name for `window`.
 
-- **2026-12-31: The light spreads every glow in the world each tick, also those far out
-  of view.** Measuring design 0052's temple in the optimised build (`build/measure`),
-  `object_inspect sim_stats` gave `light_ms` 2.5 to 2.8 with 24 braziers lit and 0.9
-  with their coals turned to stone, the same at the temple's foot as at its shrine, 700
-  cells above: about 0.075 ms a brazier, wherever the player is. A place of many lights
-  pays for all of them. A fix: skip a glow whose reach, about 36 cells for a tile of
-  fire (design 0021, D2), can't touch the camera's view or the eye's field of view,
-  with the memory of what is out of view kept as it is now.
-
 - **2026-12-30: Sonde: the guide's SDL gamepad example loses presses while the window
   is in the background.** Taking Sonde 1.31.0's `input_gamepad` into Mote, as
   `docs/guide/without-qt.md` shows, with a virtual joystick of SDL's own: `input_gamepad
@@ -231,6 +222,18 @@ the entry links to it.
   ticks, for input-driven changes.
 
 ## Fixed
+
+- **2026-12-31: The light spreads every glow in the world each tick, also those far out
+  of view.** Measuring design 0052's temple in the optimised build (`build/measure`),
+  `object_inspect sim_stats` gave `light_ms` 2.5 to 2.8 with 24 braziers lit and 0.9
+  with their coals turned to stone, the same at the temple's foot as at its shrine, 700
+  cells above: about 0.075 ms a brazier, wherever the player is. A place of many lights
+  pays for all of them. A fix: skip a glow whose reach, about 36 cells for a tile of
+  fire (design 0021, D2), can't touch the camera's view or the eye's field of view,
+  with the memory of what is out of view kept as it is now.
+  Fixed by "Implement design 0063: light where it can be seen" (2026-12-31): only what can reach the sight's area is
+  spread. The temple's light took 0.97 ms a tick at its foot and 1.05 at its shrine,
+  against 2.77 and 2.54 before.
 
 - **2026-12-31: An effect's events don't say who played it.** Implementing design 0057's
   spells, a spell's bolt that hits a creature has to hurt it on behalf of its caster, the
