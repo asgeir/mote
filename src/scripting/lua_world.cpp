@@ -1745,18 +1745,18 @@ void bind_particles(sol::table &t, World *w)
                            if (cx < std::min(x0, x1) || cx > std::max(x0, x1)
                                || cy < std::min(y0, y1) || cy > std::max(y0, y1))
                                continue;
-                           sol::table t = lua.create_table();
-                           t["x"] = at.x;
-                           t["y"] = at.y;
-                           t["vx"] = at.vx;
-                           t["vy"] = at.vy;
+                           sol::table speck = lua.create_table();
+                           speck["x"] = at.x;
+                           speck["y"] = at.y;
+                           speck["vx"] = at.vx;
+                           speck["vy"] = at.vy;
                            if (at.particle < kinds.size())
-                               t["kind"] = kinds[at.particle].name;
-                           t["colour"] = lua.create_table_with("r", at.colour & 0xffU, "g",
-                                                               (at.colour >> 8U) & 0xffU, "b",
-                                                               (at.colour >> 16U) & 0xffU);
-                           t["life"] = at.life;
-                           list[++n] = t;
+                               speck["kind"] = kinds[at.particle].name;
+                           speck["colour"] = lua.create_table_with("r", at.colour & 0xffU, "g",
+                                                                   (at.colour >> 8U) & 0xffU, "b",
+                                                                   (at.colour >> 16U) & 0xffU);
+                           speck["life"] = at.life;
+                           list[++n] = speck;
                        }
                        return list;
                    }));
