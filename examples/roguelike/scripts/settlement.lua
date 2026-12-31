@@ -56,7 +56,7 @@ function settlement.summaries(w)
         if p.kind == "settlement" then
             towns[#towns + 1] = p
             index.settlements[p.number] = settlement.summary(index.seed, p)
-        else
+        elseif p.kind == "dungeon" then -- not a temple (design 0052)
             dungeons[#dungeons + 1] = p
             index.dungeons[p.number] = { threat = 2, slain = 0 }
         end

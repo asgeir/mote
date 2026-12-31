@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0052: the mountaintop temple" (2026-12-31) |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updated by** | [0053](0053-levitation.md): the climb (D4) needs levitation, which the player didn't have |
@@ -251,6 +252,62 @@ by looking, through Sonde, and measured against the tick in the implementation.
 
 **Measured in the implementation:** the tick and memory of the temple's 8 × 12 chunks,
 against the dungeon floor's 10 × 6, in the optimised build.
+
+## Implementation notes
+
+All in "Implement design 0052: the mountaintop temple" (2026-12-31).
+
+- **The climb is by levitation.** As D4 was written, its climbs were steps and platforms.
+  Implementing it showed that a climb of single steps can't turn back, so a place can't
+  be climbed higher than it is wide, and design 0053 gave the player a limited
+  levitation, and the search a rise. The temple's search rises 8 tiles. Its rooms,
+  `temple_rooms.lua`, are left through the top from a ledge no more than 4 tiles under
+  the hole, and entered through the bottom onto a tile no more than 4 tiles above it,
+  so that a rise between rooms never needs more than the 8. A test checks that between
+  them they join every way the path can go.
+- **`floor.layout(seed, depth, shape)`** takes the shape as a third argument, and the
+  dungeon's is `floor.dungeon`, the default. A shape is `{ across, down, rooms, up,
+  rise, shops }`: D4's four, the search's rise, and whether a floor may have a shop.
+  The dungeon's floors are as they were. Their draws are taken in the same order, and
+  600 layouts, 120 seeds at 5 depths each, came out the same before and after, with
+  their shops and safe places.
+- **A floor whose path goes up is checked both ways.** `floor.check` also asks that the
+  start be reached from every tile, since the temple is left the way the player came.
+  Its path starts at the first room's left or right exit, at the foot, rather than where
+  a fall from its top would land.
+- **The foot is the bottom row of rooms,** drawn as the mountain's flank: rock with 3
+  cells of loose snow on it, ice for platforms, no back wall, and the sky and mountains
+  behind. The light follows the player. Below the flank's top the ambient is daylight
+  and out of view is dimmed; above it, in the halls, it is dark and remembered.
+- **The temple's place on the map is chosen when the map is settled,** after the camps
+  rather than before them, by a random of its own. So the map's other draws are as they
+  were, and a world made before the temple gets the same one when opened. It is drawn in
+  purple, `map temple`, each time the map is shown, since a world made before has the
+  tile only in memory. 35 of 40 maps made from seeds 7919 to 316760 had one; the other
+  5 had no tile that fits, and have none.
+- **The shrine's window** opens with E at the shrine. Its buttons ask through
+  `keep.shrine_asked`, as the guild's board does. The blessing is `game.blessing`.
+  - Fire or poison: `stains.update` takes a third argument and skips that stain's harm.
+  - Darkvision: 36 cells more, as a potion's 48 is for a minute.
+- **The halls' light is braziers,** a mark `b` in the rooms, one at most a room, and
+  none outdoors on the flank. `quick_temple()` goes straight to the temple, as
+  `quick_start()` goes to a dungeon, for tests and agents.
+- **Snow, measured.**
+  - Loose snow is a powder of density 0.4 and friction 0.5.
+  - It packs beside packed snow, stone or ice with a chance of 0.004 a tick. On the
+    flank, 1,416 cells of loose snow were 66 after 630 ticks, the rest packed.
+  - Snow, packed snow and ice become water beside fire (0.2), embers or coals (0.1),
+    and a torch's pitch (0.05).
+- **Measured** in the optimised build with Sonde (`build/measure`, Release) on an Apple
+  M2 Max, 600 ticks stepped through Sonde, less the 0.18 s of six bare calls:
+  - a dungeon floor of 10 × 6 chunks: 0.67 ms a tick; the process at 162 MB;
+  - the temple, 8 × 12 chunks, with 21 braziers: about 3.0 ms a tick at its foot and 2.8
+    at its shrine, of which the light is 2.3 to 2.6 ms; the process at 177 to 201 MB,
+    after the dungeon and an earlier temple.
+  - The light is most of it, and the braziers most of the light: about 0.075 ms each,
+    wherever the player is. With no coals, the light was 0.9 ms. The engine spreads
+    every glow in the world each tick, also out of view: a rough edge, in
+    `docs/rough-edges.md`.
 
 ## Alternatives considered
 

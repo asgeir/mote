@@ -18,7 +18,8 @@
 -- a dead one's remains and pack lie where they fell, and a winner retires home.
 --
 --   On the screens before play: left and right choose, E takes the choice
---   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it
+--   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it,
+--      and on the temple's climbs it (design 0052): at its shrine, E chooses a blessing
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up; held in the air, rise on the guild's
@@ -57,6 +58,7 @@ local days = require("days")
 local guild = require("guild")
 local history = require("history")
 local random = require("random")
+local temple = require("temple")
 
 -- A death counts toward a dungeon's threat and the guild's jobs (design 0050).
 creatures.on_die = function(g, _, c)
@@ -161,7 +163,8 @@ end
 -- The player's sight (design 0020): from their eye, a little below the top of their
 -- head; in the dark, as far as their darkvision, which a potion widens; and no farther
 -- than the camera shows, half its width and height each way, to the corner.
-local sight_of_player = { darkvision = 12, potion = 48, range = math.ceil(math.sqrt(160 ^ 2 + 96 ^ 2)) + 4 }
+local sight_of_player = { darkvision = 12, potion = 48, range = math.ceil(math.sqrt(160 ^ 2 + 96 ^ 2)) + 4,
+                          blessed = 36 } -- the temple's blessing of darkvision (design 0052, D5)
 -- The first level is outdoors on an overcast day (design 0021, D3): lit, but not so
 -- brightly that the brazier's fire can't light it more, and what is out of the player's
 -- view there is drawn dimmed, not hidden (D7). The dungeon is dark, and out of view is
@@ -273,7 +276,7 @@ end
 
 -- What of the floor in play lives in Lua: kept with its world when the player leaves it.
 local held_with_floor = { "floor", "stairs", "up", "stairs_at", "up_at", "door", "bottles", "scrolls",
-    "amulets", "coins", "torches", "creatures" }
+    "amulets", "coins", "torches", "creatures", "shrine", "shrine_at" }
 
 local floor_chunks = { x = 10, y = 6 } -- every floor's size, as before (design 0011)
 local white = { r = 1, g = 1, b = 1 }
@@ -307,6 +310,14 @@ end
 
 local function settlement_place(number)
     return camps()[number]
+end
+
+local function temple_place(number)
+    for _, p in ipairs(here().map.places) do
+        if p.kind == "temple" and p.number == number then
+            return p
+        end
+    end
 end
 
 -- What a settlement is, as the screens and the HUD say it: "Ashford, a meadow village".
@@ -401,8 +412,17 @@ local function mark_party()
 end
 
 -- The map read into the world, the party on it at game.tile.
+local function draw_temples()
+    for _, p in ipairs(here().map.places) do
+        if p.kind == "temple" then -- a world made before design 0052 has it only in memory
+            map.draw_tile(here().map, p.x, p.y)
+        end
+    end
+end
+
 local function show_map()
     assert(worlds.enter(here(), "map"))
+    draw_temples()
     world.set_backdrops({})
     game.at, game.depth, game.player = "map", nil, nil
     world.set_ambient(white)
@@ -463,7 +483,7 @@ end
 local function arrive(depth, way, spot)
     local w = here()
     local name = place_name(game.dungeon, depth)
-    game.depth, game.settlement = depth, nil
+    game.depth, game.settlement, game.temple = depth, nil, nil
     game.at = name -- before the floor is made: its shop's goods are known by it
     game.seed = w.index.seed + game.dungeon * 1000003 -- the dungeon's floors (D10)
     local kept = worlds.enter(w, name)
@@ -520,7 +540,7 @@ local function arrive_settlement(number, spot, at_guild)
     local w = here()
     local s = w.index.settlements[number]
     local name = "settlement " .. number
-    game.at, game.settlement, game.dungeon, game.depth = name, number, nil, nil
+    game.at, game.settlement, game.dungeon, game.depth, game.temple = name, number, nil, nil, nil
     local kept = worlds.enter(w, name)
     if kept then
         for _, k in ipairs(held_with_floor) do
@@ -566,6 +586,93 @@ local function leave_settlement()
     game.message = "You leave " .. p.name .. "."
 end
 
+-- The temple (design 0052): read as it was left, or made from the world's seed. The
+-- player comes in at `spot`, or at its foot, the way out.
+local function temple_light()
+    local me = world.character(game.player)
+    local outdoors = me ~= nil and me.y >= game.floor.flank
+    world.set_ambient(outdoors and daylight or { r = 0, g = 0, b = 0 })
+    light_floor(outdoors and 0 or temple.threat)
+    return outdoors
+end
+
+local function arrive_temple(number, spot)
+    local w = here()
+    local name = "temple " .. number
+    game.at, game.temple, game.dungeon, game.depth, game.settlement = name, number, nil, nil, nil
+    game.seed = w.index.seed + temple.stream + number
+    local kept = worlds.enter(w, name)
+    if kept then
+        for _, k in ipairs(held_with_floor) do
+            game[k] = kept[k]
+        end
+    else
+        game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
+        game.torches = {}
+        game.floor = temple.make(game.seed)
+        game.stairs, game.door = nil, nil
+        game.up, game.shrine = game.floor.start, game.floor.shrine
+        mark_stairs()
+        game.shrine_at = world.add_trigger(floor.stairs_area(game.shrine))
+        items.place(game, game.floor.items, game.seed, temple.threat)
+        monsters.place(game, game.floor.monsters, game.seed, temple.threat, game.floor.start)
+    end
+    -- The sky over the flank, outdoors at the temple's foot.
+    local flank = game.floor.flank
+    world.set_backdrops({
+        { image = "backdrops/sky.png", scroll = { x = 0, y = 1 }, at = { y = flank - 80 },
+          texel = 4, area = { x0 = 0, y0 = flank, x1 = world.width() - 1, y1 = world.height() - 1 },
+          tint = { r = 1.6, g = 1.6, b = 1.6 } },
+        { image = "backdrops/mountains.png", scroll = { x = 0.3, y = 1 }, at = { y = flank + 8 },
+          texel = 2, area = { x0 = 0, y0 = flank, x1 = world.width() - 1, y1 = world.height() - 1 },
+          tint = { r = 1.5, g = 1.5, b = 1.5 } },
+    })
+    local at = spot or game.up
+    spawn_player(at.x, at.y)
+    temple_light()
+    bring_followers(at)
+end
+
+local function enter_temple(number)
+    local p = temple_place(number)
+    leave_here({ at = "temple " .. number })
+    arrive_temple(number)
+    discover(p.name, p.name)
+    game.message = "You stand at the foot of " .. p.name .. ". Its shrine is at the top: hold "
+        .. "Jump in the air to rise on the guild's amulet."
+end
+
+local function leave_temple()
+    local p = temple_place(game.temple)
+    game.following = followers_near()
+    game.tile = { x = p.x, y = p.y }
+    leave_here({ at = "map", x = p.x, y = p.y })
+    game.temple = nil
+    keep.shrine = nil
+    show_map()
+    game.message = "You come down from " .. p.name .. "."
+end
+
+-- Blessed at the shrine (D5): for the rest of the adventurer's life, and once (D7).
+local function bless(key)
+    local w = here()
+    if game.blessing then
+        return "You are blessed already."
+    end
+    game.blessing = key
+    w.index.temples = w.index.temples or {}
+    local kept = w.index.temples[game.temple] or { blessed = {} }
+    w.index.temples[game.temple] = kept
+    kept.blessed[game.run] = true
+    local place = temple_place(game.temple).name
+    history.add(w, { kind = "blessed", run = game.run, who = game.name, place = place,
+                     worth = temple.worth,
+                     text = game.name .. " climbed to " .. place .. " and was blessed: "
+                         .. temple.said(key) .. "." })
+    keep.shrine = nil
+    return "You are blessed: " .. temple.said(key) .. "."
+end
+
 -- The camps to choose from (D5): the map, all of it shown, and the camera on the chosen.
 local function look_at_camp()
     local camp = camps()[keep.choice]
@@ -578,6 +685,7 @@ local function show_camps()
     keep.game = {}
     game = keep.game
     assert(worlds.enter(here(), "map"))
+    draw_temples()
     world.set_backdrops({})
     world.set_ambient(white)
     sight.follow = nil
@@ -650,6 +758,8 @@ local function open_world(w)
         show_map()
     elseif game.settlement then
         arrive_settlement(game.settlement, spot)
+    elseif game.temple then
+        arrive_temple(game.temple, spot)
     else
         arrive(game.depth, "down", spot)
     end
@@ -672,6 +782,8 @@ end
 local function where_words()
     if game.settlement then
         return settlement_place(game.settlement).name
+    elseif game.temple then
+        return temple_place(game.temple).name
     end
     return game.depth == 0 and ("the first level of dungeon " .. game.dungeon)
         or ("floor " .. game.depth .. " of dungeon " .. game.dungeon)
@@ -811,6 +923,16 @@ function quick_start()
     enter_dungeon(1)
 end
 
+-- Straight to the temple, as quick_start goes to a dungeon: false if the world has none.
+function quick_temple()
+    quick_start()
+    if not temple_place(1) then
+        return false
+    end
+    enter_temple(1)
+    return true
+end
+
 -- The screens before play (D5, D9), by keys as well as their buttons: left and right
 -- choose, E or Space takes the choice. What the buttons ask is done here, in a tick.
 local function take(choice)
@@ -874,8 +996,9 @@ local function step_party(dx, dy)
     mark_party()
     local p = map.place_at(t, x, y)
     if p then
-        discover(p.name, p.kind == "dungeon" and p.name or settlement_words(p))
-        game.message = p.kind == "dungeon" and ("The mouth of " .. p.name .. ": E to enter.")
+        discover(p.name, p.kind == "settlement" and settlement_words(p) or p.name)
+        game.message = (p.kind == "dungeon" and ("The mouth of " .. p.name .. ": E to enter."))
+            or (p.kind == "temple" and ("The foot of " .. p.name .. ": E to climb it."))
             or (settlement_words(p) .. ": E to enter.")
     else
         game.message = (map.road(t, x, y) and "A road through the " or "The ") .. land .. "."
@@ -903,6 +1026,8 @@ local function map_tick()
         if p and p.kind == "dungeon" then
             game.following = game.following or {}
             enter_dungeon(p.number)
+        elseif p and p.kind == "temple" then
+            enter_temple(p.number)
         elseif p then
             enter_settlement(p.number)
         end
@@ -993,6 +1118,10 @@ local function at_way_up()
     return stands_in(game.up_at)
 end
 
+local function at_shrine()
+    return game.temple ~= nil and stands_in(game.shrine_at)
+end
+
 -- The pointer aims, and M shows the minds: a key for debugging, not an action.
 function on_event(e)
     if e.type == "mouse_move" or e.type == "mouse_down" then
@@ -1051,7 +1180,16 @@ local function act()
         throw()
     end
     if input.pressed("use") then
-        use()
+        if at_shrine() then
+            keep.shrine = true -- its window (design 0052, D5)
+        else
+            use()
+        end
+    end
+    if game.temple and input.pressed("climb") and at_way_up() then
+        game.ignored.jump, game.ignored.climb = true, true
+        leave_temple()
+        return false
     end
     if input.pressed("dive") and at_stairs() then
         game.ignored.dive = true -- or they would dive on arrival
@@ -1184,8 +1322,26 @@ function on_tick()
             keep.board = nil
         end
     end
+    if keep.shrine_asked then -- what the shrine's window asked, in the frame before
+        local asked = keep.shrine_asked
+        keep.shrine_asked = nil
+        if asked.what == "bless" and at_shrine() then
+            game.message = bless(asked.blessing)
+        elseif asked.what == "close" then
+            keep.shrine = nil
+        end
+    end
     if not act() then
         return
+    end
+    if game.temple then
+        local outdoors = temple_light()
+        if keep.shrine and not at_shrine() then
+            keep.shrine = nil -- walked away from the shrine
+        end
+        keep.look_depth = outdoors and 0 or temple.threat
+    else
+        keep.look_depth = nil
     end
     if game.settlement then
         -- The road out, at either end of the street (design 0050, D1).
@@ -1215,14 +1371,15 @@ function on_tick()
     end
     hear(me)
     sight.darkvision = sight_of_player.darkvision + sight_of_player.potion * game.stains.darkvision
-    camera:look(look_of(game.depth or 0, game.stains.darkvision))
+        + (game.blessing == "darkvision" and sight_of_player.blessed or 0)
+    camera:look(look_of(keep.look_depth or game.depth or 0, game.stains.darkvision))
     -- Back on the first level with the amulet, the run is won (design 0016, D1).
     if game.depth == 0 and not game.won and alive() and amulet.carried(game.pack) then
         game.won = world.tick() - game.started
         game.message = "You have brought the amulet out of the dungeon!"
     end
 
-    local lost = stains.update(game.stains, me.touching)
+    local lost = stains.update(game.stains, me.touching, game.blessing)
     if lost > 0 then
         game.hurt_by = (game.stains.burning > 0 and "fire") or (game.stains.acid > 0 and "acid")
             or "poison"
@@ -1392,6 +1549,8 @@ function on_ui()
     ui.text(here().index.name .. ", " .. worlds.time(here().index.clock))
     if game.settlement then
         ui.text(game.name .. ", in " .. settlement_words(settlement_place(game.settlement)))
+    elseif game.temple then
+        ui.text(game.name .. ", at " .. temple_place(game.temple).name)
     else
         ui.text(game.name .. ", in dungeon " .. game.dungeon .. ", " .. (game.depth == 0
             and "the first level" or ("floor " .. game.depth)))
@@ -1418,7 +1577,17 @@ function on_ui()
         ui.text("Stairs down: press Down or S.")
     end
     if at_way_up() then
-        ui.text(game.depth == 0 and "The way out: press Up or W." or "Stairs up: press Up or W.")
+        ui.text((game.depth == 0 or game.temple) and "The way out: press Up or W."
+            or "Stairs up: press Up or W.")
+    end
+    if at_shrine() then
+        ui.text("The shrine: press E.")
+    end
+    if keep.shrine and at_shrine() then
+        keep.shrine_asked = temple.window(game) or keep.shrine_asked
+    end
+    if game.blessing then
+        ui.text("Blessed: " .. temple.said(game.blessing) .. ".")
     end
     for _, job in ipairs(guild.held(game)) do
         ui.text("Job: " .. days.describe(job) .. (job.done and ", done" or (", "

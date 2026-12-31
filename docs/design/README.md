@@ -62,5 +62,5 @@ new one that updates or supersedes it.
 | [0049](0049-the-world-map-and-travel.md) | The world map and travel | Implemented | 2026-12-30 |
 | [0050](0050-settlements.md) | Settlements | Implemented | 2026-12-30 |
 | [0051](0051-history-and-the-dead.md) | History and the dead | Implemented | 2026-12-31 |
-| [0052](0052-the-mountaintop-temple.md) | The mountaintop temple | Accepted | |
-| [0053](0053-levitation.md) | Levitation | Accepted: D1 to D5 implemented; D6 comes with 0052's temple | |
+| [0052](0052-the-mountaintop-temple.md) | The mountaintop temple | Implemented | 2026-12-31 |
+| [0053](0053-levitation.md) | Levitation | Implemented | 2026-12-31 |

@@ -41,9 +41,13 @@ local function clamp(v)
     return math.max(0, math.min(1, v))
 end
 
--- One tick for a character: `touching` is world.character(id).touching. Returns the
--- health lost.
-function stains.update(s, touching)
+-- A blessing of the temple (design 0052, D5) takes a stain's harm away; the stain is on
+-- as before.
+local spared = { fireproof = "burning", poisonproof = "poisoned" }
+
+-- One tick for a character: `touching` is world.character(id).touching, and `blessing`
+-- the temple's, if any. Returns the health lost.
+function stains.update(s, touching, blessing)
     local touched = {}
     for material, cells in pairs(touching) do
         if makes[material] then
@@ -84,7 +88,7 @@ function stains.update(s, touching)
     -- runs, and the sum could differ in its last bit.
     local lost = 0
     for _, name in ipairs(stains.names) do
-        if harm[name] and s[name] > 0 then
+        if harm[name] and s[name] > 0 and spared[blessing] ~= name then
             lost = lost + harm[name] * tick
         end
     end
