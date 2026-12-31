@@ -192,9 +192,18 @@ changelog and the design documents keep it.
 
 Each needs a design document of its own.
 
-- **Threads for the tick:** run the checkerboard's passes ([design
-  0003](design/0003-the-pixel-grid.md), D5; [design 0033](design/0033-the-order-of-the-chunks.md), D3) on a pool, once the timing marks show the
-  tick needs it, with ThreadSanitizer in CI. Consider
+- **Threads for the tick,** on a pool, once the timing marks show the tick needs it, with
+  ThreadSanitizer in CI. The grid has no passes to run on threads now: [design
+  0034](design/0034-falling-and-spreading.md), D1, sweeps each row of cells across the
+  whole world, which made a chunk's edges invisible but made the grid's moves one
+  sequence. A threaded grid needs a scheme of its own, and must keep the edges
+  invisible: measure it with 0033's and 0034's tests of water at a chunk's edge and of
+  falling sand. Noita's, as the maintainer read it in Petri Purho's GDC 2019 talk: for
+  each row of 64×64 chunks, from the bottom, update the even chunks, then the odd ones;
+  each update may touch a 128×128 window, 32 cells into its neighbours, so chunks of one
+  parity can run at once; the row above goes odd first, then even. That is close to
+  [design 0033](design/0033-the-order-of-the-chunks.md)'s order, which still piled water
+  at chunk edges; the alternation between rows is new. Consider
   [Taskflow](https://github.com/taskflow/taskflow) against a plain `std::jthread` pool.
   Not yet: measured on 2026-12-29 in an optimised build with Sonde, the roguelike's first
   level ticks in 1.1 ms and the showcase's whole scene in 5.4 ms, of a 16.7 ms frame. The
