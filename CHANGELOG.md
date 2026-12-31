@@ -7,6 +7,21 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's magic ([design 0057](docs/design/0057-magic.md)). Every adventurer
+  carries a tome of five pages, outside the pack, and sets out with a bolt of fire on its
+  first page. C casts the open page toward the pointer and X turns to the next written
+  page (on a gamepad, the left trigger and the d-pad's down). A spell is a form (bolt,
+  burst), an element (fire, water, stone, acid, light) and up to two modifiers (further,
+  wider, twice), built into an effect. Casting costs mana, shown under health: 100 at
+  most, filling in 20 seconds; a bolt of fire costs 25, a burst 40, each modifier half
+  again and each piece of iron worn a quarter again. A stone tablet by the temple's
+  shrine and by each dungeon's amulet teaches a rune drawn from the world's seed; the
+  tome is written from the runes known at a guild or a shrine; a guild copies a scroll
+  of fire or fire bolts into it for 30 gold; and a dead adventurer's tome, with their
+  remains, teaches the runes they knew. The history records each rune an adventurer
+  learns. From floor 3, a goblin shaman casts bolts at its foe while its mana lasts, and
+  drops a scroll of fire bolts.
+
 - The roguelike's equipment ([design 0055](docs/design/0055-equipment.md)). An
   adventurer wields a weapon and wears body armour and a cloak, out of the pack: E on a
   piece in the pack wears it. A dagger, a sword and an axe each swing their own way.

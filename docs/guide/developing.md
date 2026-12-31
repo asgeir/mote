@@ -133,6 +133,10 @@ on where the last adventurer was. A dungeon's first level tries the player's mov
   scroll, wears a weapon, armour or a cloak in place of what was worn), Q throws it
   toward the pointer, and G picks up the item nearest. What is worn is out of the pack,
   and the HUD lists it ([design 0055](../design/0055-equipment.md));
+- C casts the tome's open page toward the pointer, a bolt of fire at the start, if the
+  mana bar under health holds its cost; X turns to the next written page. A stone tablet
+  by a temple's shrine or a dungeon's amulet teaches a rune with E, and the tome is
+  written at a guild or a shrine, in its window ([design 0057](../design/0057-magic.md));
 - what the player touches stains them (wet, oiled, burning, acid, poisoned), and the
   HUD at the top left shows the world's clock, their health and stains; once they are
   dead, R chooses a settlement for the next adventurer, in the same world;

@@ -192,7 +192,7 @@ changelog and the design documents keep it.
   up to two modifiers, built into an effect; casting costs mana, dearer in iron. Runes
   are learnt at the hearts of temples and dungeons, the tome is written at a guild or a
   shrine, and a goblin shaman casts from the same runes ([design
-  0057](design/0057-magic.md)). Accepted; to implement.
+  0057](design/0057-magic.md)). Done: "Implement design 0057: magic" (2026-12-31).
 
 ## Later
 

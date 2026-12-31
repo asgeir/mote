@@ -142,17 +142,18 @@ TEST_CASE("a world made before design 0054 fills its roll from its history, its 
 TEST_CASE("a dungeon's threat is felt on a floor made: it is drawn half the threat deeper",
           "[roguelike][retiring]")
 {
-    // The same floor, made at threat 0 and at threat 10: more monsters, slimes on floor 1,
-    // and its layout the same.
+    // The same floor, made at threat 0 and at threat 10: more monsters, deeper kinds on
+    // floor 1 (slimes from level 2, shamans from 3, design 0057), and its layout the same.
     const auto floor_one = [](int threat) {
         Game game;
         game.lua("keep.world.index.dungeons[1].threat = " + std::to_string(threat));
         down(game);
         REQUIRE(game.lua("game.depth") == "1");
-        return game.lua("(function() local n, slimes = 0, 0 for _, c in pairs(game.creatures) do "
-                        "if c.side == 'monsters' then n = n + 1 end "
-                        "if c.kind == 'slime' then slimes = slimes + 1 end end "
-                        "return n .. ' ' .. slimes .. ' ' .. game.floor.stairs.x end)()");
+        return game.lua(
+                "(function() local n, slimes = 0, 0 for _, c in pairs(game.creatures) do "
+                "if c.side == 'monsters' then n = n + 1 end "
+                "if c.kind == 'slime' or c.kind == 'shaman' then slimes = slimes + 1 end end "
+                "return n .. ' ' .. slimes .. ' ' .. game.floor.stairs.x end)()");
     };
     const std::string calm = floor_one(0);
     const std::string strong = floor_one(10);
@@ -160,7 +161,7 @@ TEST_CASE("a dungeon's threat is felt on a floor made: it is drawn half the thre
     const int calm_n = std::stoi(calm.substr(0, calm.find(' ')));
     const int strong_n = std::stoi(strong.substr(0, strong.find(' ')));
     CHECK(strong_n > calm_n);
-    CHECK(calm.substr(calm.find(' ') + 1, 1) == "0"); // no slimes on floor 1, calm
+    CHECK(calm.substr(calm.find(' ') + 1, 1) == "0"); // no deeper kinds on floor 1, calm
     CHECK(strong.substr(strong.find(' ') + 1, 1) != "0");
     CHECK(calm.substr(calm.rfind(' ')) == strong.substr(strong.rfind(' '))); // the same floor
 }

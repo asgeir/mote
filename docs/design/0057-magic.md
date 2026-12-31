@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0057: magic" (2026-12-31) |
 | **Related** | [0040](0040-effects.md) (effects), [0041](0041-an-effects-editor.md) (the effects editor), [0012](0012-items-and-identification.md) (scrolls), [0017](0017-minds-goals-and-plans.md) (minds), [0052](0052-the-mountaintop-temple.md) (the temple), [0054](0054-risk-reward-and-retiring.md) (risk and reward), [0055](0055-equipment.md) (equipment) |
 
 ## Summary
@@ -284,6 +285,50 @@ two bolts and a `cast` action in its mind; it drops a scroll when slain.
 
 **Old saves:** an adventurer from before this design is given the starting tome and
 full mana when the world opens, as 0055 gave the sword.
+
+## Implementation notes
+
+All in "Implement design 0057: magic" (2026-12-31).
+
+- **The Tome tab is a part of the window, not a tab.** The scripts' `ui` has windows,
+  text, bars and buttons, and no tabs, so the tome's pages and their buttons follow the
+  guild's and the shrine's own, in the same window. Each page's form, element and
+  modifiers are changed by a button each, which turns to the next one the runes known
+  allow; the modifiers go through none, each alone, and each pair. A rough edge records
+  the missing tabs.
+- **Who cast a spell is kept by the game.** An effect event says which effect it came
+  from, and not who played it, though the engine keeps that (`by`) for the projectile's
+  own sake. The game keeps the caster of each spell it plays in `keep.casts`, by the
+  effect's id, and forgets it when the effect ends. A rough edge records it.
+- **The cost is a form's and an element's,** so that D5's two figures come out: a bolt
+  15 and a burst 30; fire 10, water and light 5, stone and acid 15. `magic.cost(spell,
+  worn)` takes what is worn rather than the game, so a shaman's spells cost the same way
+  with nothing worn.
+- **`magic.effects(spell)`, not `magic.effect`:** a spell is three effects, the spell, what
+  its bolt does where it lands, and what each of a burst's flights does, all named after
+  the spell. A burst is short flights all round the caster, as the scroll of fire's is,
+  rather than a ring of cells: each flight stops at what it meets, so a burst doesn't
+  fill a wall or a creature with its element. A burst of light is a light about the
+  caster for 20 seconds. Twice plays the same parts again 15 ticks later.
+- **A spell's bolt starts at the caster's middle,** where the pointer is aimed from.
+  Started 6 cells higher, as the scroll of fire bolts' is, a bolt aimed at a rat passed
+  over it. The engine lets an effect through its caster's own cells, so starting inside
+  the caster is safe.
+- **What a spell's bolt hits is hurt by its element:** fire 4, as the scroll's bolt; stone
+  6; acid 2, as its acid goes on eating; water and light nothing. Each of a burst's
+  flights harms what it hits, never the caster.
+- **A tablet stands on the nearest floor with room for it,** searched outward from the
+  shrine or the amulet: at least 22 cells from the shrine, beyond E's reach, so E at
+  each does its own thing; at least 8 from the amulet. It is a body of stone, found by
+  its id. A temple or an amulet's floor kept before this design
+  gets its tablet when it is next entered. A place's rune is drawn from the world's seed
+  and the place, so it is the same for every adventurer.
+- **The history records each rune learnt,** from a tablet or a dead adventurer's tome,
+  with no worth: learning is not a deed for the honours.
+- **The shaman** has 24 health, flees at 8, and casts a bolt of fire, and from level 5
+  (a deeper floor or a stronger dungeon) a bolt of acid too. It carries a scroll of fire
+  bolts, which falls where it dies, as a creature's pack does. It looks like a goblin:
+  it has no figure of its own yet.
 
 ## Alternatives considered
 
