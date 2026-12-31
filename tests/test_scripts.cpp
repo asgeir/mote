@@ -235,6 +235,43 @@ TEST_CASE("the world table coats cells, with coatings by name")
                ContainsSubstring("world.coat"));
 }
 
+TEST_CASE("world.specks gives the specks in a rectangle, with their kinds and speeds")
+{
+    // Design 0064, D1.
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, "world.emit(50.5, 50.5, 'spark', 3, { vx = 20 })");
+    run(simulation, "world.emit(200.5, 200.5, 'spark', 2)");
+    CHECK(run(simulation, "#world.specks(40, 40, 60, 60)") == "3");
+    CHECK(run(simulation, "#world.specks(60, 60, 40, 40)") == "3"); // either way round
+    CHECK(run(simulation, "#world.specks(0, 0, 255, 255)") == "5");
+    CHECK(run(simulation, "#world.specks(100, 100, 150, 150)") == "0");
+    CHECK(run(simulation,
+              "local s = world.specks(40, 40, 60, 60)[1] "
+              "return s.kind, s.x, s.vx > 0, s.life > 0, type(s.colour.r)")
+          == "spark, 50.5, true, true, number");
+    CHECK_THAT(attempt(simulation, "world.specks(0, 0)").text,
+               ContainsSubstring("world.specks: takes 4 arguments, not 2"));
+}
+
+TEST_CASE("mark takes a name, and an id: a string, a whole number, or the tick")
+{
+    // Design 0064, D2: nothing comes back, with Sonde or without.
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "return mark('lua.test', 'a')") == "");
+    CHECK(run(simulation, "return mark('lua.test', 7)") == "");
+    CHECK(run(simulation, "return mark('lua.test')") == "");
+    CHECK_THAT(attempt(simulation, "mark('lua.test', 1.5)").text,
+               ContainsSubstring("mark: id must be a string or a whole number of 0 or more"));
+    CHECK_THAT(attempt(simulation, "mark('lua.test', {})").text,
+               ContainsSubstring("mark: id must be a string or a whole number, not table"));
+    CHECK_THAT(attempt(simulation, "mark(1)").text,
+               ContainsSubstring("mark: name must be a string"));
+}
+
 TEST_CASE("the world table emits visual particles, and reads and pushes the wind")
 {
     // Design 0025, D9: the standard table's spark.
@@ -843,6 +880,48 @@ TEST_CASE("on_ui draws with the ui table, in a Dear ImGui frame")
     CHECK(simulation.script_status().errors == 1);
     CHECK_THAT(simulation.script_status().last_error,
                ContainsSubstring("ui.text: text must be a string, not nil"));
+}
+
+TEST_CASE("ui.tabs gives the tab shown, and select shows another")
+{
+    // Design 0064, D3.
+    const Folder folder({ { "main.lua", R"(
+        frames, shown = 0, {}
+        function on_ui()
+            frames = frames + 1
+            ui.window("Guild", 10, 10)
+            shown[frames] = ui.tabs("guild", { "Guild", "Tome" }, frames == 3 and "Tome" or nil)
+            if frames == 6 then
+                ui.tabs("guild", {})
+            end
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(640, 360);
+    io.IniFilename = nullptr;
+    unsigned char *pixels = nullptr;
+    int width = 0;
+    int height = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    for (int frame = 0; frame < 6; ++frame) {
+        ImGui::NewFrame();
+        simulation.ui();
+        ImGui::Render();
+    }
+    ImGui::DestroyContext();
+
+    CHECK(run(simulation, "shown[1]") == "Guild");
+    CHECK(run(simulation, "shown[2]") == "Guild");
+    // Asked once, it stays shown.
+    CHECK(run(simulation, "shown[5]") == "Tome");
+    CHECK_THAT(simulation.script_status().last_error,
+               ContainsSubstring("ui.tabs: labels must name at least one tab"));
+    CHECK_THAT(attempt(simulation, "ui.tabs('a', { 'A' })").text,
+               ContainsSubstring("ui.tabs: works only in on_ui"));
 }
 
 TEST_CASE("a reload keeps what is in keep, as plain data")

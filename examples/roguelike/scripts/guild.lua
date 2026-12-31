@@ -10,6 +10,7 @@ local amulet = require("amulet")
 local days = require("days")
 local history = require("history")
 local gear = require("gear")
+local magic = require("magic")
 
 local guild = {}
 
@@ -332,63 +333,69 @@ function guild.window(game, number, retiring)
     local s = index.settlements[number]
     local asked
     ui.window("The guild of " .. s.name, 340, 10)
-    ui.text(days.of(index.clock) >= 0 and ("Day " .. (days.of(index.clock) + 1)) or "")
-    local any = false
-    local ids = {}
-    for id in pairs(index.jobs) do
-        ids[#ids + 1] = id
-    end
-    table.sort(ids)
-    for _, id in ipairs(ids) do
-        local job = index.jobs[id]
-        if job.settlement == number then
-            any = true
-            ui.text(days.describe(job) .. ". " .. job.reward .. " gold, " .. guild.left(job, index) .. ".")
-            if job.taker == game.run then
-                ui.text(job.done and "    Done: talk to the guildmaster to be paid." or "    Yours.")
-            elseif job.taker then
-                ui.text("    Taken.")
-            elseif ui.button("Take job " .. id) then
-                asked = { what = "take", id = id }
+    -- The tome has a tab of its own, where a scroll's spell is copied too (design 0057,
+    -- D6, D7; design 0064, D3).
+    if ui.tabs("guild", { "Guild", "Tome" }) == "Tome" then
+        asked = magic.window(game, true, items.slots)
+    else
+        ui.text(days.of(index.clock) >= 0 and ("Day " .. (days.of(index.clock) + 1)) or "")
+        local any = false
+        local ids = {}
+        for id in pairs(index.jobs) do
+            ids[#ids + 1] = id
+        end
+        table.sort(ids)
+        for _, id in ipairs(ids) do
+            local job = index.jobs[id]
+            if job.settlement == number then
+                any = true
+                ui.text(days.describe(job) .. ". " .. job.reward .. " gold, " .. guild.left(job, index) .. ".")
+                if job.taker == game.run then
+                    ui.text(job.done and "    Done: talk to the guildmaster to be paid." or "    Yours.")
+                elseif job.taker then
+                    ui.text("    Taken.")
+                elseif ui.button("Take job " .. id) then
+                    asked = { what = "take", id = id }
+                end
             end
         end
-    end
-    if not any then
-        ui.text("No jobs today.")
-    end
-    if ui.button("Be paid for the jobs done") then
-        asked = { what = "pay" }
-    end
-    -- Mending (design 0055, D7): what is worn, its wear taken away, for gold.
-    local levels, cost = gear.mend_cost(game)
-    if levels > 0 and ui.button("Mend what you wear, " .. cost .. " gold") then
-        asked = { what = "mend" }
-    end
-    ui.text("News:")
-    for i = 1, math.min(5, #s.news) do
-        ui.text("  Day " .. (s.news[i].day + 1) .. ": " .. s.news[i].text)
-    end
-    ui.text("The world's honours:")
-    history.honours_text(index.honours or {})
-    history.retired_text(index.retired)
-    if retiring then
-        local reputation, untold = history.reputation(here().history, game.run)
-        reputation = reputation + untold
-        local home = game.home and index.settlements[game.home]
-        ui.text("Retire " .. game.name .. " here, as " .. history.title(reputation, home and home.name)
-            .. ", with a "
-            .. "reputation of " .. reputation .. "? Deeds not yet recorded will be.")
-        if ui.button("Yes, retire here") then
-            asked = { what = "retire_yes" }
+        if not any then
+            ui.text("No jobs today.")
         end
-        if ui.button("No, not yet") then
-            asked = { what = "retire_no" }
+        if ui.button("Be paid for the jobs done") then
+            asked = { what = "pay" }
         end
-    elseif ui.button("Retire here") then
-        asked = { what = "retire" }
-    end
-    if ui.button("The guild's records") then
-        asked = { what = "records" }
+        -- Mending (design 0055, D7): what is worn, its wear taken away, for gold.
+        local levels, cost = gear.mend_cost(game)
+        if levels > 0 and ui.button("Mend what you wear, " .. cost .. " gold") then
+            asked = { what = "mend" }
+        end
+        ui.text("News:")
+        for i = 1, math.min(5, #s.news) do
+            ui.text("  Day " .. (s.news[i].day + 1) .. ": " .. s.news[i].text)
+        end
+        ui.text("The world's honours:")
+        history.honours_text(index.honours or {})
+        history.retired_text(index.retired)
+        if retiring then
+            local reputation, untold = history.reputation(here().history, game.run)
+            reputation = reputation + untold
+            local home = game.home and index.settlements[game.home]
+            ui.text("Retire " .. game.name .. " here, as " .. history.title(reputation, home and home.name)
+                .. ", with a "
+                .. "reputation of " .. reputation .. "? Deeds not yet recorded will be.")
+            if ui.button("Yes, retire here") then
+                asked = { what = "retire_yes" }
+            end
+            if ui.button("No, not yet") then
+                asked = { what = "retire_no" }
+            end
+        elseif ui.button("Retire here") then
+            asked = { what = "retire" }
+        end
+        if ui.button("The guild's records") then
+            asked = { what = "records" }
+        end
     end
     if ui.button("Close") then
         asked = { what = "close" }

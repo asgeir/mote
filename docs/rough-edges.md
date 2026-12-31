@@ -76,13 +76,6 @@ the entry links to it.
   `world` surface taking cells. A fix in Sonde: let `Sonde::Surface` carry a line of
   text that `window_list` shows, such as "a logical pixel is a world cell".
 
-- **2026-12-31: The scripts' `ui` has no tabs.** Design 0057 (D7) puts the tome in "a Tome
-  tab" of the guild's and the shrine's windows. `ui` has `window`, `text`, `bar` and
-  `button` (`docs/guide/scripting.md`), so the tome's pages follow the window's own
-  buttons, and the shrine's window is now taller than its blessings. A fix: `ui.tabs({
-  "Guild", "Tome" })`, returning the one chosen, over Dear ImGui's tab bar; or
-  `ui.section(label)`, a collapsing header.
-
 - **2026-12-31: Sonde: `window_list` calls them surfaces, but the input tools take
   `window`.** Looking into a character's jump in the roguelike, `window_list` listed
   "Surfaces, which input_* aim at", so `input_keys '{"surface":"window","keys":"Return"}'`
@@ -105,14 +98,6 @@ the entry links to it.
   resets it when it is unplugged. A fix in Sonde: the same in the guide's example,
   with a line on why.
 
-- **2026-12-30: A script can't time anything.** Measuring how long the roguelike takes to
-  make a world (design 0049, D3), which is Lua. Scripts have no `os.clock`, no timing
-  marks (`MOTE_MARK` is C++ only, `include/mote/marks.h`) and no clock of their own, so
-  the only measure was from outside: `sonde call object_invoke` on `lua.run` with
-  `require('worlds').create(...)`, less a bare `return 1`. Both took about 100 ms, so
-  the answer (about 50 ms) is a difference of two noisy numbers. A `mark(name, id)` for
-  scripts, passed to `Sonde::mark`, would let `sonde marks --legs` time any stretch of
-  Lua; a wall clock in scripts would work too, but would let a game depend on time.
 - **2026-12-30: Sonde: a call's reply doesn't say how long the call took.** The same
   measurement. `sonde call object_invoke '...' --json` answers `{"images":[],"text":
   "Invoked run -> \"1\""}`, and the `sonde` process's own start costs about 100 ms, so
@@ -159,15 +144,6 @@ the entry links to it.
   flag, so changing scene means starting again (design 0032). A fix: `RunConfig::args`, a
   table of strings the scripts read as a global `args`.
 
-- **2026-12-28: Neither Lua nor Sonde can list the specks, only count them.** Checking
-  design 0027's sparks, whether they start with the flame's speed and whether they gather
-  under the roguelike's lintel, `world.specks()` in Lua failed: `World::specks()` is in
-  the C++ API only, and the `world` object in Sonde gives `specks`, `specks_emitted` and
-  `specks_dropped` as counts. The workaround was to grab `render.cells` 80 times and find
-  the pixels of a spark's exact colours, which works only because a glowing speck is now
-  drawn as its own colour, and gives no speeds. A fix: bind `world.specks(x0, y0, x1,
-  y1)` in Lua, giving each speck's place, speed, kind and life, as `World::specks` does,
-  so `lua.run` reaches it from Sonde too.
 - **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
   roguelike was to mist over its pools, but water comes from `standard_materials()`, and
   `Materials` can only add: there is no way to give the standard water an `emits`. So
@@ -207,6 +183,42 @@ the entry links to it.
   the key from `key` and `scancode`, so with the example, `Ctrl+S` reaches ImGui as a bare
   S. Mote sets both (design 0007, D3). Fix: set them in the example, from
   `SDL_GetScancodeFromKey` and the event's `shift`, `control`, `alt` and `meta`.
+- **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
+  brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
+  ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
+  ticks, for input-driven changes.
+
+## Fixed
+
+- **2026-12-31: The scripts' `ui` has no tabs.** Design 0057 (D7) puts the tome in "a Tome
+  tab" of the guild's and the shrine's windows. `ui` has `window`, `text`, `bar` and
+  `button` (`docs/guide/scripting.md`), so the tome's pages follow the window's own
+  buttons, and the shrine's window is now taller than its blessings. A fix: `ui.tabs({
+  "Guild", "Tome" })`, returning the one chosen, over Dear ImGui's tab bar; or
+  `ui.section(label)`, a collapsing header.
+  Fixed by design 0064: "Implement design 0064: small additions to the scripting API"
+  (2026-12-31).
+- **2026-12-30: A script can't time anything.** Measuring how long the roguelike takes to
+  make a world (design 0049, D3), which is Lua. Scripts have no `os.clock`, no timing
+  marks (`MOTE_MARK` is C++ only, `include/mote/marks.h`) and no clock of their own, so
+  the only measure was from outside: `sonde call object_invoke` on `lua.run` with
+  `require('worlds').create(...)`, less a bare `return 1`. Both took about 100 ms, so
+  the answer (about 50 ms) is a difference of two noisy numbers. A `mark(name, id)` for
+  scripts, passed to `Sonde::mark`, would let `sonde marks --legs` time any stretch of
+  Lua; a wall clock in scripts would work too, but would let a game depend on time.
+  Fixed by design 0064: "Implement design 0064: small additions to the scripting API"
+  (2026-12-31).
+- **2026-12-28: Neither Lua nor Sonde can list the specks, only count them.** Checking
+  design 0027's sparks, whether they start with the flame's speed and whether they gather
+  under the roguelike's lintel, `world.specks()` in Lua failed: `World::specks()` is in
+  the C++ API only, and the `world` object in Sonde gives `specks`, `specks_emitted` and
+  `specks_dropped` as counts. The workaround was to grab `render.cells` 80 times and find
+  the pixels of a spark's exact colours, which works only because a glowing speck is now
+  drawn as its own colour, and gives no speeds. A fix: bind `world.specks(x0, y0, x1,
+  y1)` in Lua, giving each speck's place, speed, kind and life, as `World::specks` does,
+  so `lua.run` reaches it from Sonde too.
+  Fixed by design 0064: "Implement design 0064: small additions to the scripting API"
+  (2026-12-31).
 - **2026-12-27: Sonde: a port method returns one plain value, so it can't say "false,
   because…".** Design 0006 (D10) has `lua.reload` return false and the error. A
   `Sonde::Value` is a bool, number or string, so a failed reload throws, and the agent
@@ -216,13 +228,16 @@ the entry links to it.
   do.
   Sonde 1.28.0 adds `PortMethod::callForValues`, which returns `Values`; what
   is left is for Mote's `lua.reload` to use it.
-- **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
-  brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
-  ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
-  ticks, for input-driven changes.
-
-## Fixed
-
+  Fixed by design 0064: "Implement design 0064: small additions to the scripting API"
+  (2026-12-31).
+- **2026-12-31: every run through Sonde shares one saves folder, and nothing said how to
+  give one its own.** Checking design 0064, worlds made in one run of the roguelike
+  through Sonde were still there in the next, and `quick_start()` opened them:
+  `.sonde/config.json` passes `--saves build/dev/saves/roguelike` to every run. The game
+  already takes the last `--saves`, and `sonde start -- ARGS` adds arguments for one
+  run, so `sonde --app roguelike start -- --saves DIR` gives a run a fresh folder.
+  Fixed by saying so in developing.md and the `checking-mote` skill: "Implement design
+  0064: small additions to the scripting API" (2026-12-31).
 - **2026-12-31: The light spreads every glow in the world each tick, also those far out
   of view.** Measuring design 0052's temple in the optimised build (`build/measure`),
   `object_inspect sim_stats` gave `light_ms` 2.5 to 2.8 with 24 braziers lit and 0.9

@@ -11,6 +11,7 @@
 local floor = require("floor")
 local random = require("random")
 local temple_rooms = require("temple_rooms")
+local magic = require("magic")
 
 local temple = {}
 
@@ -165,11 +166,16 @@ function temple.make(seed)
 end
 
 -- The shrine's window (D5): the three blessings to choose from, once in an adventurer's
--- life. What was asked, or nil: { what = "bless", blessing } or { what = "close" }.
-function temple.window(game)
+-- life, and the tome. What was asked, or nil: { what = "bless", blessing }, what the tome
+-- asked, or { what = "close" }. `slots`: the pack's.
+function temple.window(game, slots)
     local asked
     ui.window("The shrine", 340, 10)
-    if game.blessing then
+    -- The tome is written at a shrine too (design 0057, D7), in a tab of its own (design
+    -- 0064, D3).
+    if ui.tabs("shrine", { "Shrine", "Tome" }) == "Tome" then
+        asked = magic.window(game, false, slots)
+    elseif game.blessing then
         ui.text("You are blessed: " .. temple.said(game.blessing) .. ".")
     else
         ui.text("Choose one blessing. It lasts the rest of your life.")

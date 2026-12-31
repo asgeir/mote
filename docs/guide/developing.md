@@ -205,7 +205,8 @@ Invoked run -> "dungeon 1 floor 0"
 ```
 
 `quick_temple()` does the same, then goes on to the foot of the world's temple, and
-answers false if the world has none.
+answers false if the world has none. `quick_guild()` goes instead to the first
+settlement's guild, with its window open, and answers the settlement's number.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
@@ -412,7 +413,15 @@ is where the game keeps its saves and `settings.lua`, and its rows are what is i
 folder, newest first: each one's name, its `kind` (`save`, `world`, `data` or
 `folder`), its size and the `info` the game gave. `.sonde/config.json` gives each app
 its own folder, `build/dev/saves/<app>`, so a run through Sonde never touches the
-player's own saves. `write(name)` writes a save of the game as it is, and answers with
+player's own saves. Every run shares that folder, and what one run does to its worlds
+the next one finds. For a run of its own, give the game a fresh folder after `--`: the
+last `--saves` wins.
+
+```bash
+sonde --app roguelike start -- --saves /tmp/mote-check/saves
+```
+
+The `saves` object's `write(name)` writes a save of the game as it is, and answers with
 its size in `bytes` and the time it took in `ms`; `read(name)` reads one once the
 frame's hooks have run, as `saves.read` does, paused or not; `remove(name)` removes
 one, as `saves.remove` does. Just after the roguelike's first start, and

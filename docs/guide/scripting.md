@@ -81,6 +81,7 @@ cells, from the top left; y grows downwards.
 | `world.emit_circle(x, y, radius, particle, chance[, speed])` | One at each cell of a circle, with a chance |
 | `world.emit_stencil(x, y, rows, particle[, speed])` | One at each cell of rows of text marked by anything but a space or a `.` |
 | `world.emit_from(x0, y0, x1, y1, material, particle, chance[, speed])` | One at each cell of the material in a rectangle, with a chance, in the cell's colour |
+| `world.specks(x0, y0, x1, y1)` | The particles in flight in a rectangle, its corners in whole cells: a list of `{ x, y, vx, vy, kind, colour, life }`, `kind` the particle's name, `colour` `{ r, g, b }` from 0 to 255, and `life` the ticks left (design 0064) |
 | `world.wind_at(x, y)` | The wind there: vx and vy, in cells a second |
 | `world.push_wind(x, y, radius, vx, vy)` | A gust in the next tick, weaker towards its edge |
 | `world.clear()` | Air everywhere, with no bodies, characters or particles: for a new level |
@@ -499,9 +500,10 @@ In `on_ui()`, a script draws its own windows with Dear ImGui, through the `ui` t
 | `ui.text(s)` | A line of text |
 | `ui.bar(label, fraction)` | A label and a bar filled from 0 to 1 |
 | `ui.button(label)` | A button; true in the frame it was clicked |
+| `ui.tabs(id, labels[, select])` | A row of tabs, one for each label in the list; the label of the one shown. Draw that tab's content after it. Dear ImGui remembers the tab shown, by `id`; `select`, a label, shows that one (design 0064) |
 
-Outside `on_ui`, each raises an error, and so do `text`, `bar` and `button` before a
-`ui.window`. The engine ends the last window. The windows don't take the keyboard from
+Outside `on_ui`, each raises an error, and so do `text`, `bar`, `button` and `tabs`
+before a `ui.window`. The engine ends the last window. The windows don't take the keyboard from
 the world.
 
 ```lua
@@ -509,6 +511,19 @@ function on_ui()
     ui.window("You", 10, 10)
     ui.bar("Health", game.health / 100)
     if ui.button("Drink") then drink() end
+end
+```
+
+A window with tabs draws only the one shown:
+
+```lua
+function on_ui()
+    ui.window("The guild", 340, 10)
+    if ui.tabs("guild", { "Guild", "Tome" }) == "Tome" then
+        draw_tome()
+    else
+        draw_jobs()
+    end
 end
 ```
 
@@ -936,10 +951,13 @@ local torch = world.add_light({ body = game.player, y = -6, radius = 56,
 
 ## What scripts can use
 
-Scripts get `base`, `math`, `string`, `table`, `bit` and `coroutine`, and two more
+Scripts get `base`, `math`, `string`, `table`, `bit` and `coroutine`, and three more
 functions:
 - `require`, as above;
-- `sorted_pairs(t)`, below.
+- `sorted_pairs(t)`, below;
+- `mark(name[, id])`, which takes a timing mark for `sonde marks` (design 0064). `id`
+  is a string or a whole number, and the tick if left out. It does nothing in a build
+  without Sonde, and returns nothing, so a script learns no time from it.
 
 `print` writes to standard output and to Sonde's log.
 
@@ -1177,8 +1195,15 @@ In the `dev` build, Sonde's `lua` object shows:
 - `errors`, the count;
 - `last_error`.
 
-Its `reload()` reloads the scripts, and fails with the error if they don't load. Its
-`run(code)` runs Lua in the game's state, between ticks, and returns the results as
+Its `reload()` reloads the scripts, and answers `ok`, and the `error` when they don't
+load (design 0064):
+
+```text
+Invoked reload -> {"ok":true}
+Invoked reload -> {"error":"reloading the scripts: main.lua:1937: '<name>' expected near '='\nstack traceback:\n\t[C]: in function 'base.require'","ok":false}
+```
+
+Its `run(code)` runs Lua in the game's state, between ticks, and returns the results as
 text:
 
 ```bash

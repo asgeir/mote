@@ -18,7 +18,11 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
   shows what plays.
 - In the roguelike, `quick_start()` through `lua.run` goes to dungeon 1's first level with
   a new adventurer, and gives the player's id with `return game.player`.
-- A run through Sonde keeps its saves in `build/dev/saves/<app>`, never the player's own.
+- `quick_temple()` goes to the temple's foot, and `quick_guild()` to the first
+  settlement's guild with its window open.
+- A run through Sonde keeps its saves in `build/dev/saves/<app>`, never the player's own,
+  and every run shares it. For a run of its own, pass a fresh folder:
+  `sonde --app roguelike start -- --saves DIR`.
 
 ## What is wanted, and what gives it
 

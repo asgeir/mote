@@ -1,5 +1,6 @@
 #include "scripting/lua_world.h"
 
+#include <mote/marks.h>
 #include <mote/world.h>
 
 #include <imgui.h>
@@ -69,6 +70,12 @@ public:
             fail(std::string(name) + " must be a body's id: a whole number, 0 for none");
         return BodyId{ static_cast<std::uint32_t>(n) };
     }
+
+    /// Argument i as it is, for a function that takes more than one type.
+    sol::object object(int i) const { return m_args[i]; }
+
+    /// The name of argument i's type, for an error.
+    std::string type_of(int i) const { return type_name(m_args[i]); }
 
     bool boolean(int i, const char *name) const
     {
@@ -364,6 +371,82 @@ void bind_characters(sol::table &t, World *w);
 
 } // namespace
 
+namespace {
+
+/// A timing mark for `sonde marks` (design 0064, D2): nothing without Sonde, and no time
+/// back to the script, so a game can't come to depend on it. The strings go as C strings:
+/// without Sonde, MOTE_MARK takes only their sizeof.
+void take_mark(const Arguments &a, int count, const World &w)
+{
+    const std::string name = a.string(0, "name");
+    if (count == 1 || a.nil(1)) {
+        MOTE_MARK(name.c_str(), w.tick());
+        return;
+    }
+    const sol::object id = a.object(1);
+    if (id.get_type() == sol::type::string) {
+        const std::string text = id.as<std::string>();
+        MOTE_MARK(name.c_str(), text.c_str());
+    } else if (id.get_type() == sol::type::number) {
+        const double n = id.as<double>();
+        if (std::floor(n) != n || n < 0 || n > 9'007'199'254'740'992.0)
+            a.fail("id must be a string or a whole number of 0 or more");
+        MOTE_MARK(name.c_str(), static_cast<std::uint64_t>(n));
+    } else {
+        a.fail("id must be a string or a whole number, not " + a.type_of(1));
+    }
+}
+
+void bind_mark(sol::state_view lua, const World *w)
+{
+    lua.set_function(
+            "mark",
+            bound_between("mark", 1, 2, [w](const Arguments &a, sol::this_state, int count) {
+                take_mark(a, count, *w);
+            }));
+}
+
+/// ui.tabs' labels: a list of strings, at least one.
+std::vector<std::string> tab_labels(const Arguments &a)
+{
+    const sol::object list = a.object(1);
+    if (list.get_type() != sol::type::table)
+        a.fail("labels must be a list of strings");
+    std::vector<std::string> labels;
+    const sol::table t = list.as<sol::table>();
+    for (std::size_t i = 1; i <= t.size(); ++i) {
+        const sol::object label = t[i];
+        if (label.get_type() != sol::type::string)
+            a.fail("labels must be a list of strings");
+        labels.push_back(label.as<std::string>());
+    }
+    if (labels.empty())
+        a.fail("labels must name at least one tab");
+    return labels;
+}
+
+/// Draws the tab bar, `select` shown if it names a tab, and gives the label shown: before
+/// Dear ImGui has drawn the bar once, the first.
+std::string tab_bar(const std::string &id, const std::vector<std::string> &labels,
+                    const std::string &select)
+{
+    std::string shown;
+    if (ImGui::BeginTabBar(id.c_str())) {
+        for (const std::string &label : labels) {
+            const ImGuiTabItemFlags item_flags =
+                    label == select ? ImGuiTabItemFlags_SetSelected : 0;
+            if (ImGui::BeginTabItem(label.c_str(), nullptr, item_flags)) {
+                shown = label;
+                ImGui::EndTabItem();
+            }
+        }
+        ImGui::EndTabBar();
+    }
+    return shown.empty() ? labels.front() : shown;
+}
+
+} // namespace
+
 void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
 {
     World *const w = &world;
@@ -474,6 +557,7 @@ void bind_world(sol::state_view lua, World &world, SavedWorlds &saves)
     bind_sight(t, w);
     bind_triggers(t, w);
     bind_effects(t, w);
+    bind_mark(lua, w);
 }
 
 namespace {
@@ -1300,6 +1384,18 @@ void bind_ui(sol::state_view lua, UiFrame &frame)
                        in_window(a);
                        return ImGui::Button(label.c_str());
                    }));
+    // A row of tabs (design 0064, D3): the label of the one shown, whose content the
+    // script draws after it. ImGui keeps which is shown, by the bar's id; `select` shows
+    // one from the script.
+    t.set_function("tabs", bound_between("ui.tabs", 2, 3, [in_window](A a, S, int count) {
+                       const std::string id = a.string(0, "id");
+                       const std::vector<std::string> labels = tab_labels(a);
+                       // A select of nil is none, as one left out.
+                       const std::string select =
+                               count == 3 && !a.nil(2) ? a.string(2, "select") : "";
+                       in_window(a);
+                       return tab_bar(id, labels, select);
+                   }));
 }
 
 namespace {
@@ -1632,6 +1728,37 @@ void bind_particles(sol::table &t, World *w)
                                w->wind_at(static_cast<float>(a.number(0, "x", 1'000'000)),
                                           static_cast<float>(a.number(1, "y", 1'000'000)));
                        return std::make_tuple(static_cast<double>(vx), static_cast<double>(vy));
+                   }));
+    // The specks in a rectangle, corners included (design 0064, D1).
+    t.set_function("specks", bound("world.specks", 4, [w](A a, S s) {
+                       const int x0 = a.integer(0, "x0");
+                       const int y0 = a.integer(1, "y0");
+                       const int x1 = a.integer(2, "x1");
+                       const int y1 = a.integer(3, "y1");
+                       sol::state_view lua(s);
+                       sol::table list = lua.create_table();
+                       const auto &kinds = w->materials().particles();
+                       int n = 0;
+                       for (const World::SpeckAt &at : w->specks()) {
+                           const auto cx = static_cast<int>(std::floor(at.x));
+                           const auto cy = static_cast<int>(std::floor(at.y));
+                           if (cx < std::min(x0, x1) || cx > std::max(x0, x1)
+                               || cy < std::min(y0, y1) || cy > std::max(y0, y1))
+                               continue;
+                           sol::table speck = lua.create_table();
+                           speck["x"] = at.x;
+                           speck["y"] = at.y;
+                           speck["vx"] = at.vx;
+                           speck["vy"] = at.vy;
+                           if (at.particle < kinds.size())
+                               speck["kind"] = kinds[at.particle].name;
+                           speck["colour"] = lua.create_table_with("r", at.colour & 0xffU, "g",
+                                                                   (at.colour >> 8U) & 0xffU, "b",
+                                                                   (at.colour >> 16U) & 0xffU);
+                           speck["life"] = at.life;
+                           list[++n] = speck;
+                       }
+                       return list;
                    }));
 }
 

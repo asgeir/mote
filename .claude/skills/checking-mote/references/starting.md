@@ -26,7 +26,8 @@ Invoked run -> "dungeon 1 floor 0"
 ```
 
 `quick_temple()` does the same, then goes on to the foot of the world's temple, and
-answers false if the world has none.
+answers false if the world has none. `quick_guild()` goes instead to the first
+settlement's guild, with its window open, and answers the settlement's number.
 
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'

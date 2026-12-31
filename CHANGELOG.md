@@ -7,6 +7,15 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Small additions to the scripting API ([design
+  0064](docs/design/0064-small-additions-to-the-scripting-api.md)). `world.specks(x0, y0,
+  x1, y1)` gives the particles in flight in a rectangle, each with its place, speed,
+  kind, colour and life. `mark(name[, id])` takes a timing mark for `sonde marks`, the
+  tick if no id is given, and nothing in a build without Sonde. `ui.tabs(id, labels[,
+  select])` draws a row of tabs and gives the label shown. The roguelike's guild and
+  shrine windows have a Tome tab, its history window has real tabs, it marks
+  `lua.world.start` and `lua.world.done` around making a world, and `quick_guild()` goes
+  to the first settlement's guild.
 - Small fixes to the scripting API ([design
   0062](docs/design/0062-small-fixes-to-the-scripting-api.md)). An effect's events say who
   played it: `e.by` in `on_effect`, and `EffectEvent::by` in C++, the body `world.play`
@@ -574,6 +583,8 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Sonde's `lua.reload` answers `{ ok, error }` rather than failing the call when the
+  scripts don't load ([design 0064](docs/design/0064-small-additions-to-the-scripting-api.md)).
 - The light is worked out only where the sight could see it: a tick leaves out a glowing
   cell or a light that can't reach the cells within the sight's range of its eye, or a
   viewpoint's radius, and a cell beyond them has the ambient light, for
