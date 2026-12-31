@@ -169,7 +169,9 @@ changelog and the design documents keep it.
   the world's history and what a dead adventurer leaves behind ([design
   0051](design/0051-history-and-the-dead.md)). Next is its fifth, more kinds of place,
   the first of them the mountaintop temple, in [design
-  0052](design/0052-the-mountaintop-temple.md), accepted.
+  0052](design/0052-the-mountaintop-temple.md), accepted. Its climb needs a way up the
+  player doesn't have: levitation, in [design 0053](design/0053-levitation.md), accepted,
+  comes first.
 
 ## Later
 
