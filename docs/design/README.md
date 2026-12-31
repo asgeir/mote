@@ -72,3 +72,4 @@ new one that updates or supersedes it.
 | [0059](0059-tools-for-checking-through-sonde.md) | Tools for checking through Sonde | Implemented | 2026-12-31 |
 | [0060](0060-getting-sonde.md) | Getting Sonde | Implemented | 2026-12-31 |
 | [0061](0061-pointing-the-sight-from-sonde.md) | Pointing the sight from Sonde | Implemented | 2026-12-31 |
+| [0062](0062-small-fixes-to-the-scripting-api.md) | Small fixes to the scripting API | Accepted | |

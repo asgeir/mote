@@ -6,6 +6,7 @@
 | **Implemented in** | "Implement design 0040: effects" (2026-12-29) |
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
+| **Updated by** | [0062](0062-small-fixes-to-the-scripting-api.md) (who played an effect, on its events) |
 | **Related** | [0005](0005-rigid-bodies.md) (cells in flight), [0006](0006-scripting.md) (scripting), [0010](0010-state-that-survives-a-reload.md) (what a reload keeps), [0016](0016-the-game-loop.md) (saved worlds), [0020](0020-light-sight-and-memory.md) (lights), [0025](0025-visual-particles-and-wind.md) (visual particles), [0039](0039-trigger-volumes.md) (trigger volumes) |
 
 ## Summary

@@ -207,6 +207,10 @@ changelog and the design documents keep it.
 - Pointing the sight from Sonde: the `sight` object gains `follow(body)`, as the
   `camera` object has ([design 0061](design/0061-pointing-the-sight-from-sonde.md)).
   Done: "Implement design 0061: pointing the sight from Sonde" (2026-12-31).
+- Small fixes to the scripting API: `e.by` on effect events, `world.clear(chunks_x,
+  chunks_y)` clearing the backdrops, and a character's `feet_x` and `feet_y` for
+  `world.spawn_character` ([design 0062](design/0062-small-fixes-to-the-scripting-api.md)).
+  Accepted; to implement.
 - Getting Sonde: the `dev` build fetches Sonde's pinned release by its archive and
   SHA-256 and builds what Mote uses, `sonde run` included; mise puts `build/dev` on
   `PATH` ([design 0060](design/0060-getting-sonde.md)). Done: "Implement design 0060:
