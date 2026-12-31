@@ -177,6 +177,11 @@ changelog and the design documents keep it.
   and deeds count once a guild records them ([design
   0054](design/0054-risk-reward-and-retiring.md)). Done: "Implement design 0054: risk,
   reward and retiring" (2026-12-31).
+- Equipment: a weapon, body armour and a cloak, worn outside the pack; a dagger, a
+  sword and an axe; armour against blows, a cloak against stains; enchantment and a
+  property, likelier deeper, unknown until worn a minute; wear from acid and fire that
+  eats a piece's bonus, mended at a guild; and gear seen on the player, by a new
+  `world.set_figure` ([design 0055](design/0055-equipment.md), accepted).
 
 ## Later
 
@@ -210,9 +215,6 @@ Each needs a design document of its own.
      (the maintainer's idea, 2026-12-31). Perhaps a temple is a structure set in an
      environment that changes it: a mountaintop, a jungle, a volcano, a city buried
      underground (also the maintainer's, 2026-12-31; see design 0052's open questions).
-- **Equipment:** armour, and weapons other than the sword, in slots, and enchanted gear
-  found deeper in a dungeon and in a stronger one ([design
-  0054](design/0054-risk-reward-and-retiring.md), D5). The game has one sword now.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
