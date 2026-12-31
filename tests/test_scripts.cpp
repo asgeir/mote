@@ -312,6 +312,23 @@ TEST_CASE("the world table changes the world, with materials by name")
     CHECK(run(simulation, "world.character(" + player + ").on_ground") == "true");
     CHECK(run(simulation, "world.character(" + player + ").x > 60") == "true");
     CHECK(run(simulation, "world.character(" + box + ")") == "nil");
+    // Levitation (design 0053, D2): rise is a fifth argument, which may be left out.
+    CHECK(run(simulation, "world.character(" + player + ").rising") == "false");
+    const std::string floater = run(simulation,
+                                    "world.spawn_character(120, 250, { material = 'wood', "
+                                    "step = 3, levitate_speed = 30 })");
+    for (int i = 0; i < 30; ++i)
+        simulation.step();
+    const std::string before = run(simulation, "world.character(" + floater + ").y");
+    CHECK(run(simulation, "world.steer(" + floater + ", 0, false, false, true)") == "true");
+    for (int i = 0; i < 30; ++i)
+        simulation.step();
+    CHECK(run(simulation, "world.character(" + floater + ").rising") == "true");
+    std::string risen = "world.character(" + floater + ").y < ";
+    risen += before;
+    risen += " - 8";
+    CHECK(run(simulation, risen) == "true");
+    CHECK(run(simulation, "world.steer(" + floater + ", 0, false, false)") == "true");
     // Standing on stone, touching it, and nothing else (design 0009, D2).
     CHECK(run(simulation, "world.character(" + player + ").touching.stone > 0") == "true");
     CHECK(run(simulation, "next(world.character(" + player + ").touching, 'stone')") == "nil");
@@ -597,7 +614,11 @@ TEST_CASE("a mistake in a call to the world names the function and the argument"
     CHECK_THAT(error("world.steer(1, 0, 1, false)"),
                ContainsSubstring("world.steer: jump must be a boolean, not number"));
     CHECK_THAT(error("world.steer(1, 0, false)"),
-               ContainsSubstring("world.steer: takes 4 arguments, not 3"));
+               ContainsSubstring("world.steer: takes 4 to 5 arguments, not 3"));
+    CHECK_THAT(error("world.steer(1, 0, false, false, 1)"),
+               ContainsSubstring("world.steer: rise must be a boolean, not number"));
+    CHECK_THAT(error("world.spawn_character(10, 10, { material = 'wood', levitate_speed = -1 })"),
+               ContainsSubstring("a character's speeds must be 0 or more"));
     CHECK_THAT(error("world.cast(0, 0, 1, 1, { mask = 1.5 })"),
                ContainsSubstring("world.cast: mask must be a whole number of 32 bits"));
     CHECK_THAT(error("world.cast(0, 0, 1)"),

@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Accepted: D1 to D5 implemented; D6 comes with 0052's temple |
+| **Implemented in** | "Implement design 0053: levitation" (2026-12-31), D1 to D5 |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0052](0052-the-mountaintop-temple.md): its climb (D4) needs a move the player doesn't have |
@@ -227,6 +228,30 @@ the meter.
   but only where they are: a player who traps themselves is still trapped.
 - **Ladders or ropes,** placed by the generator or carried. The same as platforms, for
   a pit the player made; and a climbing move for the controller as well.
+
+## Implementation notes
+
+D1 to D5 are in "Implement design 0053: levitation" (2026-12-31).
+
+- **A rise that has started carries on while Jump is held,** whatever the speed. The
+  game first rose only while `vy` was slower than the rise's speed, as the design says,
+  so that a held jump isn't cut short. But a rise holds `vy` at exactly -40, which isn't
+  slower than -40, so `rising` was true only every other tick, and the meter drained at
+  half its rate: 0.81 of it in 200 ticks. Now the test is `rising`, or slower than the
+  rise's speed.
+- **Measured** in the `dev` build's roguelike, through Sonde, with Jump held for 200
+  ticks under open air: the player rose from y 335.0 to 248.0, 87 cells, a jump and a
+  rise; the meter was empty about 130 ticks after the jump, and the player fell. About a
+  second after landing, the meter was full again. Sonde's `characters` table shows the
+  new column, `rising`.
+- **The player drifts sideways while rising,** at about 10 cells a second, with no walk
+  input. That isn't levitation's doing: a plain jump drifts the same way when the
+  character has its figure, and doesn't without one. It is a rough edge, in
+  [rough-edges.md](../rough-edges.md), for a fix of its own; a full rise makes it plain,
+  some 25 cells.
+- **D6 is not built yet.** The search's rise is part of the shape of a floor that
+  0052's `floor.layout` takes (0052, D4), and the dungeon's floors don't have it (D6).
+  It comes with the temple.
 
 ## Open questions
 

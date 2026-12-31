@@ -95,8 +95,8 @@ cells, from the top left; y grows downwards.
 | `world.set_category(id, bits)` | Puts the body in the categories `bits`, which a cast's `mask` picks out: by default 2 for a body and 4 for a character, and 1 is the terrain. A body that breaks keeps them in each piece. False if the body is gone |
 | `world.push_body(id, ix, iy)` | An impulse; false if the body is gone |
 | `world.spawn_character(x, y, def)` | A character, the middle of its feet at (x, y); returns its id |
-| `world.steer(id, throttle, jump, dive)` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, and whether to dive; false if it isn't a character |
-| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `animation` and `frame`, by name; or nil if it isn't a character |
+| `world.steer(id, throttle, jump, dive [, rise])` | Its input from the next tick on: `throttle` from -1 to 1, whether to jump, whether to dive, and whether to rise (false if left out); false if it isn't a character |
+| `world.character(id)` | A table: `x`, `y`, `vx`, `vy`, `throttle`, `on_ground`, `rising`, `submerged`, `touching`, `facing` (1 right, -1 left), and with a figure `animation` and `frame`, by name; or nil if it isn't a character |
 | `world.define_figure(name, def)` | Keeps a character's figure by name, replacing one of that name (below) |
 | `world.load_figures()` | As `world.load_effects()`, for the files `figures/NAME.lua` |
 | `world.animate(id, name)` | Plays the character's animation of that name over the engine's choice, from its first frame; `nil` gives the choice back. False if it has no figure, or its figure no such animation |
@@ -194,6 +194,7 @@ don't take its cells.
 | `max_speed` | 60 | Cells a second, walking |
 | `jump_speed` | 55 | Cells a second, up |
 | `air_steer` | 0.3 | How much it can steer in the air, from 0 to 1 |
+| `levitate_speed` | 0 | Cells a second, up, while it rises; 0 for a character that can't |
 
 `steer` holds until the next `steer`, so a script can steer from the keys held. A jump
 works from the ground. In liquid, with at least half its cells beside it, a jump is a
@@ -201,6 +202,12 @@ swim stroke instead: one every quarter of a second, weaker in denser liquids. A 
 the same stroke down, and does nothing out of liquid. A character lighter than the
 liquid floats back up when it stops. `on_ground` is true when it stands on ground it can
 walk on: up to 45°.
+
+A rise is held, not taken once: while `steer` says to rise, a character with a
+`levitate_speed` goes straight up at that speed, from the ground or in the air, and
+`rising` is true. It doesn't rise in liquid, where a jump swims. Letting go, it falls.
+How long it may rise is the script's to say ([design 0053](../design/0053-levitation.md)):
+the roguelike's player has a meter of two seconds.
 
 ```lua
 local player = world.spawn_character(30, 344, { material = "flesh" })

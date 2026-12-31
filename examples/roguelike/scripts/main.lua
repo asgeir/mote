@@ -21,7 +21,8 @@
 --   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it
 --
 --   A and D, or the arrows: walk left and right
---   Space, W or Up: jump; in liquid, swim up
+--   Space, W or Up: jump; in liquid, swim up; held in the air, rise on the guild's
+--      amulet while its meter lasts (design 0053)
 --   F: swing the sword toward the pointer
 --   1 to 9: choose a slot of the pack; G: pick up the item nearest
 --   E: use the chosen item (drink a potion, read a scroll); Q: throw it at the pointer
@@ -75,8 +76,15 @@ local player = {
     height = 16,
     step = 4,
     figure = "player", -- figures/player.lua (design 0043)
+    -- The guild's amulet of membership lifts its wearer (design 0053, D5).
+    levitate_speed = 40,
 }
 creatures.player = player
+
+-- The amulet's lift (design 0053, D3): a meter from 0 to 1, which rising drains in two
+-- seconds and the ground fills again in one.
+local lift_drain = 1 / (2 * 60)
+local lift_fill = 1 / 60
 
 -- What the player can do (design 0045), by keyboard and mouse or by a gamepad. The keys
 -- are those the game had before actions; a pad's buttons are named by place: south is
@@ -114,6 +122,7 @@ input.define(actions)
 local function fresh()
     game.ignored = {} -- actions held from one floor to the next, ignored until let go
     game.health = 100
+    game.lift = 1
     game.stains = stains.new()
     game.pack = {}
     for slot, kind in ipairs({ "water", "oil", "acid", "poison" }) do
@@ -1236,8 +1245,21 @@ function on_tick()
     if throttle ~= 0 then
         game.facing = throttle > 0 and 1 or -1
     end
+    -- Jump held in the air rises, once a jump has slowed to the rise's speed, while the
+    -- amulet's meter lasts (design 0053, D4). The engine doesn't rise in liquid, where Jump
+    -- swims; the meter drains only while it rises.
+    local jump = held("jump")
+    local lift = game.lift or 1
+    local slowed = me.rising or me.vy > -player.levitate_speed
+    local rise = jump and not me.on_ground and slowed and lift > 0
+    if me.rising then
+        lift = math.max(0, lift - lift_drain)
+    elseif me.on_ground then
+        lift = math.min(1, lift + lift_fill)
+    end
+    game.lift = lift
     -- Down dives, held, away from the stairs (design 0014, D2); in the air it does nothing.
-    world.steer(game.player, throttle, held("jump"), held("dive") and not at_stairs())
+    world.steer(game.player, throttle, jump, held("dive") and not at_stairs(), rise)
     -- The sword hurts a creature once a swing (design 0013, D5), and it holds a grudge
     -- (design 0018, D9).
     for _, id in ipairs(sword.update(game.swing, game.player)) do
@@ -1375,6 +1397,7 @@ function on_ui()
             and "the first level" or ("floor " .. game.depth)))
     end
     ui.bar("Health", game.health / 100)
+    ui.bar("The guild's amulet", game.lift or 1)
     local on = stains.on(game.stains)
     ui.text(#on > 0 and ("Stains: " .. table.concat(on, ", ")) or "Stains: none")
     local owed = game.floor and game.floor.shop and people.owed(game, game.floor.shop.keeper) or 0

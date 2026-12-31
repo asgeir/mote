@@ -152,6 +152,8 @@ struct Character
     float throttle = 0;
     bool jump_wanted = false;
     bool dive_wanted = false;
+    bool rise_wanted = false; ///< Held, as steered (design 0053).
+    bool rising = false;
     bool on_ground = false;
     bool walkable = false;
     bool jumping = false;

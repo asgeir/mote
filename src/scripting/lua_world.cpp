@@ -307,6 +307,7 @@ sol::object character_table(sol::this_state state, const World &world, const Cha
     t["vy"] = c.vy;
     t["throttle"] = c.throttle;
     t["on_ground"] = c.on_ground;
+    t["rising"] = c.rising;
     t["submerged"] = c.submerged;
     t["facing"] = c.facing;
     if (!c.animation.empty()) {
@@ -331,6 +332,7 @@ CharacterDef character_def(const World &world, const Arguments &a, const sol::ta
     def.max_speed = static_cast<float>(a.field(t, "max_speed", 1e6, def.max_speed));
     def.jump_speed = static_cast<float>(a.field(t, "jump_speed", 1e6, def.jump_speed));
     def.air_steer = static_cast<float>(a.field(t, "air_steer", 1, def.air_steer));
+    def.levitate_speed = static_cast<float>(a.field(t, "levitate_speed", 1e6, def.levitate_speed));
     const sol::object figure = t["figure"];
     if (figure.get_type() != sol::type::lua_nil) {
         if (figure.get_type() != sol::type::string)
@@ -1112,10 +1114,12 @@ void bind_characters(sol::table &t, World *w)
                        const CharacterDef def = character_def(*w, a, a.table(2, "def"));
                        return id_number(a.guard([&] { return w->spawn_character(x, y, def); }));
                    }));
-    t.set_function("steer", bound("world.steer", 4, [w](A a, S) {
+    t.set_function("steer", bound_between("world.steer", 4, 5, [w](A a, S, int count) {
                        const BodyId id = a.body(0, "id");
                        const auto throttle = static_cast<float>(a.number(1, "throttle", 1));
-                       return w->steer(id, throttle, a.boolean(2, "jump"), a.boolean(3, "dive"));
+                       const bool rise = count == 5 && a.boolean(4, "rise");
+                       return w->steer(id, throttle, a.boolean(2, "jump"), a.boolean(3, "dive"),
+                                       rise);
                    }));
     t.set_function("character", bound("world.character", 1, [w](A a, S state) -> sol::object {
                        const std::optional<CharacterState> c = w->character(a.body(0, "id"));

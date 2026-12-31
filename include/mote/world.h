@@ -80,6 +80,9 @@ struct CharacterDef
     float jump_speed = 55;
     /// The fraction of its ground force it has in the air.
     float air_steer = 0.3f;
+    /// The speed of a rise, in cells a second, while it is steered to rise (design 0053,
+    /// D2); 0 for a character that can't.
+    float levitate_speed = 0;
     /// Its figure's name (design 0043), or empty to be drawn as its capsule's cells.
     std::string figure = { };
 };
@@ -93,6 +96,7 @@ struct CharacterState
     float vy = 0;
     float throttle = 0; ///< Its input, from -1 to 1.
     bool on_ground = false; ///< It stands on ground it can walk on.
+    bool rising = false; ///< It levitates, steered to rise (design 0053).
     float submerged = 0; ///< The fraction of its cells beside liquid.
     /// The cells beside its cells at its last stamp (design 0009, D2), counted by
     /// material, in the order of their ids; air and its own cells left out.
@@ -385,8 +389,10 @@ public:
     /// The character's input from the next tick on, until steered again: `throttle` from
     /// -1 (left) to 1 (right), whether to jump, on the ground, or to swim up, in liquid,
     /// and whether to dive, a stroke down in liquid (design 0014, D1). A jump or a dive
-    /// is taken once. False if the id isn't a character's.
-    bool steer(BodyId id, float throttle, bool jump, bool dive = false);
+    /// is taken once. `rise` is held, not taken once: while it is, a character with a
+    /// `levitate_speed` that isn't swimming rises at that speed (design 0053, D2). False
+    /// if the id isn't a character's.
+    bool steer(BodyId id, float throttle, bool jump, bool dive = false, bool rise = false);
     /// None if the id isn't a character's.
     std::optional<CharacterState> character(BodyId id) const;
     /// Each character, in an order that depends only on the world.
