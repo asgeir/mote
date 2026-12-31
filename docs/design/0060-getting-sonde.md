@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
+| **Implemented in** | "Implement design 0060: getting Sonde" (2026-12-31) |
 | **Updates** | [0002](0002-layout-build-and-dependencies.md) (D4: where Sonde comes from) |
 | **Related** | [0059](0059-tools-for-checking-through-sonde.md) (`sonde run`) |
 
@@ -173,6 +174,44 @@ CI is unchanged: its `ci` preset builds without Sonde (design 0002, D4).
 ## Open questions
 
 - None.
+
+## Implementation notes
+
+In "Implement design 0060: getting Sonde" (2026-12-31):
+
+- **An install is looked for only where `CMAKE_PREFIX_PATH` says.** With
+  `FIND_PACKAGE_ARGS` as the Design shows, the first fresh configure found
+  `~/.local/sonde`, which nothing named: for each `bin` directory on `PATH` CMake also
+  searches the directory above it, and with `~/.local/bin` on `PATH` it matched
+  `~/.local/sonde/lib/cmake/Sonde`. `cmake/MoteSonde.cmake` turns off those implicit
+  places (`NO_SYSTEM_ENVIRONMENT_PATH`, `NO_CMAKE_SYSTEM_PATH`, `NO_CMAKE_INSTALL_PREFIX`
+  and the package registries), so an install is used only when chosen, as D1 says.
+- **`NAMES Sonde`.** `FetchContent_Declare(sonde ...)` asks `find_package(sonde)`, which
+  looks for a file `sondeConfig.cmake`. Sonde installs `SondeConfig.cmake`, which macOS's
+  disk matched because it ignores case; a case-sensitive disk, as Linux's usually are,
+  would not.
+- **Qt on Ubuntu.** The Design names Ubuntu's `qt6-base-dev`, but Ubuntu 24.04's is Qt
+  6.4, older than the 6.8 Sonde needs. The guide says only that Qt must be 6.8 or later,
+  and names Homebrew's for macOS. CI is unchanged: it builds the `ci` preset, without
+  Sonde.
+- **In a function.** The settings are in `mote_add_sonde`, in `cmake/MoteSonde.cmake`,
+  so they stay out of Mote's scope: in the fresh build, all 42 of Mote's sources
+  compiled with `-Werror`, and none of Sonde's 79.
+- **The engine depends on `sonde-cli` and `sonde-bridge`**, so `sonde start`, which
+  builds only the app it runs, makes `build/dev/sonde` too.
+- **Measured** on a 12-core Mac, in a new build folder with vcpkg's packages already in
+  its cache: the configure, which fetched the release, took 6.4 s, and the whole build,
+  Sonde and Mote, 24.2 s. `build/dev` was configured again in place, so its saves stay;
+  it fetched the release, and all 432 tests passed. With `CMAKE_PREFIX_PATH` naming
+  `~/.local/sonde`, a new folder used that install and fetched nothing.
+- **mise's `PATH` comes from its prompt hook.** In an agent's shell, which runs commands
+  without a prompt, plain `sonde` wasn't found, and `mise x -- sonde` was
+  `build/dev/sonde`. The guide and AGENTS.md say to use `mise x -- sonde` there. Through
+  it, `sonde start` built and ran the roguelike, `app_info` named this checkout's
+  `build/dev` program, and `sonde run` ran a script that stepped the world and read a
+  Lua value three times.
+- **GitHub's archive of a tag** is what is hashed: should its bytes ever change, the
+  configure stops with a hash mismatch rather than building something else.
 
 ## References
 

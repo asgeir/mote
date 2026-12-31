@@ -37,6 +37,10 @@ ctest --preset ci -j8
 python3 tools/check.py pre-push     # everything the pre-push hook runs: run it before saying you're done
 ```
 
+The `dev` preset builds Sonde too, and its `sonde` command at `build/dev/sonde`. In a
+shell without mise's prompt hook, as an agent's tool usually is, run it as `mise x --
+sonde`.
+
 `tools/check.py list` shows every step. Warnings are errors, in every tool.
 
 ## Rules

@@ -70,4 +70,4 @@ new one that updates or supersedes it.
 | [0057](0057-magic.md) | Magic | Implemented | 2026-12-31 |
 | [0058](0058-aiming-from-the-hands.md) | Aiming from the hands | Implemented | 2026-12-31 |
 | [0059](0059-tools-for-checking-through-sonde.md) | Tools for checking through Sonde | Accepted | |
-| [0060](0060-getting-sonde.md) | Getting Sonde | Accepted | |
+| [0060](0060-getting-sonde.md) | Getting Sonde | Implemented | 2026-12-31 |
