@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0063: light where it can be seen" (2026-12-31) |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0020](0020-light-sight-and-memory.md) (D2, D3: which lights and glows a tick spreads), [0021](0021-firelight-and-the-edges-of-sight.md) (D7: what "dimmed" shows) |
@@ -130,6 +131,33 @@ to "Fixed".
   brightest of each channel, so one can't be scaled on its own.
 - **A cheaper glow fill.** Worth doing too, but it makes a glow out of view cheaper, not
   free.
+
+## Implementation notes
+
+From "Implement design 0063: light where it can be seen" (2026-12-31):
+
+- **A glow's seed is not capped at `glow_top`.** A flame's age, a coating and the flicker
+  can each lift it above 6.4, so "no glow reaches further than 36 cells" is not a sound
+  bound. Each glowing cell is tested instead by its own reach, from its seed: the cells
+  until `(v + s) × 0.9^d − s` is 0, with `s = (1/64) / (1 − 0.9)`, and one more.
+- **Skipped by glowing cell, not by chunk.** Glowing cells are still found everywhere,
+  which is cheap, so a tile's crowd is counted whole and `chunk_glows` needs nothing new;
+  only the fill from a cell out of reach is left out, and the fill is the cost. A light
+  is left out if its radius, and one cell, doesn't reach the area.
+- **The area is a cell wider** than the range and each viewpoint's radius, for the field
+  of view's rounding.
+- **`glowing_cells` counts every glowing cell**, left out or not; `light_skipped` counts
+  the glowing cells and lights left out.
+- **The tests compare with a world whose sight is off.** With an eye, the sight writes
+  the light it sees on a wall's face into the wall's cells (design 0021, D6), so the
+  test of the eye compares the open cells only; the test of a viewpoint, which doesn't
+  see into walls, compares every cell. Both found no cell that differs.
+- **Measured** in the optimised build (`build/measure`, Release) on an Apple M2 Max, in
+  the temple of a new world, 40 ticks stepped one at a time through Sonde, the median of
+  `sim_stats`' `light_ms`: at the foot 2.77 ms before and 0.97 after, with 378 glowing
+  cells and lights left out, of 422 glowing cells and 3 lights; at the shrine 2.54
+  before and 1.05 after, with 321 left out. The window drawn at the foot
+  showed the braziers' glow as before.
 
 ## References
 

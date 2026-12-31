@@ -213,7 +213,8 @@ changelog and the design documents keep it.
   Done: "Implement design 0062: small fixes to the scripting API" (2026-12-31).
 - Light where it can be seen: each tick spreads only the glows and lights that can reach
   the sight's area, and a cell outside it has the ambient light
-  ([design 0063](design/0063-light-where-it-can-be-seen.md)). Accepted; to implement.
+  ([design 0063](design/0063-light-where-it-can-be-seen.md)).
+  Done: "Implement design 0063: light where it can be seen" (2026-12-31).
 - Getting Sonde: the `dev` build fetches Sonde's pinned release by its archive and
   SHA-256 and builds what Mote uses, `sonde run` included; mise puts `build/dev` on
   `PATH` ([design 0060](design/0060-getting-sonde.md)). Done: "Implement design 0060:

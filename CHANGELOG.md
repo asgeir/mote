@@ -574,6 +574,16 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The light is worked out only where the sight could see it: a tick leaves out a glowing
+  cell or a light that can't reach the cells within the sight's range of its eye, or a
+  viewpoint's radius, and a cell beyond them has the ambient light, for
+  `world.light_at` and `world.sees` alike. Inside, the light is the same, cell for cell;
+  with the sight off, everything is lit as before ([design
+  0063](docs/design/0063-light-where-it-can-be-seen.md)). `World::light_skipped()`, and
+  `light_skipped` on Sonde's `sim_stats` and `light` objects, count what was left out.
+  In the roguelike's temple, the light took 0.97 ms a tick at its foot and 1.05 at its
+  shrine in the optimised build, against 2.77 and 2.54 before.
+
 - `world.clear(chunks_x, chunks_y)`, and `World::clear(int, int)`, clear the backdrops
   too: a new place starts with none, while `world.clear()`, a new level of the same
   place, keeps them ([design 0062](docs/design/0062-small-fixes-to-the-scripting-api.md),

@@ -586,6 +586,9 @@ public:
     LightAt light_at(int x, int y) const noexcept;
     /// Cells that glowed in the last tick.
     std::size_t glowing_cells() const noexcept;
+    /// The glowing cells and lights the last tick left out, as they couldn't reach what
+    /// the sight sees (design 0063).
+    std::size_t light_skipped() const noexcept;
     /// How long the last tick's light and sight took, in seconds.
     double light_seconds() const noexcept;
 

@@ -317,6 +317,104 @@ TEST_CASE("glowing cells crowded together shine further than one alone, and stay
     CHECK(ten.r > ten.g);
 }
 
+namespace {
+
+/// A dark world with a crowd of candles and a light near (40, 40), and another crowd and
+/// light far off, near (200, 200): the same in every world made by it.
+mote::World lamps()
+{
+    mote::World world = dark(7);
+    world.fill_rect(30, 30, 37, 37, id("candle"));
+    world.fill_rect(10, 60, 60, 61, id("stone"));
+    world.add_light({ .x = 50.5f, .y = 45.5f, .colour = { 1, 0.8f, 0.6f }, .radius = 20 });
+    world.fill_rect(200, 200, 207, 207, id("candle"));
+    world.add_light({ .x = 220.5f, .y = 190.5f, .colour = { 1, 1, 1 }, .radius = 20 });
+    return world;
+}
+
+/// Cells within `radius` of (x, y) whose light differs between the two worlds; with
+/// `open_only`, only those of air, as an eye writes the light it sees into a wall's cells
+/// (design 0021, D6) and a world without one doesn't.
+int differing(const mote::World &a, const mote::World &b, int x, int y, int radius,
+              bool open_only = false)
+{
+    int n = 0;
+    for (int cy = y - radius; cy <= y + radius; ++cy) {
+        for (int cx = x - radius; cx <= x + radius; ++cx) {
+            if ((cx - x) * (cx - x) + (cy - y) * (cy - y) > radius * radius)
+                continue;
+            if (open_only && a.material_at(cx, cy) != 0)
+                continue;
+            const mote::Colour p = a.light_at(cx, cy).colour;
+            const mote::Colour q = b.light_at(cx, cy).colour;
+            n += p.r != q.r || p.g != q.g || p.b != q.b;
+        }
+    }
+    return n;
+}
+
+} // namespace
+
+TEST_CASE("the light reaches what the sight can see as if all were lit, and leaves the rest "
+          "dark",
+          "[light][sight]")
+{
+    // Design 0063: a viewpoint of 30 cells at (40, 40), against a world whose sight is off.
+    mote::World seen = lamps();
+    seen.sight().viewpoints.push_back({ .x = 40.5f, .y = 40.5f, .radius = 30 });
+    mote::World all = lamps();
+    seen.step();
+    all.step();
+    CHECK(all.light_skipped() == 0);
+    CHECK(seen.glowing_cells() == all.glowing_cells());
+    // The far crowd's 64 candles and the far light are left out.
+    CHECK(seen.light_skipped() == 65);
+
+    // In the area, cell for cell the same; the far crowd and light leave their cells dark.
+    CHECK(differing(seen, all, 40, 40, 31) == 0);
+    CHECK(lum(all, 210, 204) > 0);
+    CHECK(lum(seen, 210, 204) == 0);
+    CHECK(lum(all, 220, 190) > 0);
+    CHECK(lum(seen, 220, 190) == 0);
+
+    // The area moves to the far crowd: lit again in that tick, and the near one left out.
+    seen.sight().viewpoints[0].x = 205.5f;
+    seen.sight().viewpoints[0].y = 200.5f;
+    seen.step();
+    all.step();
+    CHECK(differing(seen, all, 205, 200, 31) == 0);
+    CHECK(lum(seen, 210, 204) > 0);
+    CHECK(lum(seen, 34, 34) == 0);
+}
+
+TEST_CASE("the sight's area follows its eye, as far as its range", "[light][sight]")
+{
+    mote::World seen = lamps();
+    mote::World all = lamps();
+    for (mote::World *w : { &seen, &all })
+        w->fill_rect(0, 250, w->width() - 1, w->height() - 1, id("stone"));
+    const mote::BodyId box = seen.spawn_box(40, 244, 4, 4, id("stone"));
+    all.spawn_box(40, 244, 4, 4, id("stone"));
+    seen.sight().follow = box;
+    seen.sight().range = 60;
+    for (int i = 0; i < 30; ++i) {
+        seen.step();
+        all.step();
+    }
+    // The near crowd, 200 cells up, and the light beside it are out of reach; the far
+    // ones too.
+    CHECK(seen.light_skipped() == 130);
+    CHECK(lum(seen, 34, 34) == 0);
+    CHECK(lum(all, 34, 34) > 0);
+    // A lamp near the box is lit as if all were.
+    seen.fill_rect(60, 240, 61, 241, id("lamp"));
+    all.fill_rect(60, 240, 61, 241, id("lamp"));
+    seen.step();
+    all.step();
+    CHECK(seen.light_skipped() == 130);
+    CHECK(differing(seen, all, 42, 238, 60, true) == 0);
+}
+
 TEST_CASE("a crowd of flickering cells wavers as a whole", "[light]")
 {
     // Design 0021, D5: a tile of candles, seen from 6 cells off, over two seconds.

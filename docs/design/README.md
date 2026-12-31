@@ -73,4 +73,4 @@ new one that updates or supersedes it.
 | [0060](0060-getting-sonde.md) | Getting Sonde | Implemented | 2026-12-31 |
 | [0061](0061-pointing-the-sight-from-sonde.md) | Pointing the sight from Sonde | Implemented | 2026-12-31 |
 | [0062](0062-small-fixes-to-the-scripting-api.md) | Small fixes to the scripting API | Implemented | 2026-12-31 |
-| [0063](0063-light-where-it-can-be-seen.md) | Light where it can be seen | Accepted | |
+| [0063](0063-light-where-it-can-be-seen.md) | Light where it can be seen | Implemented | 2026-12-31 |
