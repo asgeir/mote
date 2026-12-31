@@ -5,7 +5,7 @@
 | **Status** | Implemented |
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-27 |
-| **Updated by** | [0004](0004-macos-checks-from-the-developers-mac.md) (macOS checks on pull requests), [0019](0019-the-gpu-renderer-and-the-camera.md) (SDL3's GPU API in place of OpenGL and glad), [0029](0029-faster-ci.md) (the `ci` preset's build, and CI's caches), [0030](0030-a-structure-for-the-source-files.md) (the layout of `src/`) |
+| **Updated by** | [0004](0004-macos-checks-from-the-developers-mac.md) (macOS checks on pull requests), [0019](0019-the-gpu-renderer-and-the-camera.md) (SDL3's GPU API in place of OpenGL and glad), [0029](0029-faster-ci.md) (the `ci` preset's build, and CI's caches), [0030](0030-a-structure-for-the-source-files.md) (the layout of `src/`), [0060](0060-getting-sonde.md) (D4: where Sonde comes from) |
 | **Implemented in** | "Implement design 0002: the engine library, the sandbox and the build" (2026-12-27) |
 | **Related** | [0001](0001-design-documents.md) (design documents) |
 
