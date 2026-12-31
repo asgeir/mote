@@ -193,6 +193,11 @@ changelog and the design documents keep it.
   are learnt at the hearts of temples and dungeons, the tome is written at a guild or a
   shrine, and a goblin shaman casts from the same runes ([design
   0057](design/0057-magic.md)). Done: "Implement design 0057: magic" (2026-12-31).
+- Aiming from the hands: swing and cast on the mouse's buttons and the gamepad's
+  triggers, so the player can attack while getting away; the pointer read afresh each
+  tick; every attack starting at the hand, toward the aim; an arrow of specks showing the
+  aim, and a held throw showing its arc ([design
+  0058](design/0058-aiming-from-the-hands.md)). Accepted; to implement.
 
 ## Later
 

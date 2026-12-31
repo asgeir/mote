@@ -6,6 +6,7 @@
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Implemented in** | "Implement design 0057: magic" (2026-12-31) |
+| **Updated by** | [0058](0058-aiming-from-the-hands.md) (D10's bindings, and where a spell starts) |
 | **Related** | [0040](0040-effects.md) (effects), [0041](0041-an-effects-editor.md) (the effects editor), [0012](0012-items-and-identification.md) (scrolls), [0017](0017-minds-goals-and-plans.md) (minds), [0052](0052-the-mountaintop-temple.md) (the temple), [0054](0054-risk-reward-and-retiring.md) (risk and reward), [0055](0055-equipment.md) (equipment) |
 
 ## Summary
