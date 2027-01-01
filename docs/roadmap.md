@@ -233,6 +233,9 @@ changelog and the design documents keep it.
   to use it; and `Game::on_frame`, once a frame after the input, where the sandbox's
   brush moves ([design 0066](design/0066-settings-for-scripts-and-a-per-frame-hook.md)).
   Done: "Implement design 0066: settings for scripts, and a per-frame hook" (2027-01-01).
+- Changing a standard material: `Materials::replace` and `replace_particle` put a new
+  definition in place of one of the same name, checked as `add` checks it; the roguelike's
+  water mists ([design 0067](design/0067-changing-a-standard-material.md)).
 
 ## Later
 
