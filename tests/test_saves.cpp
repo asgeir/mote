@@ -426,6 +426,26 @@ TEST_CASE("a read whose on_load fails keeps the game as it was", "[saves]")
     CHECK(standard()[simulation.world().material_at(5, 5)].name == "air");
 }
 
+TEST_CASE("a trigger that counts no materials is never filled, after a save read back too",
+          "[saves]")
+{
+    // From C++, at_least 0 is allowed with no materials: there is nothing to count, so it
+    // never fills. Lua asks for 1 or more.
+    const Folder scripts({ { "main.lua", "" } });
+    const Folder saves;
+    mote::Simulation a(standard(), 2, 2, 1, scripts.path());
+    a.set_saves_folder(saves.path());
+    REQUIRE(a.start());
+    const mote::TriggerId plate =
+            a.world().add_trigger({ .x0 = 0, .y0 = 0, .x1 = 9, .y1 = 9, .at_least = 0 });
+    a.step();
+    a.write_save(saves / "plate.save");
+    REQUIRE(a.read_save(saves / "plate.save"));
+    a.step();
+    CHECK(a.world().trigger_events().empty());
+    CHECK_FALSE(a.world().trigger(plate)->filled);
+}
+
 TEST_CASE("settings are kept as text in the saves folder, written after on_quit and read "
           "before main.lua",
           "[saves]")

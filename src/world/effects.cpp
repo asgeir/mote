@@ -404,10 +404,10 @@ void World::Impl::explode(const ExplodePart &part, float x, float y, std::uint32
                 2 * std::numbers::pi_v<float> * static_cast<float>(k) / static_cast<float>(rays);
         cast_ray(part, x, y, std::cos(a), std::sin(a), carved);
     }
-    // Each cell once, in the order of the grid, so what is drawn for it doesn't depend on
-    // which ray reached it.
-    std::sort(carved.begin(), carved.end(),
-              [](const auto &l, const auto &r) { return l.first < r.first; });
+    // Each cell once, in the order of the grid, at the nearest a ray reached it: sorted by
+    // both, so which of two rays' distances is kept doesn't depend on the library's sort,
+    // which needn't keep equal cells in order.
+    std::sort(carved.begin(), carved.end());
     carved.erase(std::unique(carved.begin(), carved.end(),
                              [](const auto &l, const auto &r) { return l.first == r.first; }),
                  carved.end());

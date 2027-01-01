@@ -284,6 +284,13 @@ void check_particle(const ParticleDef &particle)
         || !within(g.b, 0, std::numeric_limits<float>::max())) {
         fail("needs a glow finite and 0 or more");
     }
+    // As a material's: a size of 0 divides by 0 where the patches are found.
+    const Flicker &f = particle.flicker;
+    if (!within(f.amount, 0, 1) || !within(f.rate, 0, std::numeric_limits<float>::max())
+        || !within(f.size, 1, std::numeric_limits<float>::max())) {
+        fail("needs a flicker with an amount from 0 to 1, a rate of 0 or more and a size of 1 "
+             "or more");
+    }
 }
 
 } // namespace

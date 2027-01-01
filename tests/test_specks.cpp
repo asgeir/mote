@@ -245,6 +245,32 @@ TEST_CASE("the wind is still in walls, rises over heat, and is the breeze in the
     CHECK(world.specks()[0].x > 201);
 }
 
+TEST_CASE("a wall cleared away, or loaded away, no longer stills the wind", "[specks]")
+{
+    // The cleared chunks sleep, so nothing else would read their squares again.
+    mote::World world(specked(), 4, 4, 5);
+    const mote::World::Saved open = world.save();
+    world.fill_rect(100, 100, 115, 115, id("rock"));
+    world.set_view(0, 0, 256, 256);
+    for (int i = 0; i < 120; ++i)
+        world.step();
+    REQUIRE(world.wind_at(108, 108) == std::pair(0.0f, 0.0f));
+    const mote::World::Saved walled = world.save();
+    world.clear();
+    for (int i = 0; i < 120; ++i)
+        world.step();
+    CHECK(world.wind_at(108, 108) != std::pair(0.0f, 0.0f));
+
+    world.load(walled);
+    for (int i = 0; i < 120; ++i)
+        world.step();
+    REQUIRE(world.wind_at(108, 108) == std::pair(0.0f, 0.0f));
+    world.load(open);
+    for (int i = 0; i < 120; ++i)
+        world.step();
+    CHECK(world.wind_at(108, 108) != std::pair(0.0f, 0.0f));
+}
+
 TEST_CASE("the air over heat shimmers by whole cells, and nowhere else", "[specks][shimmer]")
 {
     // Design 0026, D8: offsets are (dx + 1) + 3 × (dy + 1), 4 for none.

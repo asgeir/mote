@@ -168,6 +168,20 @@ TEST_CASE("replace_particle puts a kind of particle in place of the one of its n
     CHECK_THROWS_AS(materials.replace_particle({ .name = "ember" }), std::out_of_range);
 }
 
+TEST_CASE("a particle's flicker is checked as a material's is")
+{
+    mote::Materials materials;
+    mote::ParticleDef speck{ .name = "speck", .colours = { mote::rgb(255, 255, 255) } };
+    speck.flicker = { .amount = 0.5f, .size = 0 }; // would divide by 0 when drawn
+    CHECK_THROWS_AS(materials.add_particle(speck), std::invalid_argument);
+    speck.flicker = { .amount = 2 };
+    CHECK_THROWS_AS(materials.add_particle(speck), std::invalid_argument);
+    speck.flicker = { .amount = 0.5f, .rate = -1 };
+    CHECK_THROWS_AS(materials.add_particle(speck), std::invalid_argument);
+    speck.flicker = { .amount = 0.5f };
+    CHECK_NOTHROW(materials.add_particle(speck));
+}
+
 TEST_CASE("A world refuses names that aren't materials")
 {
     mote::Materials materials;
