@@ -12,20 +12,34 @@ the entry links to it.
 
 ## Open
 
-- **2027-01-01: Sonde: a long value changes the reply's form, is cut at 2,000
-  characters, and the note says calling again reads the rest, which it doesn't.**
-  Listing the engine's Lua functions for design 0073 through `lua.run`, a script read
-  each value after "Invoked run -> ", as the checking-mote skill says to. A value of
-  about 1,500 characters or more comes instead as "Invoked run -> 1,501 characters of
-  JSON, in value" and a JSON block, so the script read "}". Over 2,000 characters the
-  string is cut, with the note "Only calling the method again reads the rest"; calling
-  `object_invoke` again with the same 3,000-character value returned the same first
-  2,000 characters, byte for byte. So the rest can't be read at all, and a script
-  doesn't know which form it will get. Seen with `build/dev/sonde call object_invoke
-  '{"object":"lua","method":"run","args":{"code":"local t = {} for i = 1, 600 do t[i]
-  = string.format(\"%04d\", i) end return table.concat(t, \" \")"}}'`, twice. A fix:
-  one form for every value; a way to read a long value whole (an offset, or a file);
-  and the note saying what is true.
+- **2027-01-01: a script can't read where a light is, or list the lights.** Writing the
+  chaos test (design 0073), its check that lights are finite had to read
+  `world.light_at` at a few cells instead, as `world.add_light` returns an id and
+  nothing reads it back: there is no `world.light(id)`, as there is `world.body(id)` and
+  `world.trigger(id)`. A fix: `world.light(id)`, giving the light's table as
+  `world.add_light` takes it, or nil once it is gone.
+- **2027-01-01: a save read runs `main.lua` afresh, but `script_status().reloads` doesn't
+  count it.** The chaos test's runner lost its tables after `saves.read`, and the count
+  it watched stayed the same; it now keeps a mark in its own table and looks for that
+  after each tick. Sonde's `lua` object shows the same count, so an agent watching it
+  can't tell either. A fix: count a save read as a reload, or count it apart
+  (`ScriptStatus::reads`).
+- **2027-01-01: Sonde: a long value is cut at 2,000 characters, and the note says
+  calling again reads the rest, which it doesn't.** Listing the engine's Lua functions
+  for design 0073 through `lua.run`, a value over 2,000 characters came cut, with the
+  note "Only calling the method again reads the rest"; calling `object_invoke` again
+  with the same 3,000-character value returned the same first 2,000 characters, byte for
+  byte. So the rest can't be read at all. The Sonde session confirmed it (2027-01-01):
+  calling again isn't meant to page, and a fix needs a short design of Sonde's (a file,
+  or a start and length as `object_inspect` reads a long property). Seen with
+  `build/dev/sonde call object_invoke '{"object":"lua","method":"run","args":{"code":"local
+  t = {} for i = 1, 600 do t[i] = string.format(\"%04d\", i) end return table.concat(t,
+  \" \")"}}'`, twice. Not a rough edge, though it first looked like one: a value over
+  200 characters of JSON (a string of 199 characters or more) comes as "Invoked run ->
+  201 characters of JSON, in value" and a JSON block, not after the arrow. That is
+  deliberate (Sonde's design 0180), and `sonde call ... --json` gives `value` in the
+  same place at every length, as the checking-mote skill says to read it; the script
+  that tripped on it read the text instead.
 - **2027-01-01: `world.count` and `world.material_at` read the cells of bodies too, and
   nothing reads only the loose cells.** The necromancer raises skeletons from loose bone
   (design 0072, D4), and a skeleton's body is bone. So his count of the bone near him

@@ -408,6 +408,15 @@ void bind_mark(sol::state_view lua, const World *w)
             }));
 }
 
+/// A name Dear ImGui makes an id from: a window's title, a button's label, a tab's. Dear
+/// ImGui asserts on an empty one, and a NUL would cut it short (design 0073).
+std::string imgui_name(const Arguments &a, const std::string &value, const char *what)
+{
+    if (value.empty() || value.find('\0') != std::string::npos)
+        a.fail(std::string(what) + " must not be empty, or hold a NUL");
+    return value;
+}
+
 /// ui.tabs' labels: a list of strings, at least one.
 std::vector<std::string> tab_labels(const Arguments &a)
 {
@@ -420,7 +429,7 @@ std::vector<std::string> tab_labels(const Arguments &a)
         const sol::object label = t[i];
         if (label.get_type() != sol::type::string)
             a.fail("labels must be a list of strings");
-        labels.push_back(label.as<std::string>());
+        labels.push_back(imgui_name(a, label.as<std::string>(), "a tab's label"));
     }
     if (labels.empty())
         a.fail("labels must name at least one tab");
@@ -1357,7 +1366,7 @@ void bind_ui(sol::state_view lua, UiFrame &frame)
     };
 
     t.set_function("window", bound("ui.window", 3, [f](A a, S) {
-                       const std::string title = a.string(0, "title");
+                       const std::string title = imgui_name(a, a.string(0, "title"), "title");
                        const auto x = static_cast<float>(a.number(1, "x", 100'000));
                        const auto y = static_cast<float>(a.number(2, "y", 100'000));
                        if (!f->active)
@@ -1382,7 +1391,7 @@ void bind_ui(sol::state_view lua, UiFrame &frame)
                        ImGui::ProgressBar(std::clamp(fraction, 0.0f, 1.0f), ImVec2(120, 0));
                    }));
     t.set_function("button", bound("ui.button", 1, [in_window](A a, S) {
-                       const std::string label = a.string(0, "label");
+                       const std::string label = imgui_name(a, a.string(0, "label"), "label");
                        in_window(a);
                        return ImGui::Button(label.c_str());
                    }));
@@ -1390,7 +1399,7 @@ void bind_ui(sol::state_view lua, UiFrame &frame)
     // script draws after it. ImGui keeps which is shown, by the bar's id; `select` shows
     // one from the script.
     t.set_function("tabs", bound_between("ui.tabs", 2, 3, [in_window](A a, S, int count) {
-                       const std::string id = a.string(0, "id");
+                       const std::string id = imgui_name(a, a.string(0, "id"), "id");
                        const std::vector<std::string> labels = tab_labels(a);
                        // A select of nil is none, as one left out.
                        const std::string select =

@@ -263,8 +263,8 @@ changelog and the design documents keep it.
   naming the function or returned, and that the world is whole (it ticks, its numbers
   are finite, its cells add up, and a save reads back the same). A failure prints as a
   cut-down Lua script. The maintainer's idea, after a method called with a dot crashed
-  the game ([design 0073](design/0073-a-chaos-test-of-the-lua-api.md)). Accepted; to
-  implement.
+  the game ([design 0073](design/0073-a-chaos-test-of-the-lua-api.md)). Done:
+  "Implement design 0073: a chaos test of the Lua API" (2027-01-01).
 
 ## Later
 

@@ -1,0 +1,3 @@
+-- 2027-01-01: camera.follow's messages for a point's x and y didn't name it.
+seed 1
+camera:follow		camera.follow = { x = "x", y = 1 }

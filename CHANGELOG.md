@@ -35,8 +35,24 @@ What changed in each release of Mote. The design documents in
 - The floor generator's paths that go across (`path = "across"`), with a last room from a
   set of its own (`ends`), and `loops`: the chance that a room off the path has the hole
   in its floor open, for more than one way.
+- A chaos test of the Lua API ([design 0073](docs/design/0073-a-chaos-test-of-the-lua-api.md)):
+  every function and method a script can reach, called in seeded sequences of 500 on one
+  world, with arguments that are right, nearly right or wrong. After each call it checks
+  that the call returned or was a Lua error naming the function, and that the world
+  steps and stays whole; at the end, that a saved world reads back the same. A failure
+  is cut down to the fewest calls that still fail, printed as Lua. `tests/chaos/api.lua`
+  lists what each function takes, and the test fails on a binding it doesn't list.
+  `mote-tests --chaos-seeds N`, `--replay FILE` and `--cut FILE` run it further by hand.
 
 ### Changed
+
+- A method of `camera` or `sight` checks the object it is called on, and its messages
+  name it: `camera.pan(...)`, with a dot, fails with "camera:pan is a method: call it
+  with a colon", not sol2's words, and a camera method's mistakes start with its name,
+  "camera:pan: an ease must be ...", not "camera: ...". The messages of
+  `world.move_light`, `world.remove_light`, `world.add_light`'s fields,
+  `camera.shaking`, `camera.sway` and `camera.follow`'s point name them too.
+  `camera:new()` and `sight:new()` fail saying there is one of each.
 
 - The roguelike draws its places as a structure in a setting (design 0071, D4):
   `place.draw(layout, setting)` in `place.lua`, with the temple's mountain and the city's
@@ -46,6 +62,11 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- `ui.window("")`, and `ui.button("")` or `ui.tabs` with an empty id or label, crashed a
+  debug build: Dear ImGui asserts that a name isn't empty. They are errors now, as is a
+  name with a NUL in it. Found by the chaos test.
+- `camera.whole = "x"` was an error in sol2's words; it now says "camera: whole must be a
+  boolean".
 - A method of an engine object called with a dot, not a colon (`sight.reveal()`), or on
   the wrong object, is a Lua error, not a crash. sol2 checked no argument from Lua: with
   LuaJIT 2.1 it lets C++ exceptions propagate, and then skips its checks, whatever

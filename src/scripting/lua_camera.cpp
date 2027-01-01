@@ -1,5 +1,7 @@
 #include "scripting/lua_camera.h"
 
+#include "scripting/lua_method.h"
+
 #include <mote/camera.h>
 
 #include <sol/sol.hpp>
@@ -11,9 +13,10 @@ namespace mote {
 
 namespace {
 
+/// Fails with `problem`, named by the method running, or by "camera" for a field.
 [[noreturn]] void fail(sol::this_state state, const std::string &problem)
 {
-    luaL_error(state, "%s", problem.c_str());
+    luaL_error(state, "%s: %s", running_method() ? running_method() : "camera", problem.c_str());
     std::terminate(); // not reached
 }
 
@@ -22,7 +25,7 @@ float number(sol::this_state state, const sol::object &value, const char *name, 
     if (value.get_type() == sol::type::lua_nil)
         return fallback;
     if (value.get_type() != sol::type::number || !std::isfinite(value.as<double>()))
-        fail(state, std::string("camera: ") + name + " must be a finite number");
+        fail(state, std::string() + name + " must be a finite number");
     return static_cast<float>(value.as<double>());
 }
 
@@ -31,7 +34,7 @@ float positive_scale(sol::this_state state, const sol::object &value, const char
 {
     const float v = number(state, value, name, 1);
     if (!(v > 0))
-        fail(state, std::string("camera: ") + name + " must be above 0");
+        fail(state, std::string() + name + " must be above 0");
     return v;
 }
 
@@ -43,8 +46,7 @@ auto finite_field(float T::*member, const char *name)
     return sol::property([member](const T &o) { return o.*member; },
                          [member, name](T &o, sol::this_state s, const sol::object &v) {
                              if (v.get_type() == sol::type::lua_nil) {
-                                 fail(s,
-                                      std::string("camera: ") + name + " must be a finite number");
+                                 fail(s, std::string() + name + " must be a finite number");
                              }
                              o.*member = number(s, v, name, o.*member);
                          });
@@ -53,7 +55,7 @@ auto finite_field(float T::*member, const char *name)
 sol::table table(sol::this_state state, const sol::object &value, const char *name)
 {
     if (value.get_type() != sol::type::table)
-        fail(state, std::string("camera: ") + name + " must be a table");
+        fail(state, std::string() + name + " must be a table");
     return value.as<sol::table>();
 }
 
@@ -63,13 +65,13 @@ Target target(sol::this_state state, const sol::object &value, const char *name)
     if (value.get_type() == sol::type::number) {
         const double n = value.as<double>();
         if (std::floor(n) != n || n < 1 || n > 4'294'967'295.0)
-            fail(state, std::string("camera: ") + name + " must be a body's id or a point");
+            fail(state, std::string() + name + " must be a body's id or a point");
         return Target{ BodyId{ static_cast<std::uint32_t>(n) }, { } };
     }
     const sol::table t = table(state, value, name);
     return Target{ BodyId::none,
-                   { number(state, t["x"], "a point's x", 0),
-                     number(state, t["y"], "a point's y", 0) } };
+                   { number(state, t["x"], (std::string(name) + "'s x").c_str(), 0),
+                     number(state, t["y"], (std::string(name) + "'s y").c_str(), 0) } };
 }
 
 sol::object target_object(sol::this_state state, const std::optional<Target> &t)
@@ -90,7 +92,7 @@ Ease ease(sol::this_state state, const sol::object &value)
         if (const auto e = ease_named(value.as<std::string>()))
             return *e;
     }
-    fail(state, R"(camera: an ease must be "linear", "in", "out" or "in_out")");
+    fail(state, R"(an ease must be "linear", "in", "out" or "in_out")");
 }
 
 /// A colour as { r = , g = , b = , a = }, each from 0 to 1; a defaults to 1.
@@ -170,39 +172,43 @@ void bind_following(sol::usertype<Camera> &type)
                                  number(s, t["x1"], "limits' x1", 0),
                                  number(s, t["y1"], "limits' y1", 0) };
             });
-    type["snap"] = [](Camera &c) { c.snap(); };
+    type["snap"] = method<Camera>("camera:snap", [](Camera &c) { c.snap(); });
 }
 
 /// Scripted moves (D7).
 void bind_moves(sol::usertype<Camera> &type)
 {
-    type["pan"] = [](Camera &c, sol::this_state s, const sol::object &to,
-                     const sol::object &seconds, const sol::object &e) {
-        Shot shot;
-        shot.pan = target(s, to, "pan's target");
-        shot.seconds = number(s, seconds, "pan's seconds", 1);
-        shot.ease = ease(s, e);
-        c.add(shot);
-    };
-    type["zoom"] = [](Camera &c, sol::this_state s, const sol::object &scale,
-                      const sol::object &seconds, const sol::object &e) {
-        Shot shot;
-        shot.zoom = positive_scale(s, scale, "zoom's scale");
-        shot.seconds = number(s, seconds, "zoom's seconds", 1);
-        shot.ease = ease(s, e);
-        c.add(shot);
-    };
-    type["hold"] = [](Camera &c, sol::this_state s, const sol::object &seconds) {
-        Shot shot;
-        shot.seconds = number(s, seconds, "hold's seconds", 1);
-        c.add(shot);
-    };
-    type["shots"] = [](Camera &c, sol::this_state s, const sol::object &list) {
-        const sol::table t = table(s, list, "shots");
-        for (std::size_t i = 1; i <= t.size(); ++i)
-            c.add(shot(s, table(s, t[i], "a shot")));
-    };
-    type["stop"] = [](Camera &c) { c.stop_moves(); };
+    type["pan"] = method<Camera>("camera:pan",
+                                 [](Camera &c, sol::this_state s, const sol::object &to,
+                                    const sol::object &seconds, const sol::object &e) {
+                                     Shot shot;
+                                     shot.pan = target(s, to, "target");
+                                     shot.seconds = number(s, seconds, "seconds", 1);
+                                     shot.ease = ease(s, e);
+                                     c.add(shot);
+                                 });
+    type["zoom"] = method<Camera>("camera:zoom",
+                                  [](Camera &c, sol::this_state s, const sol::object &scale,
+                                     const sol::object &seconds, const sol::object &e) {
+                                      Shot shot;
+                                      shot.zoom = positive_scale(s, scale, "scale");
+                                      shot.seconds = number(s, seconds, "seconds", 1);
+                                      shot.ease = ease(s, e);
+                                      c.add(shot);
+                                  });
+    type["hold"] = method<Camera>("camera:hold",
+                                  [](Camera &c, sol::this_state s, const sol::object &seconds) {
+                                      Shot shot;
+                                      shot.seconds = number(s, seconds, "seconds", 1);
+                                      c.add(shot);
+                                  });
+    type["shots"] = method<Camera>("camera:shots",
+                                   [](Camera &c, sol::this_state s, const sol::object &list) {
+                                       const sol::table t = table(s, list, "shots");
+                                       for (std::size_t i = 1; i <= t.size(); ++i)
+                                           c.add(shot(s, table(s, t[i], "a shot")));
+                                   });
+    type["stop"] = method<Camera>("camera:stop", [](Camera &c) { c.stop_moves(); });
     type["busy"] = sol::readonly_property([](const Camera &c) { return c.busy(); });
 }
 
@@ -210,40 +216,45 @@ void bind_moves(sol::usertype<Camera> &type)
 void bind_effects(sol::usertype<Camera> &type)
 {
     // Shake, sway, fades and flashes (D8). `shaking` is shake()'s settings.
-    type["shake"] = [](Camera &c, sol::this_state s, const sol::object &amount) {
-        c.shake(number(s, amount, "shake's amount", 0.5f));
-    };
+    type["shake"] = method<Camera>("camera:shake",
+                                   [](Camera &c, sol::this_state s, const sol::object &amount) {
+                                       c.shake(number(s, amount, "amount", 0.5f));
+                                   });
     type["shaking"] = sol::property(
             [](Camera &c) { return &c.shaking; },
             [](Camera &c, sol::this_state s, const sol::object &v) {
                 const sol::table t = table(s, v, "shaking");
-                c.shaking.distance = number(s, t["distance"], "distance", c.shaking.distance);
-                c.shaking.angle = number(s, t["angle"], "angle", c.shaking.angle);
-                c.shaking.frequency = number(s, t["frequency"], "frequency", c.shaking.frequency);
-                c.shaking.decay = number(s, t["decay"], "decay", c.shaking.decay);
+                c.shaking.distance =
+                        number(s, t["distance"], "shaking's distance", c.shaking.distance);
+                c.shaking.angle = number(s, t["angle"], "shaking's angle", c.shaking.angle);
+                c.shaking.frequency =
+                        number(s, t["frequency"], "shaking's frequency", c.shaking.frequency);
+                c.shaking.decay = number(s, t["decay"], "shaking's decay", c.shaking.decay);
             });
     type["trauma"] = sol::property([](const Camera &c) { return c.trauma(); },
                                    [](Camera &c, sol::this_state s, const sol::object &v) {
                                        c.set_trauma(number(s, v, "trauma", 0));
                                    });
-    type["sway"] = sol::property([](Camera &c) { return &c.sway; },
-                                 [](Camera &c, sol::this_state s, const sol::object &v) {
-                                     const sol::table t = table(s, v, "sway");
-                                     c.sway.distance =
-                                             number(s, t["distance"], "distance", c.sway.distance);
-                                     c.sway.angle = number(s, t["angle"], "angle", c.sway.angle);
-                                     c.sway.period =
-                                             number(s, t["period"], "period", c.sway.period);
-                                 });
-    type["fade"] = [](Camera &c, sol::this_state s, const sol::object &colour,
-                      const sol::object &alpha, const sol::object &seconds) {
-        c.fade(tint(s, colour), number(s, alpha, "fade's alpha", 1),
-               number(s, seconds, "fade's seconds", 0.5f));
-    };
-    type["flash"] = [](Camera &c, sol::this_state s, const sol::object &colour,
-                       const sol::object &seconds) {
-        c.flash(tint(s, colour), number(s, seconds, "flash's seconds", 0.25f));
-    };
+    type["sway"] = sol::property(
+            [](Camera &c) { return &c.sway; },
+            [](Camera &c, sol::this_state s, const sol::object &v) {
+                const sol::table t = table(s, v, "sway");
+                c.sway.distance = number(s, t["distance"], "sway's distance", c.sway.distance);
+                c.sway.angle = number(s, t["angle"], "sway's angle", c.sway.angle);
+                c.sway.period = number(s, t["period"], "sway's period", c.sway.period);
+            });
+    type["fade"] = method<Camera>("camera:fade",
+                                  [](Camera &c, sol::this_state s, const sol::object &colour,
+                                     const sol::object &alpha, const sol::object &seconds) {
+                                      c.fade(tint(s, colour), number(s, alpha, "alpha", 1),
+                                             number(s, seconds, "seconds", 0.5f));
+                                  });
+    type["flash"] =
+            method<Camera>("camera:flash",
+                           [](Camera &c, sol::this_state s, const sol::object &colour,
+                              const sol::object &seconds) {
+                               c.flash(tint(s, colour), number(s, seconds, "seconds", 0.25f));
+                           });
 }
 
 /// A colour as { r = , g = , b = }; a field left out keeps `was`'s.
@@ -304,14 +315,15 @@ sol::table look_table(sol::state_view lua, const Look &l)
 /// the look it is easing to, the rest kept; `camera:look()` gives the look now.
 void bind_look(sol::usertype<Camera> &type)
 {
-    type["look"] = [](Camera &c, sol::this_state s, const sol::object &fields,
-                      const sol::object &seconds) -> sol::object {
-        if (fields.get_type() == sol::type::lua_nil)
-            return look_table(sol::state_view(s), c.look());
-        c.look(changed(s, table(s, fields, "a look"), c.look_to()),
-               number(s, seconds, "look's seconds", 0));
-        return sol::nil;
-    };
+    type["look"] = method<Camera>("camera:look",
+                                  [](Camera &c, sol::this_state s, const sol::object &fields,
+                                     const sol::object &seconds) -> sol::object {
+                                      if (fields.get_type() == sol::type::lua_nil)
+                                          return look_table(sol::state_view(s), c.look());
+                                      c.look(changed(s, table(s, fields, "a look"), c.look_to()),
+                                             number(s, seconds, "seconds", 0));
+                                      return sol::nil;
+                                  });
 }
 
 } // namespace
@@ -334,20 +346,33 @@ void bind_camera(sol::state_view lua, Camera &camera)
                            finite_field(&Sway::period, "period"));
 
     sol::usertype<Camera> type = lua.new_usertype<Camera>("Camera", sol::no_constructor);
+    // sol2's no_constructor leaves a `new` that fails naming no method (design 0073).
+    type["new"] = [](sol::this_state s) {
+        luaL_error(s, "%s", "camera.new: there is one camera, the engine's");
+    };
     // Zoom (D5).
     type["scale"] = sol::property([](const Camera &c) { return c.view().scale; },
                                   [](Camera &c, sol::this_state s, const sol::object &v) {
                                       c.set_scale(number(s, v, "scale", 1));
                                   });
-    type["whole"] = &Camera::whole;
+    type["whole"] = sol::property([](const Camera &c) { return c.whole; },
+                                  [](Camera &c, sol::this_state s, const sol::object &v) {
+                                      if (v.get_type() != sol::type::boolean)
+                                          fail(s, "whole must be a boolean");
+                                      c.whole = v.as<bool>();
+                                  });
     type["min_scale"] = finite_field(&Camera::min_scale, "min_scale");
     type["max_scale"] = finite_field(&Camera::max_scale, "max_scale");
-    type["fit"] = [](Camera &c, sol::this_state s, const sol::object &w, const sol::object &h) {
-        c.fit(number(s, w, "fit's width", 0), number(s, h, "fit's height", 0));
-    };
-    type["fill"] = [](Camera &c, sol::this_state s, const sol::object &w, const sol::object &h) {
-        c.fill(number(s, w, "fill's width", 0), number(s, h, "fill's height", 0));
-    };
+    type["fit"] = method<Camera>(
+            "camera:fit",
+            [](Camera &c, sol::this_state s, const sol::object &w, const sol::object &h) {
+                c.fit(number(s, w, "width", 0), number(s, h, "height", 0));
+            });
+    type["fill"] = method<Camera>(
+            "camera:fill",
+            [](Camera &c, sol::this_state s, const sol::object &w, const sol::object &h) {
+                c.fill(number(s, w, "width", 0), number(s, h, "height", 0));
+            });
     bind_following(type);
     bind_moves(type);
     bind_effects(type);

@@ -1,0 +1,3 @@
+-- 2027-01-01: ui.window("") crashed: Dear ImGui asserts that a window has a name.
+seed 1
+ui.window	ui	return ui.window("", 0, 0)
