@@ -198,7 +198,8 @@ function history.of(lines, run)
 end
 
 -- The adventurers in the history, newest first: each one's run, name, home, the days from
--- setting out to the last line, how it ended ("killed", "retired" or nil, still out) and
+-- setting out to the last line, how it ended ("killed", "retired", "gone" or nil, still
+-- out: "gone" is one that quick_start put aside) and
 -- their reputation, the worth of their confirmed deeds.
 function history.adventurers(lines)
     local by, out = {}, {}
@@ -215,7 +216,7 @@ function history.adventurers(lines)
             if counted(line) then
                 a.worth = a.worth + line.worth
             end
-            if line.kind == "killed" or line.kind == "retired" then
+            if line.kind == "killed" or line.kind == "retired" or line.kind == "gone" then
                 a.ended = line.kind
             end
         end
@@ -249,8 +250,7 @@ function history.window(c)
             ui.text("No adventurer has set out yet.")
         end
         for _, a in ipairs(list) do
-            local ended = a.ended == "killed" and "killed" or (a.ended == "retired" and "retired"
-                or "still out")
+            local ended = a.ended or "still out"
             local lived = a.last - a.first + 1
             local label = a.name .. ": " .. lived .. (lived == 1 and " day, " or " days, ") .. ended
                 .. (a.worth > 0 and (", reputation " .. a.worth) or "")

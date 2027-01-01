@@ -237,8 +237,23 @@ function magic.effects(spell)
     }
 end
 
--- Defines the spell's effects, once each (D3).
+-- The spell an effect's name stands for, as effect_name makes it; nil for another name.
+function magic.spell_of(name)
+    local form, element, mods = name:match("^spell:(%a+):(%a+):([%a+]*)$")
+    if not form then
+        return nil
+    end
+    local modifiers = {}
+    for m in mods:gmatch("[^+]+") do
+        modifiers[#modifiers + 1] = m
+    end
+    return { form = form, element = element, modifiers = modifiers }
+end
+
+-- Defines the spell's effects, once each (D3), and notes its name in the table
+-- magic.remember was given.
 local defined = {}
+local noted
 function magic.define(spell)
     local name = magic.effect_name(spell)
     if not defined[name] then
@@ -247,7 +262,29 @@ function magic.define(spell)
         end
         defined[name] = true
     end
+    if noted then
+        noted[name] = true
+    end
     return name
+end
+
+-- Notes each spell defined from now on in `names`, a table kept with the world, and
+-- defines again those already in it. Effects aren't written with a world, only what is
+-- in flight: a bolt cast before the game was quit hits, when the world is read again,
+-- only if its spell is defined.
+function magic.remember(names)
+    noted = names
+    local sorted = {}
+    for name in pairs(names) do
+        sorted[#sorted + 1] = name
+    end
+    table.sort(sorted)
+    for _, name in ipairs(sorted) do
+        local spell = magic.spell_of(name)
+        if spell then
+            magic.define(spell)
+        end
+    end
 end
 
 -- Forgets what was defined, so a reload defines it again.

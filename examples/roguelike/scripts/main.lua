@@ -856,6 +856,8 @@ end
 -- camps are shown for a new one.
 local function open_world(w)
     keep.world = w
+    w.index.spells = w.index.spells or {}
+    magic.remember(w.index.spells)
     if not w.index.adventurer then
         show_camps()
         return
@@ -991,7 +993,7 @@ local function end_run()
     game.over = true
     local w = here()
     guild.release(game) -- the jobs held go back on the board (design 0050, D7)
-    keep.board = nil
+    keep.board, keep.shrine = nil, nil -- no window of the run's stays open
     local me = world.character(game.player)
     if game.retired then
         local there = w.index.settlements[game.settlement]
@@ -1060,6 +1062,9 @@ function on_quit()
 end
 
 function on_reload()
+    if keep.world then
+        magic.remember(keep.world.index.spells or {}) -- a new state's magic module
+    end
     world.load_effects()
     world.load_figures() -- for the characters made from now on
     print("roguelike reloaded at tick " .. world.tick())
@@ -1069,12 +1074,17 @@ end
 -- or a new one; a new adventurer at its first settlement, with nothing from it, so what
 -- they carry is the same in every world; and dungeon 1's first level.
 function quick_start()
-    if keep.world and not keep.screen and game.at and not game.over then
-        leave_here(nil) -- the adventurer in play gives way: where they are is written
-    end
     if not keep.world then
         local list = worlds.list()
         open_world(#list > 0 and assert(worlds.open(list[1].folder)) or new_world())
+    end
+    if not keep.screen and game.at and not game.over then
+        -- The adventurer in play, or the one the world opened into, gives way: their jobs
+        -- go back on the board, the history says they went, and where they are is written.
+        guild.release(game)
+        history.add(here(), { kind = "gone", run = game.run, who = game.name, place = game.at,
+                              text = game.name .. " was never seen again." })
+        leave_here(nil)
     end
     begin_at(camps()[1], true)
     enter_dungeon(1)
@@ -1105,9 +1115,10 @@ local function take(choice)
     if choice.what == "open" then
         local w, err = worlds.open(choice.folder)
         if w then
+            keep.open_failed = nil
             open_world(w)
         else
-            game.message = err
+            keep.open_failed = "That world can't be opened: " .. tostring(err)
         end
     elseif choice.what == "new" then
         open_world(new_world())
@@ -1429,14 +1440,18 @@ end
 -- go no further: the run was started again, or the player went to another floor.
 local function act()
     keep.aiming = aiming_with()
-    if input.pressed("restart") and (not alive() or game.retired) then
-        show_camps() -- the next adventurer, in the same world (design 0049, D6)
-        return false
-    end
+    -- The run ends first, so that R on the tick of a death still lays the remains and
+    -- gives the jobs back.
     if not alive() or game.retired then
         end_run()
     end
-    if not alive() then
+    if input.pressed("restart") and game.over then
+        show_camps() -- the next adventurer, in the same world (design 0049, D6)
+        return false
+    end
+    -- A run that is over does nothing more: retired, the adventurer is still alive, and
+    -- would have walked on, talked and taken jobs.
+    if game.over or not alive() then
         return true
     end
     if input.pressed("talk") then
@@ -1666,7 +1681,7 @@ function on_tick()
     if game.settlement then
         -- The road out, at either end of the street (design 0050, D1).
         local me = world.character(game.player)
-        if me and alive() and (me.x < settlement.edge or me.x > world.width() - settlement.edge) then
+        if me and alive() and not game.over and (me.x < settlement.edge or me.x > world.width() - settlement.edge) then
             leave_settlement()
             return
         end
@@ -1816,6 +1831,9 @@ local function show_screen()
             end
         end
         ui.text((keep.choice == #keep.worlds + 1 and "> " or "  ") .. "A new world")
+        if keep.open_failed then
+            ui.text(keep.open_failed) -- shown here: the screens draw no game.message
+        end
         if ui.button("Make a new world") then
             keep.pending = { what = "new" }
         end
