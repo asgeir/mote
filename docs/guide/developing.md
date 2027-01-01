@@ -1003,11 +1003,19 @@ Releases are made from `main`, once its CI passes.
 2. **Review every change since the last minor release,** for a minor or major release:
    bugs, races, lifetimes, not style. Fix what it finds, or list it under "Known
    issues".
-3. **Make the release commit,** "Release X.Y.Z", on a branch: the version wherever it is
-   kept, and the changelog's "Unreleased" heading changed to "X.Y.Z (date)" with a new,
-   empty "Unreleased" above it.
-4. **Merge it, then tag it.** Merge its pull request once its checks pass, then tag the
+3. **Check the file format.** If what a save or a world's file holds, or its layout,
+   changed since the last release, raise `save_format` in
+   `src/scripting/save_file.h`, once for the release. A file from the last release is
+   then refused with a message naming both versions, rather than read wrongly. Files
+   written between releases carry no such promise: the format may change under them
+   without it.
+4. **Make the release commit,** "Release X.Y.Z", on a branch: the version wherever it is
+   kept (`CMakeLists.txt` and `vcpkg.json`), and the changelog's "Unreleased" heading
+   changed to "X.Y.Z (date)" with a new, empty "Unreleased" above it. Begin the section
+   with a short summary of the release, and end it with "Known issues": the open entries
+   of [rough-edges.md](../rough-edges.md).
+5. **Merge it, then tag it.** Merge its pull request once its checks pass, then tag the
    commit it made on `main` `vX.Y.Z`, annotated, and push only the tag.
-5. **Publish the release** on the forge, with the changelog's section as its notes.
+6. **Publish the release** on the forge, with the changelog's section as its notes.
 
 
