@@ -42,7 +42,10 @@ the entry links to it.
   from then on, so the roguelike polls every creature each tick to notice. A fix: in
   the game, one `creatures.forget(game, id)` that every path calls, clearing grudges,
   `foe` and `leader`; in the engine, an `on_body_gone(id, why)` hook, so a game need not
-  poll.
+  poll. The game's half is done in "Fix the ids creatures keep of one that has gone"
+  (2027-01-01): every path calls `creatures.forget`. A follower who comes back by the
+  stairs still has a new id, so nothing is held against it on the floor it left. The
+  engine's hook is left, and wants a design.
 - **2027-01-01: `watch_hits` misses landings slower than about 8 cells a second.**
   "Fix four loop, camera and input defects found in review" (2027-01-01) set Box2D's
   `hitEventThreshold` to 0, as its default of 1 m/s is 10 cells a second in Mote's

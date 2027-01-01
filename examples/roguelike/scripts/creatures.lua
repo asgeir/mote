@@ -927,8 +927,24 @@ function creatures.think(game, id)
     end
 end
 
+-- The creature `id` is gone from the floor, however it went: its record is taken out, and
+-- every other creature forgets it, its grudges, `foe` and `leader` (D9). Its body is the
+-- caller's to take away, or already gone.
+function creatures.forget(game, id)
+    game.creatures[id] = nil
+    for _, other in pairs(game.creatures) do
+        other.grudges[id] = nil
+        if other.foe == id then
+            other.foe, other.seen = nil, nil
+        end
+        if other.leader == id then
+            other.leader, other.waiting = nil, nil
+        end
+    end
+end
+
 -- The creature dies (design 0013, D5): its body breaks into its cells, what it carried
--- falls, and one that spills does. Grudges against it end (D9).
+-- falls, and one that spills does. Others forget it (D9).
 function creatures.die(game, id, message)
     local c = game.creatures[id]
     local k = creatures.kinds[c.kind]
@@ -936,11 +952,8 @@ function creatures.die(game, id, message)
         creatures.on_die(game, id, c, k) -- the game's own count (design 0050: a clear job)
     end
     local me = world.character(id)
-    game.creatures[id] = nil
+    creatures.forget(game, id)
     world.shatter_body(id)
-    for _, other in pairs(game.creatures) do
-        other.grudges[id] = nil
-    end
     if me then
         local feet = me.y + k.def.height / 2
         -- What it carried falls where it was (design 0017, D7), and its gold (D6).
@@ -978,7 +991,7 @@ function creatures.tick(game)
         local me = world.character(id)
         if not c then -- killed already this tick
         elseif not me then
-            game.creatures[id] = nil -- gone, as a floor is cleared
+            creatures.forget(game, id) -- gone: burnt, dissolved, or as a floor is cleared
         else
             local touching = me.touching
             if k.ignores then
