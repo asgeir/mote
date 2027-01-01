@@ -5,6 +5,28 @@ What changed in each release of Mote. The design documents in
 
 ## Unreleased
 
+## 0.1.0 (2027-01-01)
+
+The first release. Mote is a C++20 engine for 2D games whose worlds are simulated pixel
+by pixel:
+
+- a grid of cells of sand, water, fire, acid, smoke and other materials, with coatings,
+  and wind that fire lifts;
+- rigid bodies made of cells, through Box2D v3, which break, burn and float;
+- light, sight and memory;
+- sound, effects and projectiles;
+- saves, worlds kept in files, and a clock that lasts across sessions;
+- LuaJIT scripting;
+- AI agents can see into it and drive it at runtime through Sonde.
+
+The same seed and the same input give the same world, on macOS and on Linux. It comes
+with two example games: a roguelike, with a world map, three dungeons, shops and
+followers, and a sandbox. 70 design documents say why it is as it is.
+
+Nothing came before this release. So "Changed" and "Fixed" below are a record of what
+changed during development, kept as it was written. Before 1.0, anything may change in
+any release.
+
 ### Added
 
 - A game can change a standard material ([design
@@ -1061,3 +1083,17 @@ What changed in each release of Mote. The design documents in
 - The roguelike failed on every tick after a reload, which had lost the player's id. It
   now keeps its state in `keep`: the player, their health and stains, and the bottles in
   flight.
+
+### Known issues
+
+The open entries in [docs/rough-edges.md](docs/rough-edges.md), as of this release.
+Mote's own:
+
+- `watch_hits` misses landings slower than about 8 cells a second.
+- A creature that goes without dying stays in the ids other creatures keep, and the
+  engine tells a game nothing when a body goes.
+- Nothing reads where a projectile is, in Lua or through Sonde.
+- A saved world keeps effects in flight, but not the definitions they use.
+- Sonde's clicks don't reach the sandbox's Brush panel.
+
+Six more are Sonde's, and wait on Sonde.
