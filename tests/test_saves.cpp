@@ -436,8 +436,11 @@ TEST_CASE("a trigger that counts no materials is never filled, after a save read
     mote::Simulation a(standard(), 2, 2, 1, scripts.path());
     a.set_saves_folder(saves.path());
     REQUIRE(a.start());
-    const mote::TriggerId plate =
-            a.world().add_trigger({ .x0 = 0, .y0 = 0, .x1 = 9, .y1 = 9, .at_least = 0 });
+    mote::TriggerDef def;
+    def.x1 = 9;
+    def.y1 = 9;
+    def.at_least = 0;
+    const mote::TriggerId plate = a.world().add_trigger(def);
     a.step();
     a.write_save(saves / "plate.save");
     REQUIRE(a.read_save(saves / "plate.save"));
