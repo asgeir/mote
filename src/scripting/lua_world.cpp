@@ -1,5 +1,7 @@
 #include "scripting/lua_world.h"
 
+#include "base/maths.h"
+
 #include <mote/marks.h>
 #include <mote/world.h>
 
@@ -1303,8 +1305,8 @@ void bind_effects(sol::table &t, World *w)
                            if (angle.get_type() != sol::type::lua_nil) {
                                const double r = a.field(o, "angle", fastest, 0);
                                const double speed = a.field(o, "speed", fastest, 1);
-                               at.vx = static_cast<float>(std::cos(r) * speed);
-                               at.vy = static_cast<float>(std::sin(r) * speed);
+                               at.vx = static_cast<float>(maths::cos(r) * speed);
+                               at.vy = static_cast<float>(maths::sin(r) * speed);
                            } else {
                                at.vx = static_cast<float>(a.field(o, "vx", fastest, 0));
                                at.vy = static_cast<float>(a.field(o, "vy", fastest, 0));

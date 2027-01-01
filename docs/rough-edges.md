@@ -12,6 +12,13 @@ the entry links to it.
 
 ## Open
 
+- **2027-01-01: Nothing reads where a projectile is.** Checking design 0070 in the
+  roguelike, a fire bolt played with `world.play("fire_bolt", x, y, { angle = -math.pi
+  / 4 })` had to be checked from a screenshot: `world.effect(id)` gives only a count of
+  projectiles, and the `effects` object's rows give where each effect was played, not
+  where its projectiles are now. A fix: a row per projectile in the `effects` object, or
+  its place and velocity in `world.effect(id)`, as `World::for_each_effect` could give.
+
 - **2027-01-01: A saved world keeps effects in flight, but not the definitions they
   use.** In the roguelike, each spell's effects are defined the first time it is cast
   (`magic.define`), so after a restart a bolt that was in flight when the game quit

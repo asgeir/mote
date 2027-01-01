@@ -608,6 +608,11 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- A script's `math` is the same on every platform ([design
+  0070](docs/design/0070-maths-the-same-on-every-platform.md)). `math.sin`, `cos`,
+  `tan`, `atan`, `atan2`, `exp`, `log` and `pow`, and `^`, are correctly rounded;
+  `math.atan` takes an `x`, and `math.log` a base. `math.asin`, `acos`, `log10`, `sinh`,
+  `cosh` and `tanh` are gone, and raise an error that says why.
 - `world_debug`'s `clear_to(chunks_x, chunks_y)` is now `clear(chunks_x, chunks_y)`, an
   overload of `clear()`, as Sonde 1.32 tells them apart; `clear_to` is gone. Sonde's
   server instructions for Mote's games are shorter: the objects describe themselves
@@ -851,6 +856,14 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A world ticks the same on macOS and on Linux ([design
+  0070](docs/design/0070-maths-the-same-on-every-platform.md)). The simulation and the
+  scripts used the C library's `sin`, `cos`, `atan2`, `log`, `pow` and `hypot`, whose
+  results differ in the last bit between the two: a test scene ended as two different
+  worlds. They now use CORE-MATH's correctly rounded functions, copied into
+  `third_party/core-math/`, and a check refuses the C library's maths in the simulation.
+  Two sorts of cells in a body's pairing could order equal cells differently with
+  libc++ and libstdc++; they now break every tie.
 - A save or a world's file is trusted for nothing that could harm the game ([design
   0069](docs/design/0069-how-far-a-save-file-is-trusted.md)). Reading one now checks
   every index and reference in it against the rest: each chunk's rectangles, each body's

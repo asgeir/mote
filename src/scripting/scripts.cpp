@@ -8,6 +8,7 @@
 
 #include <mote/sound.h>
 #include "scripting/lua_light.h"
+#include "scripting/lua_maths.h"
 #include "scripting/lua_world.h"
 #include "scripting/plain.h"
 #include "scripting/save_file.h"
@@ -496,6 +497,8 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, const Fres
     push_effect_loader(L, m_folder, lua_load_effects, "figures");
     lua_setfield(L, -2, "load_figures");
     lua_pop(L, 1);
+
+    install_maths(L); // the same on every platform (design 0070, D3)
 
     if (luaL_loadbufferx(L, prelude.data(), prelude.size(), "=prelude", "t") != 0) {
         error = lua_tostring(L, -1);

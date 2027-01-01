@@ -35,6 +35,7 @@ add_library(mote_engine STATIC
     scripting/keep.cpp
     scripting/lua_camera.cpp
     scripting/lua_light.cpp
+    scripting/lua_maths.cpp
     scripting/lua_input.cpp
     scripting/lua_saves.cpp
     scripting/plain.cpp
@@ -80,7 +81,7 @@ target_link_libraries(mote_engine
     PUBLIC imgui::imgui
     PRIVATE SDL3::SDL3
             $<IF:$<TARGET_EXISTS:SDL3_mixer::SDL3_mixer>,SDL3_mixer::SDL3_mixer,SDL3_mixer::SDL3_mixer-static>
-            box2d::box2d earcut_hpp::earcut_hpp PkgConfig::LUAJIT
+            box2d::box2d earcut_hpp::earcut_hpp mote_core_math PkgConfig::LUAJIT
             sol2::sol2
 )
 # sol2 checks every argument from Lua (design 0006, D7): Lua runs per tick and per

@@ -994,8 +994,9 @@ LuaJIT is Lua 5.1: there is no `//` operator, so use `math.floor(a / b)`.
 
 ## Keeping the world deterministic
 
-The same seed and the same input give the same world. Scripts keep that if they follow
-two rules:
+The same seed and the same input give the same world, on every platform Mote runs on
+([design 0070](../design/0070-maths-the-same-on-every-platform.md)). Scripts keep that if
+they follow two rules:
 
 - **Use `math.random`.** It is seeded from the world's seed, and `math.randomseed` is
   gone.
@@ -1006,6 +1007,19 @@ two rules:
 The test "worlds run by the same scripts, each with a new state, stay the same" catches
 a script that breaks the second rule. With `pairs` in place of `sorted_pairs`, it failed
 three runs out of three.
+
+**`math` is Mote's.** The C library's maths gives different answers on macOS and on
+Linux, in the last bit, and a world that ticks on those answers drifts apart. So
+`math.sin`, `cos`, `tan`, `atan`, `atan2`, `exp`, `log` and `pow`, and the operator `^`,
+are Mote's, correctly rounded, and the same everywhere:
+
+- `math.atan(y, x)` is `math.atan2(y, x)`, as in Lua 5.3; `math.log(x, base)` takes a
+  base.
+- `math.asin`, `acos`, `log10`, `sinh`, `cosh` and `tanh` are gone: each raises an error
+  saying so. Write them from the others where you need them, such as
+  `math.atan2(x, math.sqrt(1 - x * x))` for `asin(x)`.
+- The rest of `math` was the same everywhere already: `sqrt`, `floor`, `abs`, `min`,
+  `fmod` and the others are exact.
 
 ## Reloading
 

@@ -61,6 +61,15 @@ run = "if grep -rnE '#include \"(render|audio|scripting|loop|introspection)/' sr
 files = ["src/*"]
 stages = ["pre-commit", "pre-push"]
 
+# Design 0070, D5: the simulation's maths is Mote's (src/base/maths.h), the same on every
+# platform, never the C library's, whose results differ between macOS and Linux. A bare
+# name with no `f` or `l` is only looked for where it can't be Lua's, as `log` can.
+[[step]]
+name = "simulation maths"
+run = "F='sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|exp|exp2|expm1|log|log2|log10|log1p|pow|hypot|cbrt'; if grep -rnE \"std::($F)[fl]?\\(|(^|[^A-Za-z0-9_:.>])($F)[fl]\\(|(^|[^A-Za-z0-9_:.>])(sin|cos|tan|atan2|pow|hypot|exp|cbrt)\\(\" src/world src/bodies src/light src/scripting | grep -vE '^[^:]+:[0-9]+: *(//|\\*)'; then echo 'the simulation uses the maths of src/base/maths.h, not the C library (design 0070)'; exit 1; fi"
+files = ["src/*"]
+stages = ["pre-commit", "pre-push"]
+
 # Design 0059, D2: the checking-mote skill's references are the guide's sections, as
 # tools/skill_references.py copies them, and the skill names every object and surface Mote
 # shows to Sonde.

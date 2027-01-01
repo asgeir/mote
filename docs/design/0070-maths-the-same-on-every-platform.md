@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0070: maths that is the same on every platform" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Updates** | [0005](0005-rigid-bodies.md) (D9: what is made the same on every platform) |
@@ -283,7 +284,45 @@ Assuming the recommendations.
 
 ## Implementation notes
 
-None yet.
+"Implement design 0070: maths that is the same on every platform" (2027-01-01):
+
+- **CORE-MATH** came from commit `441f0ee772d5643ff21b223ebdaf320505302694`
+  (2026-12-22): 12 files, 11,062 lines, a 290 KB library in the `dev` build.
+  `third_party/core-math/README.md` lists them. They need GCC's or Clang's
+  `__int128`, which both have on arm64 and x86-64, and nothing beyond C11 with GNU
+  extensions. They are built with `-ffp-contract=off`, and no warnings.
+- **`pow.c` can end the process.** Its last resort, for an input none of its three
+  passes could round, prints "Unexpected worst-case" and calls `exit(1)`. The code
+  calls that case unexpected and asks for it to be reported if it is ever reached; its
+  third pass works to about 240 bits. It is kept as it came, not patched, so an update
+  is a copy.
+- **`pow` by its C name (D4)** is in `c_pow.c`, which includes `pow.c`, so `pow` and
+  `cr_pow` are one object file: the engine's own calls to `cr_pow` pull that object
+  into the link before LuaJIT's reference to `pow` is resolved, with either linker.
+  `nm` shows both defined in the roguelike on macOS and in `mote-tests` on arm64 Linux.
+- **The float call sites** cast the double result, through float overloads in
+  `maths.h`: one rounding from the right double, the same everywhere.
+- **The sorts.** The two in `pair_round` break ties by the cell, then by its index.
+  The other sorts with a comparator, of saves' listings and of a table's keys, tie only
+  on equal names, so they were total already.
+- **The check** `simulation maths` is a grep of `src/world`, `src/bodies`, `src/light`
+  and `src/scripting` for `std::` maths functions and their `f` and `l` forms. It
+  refused a `std::sin` put into `light.cpp` to try it.
+- **The scene's hash** first saw nothing: a maths result one bit off, in any of the
+  engine's float functions, left the same hash, as everything the scene hashed was
+  rounded to cells by tick 600. It now hashes the world's file too, past its header,
+  with a volley still in flight and a fire still burning at the end, and every result
+  of the script's maths, as text (a sum rounded a one-bit change away). A result made
+  one bit larger now changes the hash for each of the float `sin`, `cos`, `atan2` and
+  `pow` and the double `sin`, `cos`, `atan2`, `exp` and `log`. It still doesn't for the
+  float `log`, whose results the glow rounds to buckets, nor for `world.play`'s angle,
+  where a one-bit change in a double is lost in the float it becomes.
+- **It catches the old engine.** Before this change, the scene's hash was
+  `0xebab7ff6712ed6e6` on macOS and `0xf8cadd3346eedaf6` on arm64 Linux (GCC 13, glibc
+  2.39, in Docker). After it, `0x37d068edd1378004` on both. x86-64 Linux was not tried
+  locally: CI's Ubuntu runs it.
+- **Open questions.** The first is answered above. LuaJIT's `string.format("%a")` gave
+  the same text on both platforms for every number the scene's script formats.
 
 ## Open questions
 

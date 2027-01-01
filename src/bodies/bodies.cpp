@@ -1,6 +1,7 @@
 // Rigid bodies made of cells, and cells in flight (design 0005).
 
 #include "world/world_access.h"
+#include "base/maths.h"
 #include "world/world_impl.h"
 
 #include <mote/marks.h>
@@ -13,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 
 namespace mote {
 
@@ -641,18 +643,19 @@ void World::Impl::pair_round(std::vector<std::pair<int, int>> &left,
     const auto along = [u](int x, int y) {
         return static_cast<float>(x) * u.x + static_cast<float>(y) * u.y;
     };
-    std::sort(left.begin(), left.end(), [&](const auto &a, const auto &b) {
-        const int la = line(a.first, a.second);
-        const int lb = line(b.first, b.second);
-        return la != lb ? la < lb : along(a.first, a.second) < along(b.first, b.second);
-    });
-    std::sort(flowing.begin(), flowing.end(), [&](std::size_t a, std::size_t b) {
-        const int la = line(displaced[a].x, displaced[a].y);
-        const int lb = line(displaced[b].x, displaced[b].y);
-        return la != lb
-                ? la < lb
-                : along(displaced[a].x, displaced[a].y) > along(displaced[b].x, displaced[b].y);
-    });
+    // Each order is total, the cell or its index last: std::sort isn't stable, and libc++
+    // and libstdc++ put equal elements in different orders (design 0070).
+    const auto left_key = [&](const std::pair<int, int> &c) {
+        return std::tuple(line(c.first, c.second), along(c.first, c.second), c);
+    };
+    std::sort(left.begin(), left.end(),
+              [&](const auto &a, const auto &b) { return left_key(a) < left_key(b); });
+    const auto flowing_key = [&](std::size_t k) { // farthest along first
+        return std::tuple(line(displaced[k].x, displaced[k].y),
+                          -along(displaced[k].x, displaced[k].y), k);
+    };
+    std::sort(flowing.begin(), flowing.end(),
+              [&](std::size_t a, std::size_t b) { return flowing_key(a) < flowing_key(b); });
     std::vector<std::uint8_t> taken(left.size());
     const auto give = [&](std::size_t k, std::size_t n) {
         put(left[n].first, left[n].second, displaced[k].cell);
@@ -1642,9 +1645,9 @@ void capsule_outline(const b2Capsule &capsule, const b2WorldTransform &where,
         const float turn = c.y == capsule.center1.y ? pi : 0.0f;
         for (int v = 0; v <= arc; ++v) {
             const float a = pi * static_cast<float>(v) / static_cast<float>(arc) + turn;
-            const b2Vec2 p = b2TransformPoint(
-                    where,
-                    vec(c.x + capsule.radius * std::cos(a), c.y + capsule.radius * std::sin(a)));
+            const b2Vec2 p = b2TransformPoint(where,
+                                              vec(c.x + capsule.radius * maths::cos(a),
+                                                  c.y + capsule.radius * maths::sin(a)));
             xy.push_back(p.x);
             xy.push_back(p.y);
         }
