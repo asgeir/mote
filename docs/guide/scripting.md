@@ -36,7 +36,7 @@ The scripts read them in the global table `args`:
 - Each value is a string; a name the game didn't set is nil.
 - It is made afresh at each reload, so what a script changes in it lasts until then.
 
-The roguelike's `--start dungeon|temple|guild` is `args.start`, and its `on_start` goes
+The roguelike's `--start dungeon|temple|city|guild` is `args.start`, and its `on_start` goes
 straight there. The sandbox's `--scene basin|showcase` is `args.scene`. A test sets them
 with `Simulation::set_args`, before `start()`.
 

@@ -318,8 +318,9 @@ function magic.cast(game, spell, by, angle, mana, worn)
 end
 
 -- The rune a place teaches (D6): drawn from the world's seed and the place's key, one the
--- starting tome doesn't have.
-function magic.place_rune(seed, key)
+-- starting tome doesn't have. With `others`, the keys of other places, one none of them
+-- teaches, if any is left (design 0071, D6); else drawn as it would be without them.
+function magic.place_rune(seed, key, others)
     local pool = {}
     for _, r in ipairs(magic.all_runes()) do
         local starting = false
@@ -328,6 +329,21 @@ function magic.place_rune(seed, key)
         end
         if not starting then
             pool[#pool + 1] = r
+        end
+    end
+    if others then
+        local taught = {}
+        for _, k in ipairs(others) do
+            taught[magic.place_rune(seed, k)] = true
+        end
+        local left = {}
+        for _, r in ipairs(pool) do
+            if not taught[r] then
+                left[#left + 1] = r
+            end
+        end
+        if #left > 0 then
+            pool = left
         end
     end
     return random.new(seed, 0x57000 + key):pick(pool)

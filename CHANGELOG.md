@@ -5,6 +5,30 @@ What changed in each release of Mote. The design documents in
 
 ## Unreleased
 
+### Added
+
+- The roguelike's lost city in the jungle ([design
+  0071](docs/design/0071-the-lost-city-in-the-jungle.md)): one a world, on a jungle tile
+  of the map, in gold. It is one wide place, 9 rooms across and 4 down, 23 × 6 chunks,
+  crossed from its edge under the canopy, through the ruins below, to a sanctum at the far
+  side, and left the way the player came. A goblin warband holds it, with a chief asleep
+  in the sanctum. The sanctum has a tablet, whose rune the world's dungeons and temple
+  don't teach where one is left, and a vault of gold and gear. Reaching it is a deed worth
+  150, once for each adventurer. `quick_city()` and `--start city` go straight there.
+- The roguelike's vines: a green solid that hangs in curtains, burns as moss does, lets
+  light and sight through, and is cut by a swing, which cuts no other terrain.
+- The floor generator's paths that go across (`path = "across"`), with a last room from a
+  set of its own (`ends`), and `loops`: the chance that a room off the path has the hole
+  in its floor open, for more than one way.
+
+### Changed
+
+- The roguelike draws its places as a structure in a setting (design 0071, D4):
+  `place.draw(layout, setting)` in `place.lua`, with the temple's mountain and the city's
+  jungle as two settings. The temple is drawn cell for cell as before. A floor's shape
+  now says which way its path goes with `path` ("down", "up" or "across") in place of
+  `up`.
+
 ## 0.1.0 (2027-01-01)
 
 The first release. Mote is a C++20 engine for 2D games whose worlds are simulated pixel

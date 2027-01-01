@@ -1,6 +1,7 @@
 -- The sword (design 0009, D5): a swing is a quarter circle round the player, toward the
 -- pointer, swept over a few ticks. Each tick it cuts bodies within a small circle on the
--- arc, and pushes what it finds away. The terrain and characters aren't cut. Each weapon
+-- arc, and pushes what it finds away. The terrain and characters aren't cut, but for the
+-- lost city's vines (design 0071, D5), which it cuts where it sweeps. Each weapon
 -- (design 0055, D2) sweeps its own: `weapon` is gear.weapon's numbers, the sword's below
 -- if none is given.
 
@@ -26,6 +27,18 @@ function sword.start(swing, angle, weapon)
              ticks = weapon.ticks, speed = weapon.speed }
 end
 
+-- The vine cells within `radius` of (x, y) become air (design 0071, D5): no other cells.
+function sword.cut_vines(x, y, radius)
+    for cy = y - radius, y + radius do
+        for cx = x - radius, x + radius do
+            if (cx - x) ^ 2 + (cy - y) ^ 2 <= radius * radius
+                and world.material_at(cx, cy) == "vine" then
+                world.fill_rect(cx, cy, cx, cy, "air")
+            end
+        end
+    end
+end
+
 -- One tick of a swing by the character `self`. Returns the characters it hit this tick.
 function sword.update(swing, self)
     if not sword.on(swing) then
@@ -48,6 +61,7 @@ function sword.update(swing, self)
     swing.x, swing.y = x, y
 
     world.cut_circle(x, y, width)
+    sword.cut_vines(x, y, width)
     local hit = {}
     for _, id in ipairs(world.bodies_in(x, y, width)) do
         if id ~= self then

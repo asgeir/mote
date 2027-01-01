@@ -34,10 +34,12 @@ Invoked run -> "dungeon 1 floor 0"
 ```
 
 `quick_temple()` does the same, then goes on to the foot of the world's temple, and
-answers false if the world has none. `quick_guild()` goes instead to the first
+answers false if the world has none. `quick_city()` goes on to the edge of the world's
+lost city in the same way. `quick_guild()` goes instead to the first
 settlement's guild, with its window open, and answers the settlement's number.
 
-`--start dungeon`, `--start temple` or `--start guild` on the command line goes to the
+`--start dungeon`, `--start temple`, `--start city` or `--start guild` on the command
+line goes to the
 same places from the start, by hand or through Sonde:
 
 ```bash
