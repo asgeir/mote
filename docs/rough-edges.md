@@ -105,6 +105,13 @@ the entry links to it.
   way. A fix: let `marks`
   take a bare app name as `--app` does, as `here` for that app.
 
+- **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
+  brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
+  ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
+  ticks, for input-driven changes.
+
+## Fixed
+
 - **2026-12-28: A material's reactions with one neighbour share one random draw, so
   their order matters.** Giving the roguelike's coals a rare spark (0.01) beside their
   fire (0.6): written after the fire's rule, the spark's never fired, since
@@ -114,13 +121,14 @@ the entry links to it.
   less the rare one's. A fix: a draw for each rule (mix in the rule's index), so each
   rule's probability means what it says; it changes which reactions fire for a seed,
   so the determinism tests' worlds change too.
-
-- **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
-  brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
-  ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
-  ticks, for input-driven changes.
-
-## Fixed
+  Reactions got a draw for each rule and neighbour in "Implement design 0037: steam and
+  smoke in a room" (2026-12-29); coatings still shared one, and the roguelike's
+  smoulder had the same workaround. Each coating rule now has its own draw too, the
+  first keeping the one it had: "Give each coating rule its own random draw"
+  (2027-01-01). A test with two rules beside the air, 0.5 and 0.1, gave 761 of the first
+  and 0 of the second before, and 739 and 75 after. In the roguelike, 41 cells of
+  smoulder on a brick ledge went out as fast before as after, about half in 100 ticks,
+  and the roguelike's workaround went.
 
 - **2026-12-31: Sonde: "show me" and `sonde record` can't record an application that
   draws its own window.** The maintainer has found `app_handover {"to": "show"}` useful:

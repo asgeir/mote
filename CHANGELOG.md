@@ -836,6 +836,9 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- Two of a coating's reactions with the same neighbour each have the chance they say:
+  they shared one random draw, so a rarer one after a likelier one never fired, as
+  materials' reactions did before design 0037. Which coatings react changes for a seed.
 - Sonde's `input_keys` reaches the game with Alt and Meta on macOS. Sonde names them
   "Left Alt" and "Left GUI", as SDL does, but SDL on macOS calls them "Left Option" and
   "Left Command", so Mote didn't know them and refused their events.

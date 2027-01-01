@@ -139,8 +139,7 @@ void add_coatings(mote::Materials &m)
                 .coating_becomes = "smoulder",
                 .probability = 0.1f });
     }
-    // One draw for both of its rules with the air (the rough edge of 2026-12-28): below
-    // 0.005 it burns out, in about 3 seconds, and below 0.2 a flame.
+    // Beside the air it burns out, in about 3 seconds, and gives off flames.
     m.add({ .coating = "smoulder",
             .neighbour = "air",
             .coating_becomes = "none",

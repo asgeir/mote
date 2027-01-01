@@ -151,11 +151,15 @@ bool World::Impl::react_coating(int x, int y, detail::Chunk &chunk)
         if (!inside(nx, ny))
             continue;
         const MaterialId neighbour = at(nx, ny).material;
-        for (const detail::Coating::Rule &rule : rules) {
+        for (std::size_t r = 0; r < rules.size(); ++r) {
+            const detail::Coating::Rule &rule = rules[r];
             if (rule.neighbour != neighbour)
                 continue;
             possible = true;
-            if (detail::unit(detail::mix(base + i)) >= rule.probability)
+            // A draw for each rule and neighbour, so each rule has the chance it says, as
+            // react() does (design 0037, implementation notes); the first keeps its draw.
+            const std::uint64_t which = i + detail::neighbours.size() * r;
+            if (detail::unit(detail::mix(base + which)) >= rule.probability)
                 continue;
             if (rule.neighbour_becomes != detail::CompiledMaterials::unchanged) {
                 make(nx, ny, rule.neighbour_becomes);
