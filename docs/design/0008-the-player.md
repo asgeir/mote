@@ -6,7 +6,7 @@
 | **Created** | 2026-12-27 |
 | **Updated** | 2026-12-28 |
 | **Implemented in** | "Implement design 0008: the player" (2026-12-27) |
-| **Updated by** | [0056](0056-bodies-made-inside-terrain.md) (a character made in terrain is moved to where it fits), [0062](0062-small-fixes-to-the-scripting-api.md) (a character's feet, to put it back) |
+| **Updated by** | [0056](0056-bodies-made-inside-terrain.md) (a character made in terrain is moved to where it fits), [0062](0062-small-fixes-to-the-scripting-api.md) (a character's feet, to put it back), [0066](0066-settings-for-scripts-and-a-per-frame-hook.md) (D6: `Simulation::set_args`) |
 | **Related** | [0005](0005-rigid-bodies.md) (bodies, buoyancy, units), [0006](0006-scripting.md) (Lua, and its open question on a game's own bindings), [0007](0007-input-from-sonde.md) (checking input through Sonde) |
 
 ## Summary

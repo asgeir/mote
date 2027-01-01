@@ -228,6 +228,10 @@ changelog and the design documents keep it.
   input reported to Sonde, for "show me" and `sonde record`; and a hand-over window the
   engine draws ([design 0065](design/0065-adopting-sonde-1-32.md)). Done: "Implement
   design 0065: adopting Sonde 1.32" (2026-12-31).
+- Settings for scripts, and a per-frame hook: a game hands its scripts named strings, the
+  global table `args`, with the roguelike's `--start dungeon|temple|guild` as the first
+  to use it; and `Game::on_frame`, once a frame after the input, where the sandbox's
+  brush moves ([design 0066](design/0066-settings-for-scripts-and-a-per-frame-hook.md)).
 
 ## Later
 

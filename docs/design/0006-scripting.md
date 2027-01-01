@@ -7,7 +7,7 @@
 | **Updated** | 2026-12-27 |
 | **Implemented in** | "Implement design 0006: scripting in Lua" (2026-12-27) |
 | **Updates** | [0003](0003-the-pixel-grid.md) (the loop's hooks, D7) |
-| **Updated by** | [0010](0010-state-that-survives-a-reload.md) (D6: a `keep` table), [0064](0064-small-additions-to-the-scripting-api.md) (`mark` for scripts; `lua.reload` gives `ok` and `error`) |
+| **Updated by** | [0010](0010-state-that-survives-a-reload.md) (D6: a `keep` table), [0064](0064-small-additions-to-the-scripting-api.md) (`mark` for scripts; `lua.reload` gives `ok` and `error`), [0066](0066-settings-for-scripts-and-a-per-frame-hook.md) (the `args` table) |
 | **Related** | [0002](0002-layout-build-and-dependencies.md) (dependencies), [0005](0005-rigid-bodies.md) (bodies, and determinism) |
 
 ## Summary
