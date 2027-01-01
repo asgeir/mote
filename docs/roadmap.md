@@ -284,7 +284,8 @@ changelog and the design documents keep it.
 - Adopting Sonde 1.33: Mote's six writable Sonde objects name the values that can be
   set and say why they refuse one, the hand-over window gets a "Take back" button in the
   agent's turn, and Mote leaves marking the agent's turn at a hand-back to Sonde ([design
-  0077](design/0077-adopting-sonde-1-33.md)).
+  0077](design/0077-adopting-sonde-1-33.md)). Done: "Implement design 0077: adopting Sonde
+  1.33" (2027-01-01).
 
 ## Later
 

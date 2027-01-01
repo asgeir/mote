@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0077: adopting Sonde 1.33" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Updates** | [0065](0065-adopting-sonde-1-32.md) (D5: the hand-over window, which gains a way to take control back) |
@@ -188,3 +189,22 @@ and that the user can take control back. The two rough edges move to Fixed.
 - `docs/rough-edges.md`: "Sonde: an object can't say which properties can be set, nor why
   a write was refused", and "Sonde: an application that draws its own window can't let its
   user take control".
+
+## Implementation notes
+
+- "Implement design 0077: adopting Sonde 1.33" (2027-01-01): as designed, but for where
+  "Take back" is. The title's line is ImGui's title bar, which the window can't put a
+  button in, so the button is on the first line below it, at its right, above the
+  agent's message. It is still away from where "Hand back" was, at the window's foot.
+- The write functions keep their own check of the name, returning false for one they
+  don't set, though Sonde gives them only those in `settable`.
+- Checked in the roguelike through Sonde: `object_set` of `sight`'s `following` said
+  "sight.following is read-only: it can set outside, darkvision, range and wall_clarity";
+  each of the six objects refused a wrong value with its reason, such as "couldn't set
+  'wall_clarity': it takes a number from 0 to 1", and took a right one. After
+  `app_handover` to the agent, the window showed "Agent working" with "Take back"; a
+  click on it through `input_click` gave the user the turn, with "You took control
+  back.", and the handover event said "The user took control back". Then, after
+  `app_handover` to the user, the maintainer clicked "Hand back": `event_wait` of the
+  handover source returned, and the window showed "Agent working" and "Take back", with
+  no message, as Sonde gives none for it; `object_set` worked again.

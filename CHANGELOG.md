@@ -65,6 +65,13 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The Sonde objects `sim_stats`, `saves`, `light`, `sight`, `renderer` and `camera` name
+  the values that can be set: `object_inspect` marks the others read-only, and
+  `object_set` says why it refuses a value, such as "it takes a number from 0 to 1"
+  ([design 0077](docs/design/0077-adopting-sonde-1-33.md)). Their descriptions no longer
+  list them.
+- The hand-over window has "Take back" in the agent's turn, which gives the user the turn
+  again (design 0077).
 - Mote needs Sonde 1.33.0 in the `dev` preset. It settles five of the Sonde rough edges
   Mote filed: a long value cut at 2,000 characters can be read whole, `sonde marks`
   takes an app's name, an application is told when its user hands back, its hand-over

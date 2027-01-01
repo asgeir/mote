@@ -87,4 +87,4 @@ new one that updates or supersedes it.
 | [0074](0074-what-the-scripts-can-read-back.md) | What the scripts can read back | Implemented | 2027-01-01 |
 | [0075](0075-effect-definitions-in-a-saved-world.md) | Effect definitions in a saved world | Implemented | 2027-01-01 |
 | [0076](0076-telling-the-scripts-a-body-has-gone.md) | Telling the scripts a body has gone | Implemented | 2027-01-01 |
-| [0077](0077-adopting-sonde-1-33.md) | Adopting Sonde 1.33 | Accepted | |
+| [0077](0077-adopting-sonde-1-33.md) | Adopting Sonde 1.33 | Implemented | 2027-01-01 |

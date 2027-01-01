@@ -153,9 +153,11 @@ hands the user control with `app_handover`, the user does what goes wrong, and t
 gets the steps as tool calls, to run again with `sonde run` while it fixes it. The game
 draws the turn in a window of its own at the top of its window: "Your turn", with
 "Recording what you do, for the agent" while it records, the agent's message, a reply and
-"Hand back"; then "Agent working", with "Your turn ended; the agent is working." or the
-agent's next message, until the agent closes the turns with `"to": "close"`. Clicking
-the window doesn't take the game's keys; only typing a reply does. While it is the user's turn, the tools that act on the game
+"Hand back"; then "Agent working", with the agent's message and "Take back", until the
+agent closes the turns with `"to": "close"`. "Take back" gives the user the turn again
+([design 0077](../../../../docs/design/0077-adopting-sonde-1-33.md)), with "You took control back.",
+and the agent's tools say when they took it. Clicking the window doesn't take the game's
+keys, nor reach the game; only typing a reply takes the keys. While it is the user's turn, the tools that act on the game
 are refused. What the user does to the hand-over window itself isn't recorded.
 
 ```bash

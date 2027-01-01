@@ -190,11 +190,13 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                              } };
     object.description =
             "the simulation: the tick, whether it is paused, what the last tick did and how long "
-            "the light took; paused, show_chunks, show_shapes and show_triggers can be set";
+            "the light took";
+    // Sonde refuses the other values before write() is called (design 0077, D1).
+    object.settable = { "paused", "show_chunks", "show_shapes", "show_triggers" };
     object.write = [&state](const std::string &name, const Sonde::Value &value) {
         const auto *on = std::get_if<bool>(&value.variant());
         if (!on)
-            return false;
+            throw std::invalid_argument("it takes true or false");
         bool *target = name == "paused"   ? &state.paused
                 : name == "show_chunks"   ? &state.show_chunks
                 : name == "show_shapes"   ? &state.show_shapes
@@ -863,11 +865,14 @@ Sonde::PortObject saves_object(Scripts &scripts)
                                  };
                              } };
     object.description = "the saves on disk: the folder, and a row for each save, world, data file "
-                         "and folder in showing (\"\" for the top; it can be set), newest first";
+                         "and folder in showing (\"\" for the top), newest first";
+    object.settable = { "showing" };
     object.write = [showing](const std::string &name, const Sonde::Value &value) {
         const auto *text = std::get_if<std::string>(&value.variant());
-        if (name != "showing" || text == nullptr || (!text->empty() && !saves_path(*text)))
+        if (name != "showing")
             return false;
+        if (text == nullptr || (!text->empty() && !saves_path(*text)))
+            throw std::invalid_argument("it takes a folder in the saves, or \"\" for the top");
         *showing = *text;
         return true;
     };
@@ -1405,7 +1410,7 @@ Sonde::PortObject light_object(World &world)
                                  };
                              } };
     object.description =
-            "the light: the ambient light (ambient_r, _g and _b, which can be set), how many "
+            "the light: the ambient light (ambient_r, _g and _b), how many "
             "lights and glowing cells there are, what was left out, and the light's time; a row "
             "for each light";
     // A row for each light (design 0074, D5), smallest id first.
@@ -1430,6 +1435,7 @@ Sonde::PortObject light_object(World &world)
         }
         return rows;
     };
+    object.settable = { "ambient_r", "ambient_g", "ambient_b" };
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         double number = 0;
@@ -1438,9 +1444,9 @@ Sonde::PortObject light_object(World &world)
         else if (const auto *d = std::get_if<double>(&v))
             number = *d;
         else
-            return false;
+            throw std::invalid_argument("it takes a number 0 or more");
         if (!std::isfinite(number) || number < 0)
-            return false;
+            throw std::invalid_argument("it takes a number 0 or more");
         Colour a = world.ambient();
         float *channel = name == "ambient_r" ? &a.r
                 : name == "ambient_g"        ? &a.g
@@ -1491,13 +1497,14 @@ Sonde::PortObject sight_object(World &world)
                              } };
     object.description = "what the player sees: what it follows, darkvision, range, wall_clarity "
                          "and outside (\"remembered\" or \"dimmed\"), and the cells seen and "
-                         "remembered; darkvision, range, wall_clarity and outside can be set";
+                         "remembered";
+    object.settable = { "outside", "darkvision", "range", "wall_clarity" };
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         if (name == "outside") {
             const auto *text = std::get_if<std::string>(&v);
             if (text == nullptr || (*text != "remembered" && *text != "dimmed"))
-                return false;
+                throw std::invalid_argument("it takes \"remembered\" or \"dimmed\"");
             world.sight().outside = *text == "dimmed" ? Outside::dimmed : Outside::remembered;
             return true;
         }
@@ -1507,17 +1514,19 @@ Sonde::PortObject sight_object(World &world)
         else if (const auto *d = std::get_if<double>(&v))
             number = *d;
         else
-            return false;
+            throw std::invalid_argument("it takes a number 0 or more");
         if (!std::isfinite(number) || number < 0)
-            return false;
+            throw std::invalid_argument("it takes a number 0 or more");
         Sight &s = world.sight();
         if (name == "darkvision")
             s.darkvision = static_cast<float>(number);
         else if (name == "range")
             s.range = static_cast<float>(number);
-        else if (name == "wall_clarity" && number <= 1)
+        else if (name == "wall_clarity") {
+            if (number > 1)
+                throw std::invalid_argument("it takes a number from 0 to 1");
             s.wall_clarity = static_cast<float>(number);
-        else
+        } else
             return false;
         return true;
     };
@@ -1662,7 +1671,12 @@ Sonde::PortObject renderer_object(const std::string &backend, const WorldRendere
     // A field written takes the look there at once, from where it is easing to.
     object.description =
             "the renderer: its GPU backend, its passes (each a surface for window_screenshot), the "
-            "cells it draws, and the look's fields, which can be set and take at once";
+            "cells it draws, and the look's fields, which take at once";
+    {
+        Look look;
+        for (const auto &field : look_fields(look))
+            object.settable.push_back(field.first);
+    }
     object.write = [&camera](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         double number = 0;
@@ -1671,9 +1685,9 @@ Sonde::PortObject renderer_object(const std::string &backend, const WorldRendere
         else if (const auto *d = std::get_if<double>(&v))
             number = *d;
         else
-            return false;
+            throw std::invalid_argument("it takes a number");
         if (!std::isfinite(number))
-            return false;
+            throw std::invalid_argument("it takes a number");
         Look look = camera.look_to();
         for (const auto &[field, at] : look_fields(look)) {
             if (field == name) {
@@ -1707,20 +1721,26 @@ Sonde::PortObject camera_object(Camera &camera, const World &world)
                                  };
                              } };
     object.description = "the view: its centre and size in cells, its scale in pixels a cell, and "
-                         "what it follows; scale, lead, smoothing, trauma and whole can be set";
+                         "what it follows";
+    object.settable = { "whole", "scale", "lead", "smoothing", "trauma" };
     object.write = [&camera](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
+        if (name == "whole") {
+            const auto *b = std::get_if<bool>(&v);
+            if (b == nullptr)
+                throw std::invalid_argument("it takes true or false");
+            camera.whole = *b;
+            return true;
+        }
         double number = 0;
         if (const auto *i = std::get_if<std::int64_t>(&v))
             number = static_cast<double>(*i);
         else if (const auto *d = std::get_if<double>(&v))
             number = *d;
-        else if (const auto *b = std::get_if<bool>(&v); b && name == "whole")
-            return camera.whole = *b, true;
         else
-            return false;
+            throw std::invalid_argument("it takes a number");
         if (!std::isfinite(number))
-            return false;
+            throw std::invalid_argument("it takes a number");
         const auto f = static_cast<float>(number);
         if (name == "scale")
             camera.set_scale(f);
@@ -2223,22 +2243,37 @@ void Introspection::show_handover()
     const ImGuiViewport *view = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos({ view->WorkPos.x + view->WorkSize.x * 0.5f, view->WorkPos.y + 8 },
                             ImGuiCond_Always, { 0.5f, 0 });
-    // The agent's turn is only shown: it takes no input. In either, no keyboard
-    // navigation: focused by a click, the window would take the game's keys (ImGui wants
-    // them while a window it can navigate has the focus), so only the reply, while it is
-    // typed in, takes them.
-    const ImGuiWindowFlags flags = (turn.userHasControl ? 0 : ImGuiWindowFlags_NoInputs)
-            | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize
+    // In either turn, it takes the mouse: the agent's has "Take back" (design 0077, D2).
+    // No keyboard navigation: focused by a click, the window would take the game's keys
+    // (ImGui wants them while a window it can navigate has the focus), so only the reply,
+    // while it is typed in, takes them.
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize
             | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoCollapse
             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove;
     if (ImGui::Begin((std::string(title) + "###sonde handover").c_str(), nullptr, flags)) {
         if (turn.userHasControl && turn.recording)
             ImGui::TextColored({ 1.0f, 0.35f, 0.3f, 1.0f }, "Recording what you do, for the agent");
+        // The agent's turn: "Take back" on the first line, at the right, away from where
+        // "Hand back" was, at the foot; Sonde refuses a press within half a second of it.
+        if (!turn.userHasControl) {
+            const char *take = "Take back";
+            const float width = ImGui::CalcTextSize(take).x + ImGui::GetStyle().FramePadding.x * 2;
+            ImGui::Dummy(
+                    { ImGui::GetFontSize() * 30 - width - ImGui::GetStyle().ItemSpacing.x, 0 });
+            ImGui::SameLine();
+            if (ImGui::Button(take))
+                d->port.takeControl();
+        }
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
-        if (!turn.message.empty())
+        if (turn.tookControl)
+            ImGui::TextUnformatted("You took control back.");
+        else if (!turn.message.empty())
             ImGui::TextUnformatted(turn.message.c_str());
         ImGui::PopTextWrapPos();
         if (!turn.userHasControl) {
+            d->handover_hovered =
+                    ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows
+                                           | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
             ImGui::End();
             return;
         }
@@ -2247,14 +2282,10 @@ void Introspection::show_handover()
                                                       ImGuiInputTextFlags_EnterReturnsTrue);
         d->handover_typing = ImGui::IsItemActive();
         if (ImGui::Button("Hand back") || entered) {
+            // Sonde calls the handover function with the agent's turn in the next pump
+            // (design 0077, D4).
             d->port.handBack(d->reply);
             d->reply.clear();
-            // Sonde tells the application of the agent's turns only when the agent takes
-            // one: the user's ends here, as Sonde's own panel says (its handover.cpp).
-            d->turn->userHasControl = false;
-            d->turn->recording = false;
-            d->turn->question = false;
-            d->turn->message = "Your turn ended; the agent is working.";
         }
         d->handover_hovered =
                 ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows
