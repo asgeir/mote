@@ -1,0 +1,10 @@
+# Text is kept with LF line endings and checked out with them on every platform: the git
+# hooks are shell scripts, which fail with CRLF, and the tests compare text byte for byte.
+* text=auto eol=lf
+
+# Binary whatever git guesses: git takes a file for text unless it holds a zero byte, and a
+# small save or world's file, such as one in the fuzz corpus, need not.
+*.save binary
+*.world binary
+*.png binary
+*.wav binary
