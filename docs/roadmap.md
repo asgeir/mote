@@ -265,6 +265,12 @@ changelog and the design documents keep it.
   cut-down Lua script. The maintainer's idea, after a method called with a dot crashed
   the game ([design 0073](design/0073-a-chaos-test-of-the-lua-api.md)). Done:
   "Implement design 0073: a chaos test of the Lua API" (2027-01-01).
+- What the scripts can read back: `world.light(id)` and `world.lights()`,
+  `world.projectiles(effect)`, a `loose` option on `world.count`, and a count of save
+  reads beside the count of reloads, with the lights and projectiles in Sonde's objects:
+  four rough edges of one kind, each of which cost a workaround
+  ([design 0074](design/0074-what-the-scripts-can-read-back.md)). Accepted; to
+  implement.
 
 ## Later
 
