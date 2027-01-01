@@ -245,8 +245,8 @@ changelog and the design documents keep it.
 - How far a save file is trusted: reading a save or a world's file checks every index
   and reference in it against the rest, and what memory it can ask for, and refuses a
   file that fails, whole, with a message; a fuzz target, whose corpus runs as a test
-  ([design 0069](design/0069-how-far-a-save-file-is-trusted.md)). Accepted; to
-  implement.
+  ([design 0069](design/0069-how-far-a-save-file-is-trusted.md)). Done: "Implement
+  design 0069: how far a save file is trusted" (2027-01-01).
 
 ## Later
 

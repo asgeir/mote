@@ -251,6 +251,8 @@ constexpr float cells_per_metre = 10.0f;
 /// 9.8 m/s², in cells a second squared.
 constexpr float gravity = 9.8f * cells_per_metre;
 constexpr float tick_seconds = 1.0f / 60.0f;
+/// The largest body spawn_body() makes, or a save holds, each way, in cells.
+constexpr int max_body_size = 1024;
 /// Box2D's substeps a tick.
 constexpr int substeps = 4;
 /// The most particles in flight; beyond them, displaced cells land at once.
@@ -336,6 +338,11 @@ struct SavedBody
     /// Its character's state, joints aside; none for a body that isn't one.
     std::optional<Character> character;
 };
+
+/// Throws std::invalid_argument for a light add_light would refuse.
+void check_light(const Light &light);
+/// Throws std::invalid_argument for backdrops set_backdrops would refuse.
+void check_backdrops(const std::vector<Backdrop> &backdrops);
 
 } // namespace mote::detail
 
@@ -729,6 +736,8 @@ struct World::Impl
                               b2Vec2 velocity, float spin, std::uint32_t wanted = 0);
     /// A free slot for a body: `wanted`, if it isn't 0, or the lowest free one.
     std::uint32_t take_slot(std::uint32_t wanted);
+    /// Throws for a character spawn_character would refuse.
+    void check_character(const CharacterDef &def) const;
     /// Makes the body in `slot` a character: its capsule and its mover joint (design 0008).
     void make_character(std::uint32_t slot, const CharacterDef &def, int offset_x = 0,
                         int offset_y = 0);

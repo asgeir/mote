@@ -851,6 +851,18 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A save or a world's file is trusted for nothing that could harm the game ([design
+  0069](docs/design/0069-how-far-a-save-file-is-trusted.md)). Reading one now checks
+  every index and reference in it against the rest: each chunk's rectangles, each body's
+  size, stamps, slot and id, the body each cell names, that a body is made of air and
+  solids, as `spawn_body` requires, a character's capsule, mass and animation, the
+  lights, backdrops, triggers, effects and projectiles, and that what Box2D is given
+  passes Box2D's own tests. A file that fails is refused whole, with a message naming
+  what, and the world is left as it was: a damaged or edited file that passed its CRC
+  made the engine read and write past its arrays. A list in a file can ask for no more
+  items than the file could hold: a body's list of a few bytes could ask for gigabytes.
+  `tests/fuzz/` holds a libFuzzer target for reading a file, whose corpus `ctest` reads
+  on every platform, and the `fuzz` preset builds it, with a clang that has libFuzzer.
 - The tick and the next body's id last across sessions ([design
   0068](docs/design/0068-a-clock-that-lasts-across-sessions.md)). `saves.read_world`
   moves the tick forward to the tick the file was written at, never back; a new

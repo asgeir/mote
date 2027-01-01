@@ -254,7 +254,7 @@ bool World::back_drawn() const noexcept
     return d->back_drawn;
 }
 
-void World::set_backdrops(std::vector<Backdrop> backdrops)
+void detail::check_backdrops(const std::vector<Backdrop> &backdrops)
 {
     const auto refuse = [](const std::string &what) {
         throw std::invalid_argument("mote::World::set_backdrops: " + what);
@@ -270,6 +270,11 @@ void World::set_backdrops(std::vector<Backdrop> backdrops)
         if (!unit(b.scroll_x) || !unit(b.scroll_y))
             refuse("a backdrop's scroll is from 0 to 1");
     }
+}
+
+void World::set_backdrops(std::vector<Backdrop> backdrops)
+{
+    detail::check_backdrops(backdrops);
     d->backdrops = std::move(backdrops);
 }
 

@@ -28,6 +28,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(MOTE_WITH_SONDE "Build with Sonde::Embedded, for agents to inspect the running engine (design 0002, D4)" OFF)
 option(MOTE_BUILD_TESTS "Build the unit tests" ON)
 option(MOTE_BUILD_EXAMPLES "Build the example games" ON)
+option(MOTE_FUZZ "Build the fuzz targets, with libFuzzer: the fuzz preset (design 0069)" OFF)
 
 include(cmake/MoteWarnings.cmake)
 include(cmake/MoteShaders.cmake)

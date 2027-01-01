@@ -807,8 +807,11 @@ it runs scripts through `mote::Simulation`, a world and its scripts without a wi
 `roguelike-tests` tests the roguelike's player, tools, floors and world through its own
 scripts, keys and pointer, in a `Simulation` too. `mote-gpu-tests` tests the renderer on
 a GPU device with no window: Metal on macOS, Vulkan on Linux. Without a GPU, Mesa's
-lavapipe gives Vulkan on the CPU (`mesa-vulkan-drivers` on Ubuntu), as in CI. `ctest`
-runs all three.
+lavapipe gives Vulkan on the CPU (`mesa-vulkan-drivers` on Ubuntu), as in CI.
+`mote-file-tests` breaks one thing at a time in a whole save or world's file, past the
+public API, and checks that reading it refuses it ([design
+0069](../design/0069-how-far-a-save-file-is-trusted.md)). `ctest` runs them all, and
+reads each file of the fuzz corpus (below).
 
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:
@@ -820,6 +823,27 @@ errors in all of them. `ci` keeps Debug's assertions but optimises a little, whi
 the tests about eight times faster; debug with `dev`, which is at `-O0` ([design
 0029](../design/0029-faster-ci.md), D1). The hooks configure `build/ci` again when
 `CMakePresets.json` changes.
+
+**Fuzzing** (design 0069, D4). A save or a world's file is trusted for nothing that could
+harm the game: reading one either refuses it, with a message, or gives a world that
+loads and ticks. `tests/fuzz/read_save.cpp` is a libFuzzer target that tries that on
+any bytes. `ctest` runs it over each file in `tests/fuzz/corpus/`, on every platform. To
+fuzz, use the `fuzz` preset, with a clang that has libFuzzer: Xcode's clang has
+AddressSanitizer but not libFuzzer, so on macOS use Homebrew's LLVM.
+
+```bash
+CC=/opt/homebrew/opt/llvm/bin/clang CXX=/opt/homebrew/opt/llvm/bin/clang++ cmake --preset fuzz
+cmake --build --preset fuzz
+build/fuzz/tests/mote-fuzz-read-save -max_total_time=300 /tmp/found tests/fuzz/corpus
+```
+
+The first configure builds the dependencies again with that compiler. A fuzz build
+reads on past a section whose CRC doesn't match, or nearly every change the fuzzer
+makes would be refused there; the replay in `ctest` mends the CRCs of each file first. libFuzzer writes
+what it finds to the first folder, `/tmp/found` here. A crash is saved as a
+`crash-…` file: fix the cause, and copy the file into `tests/fuzz/corpus/`, so it stays
+a test. `build/dev/tests/mote-file-tests` with `MOTE_FUZZ_CORPUS=<folder>` writes every
+file its tests make into that folder, whole and broken, as seeds.
 
 ## The checks and the git hooks
 
