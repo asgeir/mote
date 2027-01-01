@@ -62,10 +62,15 @@ The engine's sources are in `src/`, one directory for each subsystem ([design
 | `scripting/` | Lua, its bindings, and what survives a reload |
 | `loop/` | The game loop and `mote::Simulation` |
 | `introspection/` | Sonde's objects |
-| `base/` | Hashing and noise, which anything may use |
+| `base/` | Hashing, noise and the maths the simulation uses, which anything may use |
 
 The first four are the simulation, which includes nothing from the others, so that it
 runs without a window, Lua or Sonde; a check (`simulation includes`) holds it to that.
+The simulation and the scripts use the maths of `src/base/maths.h`, never the C
+library's, whose results differ from one platform to another; the check `simulation
+maths` holds them to that ([design 0070](../design/0070-maths-the-same-on-every-platform.md)).
+Its functions are [CORE-MATH](../../third_party/core-math/README.md)'s, in
+`third_party/core-math/`, which is left unformatted and unchecked, as it came.
 Inside `src/`, an include names its header's directory: `#include "world/world_impl.h"`.
 The public headers stay in `include/mote/`, the tests in `tests/`, flat.
 
@@ -812,6 +817,15 @@ lavapipe gives Vulkan on the CPU (`mesa-vulkan-drivers` on Ubuntu), as in CI.
 public API, and checks that reading it refuses it ([design
 0069](../design/0069-how-far-a-save-file-is-trusted.md)). `ctest` runs them all, and
 reads each file of the fuzz corpus (below).
+
+**The same world on every platform.** The test "one scene of everything ticks to the same
+world on every platform", in `tests/test_maths.cpp`, runs a scene of every material,
+bodies, a character, effects, light and a script for 600 ticks, and compares a hash of
+what it leaves with the value written in the test. CI runs it on Linux and on macOS, so
+a difference between the two fails there. A change that changes the simulation on
+purpose changes the hash: the test prints the new value, to write in its place. One that
+shouldn't, and does, is a bug. To see it on Linux from a Mac, build `ci` in Docker, as
+CI's Ubuntu does.
 
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:

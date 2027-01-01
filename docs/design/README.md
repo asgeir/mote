@@ -80,4 +80,4 @@ new one that updates or supersedes it.
 | [0067](0067-changing-a-standard-material.md) | Changing a standard material | Implemented | 2027-01-01 |
 | [0068](0068-a-clock-that-lasts-across-sessions.md) | A clock that lasts across sessions | Implemented | 2027-01-01 |
 | [0069](0069-how-far-a-save-file-is-trusted.md) | How far a save file is trusted | Implemented | 2027-01-01 |
-| [0070](0070-maths-the-same-on-every-platform.md) | Maths that is the same on every platform | Accepted | |
+| [0070](0070-maths-the-same-on-every-platform.md) | Maths that is the same on every platform | Implemented | 2027-01-01 |

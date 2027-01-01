@@ -1,5 +1,6 @@
 // Effects (design 0040): spells, explosions and the like, as data the world runs each tick.
 
+#include "base/maths.h"
 #include "world/world_impl.h"
 
 #include <algorithm>
@@ -166,7 +167,7 @@ bool finished(const EffectPart &part, int age) noexcept
 
 float direction(float vx, float vy) noexcept
 {
-    return vx == 0 && vy == 0 ? 0.0f : std::atan2(vy, vx);
+    return vx == 0 && vy == 0 ? 0.0f : maths::atan2(vy, vx);
 }
 
 EffectState state_of(const detail::Effect &effect, std::size_t projectiles)
@@ -368,7 +369,7 @@ void World::Impl::run_part(const EffectPart::Action &action,
                        },
                        [&](const PlayPart &p) {
                            const float base = direction(vx, vy) + p.angle;
-                           const float speed = p.speed > 0 ? p.speed : std::hypot(vx, vy);
+                           const float speed = p.speed > 0 ? p.speed : maths::length(vx, vy);
                            for (int k = 0; k < p.count; ++k) {
                                const float fan = p.count > 1 ? p.spread
                                                * (static_cast<float>(k)
@@ -377,8 +378,8 @@ void World::Impl::run_part(const EffectPart::Action &action,
                                                              : 0.0f;
                                const float a = base + fan;
                                plays.push_back({ p.name,
-                                                 { x, y, std::cos(a) * speed, std::sin(a) * speed,
-                                                   BodyId{ e.by } } });
+                                                 { x, y, maths::cos(a) * speed,
+                                                   maths::sin(a) * speed, BodyId{ e.by } } });
                            }
                        },
                        [&](const SignalPart &p) {
@@ -402,7 +403,7 @@ void World::Impl::explode(const ExplodePart &part, float x, float y, std::uint32
     for (int k = 0; k < rays; ++k) {
         const float a =
                 2 * std::numbers::pi_v<float> * static_cast<float>(k) / static_cast<float>(rays);
-        cast_ray(part, x, y, std::cos(a), std::sin(a), carved);
+        cast_ray(part, x, y, maths::cos(a), maths::sin(a), carved);
     }
     // Each cell once, in the order of the grid, at the nearest a ray reached it: sorted by
     // both, so which of two rays' distances is kept doesn't depend on the library's sort,
@@ -472,7 +473,7 @@ void World::Impl::throw_cell(const ExplodePart &part, int cx, int cy, Cell cell,
     cell.vy = 0;
     const float ox = static_cast<float>(cx) + 0.5f - x;
     const float oy = static_cast<float>(cy) + 0.5f - y;
-    const float far = std::hypot(ox, oy);
+    const float far = maths::length(ox, oy);
     const float ux = far > 1e-3f ? ox / far : 0.0f;
     const float uy = far > 1e-3f ? oy / far : -1.0f;
     const float near = part.radius > 0 ? std::max(0.0f, 1 - t / part.radius) : 1.0f;
@@ -498,7 +499,7 @@ void World::Impl::push_round(float x, float y, float radius, float speed)
         const b2Vec2 centre = b2Body_GetWorldCenter(b2);
         const float dx = centre.x - x;
         const float dy = centre.y - y;
-        const float distance = std::hypot(dx, dy);
+        const float distance = maths::length(dx, dy);
         const float near = radius > 0 ? std::max(0.1f, 1 - distance / radius) : 1.0f;
         const float ux = distance > 1e-3f ? dx / distance : 0.0f;
         const float uy = distance > 1e-3f ? dy / distance : -1.0f;
@@ -532,13 +533,13 @@ void World::Impl::fire(std::shared_ptr<const ProjectilePart> part, std::uint32_t
     const ProjectilePart &def = *part;
     const float spread = def.spread > 0 ? (effect_unit(effect) * 2 - 1) * def.spread : 0.0f;
     const float a = direction(vx, vy) + def.angle + spread;
-    const float speed = def.speed > 0 ? def.speed : std::hypot(vx, vy);
+    const float speed = def.speed > 0 ? def.speed : maths::length(vx, vy);
     detail::Projectile p;
     p.effect = effect;
     p.x = x;
     p.y = y;
-    p.vx = std::cos(a) * speed;
-    p.vy = std::sin(a) * speed;
+    p.vx = maths::cos(a) * speed;
+    p.vy = maths::sin(a) * speed;
     p.bounces = def.bounces;
     p.by = effects.at(effect).by;
     const int cx = static_cast<int>(std::floor(x));

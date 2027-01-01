@@ -5,6 +5,7 @@
 
 #include "light/fov.h"
 #include "base/noise.h"
+#include "base/maths.h"
 #include "world/world_impl.h"
 
 #include <algorithm>
@@ -46,7 +47,7 @@ float glow_reach(float most) noexcept
     constexpr float s = glow_step / (1 - glow_keep);
     if (!(most > 0))
         return 0;
-    return std::ceil(std::log(s / (most + s)) / std::log(glow_keep)) + 1;
+    return std::ceil(maths::log(s / (most + s)) / maths::log(glow_keep)) + 1;
 }
 constexpr std::array<std::array<int, 2>, 8> around = {
     { { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }
@@ -210,7 +211,7 @@ int glow_bucket(const float *v) noexcept
     const float most = std::max({ v[0], v[1], v[2] });
     if (!(most > 0))
         return 0;
-    const float below = std::log(glow_top / most) / std::log(1 / glow_ratio);
+    const float below = maths::log(glow_top / most) / maths::log(1 / glow_ratio);
     if (below <= 0)
         return glow_buckets - 1;
     if (below >= static_cast<float>(glow_buckets - 1))
@@ -408,7 +409,7 @@ void World::Impl::spread_glow(int i, int bucket)
     const float out = glows(cells[ui]) ? 1.0f : passes(x, y, blockers, 0);
     if (out <= 0)
         return;
-    static const float keep_diagonal = std::pow(detail::glow_keep, detail::diagonal);
+    static const float keep_diagonal = maths::pow(detail::glow_keep, detail::diagonal);
     const float *here = l.glow_at(ui);
     const std::array<float, 3> mine = { here[0] * out, here[1] * out, here[2] * out };
     for (const auto &[dx, dy] : detail::around) {
@@ -454,7 +455,7 @@ void World::Impl::add_glows()
         const int y = i / width;
         const float gx = lum(x + 1, y) - lum(x - 1, y);
         const float gy = lum(x, y + 1) - lum(x, y - 1);
-        const float length = std::hypot(gx, gy);
+        const float length = maths::length(gx, gy);
         if (length > 1e-6f) {
             const float weight = lum(x, y) / length;
             l.dir[2 * ui] += gx * weight;
@@ -515,7 +516,7 @@ void World::Impl::shine(const detail::LightSlot &slot, float lx, float ly)
     spread_light(ox, oy, visible, mask, through, [&](int i, int x, int y, float passed) {
         const float cx = static_cast<float>(x) + 0.5f - lx;
         const float cy = static_cast<float>(y) + 0.5f - ly;
-        const float distance = std::hypot(cx, cy);
+        const float distance = maths::length(cx, cy);
         const float b = std::max(0.0f, 1 - distance / light.radius) * passed;
         if (b <= 0)
             return;
@@ -1220,7 +1221,7 @@ float World::Impl::churn(const detail::Cell &cell) const noexcept
     constexpr float across = 2 * turn;
     const float phase = static_cast<float>(cell.vx) / detail::churn_most * across
             + turn * static_cast<float>(tick % detail::churn_ticks) / detail::churn_ticks;
-    const float pulse = 0.5f + 0.5f * std::sin(phase);
+    const float pulse = 0.5f + 0.5f * maths::sin(phase);
     return 0.15f + 1.7f * pulse;
 }
 

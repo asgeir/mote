@@ -34,6 +34,7 @@ include(cmake/MoteWarnings.cmake)
 include(cmake/MoteShaders.cmake)
 include(cmake/MoteSonde.cmake)
 
+add_subdirectory(third_party/core-math)
 add_subdirectory(src)
 
 if(MOTE_BUILD_TESTS)

@@ -17,6 +17,7 @@ other documents link to them.
 | `include/mote/` | The engine's public API |
 | `src/` | The engine's implementation, by subsystem: `world/`, `bodies/`, `light/` (the simulation, which includes nothing from the rest), `render/`, `audio/`, `scripting/`, `loop/`, `introspection/`, `base/` ([0030](docs/design/0030-a-structure-for-the-source-files.md), [0044](docs/design/0044-sound.md)) |
 | `tests/` | Unit tests |
+| `third_party/` | Code copied in from elsewhere, as it came: CORE-MATH's maths ([0070](docs/design/0070-maths-the-same-on-every-platform.md)) |
 | `examples/roguelike/` | The example game: its C++ entry point and Lua content |
 | `cmake/` | CMake modules, and vcpkg's triplets with Mote's settings (`cmake/triplets/`) |
 | `vcpkg.json`, `CMakePresets.json`, `mise.toml` | The dependencies and their pinned baseline, the presets (`dev`, `ci`, `release`), and the pinned tools |

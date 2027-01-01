@@ -252,8 +252,8 @@ changelog and the design documents keep it.
   library's, which differ between macOS and Linux and between versions of glibc; a
   check keeps the C library's out of the simulation, and a scene's expected hash is
   tested on both platforms in CI
-  ([design 0070](design/0070-maths-the-same-on-every-platform.md)). Accepted; to
-  implement.
+  ([design 0070](design/0070-maths-the-same-on-every-platform.md)). Done: "Implement
+  design 0070: maths that is the same on every platform" (2027-01-01).
 
 ## Later
 
