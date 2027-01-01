@@ -851,6 +851,19 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A script can no longer stop the game through a metatable on `_G`. The engine looked
+  up hooks, `keep`, `settings`, `world` and `tostring` outside any protected call, so the
+  "strict globals" idiom, an `__index` that raises for a global nobody set, ended the
+  process when the game had no `on_start`, `on_reload` or `on_load`. It reads them raw
+  now, past any metatable.
+- A table reached twice is refused in text, as a cycle was: `saves.write_settings` says
+  so, and the saves' listing shows a save's info as "?". Each copy was written out in
+  full, so a chain of shared tables doubled the text at each link: a save of a few
+  hundred bytes hung the listing of saves that Sonde reads.
+- Scripts no longer have `newproxy` and `gcinfo`. A `__gc` of `newproxy`'s ran whenever
+  the collector did, at no tick of the world's choosing, and when the engine closed the
+  scripts; `gcinfo` told of memory, which differs from run to run. The engine closes the
+  scripts before the rest of what it holds for them.
 - Three slips in Mote's Sonde objects. The `camera` object's `follow(body)` refuses an
   id no body has, as the `sight` object's does, where it followed nothing without a
   word. The `render.cloud` surface is taken away with the window, as the other passes

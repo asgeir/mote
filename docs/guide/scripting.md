@@ -986,7 +986,7 @@ functions:
 
 Left out, so that a script can't reach files, memory or the clock:
 - the libraries `io`, `os`, `ffi`, `jit`, `debug` and `package`;
-- the functions `dofile`, `loadfile` and `collectgarbage`.
+- the functions `dofile`, `loadfile`, `collectgarbage`, `newproxy` and `gcinfo`.
 
 `load` and `loadstring` take Lua's text only, not compiled bytecode.
 
@@ -1195,7 +1195,8 @@ return {
 
 It is read as data only: in a Lua state of its own, with no libraries and a limit on
 what it may run. A file that calls a function, or runs on, is reported, and the game
-starts with no settings. Text can't hold a cycle, so `settings` mustn't have one.
+starts with no settings. Text can't hold a cycle, or one table reached twice, so
+`settings` mustn't have either.
 
 ## Errors
 

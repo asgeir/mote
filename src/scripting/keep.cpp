@@ -203,7 +203,7 @@ bool copy_plain_global(lua_State *from, lua_State *to, const char *name, std::st
     }
     const int from_top = lua_gettop(from);
     const int to_top = lua_gettop(to);
-    lua_getglobal(from, name);
+    push_raw_global(from, name);
     if (lua_isnil(from, -1)) {
         lua_settop(from, from_top);
         lua_newtable(to);
@@ -224,6 +224,24 @@ bool copy_plain_global(lua_State *from, lua_State *to, const char *name, std::st
     lua_settop(from, from_top);
     lua_settop(to, to_top);
     return ok;
+}
+
+void push_raw_global(lua_State *L, const char *name)
+{
+    lua_pushstring(L, name);
+    lua_rawget(L, LUA_GLOBALSINDEX);
+}
+
+void push_raw_field(lua_State *L, int index, const char *name)
+{
+    if (!lua_istable(L, index)) {
+        lua_pushnil(L);
+        return;
+    }
+    if (index < 0 && index > LUA_REGISTRYINDEX)
+        index = lua_gettop(L) + index + 1; // before the key is pushed
+    lua_pushstring(L, name);
+    lua_rawget(L, index);
 }
 
 } // namespace mote

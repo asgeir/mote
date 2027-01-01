@@ -16,4 +16,11 @@ bool copy_keep(lua_State *from, lua_State *to, std::string &error);
 /// As copy_keep, for the global table `name`: `settings` too (design 0046, D8).
 bool copy_plain_global(lua_State *from, lua_State *to, const char *name, std::string &error);
 
+/// Pushes the global `name` without its table's metatable, so a script's `__index` on `_G`
+/// (a "strict" module) can't raise where nothing would catch it: the engine reads globals
+/// outside a protected call.
+void push_raw_global(lua_State *L, const char *name);
+/// Pushes `t[name]`, raw, for the table at `index`, or nil if it isn't a table.
+void push_raw_field(lua_State *L, int index, const char *name);
+
 } // namespace mote

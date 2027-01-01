@@ -469,6 +469,15 @@ TEST_CASE("settings are kept as text in the saves folder, written after on_quit 
         CHECK_THAT(run(simulation, "settings.me = settings return saves.write_settings()"),
                    ContainsSubstring("settings.me holds itself"));
         CHECK_THAT(saves.read("settings.lua"), ContainsSubstring("quits = 1"));
+        // Nor a table reached twice: a chain of them would double the text at each link,
+        // a billion copies for a chain 30 long. It is refused at once.
+        CHECK_THAT(run(simulation, R"(settings.me = nil
+            local t = {}
+            for _ = 1, 30 do t = { a = t, b = t } end
+            settings.chain = t
+            return saves.write_settings())"),
+                   ContainsSubstring("is the same table as settings.chain"));
+        CHECK_THAT(saves.read("settings.lua"), ContainsSubstring("quits = 1"));
     }
 }
 

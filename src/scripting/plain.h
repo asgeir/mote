@@ -26,7 +26,8 @@ bool write_plain(lua_State *L, int index, const std::string &path, detail::ByteW
 bool read_plain(lua_State *L, detail::ByteReader &in, std::string &error);
 
 /// The value at `index` as a Lua expression: a table literal, keys in order, a line a field
-/// unless `compact`. A table reached twice is written twice; a cycle is an error.
+/// unless `compact`. A table reached twice is an error, a cycle too: text would read it
+/// back as two tables, and a chain of them would double the text at each link.
 bool plain_text(lua_State *L, int index, const std::string &path, bool compact, std::string &out,
                 std::string &error);
 /// Runs `text`, a chunk that returns plain data, as data only: in a state of its own with

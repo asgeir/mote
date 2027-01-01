@@ -70,6 +70,9 @@ function loadstring(text, name)
     return load(text, name)
 end
 dofile, loadfile, collectgarbage = nil, nil, nil
+-- Nothing that tells of the memory, or runs when the collector does: newproxy's __gc would
+-- run at no tick of the world's choosing, and gcinfo differs from run to run (D5).
+newproxy, gcinfo = nil, nil
 
 -- The same numbers for the same world (D5).
 math.randomseed(seed)
@@ -294,8 +297,8 @@ void push_effect_loader(lua_State *L, const std::filesystem::path &folder, lua_C
                         const char *kind = "effects")
 {
     lua_pushstring(L, folder.c_str());
-    lua_getglobal(L, "world");
-    lua_getfield(L, -1, std::string(kind) == "figures" ? "define_figure" : "define_effect");
+    push_raw_global(L, "world");
+    push_raw_field(L, -1, std::string(kind) == "figures" ? "define_figure" : "define_effect");
     lua_remove(L, -2);
     lua_pushstring(L, kind);
     lua_pushcclosure(L, f, 3);
@@ -336,7 +339,7 @@ const char *event_type(Event::Type type)
 template <typename Push>
 bool call_hook(lua_State *L, const char *name, Push push, std::string &error)
 {
-    lua_getglobal(L, name);
+    push_raw_global(L, name);
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 1);
         return true;
@@ -351,7 +354,7 @@ int no_arguments(lua_State * /*L*/)
 
 bool has_global_function(lua_State *L, const char *name)
 {
-    lua_getglobal(L, name);
+    push_raw_global(L, name);
     const bool is = lua_isfunction(L, -1);
     lua_pop(L, 1);
     return is;
@@ -405,7 +408,11 @@ Scripts::Scripts(World &world, Camera &camera, Sound &sound, Input &input,
 {
 }
 
-Scripts::~Scripts() = default;
+// The state goes first: whatever closing it runs may still reach the members after it.
+Scripts::~Scripts()
+{
+    m_state.reset();
+}
 
 bool Scripts::enabled() const noexcept
 {
@@ -483,7 +490,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, const Fres
     lua_newtable(L);
     lua_pushcclosure(L, lua_require, 2);
     lua_setglobal(L, "require");
-    lua_getglobal(L, "world");
+    push_raw_global(L, "world");
     push_effect_loader(L, m_folder, lua_load_effects);
     lua_setfield(L, -2, "load_effects");
     push_effect_loader(L, m_folder, lua_load_effects, "figures");
@@ -500,7 +507,7 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, const Fres
     if (!protected_call(L, 2, 0, error))
         return nullptr;
 
-    lua_getglobal(L, "require");
+    push_raw_global(L, "require");
     lua_pushstring(L, "main");
     if (!protected_call(L, 1, 0, error))
         return nullptr;
@@ -792,7 +799,7 @@ Scripts::Result Scripts::run(std::string_view code)
     }
     Result result{ true, { } };
     for (int i = top + 1; i <= lua_gettop(L); ++i) {
-        lua_getglobal(L, "tostring");
+        push_raw_global(L, "tostring");
         lua_pushvalue(L, i);
         std::string text;
         if (protected_call(L, 1, 1, text)) {
@@ -935,7 +942,7 @@ void Scripts::write_save(const std::filesystem::path &file, std::span<const std:
     detail::ByteWriter keep;
     if (L != nullptr) {
         std::string error;
-        lua_getglobal(L, "keep");
+        push_raw_global(L, "keep");
         const bool ok = write_plain(L, -1, "keep", keep, error);
         lua_pop(L, 1);
         if (!ok)
@@ -1190,7 +1197,7 @@ void Scripts::write_settings()
     lua_State *L = m_state->lua.lua_state();
     std::string text;
     std::string error;
-    lua_getglobal(L, "settings");
+    push_raw_global(L, "settings");
     const bool ok = plain_text(L, -1, "settings", false, text, error);
     lua_pop(L, 1);
     if (!ok)
