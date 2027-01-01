@@ -972,6 +972,29 @@ world, and `world.clear()` forgets it.
 | `sight:forget()`, `sight:reveal()` | Forget everything, or remember the whole world as it is |
 | `sight.seen_count`, `sight.remembered_count`, `sight.viewpoints`, `sight.on` | Read only |
 
+The engine draws a minimap of the place from the sight's memory ([design
+0078](../design/0078-a-minimap.md)), set through the global `minimap`. A pixel of it is a
+block of cells as the player remembers them: drawn solid where most of what is
+remembered of it is solid or powder, open otherwise, so a passage at least `cells` − 1
+cells wide stays open; black where nothing was seen; dimmed as memory is, except where
+seen in the last tick. The player's dot is where the body the sight follows is. It
+draws nothing while the sight is off.
+
+| | |
+|---|---|
+| `minimap.shown` | `"corner"`, a frame in the top-right corner round the player; `"whole"`, the whole place scaled to fit, over the game dimmed; or `"hidden"` (`"hidden"`) |
+| `minimap.cells` | Cells a pixel, across and down, from 1 to 16 (4) |
+| `minimap.width`, `minimap.height` | The corner's size, in points, from 16 to 4096 (192 and 144) |
+| `minimap.marker` | The player's dot's colour, `{ r, g, b }` |
+| `minimap.zoom(n)` | A step larger for 1, a cell fewer a pixel; smaller for −1; within 1 to 16 |
+
+```lua
+minimap.marker = { r = 1, g = 0.72, b = 0.4 }
+function on_tick()
+    minimap.shown = input.down("map") and "whole" or "corner"
+end
+```
+
 ```lua
 world.set_ambient({ r = 0, g = 0, b = 0 })
 sight.follow = game.player

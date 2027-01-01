@@ -80,6 +80,24 @@ $ sonde --app roguelike call object_invoke '{"object":"camera","method":"follow"
 follow threw: no body 99999
 ```
 
+`minimap` shows the minimap ([design 0078](../../../../docs/design/0078-a-minimap.md)): how it shows,
+its cells a pixel and the corner's size, which can be set, and its picture's blocks.
+The picture is kept up only while the minimap shows, and `render.minimap` gives it, a
+pixel a block, its alpha 255 where seen in the last tick, 128 where remembered, and 0
+where never seen. At the lost city's edge, after `--start city`:
+
+```text
+$ sonde --app roguelike call object_inspect '{"object":"minimap"}'
+properties:
+  blocks_high = 96 (read-only)
+  blocks_seen = 562 (read-only)
+  blocks_wide = 368 (read-only)
+  cells = 4
+  height = 144
+  shown = "corner"
+  width = 192
+```
+
 A method's arguments can be given by name, as `object_inspect` lists them:
 
 ```bash

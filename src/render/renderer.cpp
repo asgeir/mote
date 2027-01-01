@@ -233,7 +233,8 @@ WorldRenderer::WorldRenderer(SDL_GPUDevice *device, SDL_GPUTextureFormat format)
       m_flames_readback(std::make_unique<Readback>(device)),
       m_medium_readback(std::make_unique<Readback>(device)),
       m_cloud_readback(std::make_unique<Readback>(device)),
-      m_backdrops(device)
+      m_backdrops(device),
+      m_minimap(device, format)
 {
     const std::array<SDL_GPUTextureFormat, 2> two{ hdr, hdr };
     m_composite = pipeline(device, shaders::composite_frag_spv, shaders::composite_frag_msl,
@@ -471,6 +472,7 @@ void WorldRenderer::upload(SDL_GPUCopyPass *copy, const World &world, const View
          static_cast<std::uint32_t>(m_medium_halves.size() * sizeof(std::uint16_t)), m_medium);
     send(m_cloud_upload, m_cloud_upload_bytes, m_cloud_halves.data(),
          static_cast<std::uint32_t>(m_cloud_halves.size() * sizeof(std::uint16_t)), m_cloud);
+    m_minimap.upload(copy, world); // the rows of its picture redrawn (design 0078, D4)
 }
 
 /// The cloud image blurred, across and then down, at a texel a cell (design 0036, D1).
@@ -620,7 +622,8 @@ void WorldRenderer::glow_passes(SDL_GPUCommandBuffer *commands, float scale)
     }
 }
 
-void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const View &view)
+void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass,
+                         const World &world, const View &view, float density)
 {
     if (m_scene == nullptr || m_up.empty())
         return;
@@ -639,6 +642,7 @@ void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
     SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 2);
     SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    m_minimap.draw(commands, pass, world, view, m_target_w, m_target_h, density);
 }
 
 void WorldRenderer::capture(SDL_GPUCopyPass *copy)

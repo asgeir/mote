@@ -54,6 +54,7 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 | A pass of the renderer | `window_screenshot` of `render.cells`, `render.light`, `render.scene`, `render.glow`, `render.flames`, `render.medium`, `render.cloud`, `render.relief` or `render.wind` |
 | The view and its look | `camera`, `renderer` |
 | What is lit and what the player sees | `light`, `sight` (`sight:reveal()` lights a floor for a shot) |
+| The minimap, and its picture | `minimap`; `window_screenshot` of `render.minimap`, a pixel a block |
 | See from another body, or look elsewhere | `sight.follow(body)` and `camera.follow(body)`; 0 for none |
 | Triggers and effects | `triggers`, `effects` |
 | Where a projectile is, how fast it goes | `model_read` of `projectiles`; `world.projectiles(effect)` in Lua |

@@ -342,6 +342,58 @@ void bind_sight_type(sol::state_view lua, World *w)
     lua["sight"] = &w->sight();
 }
 
+/// The minimap (design 0078, D6), as the global `minimap`.
+void bind_minimap_type(sol::state_view lua, World *w)
+{
+    sol::usertype<Minimap> type = lua.new_usertype<Minimap>("mote.Minimap", sol::no_constructor);
+    type["new"] = [](sol::this_state s) {
+        luaL_error(s, "%s", "minimap.new: there is one minimap, the engine's");
+    };
+    type["shown"] =
+            sol::property([](const Minimap &m) { return std::string(minimap_shown_name(m.shown)); },
+                          [](Minimap &m, sol::this_state s, const sol::object &o) {
+                              const sol::optional<std::string> name =
+                                      o.as<sol::optional<std::string>>();
+                              const std::optional<MinimapShown> shown =
+                                      name ? minimap_shown(*name) : std::optional<MinimapShown>{ };
+                              if (!shown)
+                                  fail(s, R"(minimap.shown must be "corner", "whole" or "hidden")");
+                              m.shown = *shown;
+                          });
+    type["cells"] = sol::property([](const Minimap &m) { return m.cells; },
+                                  [](Minimap &m, sol::this_state s, const sol::object &n) {
+                                      m.cells = whole(s, n, "minimap.cells");
+                                      if (m.cells < 1 || m.cells > 16)
+                                          fail(s, "minimap.cells must be from 1 to 16");
+                                  });
+    const auto size = [](float Minimap::*member, const char *name) {
+        return sol::property([member](const Minimap &m) { return m.*member; },
+                             [member, name](Minimap &m, sol::this_state s, const sol::object &n) {
+                                 if (n.get_type() == sol::type::lua_nil)
+                                     fail(s, std::string(name) + " must be a number");
+                                 m.*member = number(s, n, name, 16, 4096, 0);
+                             });
+    };
+    type["width"] = size(&Minimap::width, "minimap.width");
+    type["height"] = size(&Minimap::height, "minimap.height");
+    type["marker"] = sol::property(
+            [](const Minimap &m, sol::this_state s) {
+                sol::state_view l(s);
+                return l.create_table_with("r", m.marker.r, "g", m.marker.g, "b", m.marker.b);
+            },
+            [](Minimap &m, sol::this_state s, const sol::object &c) {
+                if (c.get_type() != sol::type::table)
+                    fail(s, "minimap.marker must be a colour, { r, g, b }");
+                m.marker = colour(s, c, "minimap.marker", m.marker);
+            });
+    // A step larger for 1 (a cell fewer a pixel), smaller for -1, within 1 to 16 (D5).
+    type["zoom"] = [w](sol::this_state s, const sol::object &n) {
+        Minimap &m = w->minimap();
+        m.cells = std::clamp(m.cells - whole(s, n, "minimap.zoom: n"), 1, 16);
+    };
+    lua["minimap"] = &w->minimap();
+}
+
 } // namespace
 
 void bind_light(sol::state_view lua, World &world)
@@ -349,6 +401,7 @@ void bind_light(sol::state_view lua, World &world)
     sol::table t = lua["world"];
     bind_lights(t, &world);
     bind_sight_type(lua, &world);
+    bind_minimap_type(lua, &world);
 }
 
 } // namespace mote

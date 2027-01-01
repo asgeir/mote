@@ -87,7 +87,7 @@ public:
         colour.load_op = SDL_GPU_LOADOP_CLEAR;
         colour.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &colour, 1, nullptr);
-        renderer.draw(commands, pass, view);
+        renderer.draw(commands, pass, world, view, 1);
         SDL_EndGPURenderPass(pass);
 
         Readback frame_back(device);

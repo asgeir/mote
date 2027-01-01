@@ -200,6 +200,8 @@ void World::load(const Saved &saved)
     SightAccess::now(d->sight).assign(d->cells.size(), 0);
     d->lighting.look_everywhere = true;
     SightAccess::seen_count(d->sight) = 0;
+    ++SightAccess::generation(d->sight);
+    d->minimap_state.active = false; // its blocks were for the old size (design 0078)
 }
 
 } // namespace mote

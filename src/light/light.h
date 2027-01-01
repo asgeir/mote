@@ -24,6 +24,7 @@ struct SightAccess
     }
     static const std::vector<std::uint8_t> &clear(const Sight &s) noexcept { return s.m_clear; }
     static std::uint32_t &mark(Sight &s) noexcept { return s.m_mark; }
+    static std::uint32_t mark(const Sight &s) noexcept { return s.m_mark; }
     /// Whether the sight saw cell `i` in the last tick.
     static bool seen(const Sight &s, std::size_t i) noexcept
     {
@@ -31,6 +32,8 @@ struct SightAccess
     }
     static std::size_t &seen_count(Sight &s) noexcept { return s.m_seen_count; }
     static int &width(Sight &s) noexcept { return s.m_width; }
+    static std::uint32_t &generation(Sight &s) noexcept { return s.m_generation; }
+    static std::uint32_t generation(const Sight &s) noexcept { return s.m_generation; }
 };
 
 } // namespace mote

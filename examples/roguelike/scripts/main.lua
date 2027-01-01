@@ -141,11 +141,26 @@ local actions = {
     south = { bind = { "key:S", "key:Down", "pad:dpad_down", "pad:left_y+" }, dead_zone = 0.5 },
     aim_x = { axis = true, bind = { "pad:right_x" }, dead_zone = 0.3 },
     aim_y = { axis = true, bind = { "pad:right_y" }, dead_zone = 0.3 },
+    -- The whole place on the minimap, while held (design 0078, D7).
+    map = { bind = { "key:Tab", "pad:back" } },
 }
 for slot = 1, items.slots do
     actions["slot_" .. slot] = { bind = { "key:" .. slot } }
 end
 input.define(actions)
+minimap.marker = torches.light.colour -- the player's dot, the colour of their light
+
+-- The minimap (design 0078, D7): the corner in a place, the whole place while `map` is
+-- held, and none on the world map, which is a map already, nor on the screens before play.
+local function show_minimap()
+    if keep.screen or not keep.world or game.at == "map" then
+        minimap.shown = "hidden"
+    elseif input.down("map") then
+        minimap.shown = "whole"
+    else
+        minimap.shown = "corner"
+    end
+end
 
 -- What isn't in the world: health, stains, the pack, input. The pack starts with a
 -- labelled potion of each of the first kinds (design 0012, D7).
@@ -1960,6 +1975,7 @@ end
 
 function on_tick()
     chronicle_tick()
+    show_minimap()
     if keep.pending then -- what a screen's button asked, in the frame before
         local choice = keep.pending
         keep.pending = nil
@@ -2305,7 +2321,8 @@ function on_ui()
                 .. (item and item.owner and (", unpaid, " .. item.price .. " gold") or ""))
         end
     end
-    ui.text("1-9 choose, G picks up, E uses or wears, Q throws, T talks, C casts, X turns the page")
+    ui.text("1-9 choose, G picks up, E uses or wears, Q throws, T talks, C casts, X turns the page,"
+        .. " Tab shows the map")
     if game.message then
         ui.text(game.message)
     end

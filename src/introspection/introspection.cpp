@@ -1476,6 +1476,59 @@ Sonde::PortObject light_object(World &world)
     return object;
 }
 
+/// The minimap (design 0078, D6): its settings, which can be set, and its picture's size.
+Sonde::PortObject minimap_object(World &world)
+{
+    Sonde::PortObject object{ "mote::Minimap", "minimap", [&world] {
+                                 const Minimap &m = world.minimap();
+                                 const MinimapPicture &p = world.minimap_picture();
+                                 return Sonde::Values{
+                                     { "shown", std::string(minimap_shown_name(m.shown)) },
+                                     { "cells", static_cast<std::int64_t>(m.cells) },
+                                     { "width", static_cast<double>(m.width) },
+                                     { "height", static_cast<double>(m.height) },
+                                     { "blocks_wide", static_cast<std::int64_t>(p.width) },
+                                     { "blocks_high", static_cast<std::int64_t>(p.height) },
+                                     { "blocks_seen", p.blocks_seen },
+                                 };
+                             } };
+    object.description = "the minimap: how it shows (\"corner\", \"whole\" or \"hidden\"), its "
+                         "cells a pixel, the corner's size in points, and its picture's blocks, "
+                         "kept up only while it shows; render.minimap is the picture";
+    object.settable = { "shown", "cells", "width", "height" };
+    object.write = [&world](const std::string &name, const Sonde::Value &value) {
+        Minimap &m = world.minimap();
+        const auto &v = value.variant();
+        if (name == "shown") {
+            const auto *text = std::get_if<std::string>(&v);
+            const std::optional<MinimapShown> shown =
+                    text != nullptr ? minimap_shown(*text) : std::optional<MinimapShown>{ };
+            if (!shown)
+                throw std::invalid_argument(R"(it takes "corner", "whole" or "hidden")");
+            m.shown = *shown;
+            return true;
+        }
+        double number = 0;
+        if (const auto *i = std::get_if<std::int64_t>(&v))
+            number = static_cast<double>(*i);
+        else if (const auto *d = std::get_if<double>(&v))
+            number = *d;
+        else
+            throw std::invalid_argument("it takes a number");
+        if (name == "cells") {
+            if (number < 1 || number > 16 || number != std::floor(number))
+                throw std::invalid_argument("it takes a whole number from 1 to 16");
+            m.cells = static_cast<int>(number);
+            return true;
+        }
+        if (!std::isfinite(number) || number < 16 || number > 4096)
+            throw std::invalid_argument("it takes a number from 16 to 4096");
+        (name == "width" ? m.width : m.height) = static_cast<float>(number);
+        return true;
+    };
+    return object;
+}
+
 /// What the player sees and remembers (design 0020, D5 and D7).
 Sonde::PortObject sight_object(World &world)
 {
@@ -1897,6 +1950,7 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(saves_object(scripts));
     d->port.addObject(light_object(world));
     d->port.addObject(sight_object(world));
+    d->port.addObject(minimap_object(world));
 }
 
 void Introspection::show(Input &input)
@@ -2094,6 +2148,31 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                     },
             .description = "how the materials' relief shades the light in view, grey, mid-grey "
                            "where flat; a pixel a cell" });
+    // The minimap's picture, from the CPU's copy (design 0078, D6): as it is kept, alpha
+    // 255 seen, 128 remembered, 0 never seen.
+    d->port.addSurface(Sonde::Surface{
+            .name = "render.minimap",
+            .size =
+                    [&world] {
+                        const MinimapPicture &p = world.minimap_picture();
+                        return Sonde::SurfaceSize{ .width = static_cast<double>(p.width),
+                                                   .height = static_cast<double>(p.height),
+                                                   .devicePixelRatio = 1 };
+                    },
+            .frame =
+                    [&world](Sonde::SurfaceFrame &frame) {
+                        const MinimapPicture &p = world.minimap_picture();
+                        if (p.width == 0 || p.height == 0)
+                            return false;
+                        frame.width = p.width;
+                        frame.height = p.height;
+                        frame.rgba.resize(p.rgba.size() * 4);
+                        std::memcpy(frame.rgba.data(), p.rgba.data(), frame.rgba.size());
+                        return true;
+                    },
+            .description = "the minimap's picture, a pixel a block of its cells, as the player "
+                           "remembers them: alpha 255 seen in the last tick, 128 remembered, 0 "
+                           "never seen; empty until the minimap first shows" });
     // The wind round the view (design 0025, D9): its direction as the hue, its speed as
     // the brightness, full at 10 cells a second.
     d->port.addSurface(Sonde::Surface{

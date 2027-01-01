@@ -2,6 +2,7 @@
 
 #include "render/backdrops.h"
 #include "render/gpu.h"
+#include "render/minimap.h"
 
 #include <mote/camera.h>
 
@@ -56,8 +57,10 @@ public:
     /// any pass.
     void render(SDL_GPUCommandBuffer *commands, const World &world, const View &view,
                 int pixels_wide, int pixels_high, float seconds);
-    /// The last pass, in `pass` of `commands`, to the target render() was for.
-    void draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const View &view);
+    /// The last pass, in `pass` of `commands`, to the target render() was for; then
+    /// `world`'s minimap over it, for a target of `density` pixels a point (design 0078).
+    void draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const World &world,
+              const View &view, float density);
 
     /// The cell image as the composite last took it, for Sonde's "render.cells" (D9).
     Readback &cells() noexcept { return *m_cells_readback; }
@@ -179,6 +182,7 @@ private:
     std::unique_ptr<Readback> m_medium_readback;
     std::unique_ptr<Readback> m_cloud_readback;
     BackdropImages m_backdrops; ///< Design 0042, D5.
+    MinimapRenderer m_minimap; ///< Design 0078.
 };
 
 } // namespace mote

@@ -290,6 +290,7 @@ changelog and the design documents keep it.
   corner or the whole place on the screen, set by a `minimap` global and kept up where
   the sight saw; the roguelike shows the corner in every place but the world map, and
   the whole place while `map` (Tab) is held ([design 0078](design/0078-a-minimap.md)).
+  Done: "Implement design 0078: a minimap" (2027-01-01).
 
 ## Later
 

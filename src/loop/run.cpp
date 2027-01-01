@@ -357,6 +357,14 @@ std::filesystem::path saves_folder(const RunConfig &config)
     return folder;
 }
 
+/// The minimap's picture brought up to date where the sight saw (design 0078, D4), timed.
+void keep_minimap(World &world, std::uint64_t frame)
+{
+    MOTE_MARK("minimap.start", frame);
+    world.update_minimap();
+    MOTE_MARK("minimap.done", frame);
+}
+
 int run_loop(Game &game, const Materials &materials, const RunConfig &config)
 {
     Simulation simulation(materials, config.chunks_x, config.chunks_y, config.seed, config.scripts);
@@ -452,6 +460,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
                 ImGui::SetWindowFocus(nullptr);
             const View &view = camera.view();
             behind(world, state, scripts, renderer, reloads);
+            keep_minimap(world, frame);
             window.end_frame(
                     [&](SDL_GPUCopyPass *copy) {
                         renderer.upload(copy, world, view, static_cast<int>(mapping.pixels_wide),
@@ -462,7 +471,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
                                         frame_seconds);
                     },
                     [&](SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, Size) {
-                        renderer.draw(commands, pass, view);
+                        renderer.draw(commands, pass, world, view, mapping.density);
                     },
                     [&](SDL_GPUCopyPass *copy) { renderer.capture(copy); });
             // Where materials emit visual particles and the wind is worked out (design 0025,

@@ -30,6 +30,7 @@ add_library(mote_engine STATIC
     render/camera.cpp
     render/gpu.cpp
     render/backdrops.cpp
+    render/minimap.cpp
     render/renderer.cpp
     render/window.cpp
     scripting/keep.cpp
@@ -47,6 +48,7 @@ add_library(mote_engine STATIC
     world/coatings.cpp
     world/materials.cpp
     world/medium.cpp
+    world/minimap.cpp
     world/saved.cpp
     world/saved_file.cpp
     world/specks.cpp
@@ -64,6 +66,7 @@ mote_add_shaders(mote_engine
     render/shaders/glow_down.frag
     render/shaders/glow_up.frag
     render/shaders/post.frag
+    render/shaders/minimap.frag
     render/shaders/flame_keep.frag
     render/shaders/cloud_across.frag
     render/shaders/cloud_down.frag
