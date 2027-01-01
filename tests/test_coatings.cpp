@@ -199,6 +199,41 @@ TEST_CASE("a coating's reactions: moss beside fire burns off", "[coatings]")
     CHECK(world.coating_at(60, 101).coating == coating("moss"));
 }
 
+TEST_CASE("two of a coating's reactions with one neighbour each have their own chance",
+          "[coatings]")
+{
+    // A rarer reaction after a likelier one with the same neighbour never fired: they
+    // shared one draw (the rough edge of 2026-12-28), as materials' did before design 0037.
+    mote::Materials materials;
+    materials.add({ .name = "rock", .colours = { mote::rgb(100, 100, 100) } });
+    materials.add({ .name = "flame", .state = mote::State::solid });
+    materials.add({ .name = "fume", .state = mote::State::solid });
+    materials.add_coating(
+            { .name = "moss", .colours = { mote::rgb(0, 200, 0) }, .grows_on = { "rock" } });
+    materials.add({ .coating = "moss",
+                    .neighbour = "air",
+                    .neighbour_becomes = "flame",
+                    .probability = 0.5f });
+    materials.add({ .coating = "moss",
+                    .neighbour = "air",
+                    .neighbour_becomes = "fume",
+                    .probability = 0.1f });
+    mote::World world(materials, 1, 1, 1);
+    for (int y = 1; y < 64; y += 4) {
+        world.fill_rect(0, y, 63, y, materials.id("rock"));
+        CHECK(world.coat_rect(0, y, 63, y, materials.coating("moss"), 7) == 64);
+    }
+    world.step();
+    const std::size_t flames = world.count(materials.id("flame"));
+    const std::size_t fumes = world.count(materials.id("fume"));
+    INFO(flames << " flames, " << fumes << " fumes");
+    // 1024 coated cells, each with air above and below: about 75% light one neighbour as
+    // flame, and about 7% one as fume.
+    CHECK(flames > 600);
+    CHECK(fumes > 30);
+    CHECK(fumes < 120);
+}
+
 TEST_CASE("a coating is drawn patchy by its amount, in its colours or its cell's", "[coatings]")
 {
     // Design 0024, D7.
