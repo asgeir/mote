@@ -237,6 +237,10 @@ changelog and the design documents keep it.
   definition in place of one of the same name, checked as `add` checks it; the roguelike's
   water mists ([design 0067](design/0067-changing-a-standard-material.md)).
   Done: "Implement design 0067: changing a standard material" (2027-01-01).
+- A clock that lasts across sessions: reading a world's file moves the tick forward to
+  the file's, and the next body's id past the file's, kept in a new `NEXT` section, so
+  ticks and ids a game saved stay right after a restart ([design
+  0068](design/0068-a-clock-that-lasts-across-sessions.md)). Accepted; to implement.
 
 ## Later
 

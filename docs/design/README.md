@@ -78,3 +78,4 @@ new one that updates or supersedes it.
 | [0065](0065-adopting-sonde-1-32.md) | Adopting Sonde 1.32 | Implemented | 2026-12-31 |
 | [0066](0066-settings-for-scripts-and-a-per-frame-hook.md) | Settings for scripts, and a per-frame hook | Implemented | 2027-01-01 |
 | [0067](0067-changing-a-standard-material.md) | Changing a standard material | Implemented | 2027-01-01 |
+| [0068](0068-a-clock-that-lasts-across-sessions.md) | A clock that lasts across sessions | Accepted | |
