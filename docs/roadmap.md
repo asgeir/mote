@@ -276,6 +276,10 @@ changelog and the design documents keep it.
   in flight across a quit still hits; the roguelike's workaround goes ([design
   0075](design/0075-effect-definitions-in-a-saved-world.md)). Done: "Implement design
   0075: effect definitions in a saved world" (2027-01-01).
+- Telling the scripts a body has gone: an `on_body_gone(e)` hook for each body that goes
+  while the world goes on, whether the engine takes it or the scripts remove it, with
+  why and where it was; the roguelike's polls for gone bodies become the hook ([design
+  0076](design/0076-telling-the-scripts-a-body-has-gone.md)).
 
 ## Later
 
