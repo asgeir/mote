@@ -722,6 +722,46 @@ void Scripts::on_animation(const AnimationEvent &event)
         report("on_animation", error);
 }
 
+namespace {
+
+const char *why_name(BodyGone::Why why)
+{
+    switch (why) {
+    case BodyGone::Why::lost:
+        return "lost";
+    case BodyGone::Why::left:
+        return "left";
+    case BodyGone::Why::removed:
+        return "removed";
+    case BodyGone::Why::shattered:
+        return "shattered";
+    }
+    return "lost";
+}
+
+} // namespace
+
+void Scripts::on_body_gone(const BodyGone &gone)
+{
+    if (!m_state)
+        return;
+    const auto push = [&gone](lua_State *L) {
+        lua_createtable(L, 0, 4);
+        lua_pushnumber(L, static_cast<double>(static_cast<std::uint32_t>(gone.body)));
+        lua_setfield(L, -2, "body");
+        lua_pushstring(L, why_name(gone.why));
+        lua_setfield(L, -2, "why");
+        lua_pushnumber(L, static_cast<double>(gone.x));
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, static_cast<double>(gone.y));
+        lua_setfield(L, -2, "y");
+        return 1;
+    };
+    std::string error;
+    if (!call_hook(m_state->lua.lua_state(), "on_body_gone", push, error))
+        report("on_body_gone", error);
+}
+
 void Scripts::on_ui()
 {
     if (!m_state)

@@ -178,6 +178,7 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "particles", world.particle_count() },
                                      { "hits", world.hits().size() },
                                      { "trigger_events", world.trigger_events().size() },
+                                     { "bodies_gone", world.bodies_gone().size() }, // design 0076
                                      { "light_ms", world.light_seconds() * 1000.0 },
                                      { "light_skipped", world.light_skipped() }, // design 0063
                                      { "coatings_picked", world.coatings_picked() },

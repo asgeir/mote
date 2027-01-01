@@ -7,6 +7,11 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- `on_body_gone(e)`, called after the tick for each body that went: `e.body`, `e.why`
+  (`"lost"`, `"left"`, `"removed"` or `"shattered"`), and `e.x` and `e.y`, where it was
+  last. In C++, `World::bodies_gone()`; in Sonde, `sim_stats`'s `bodies_gone`. The
+  roguelike forgets a creature and tidies its items there, rather than checking every
+  one each tick ([design 0076](docs/design/0076-telling-the-scripts-a-body-has-gone.md)).
 - A save and a world's file keep the definitions of the effects in flight, and those
   they play, in a section of their own, `EFCT` ([design
   0075](docs/design/0075-effect-definitions-in-a-saved-world.md)). A read defines those

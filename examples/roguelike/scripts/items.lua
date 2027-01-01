@@ -344,17 +344,10 @@ function items.pick_up(game, self)
     return "Your pack is full."
 end
 
--- Bodies that are gone, burnt away or dissolved, leave the lists; a bottle that lost
--- cells, cut by a sword, breaks. Returns the items of the bottles that broke, with where.
+-- A bottle that lost cells, cut by a sword, breaks. Returns the items of the bottles that
+-- broke, with where. A body that is gone leaves the lists in on_body_gone (design 0076).
 function items.tidy(game)
     local broke = {}
-    for _, lying in ipairs({ game.scrolls, game.amulets, game.coins, game.torches, game.gear or {} }) do
-        for id in pairs(lying) do
-            if not world.body(id) then
-                lying[id] = nil
-            end
-        end
-    end
     local ids = {}
     for id in pairs(game.bottles) do
         ids[#ids + 1] = id
@@ -362,9 +355,7 @@ function items.tidy(game)
     table.sort(ids)
     for _, id in ipairs(ids) do
         local b = world.body(id)
-        if not b then
-            game.bottles[id] = nil
-        elseif b.cells < game.bottles[id].cells then
+        if b and b.cells < game.bottles[id].cells then
             broke[#broke + 1] = { item = potions.break_bottle(game.bottles, id, b.x, b.y), x = b.x, y = b.y }
         end
     end

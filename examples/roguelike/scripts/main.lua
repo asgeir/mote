@@ -1870,6 +1870,19 @@ function on_hit(e)
     end
 end
 
+-- A body that went while the world went on (design 0076): burnt or dissolved away, out
+-- of the world, or taken by a script. A creature is forgotten by the others, and an item
+-- leaves the lists it lay in. What the game takes itself, it has already tidied.
+function on_body_gone(e)
+    if game.creatures[e.body] then
+        creatures.forget(game, e.body)
+    end
+    for _, lying in ipairs({ game.bottles, game.scrolls, game.amulets, game.coins,
+                             game.torches, game.gear or {} }) do
+        lying[e.body] = nil
+    end
+end
+
 -- What the effects tell the game (design 0040, D6): a fire bolt hurts what it hits, and
 -- a blast shakes the camera and is heard from far off (design 0044).
 function on_effect(e)

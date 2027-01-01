@@ -279,7 +279,8 @@ changelog and the design documents keep it.
 - Telling the scripts a body has gone: an `on_body_gone(e)` hook for each body that goes
   while the world goes on, whether the engine takes it or the scripts remove it, with
   why and where it was; the roguelike's polls for gone bodies become the hook ([design
-  0076](design/0076-telling-the-scripts-a-body-has-gone.md)).
+  0076](design/0076-telling-the-scripts-a-body-has-gone.md)). Done: "Implement design
+  0076: telling the scripts a body has gone" (2027-01-01).
 
 ## Later
 

@@ -53,6 +53,7 @@ on the loop's thread:
 | `on_hit(e)` | For each impact of a watched body in the last tick, after the tick and before `on_tick` (design 0009). `e.body` is the watched body, `e.other` the body it hit or 0 for the terrain, `e.x` and `e.y` where, and `e.speed` how fast, in cells a second |
 | `on_trigger(e)` | For each change in a trigger volume in the last tick, after `on_hit` and before `on_tick` (design 0039). `e.trigger` is the trigger, and `e.type` is `"enter"`, `"leave"`, `"filled"` or `"emptied"`; `e.body` is the body that entered or left, and `e.count` the count that filled or emptied it |
 | `on_animation(e)` | For each frame with an event that a character's animation showed in the last tick, and each `once` animation that ended, after `on_effect` and before `on_tick` (design 0043). `e.type` is `"event"` or `"end"`; `e.body` is the character, `e.animation` the animation's name, and an event has `e.event`, its name |
+| `on_body_gone(e)` | For each body that went since the last tick's hooks, last of the events, after `on_animation` and before `on_tick` (design 0076). `e.body` is its id, and `e.why` is `"lost"` (it lost cells, burnt, dissolved or cut, until no piece was big enough to be a body), `"left"` (it left the world), `"removed"` (`world.remove_body`) or `"shattered"` (`world.shatter_body`); `e.x` and `e.y` are where its centre of mass was last. A body the scripts took is reported after the next tick's step, and the bodies a clear or a load takes aren't reported |
 | `on_effect(e)` | For each thing an effect did in the last tick that the scripts hear of, after `on_trigger` and before `on_tick` (design 0040). `e.type` is `"hit"`, `"signal"` or `"end"`; `e.effect` is the effect's id, `e.name` its name, and `e.x` and `e.y` where, and `e.by` the body that played it, as `world.play`'s `by`, or 0 (design 0062). A hit has `e.body`, the body it hit or 0, and `e.material`, the material's name; a signal has `e.signal`, its name |
 | `on_ui()` | Each frame, while Dear ImGui draws, before the game's `on_ui`: the only place the `ui` table works. Not called without a window |
 | `on_reload()` | After a reload, in place of `on_start` |
@@ -330,6 +331,10 @@ Design 0009 gives scripts what a game's weapons and thrown things need:
 - **Breaking.** `world.shatter_body(id)` turns each of the body's cells loose, flying at
   the body's speed there, with a little scatter: glass leaves shards where it broke.
   `world.remove_body(id)` leaves nothing.
+- **Going.** `on_body_gone(e)` is called once for each body that goes, whether it burnt
+  or dissolved away or a script took it, with why and where it was (design 0076). A game
+  that keeps lists of ids tidies them there, rather than asking `world.body(id)` of each
+  every tick.
 - **Cutting.** `world.cut_circle` carves bodies but spares the stone round them and the
   character swinging. A sword in Lua sweeps a few such circles along an arc, and pushes
   what `world.bodies_in` finds with `world.push_body`.

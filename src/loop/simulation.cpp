@@ -135,6 +135,10 @@ void Simulation::step()
                                                  d->world.animation_events().end());
     for (const AnimationEvent &animation : animations)
         d->scripts.on_animation(animation);
+    // Last of the events (design 0076, D3): a body removed in a hook is in the next list.
+    const std::vector<BodyGone> gone(d->world.bodies_gone().begin(), d->world.bodies_gone().end());
+    for (const BodyGone &body : gone)
+        d->scripts.on_body_gone(body);
     d->scripts.on_tick();
     MOTE_MARK("tick.scripts_done", d->world.tick());
 }
