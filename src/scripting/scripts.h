@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -100,6 +101,8 @@ public:
     /// Where the saves and settings.lua are (D3), set before start(); empty for none.
     void set_saves_folder(std::filesystem::path folder);
     const std::filesystem::path &saves_folder() const noexcept { return m_saves_folder; }
+    /// The global table `args` (design 0066, D2): made afresh at each load.
+    void set_args(std::map<std::string, std::string> args);
     /// What is in the saves folder (design 0048, D3).
     enum class Kind : std::uint8_t { save, world, data, folder };
     /// Something in the saves folder: its name, from the top folder, its kind, when it was
@@ -188,6 +191,7 @@ private:
     Input &m_input;
     SavedWorlds m_saves;
     std::filesystem::path m_saves_folder;
+    std::map<std::string, std::string> m_args;
     std::optional<std::string> m_asked; ///< A save to read once the hook returns.
     std::filesystem::path m_folder;
     std::unique_ptr<State> m_state;

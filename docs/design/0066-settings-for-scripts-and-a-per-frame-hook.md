@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0066: settings for scripts, and a per-frame hook" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D7: `Game` gains `on_frame`, `RunConfig` gains `args`), [0006](0006-scripting.md) (an `args` table), [0008](0008-the-player.md) (D6: `Simulation` gains `set_args`) |
@@ -249,6 +250,25 @@ The sandbox's brush (painting, carving and the click's body) moves from `on_ui` 
 - **Environment variables**, read with a Lua `os.getenv`: the scripts have no `os`, on
   purpose (the guide's "What scripts can use"), and they would bypass the game's own
   option checking.
+
+## Implementation notes
+
+From "Implement design 0066: settings for scripts, and a per-frame hook" (2027-01-01):
+
+- **The roguelike says where it started.** With `--start`, `on_start` prints "roguelike
+  started at the temple" (or the dungeon, or the guild) and returns, in place of the
+  line that asks the player to choose a world. Checked through Sonde: started with
+  `--start temple`, `lua.run` of `return args.start, game.at, keep.screen` gave `"temple,
+  temple 1, nil"`, and the log had "roguelike started at the temple". `--start crypt`
+  and a `--start` with no value each exit with 2 and the usage.
+- **The sandbox passes `args.scene` always,** `basin` when `--scene` isn't given, so its
+  scripts never find it missing. Checked through Sonde: `basin` in the sandbox and
+  `showcase` in the showcase. Its usage message now names `--saves` too, which it had
+  left out.
+- **The brush, checked.** Started paused, a click on the `world` surface at (320, 200)
+  painted 113 cells of sand, at tick 0: `on_frame` runs while the world is paused.
+- **A test's name can't start with `--`.** Catch2 read "--start, as args.start, …" as an
+  option, and the test failed before it ran; it is "args.start, from --start, …".
 
 ## Open questions
 

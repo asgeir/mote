@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 
 namespace mote {
@@ -37,6 +38,10 @@ public:
     virtual void on_tick(World & /*world*/) { }
     /// For each input event ImGui doesn't take.
     virtual void on_event(const Event & /*event*/) { }
+    /// Each frame, after the input and before the ticks, paused or not (design 0066, D4):
+    /// `seconds` since the last frame, at most 0.25. What it changes in the world happens
+    /// once a frame, not once a tick, so it isn't the same from run to run, as input isn't.
+    virtual void on_frame(World & /*world*/, float /*seconds*/) { }
     /// Each frame, while Dear ImGui is drawing: the game's panels.
     virtual void on_ui(World & /*world*/) { }
 };
@@ -60,6 +65,9 @@ struct RunConfig
     /// The folder of the saves and settings.lua (design 0046, D3). Empty: SDL's pref path,
     /// SDL_GetPrefPath("Mote", name), the user's own folder for the game.
     std::filesystem::path saves = { };
+    /// Named settings for the game's scripts, from its own command line (design 0066,
+    /// D1): the global table `args`, there before main.lua runs.
+    std::map<std::string, std::string> args = { };
 };
 
 /// Runs `game` in a window until it closes (design 0003, D7): Sonde, input, ticks at 60 a

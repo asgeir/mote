@@ -68,6 +68,11 @@ void Simulation::set_saves_folder(std::filesystem::path folder)
     d->scripts.set_saves_folder(std::move(folder));
 }
 
+void Simulation::set_args(std::map<std::string, std::string> args)
+{
+    d->scripts.set_args(std::move(args));
+}
+
 void Simulation::write_save(const std::filesystem::path &file)
 {
     d->scripts.write_save(file, { });

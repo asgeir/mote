@@ -829,6 +829,33 @@ TEST_CASE("run returns an expression's values, runs statements, and returns erro
     CHECK(simulation.script_status().errors == 0); // run's errors are returned, not reported
 }
 
+TEST_CASE("args holds the game's settings as strings, there before main.lua runs, and afresh "
+          "at a reload")
+{
+    const Folder folder({ { "main.lua", "seen = args.scene" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    simulation.set_args({ { "scene", "showcase" }, { "count", "3" } });
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "seen") == "showcase");
+    CHECK(run(simulation, "type(args.count) .. ' ' .. args.count") == "string 3");
+    CHECK(run(simulation, "args.missing") == "nil");
+
+    run(simulation, "args.scene = 'changed'");
+    simulation.set_args({ { "scene", "basin" } }); // from the next load
+    CHECK(run(simulation, "args.scene") == "changed");
+    REQUIRE(simulation.reload());
+    CHECK(run(simulation, "seen") == "basin");
+    CHECK(run(simulation, "args.count") == "nil");
+}
+
+TEST_CASE("without settings, args is an empty table")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "type(args) .. ' ' .. tostring(next(args))") == "table nil");
+}
+
 TEST_CASE("without a folder there are no scripts")
 {
     mote::Simulation simulation(standard(), 2, 2, 1);

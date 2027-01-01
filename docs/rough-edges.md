@@ -79,13 +79,6 @@ the entry links to it.
   without it, with the sandbox behind other windows and in front of them, and the real
   mouse wherever it was.
 
-- **2026-12-29: A game's C++ can't hand its scripts a setting.** The sandbox's
-  `--scene showcase` is parsed in C++, but the scene is built in Lua, and nothing in
-  `mote::Game` or `RunConfig` reaches the scripts: no call into Lua, and no value they can
-  read. The workaround is a scripts folder of its own for the showcase, chosen by the
-  flag, so changing scene means starting again (design 0032). A fix: `RunConfig::args`, a
-  table of strings the scripts read as a global `args`.
-
 - **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
   roguelike was to mist over its pools, but water comes from `standard_materials()`, and
   `Materials` can only add: there is no way to give the standard water an `emits`. So
@@ -105,12 +98,25 @@ the entry links to it.
   way. A fix: let `marks`
   take a bare app name as `--app` does, as `here` for that app.
 
+## Fixed
+
 - **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
   brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the
   ImGui code (`examples/sandbox/main.cpp`). Fix: a `Game::on_frame(World &)` before the
   ticks, for input-driven changes.
+  Fixed in "Implement design 0066: settings for scripts, and a per-frame hook"
+  (2027-01-01): `Game::on_frame(World &, float seconds)`, where the sandbox's brush now
+  paints.
 
-## Fixed
+- **2026-12-29: A game's C++ can't hand its scripts a setting.** The sandbox's
+  `--scene showcase` is parsed in C++, but the scene is built in Lua, and nothing in
+  `mote::Game` or `RunConfig` reaches the scripts: no call into Lua, and no value they can
+  read. The workaround is a scripts folder of its own for the showcase, chosen by the
+  flag, so changing scene means starting again (design 0032). A fix: `RunConfig::args`, a
+  table of strings the scripts read as a global `args`.
+  Fixed in "Implement design 0066: settings for scripts, and a per-frame hook"
+  (2027-01-01): `RunConfig::args`, the scripts' `args`; the sandbox passes `args.scene`,
+  and keeps a folder for each scene for its backdrops, effects and figures.
 
 - **2026-12-28: A material's reactions with one neighbour share one random draw, so
   their order matters.** Giving the roguelike's coals a rare spark (0.01) beside their

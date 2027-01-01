@@ -407,6 +407,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     const SurfacesShown surfaces_shown{ introspection };
 
     simulation.set_saves_folder(saves_folder(config));
+    simulation.set_args(config.args);
     simulation.start();
     game.on_start(world);
 
@@ -426,6 +427,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         if (!open)
             break;
         sdl_input.point(mapping); // the cell under the mouse (design 0058, D3)
+        game.on_frame(world, frame_seconds); // design 0066, D4
 
         const std::uint64_t now = SDL_GetTicksNS();
         state.ticks_last_frame = catch_up(state, accumulated, now - last);

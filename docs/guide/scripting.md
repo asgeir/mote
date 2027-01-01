@@ -5,6 +5,7 @@ spawns where. The engine runs the scripts with LuaJIT, and reloads them while th
 runs. [Design 0006](../design/0006-scripting.md) says why it works this way.
 
 - [Where scripts live](#where-scripts-live)
+- [The game's settings](#the-games-settings)
 - [The hooks](#the-hooks)
 - [The world table](#the-world-table)
 - [Characters](#characters)
@@ -25,6 +26,19 @@ folder, once, and returns what it returns.
 The sandbox runs its scripts from the source tree, `examples/sandbox/scripts/`, so an
 edit takes effect at the next F5 without a build. `mote-sandbox --scripts DIR` runs
 another folder.
+
+## The game's settings
+
+A game's C++ hands its scripts settings in `RunConfig::args`, named strings, from its
+own command line ([design 0066](../design/0066-settings-for-scripts-and-a-per-frame-hook.md)).
+The scripts read them in the global table `args`:
+- It is there before `main.lua` runs, so a module can read it as it loads.
+- Each value is a string; a name the game didn't set is nil.
+- It is made afresh at each reload, so what a script changes in it lasts until then.
+
+The roguelike's `--start dungeon|temple|guild` is `args.start`, and its `on_start` goes
+straight there. The sandbox's `--scene basin|showcase` is `args.scene`. A test sets them
+with `Simulation::set_args`, before `start()`.
 
 ## The hooks
 
@@ -47,6 +61,11 @@ on the loop's thread:
 
 The engine looks each hook up by name every time it calls it. After a reload, the new
 functions run.
+
+The game's C++ has one hook more, `Game::on_frame(world, seconds)`: once a frame, after
+the input and before the ticks, paused or not. Scripts have no twin of it, since a
+frame's time is a clock, and what changes once a frame isn't the same from run to run
+(design 0066, D5). Use `on_tick` for the world and `on_ui` for windows.
 
 ## The world table
 
