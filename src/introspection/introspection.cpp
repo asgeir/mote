@@ -1042,6 +1042,9 @@ struct Pushed
     std::deque<std::string> texts; ///< A deque, so that each stays where it is.
     /// Sonde's gamepads, each a virtual joystick of SDL's own while plugged in.
     std::array<SDL_Joystick *, 1> pads{ };
+    /// The modifiers held down for the pointer's events: Sonde puts them on a click, with
+    /// no key events of their own.
+    SDL_Keymod held = SDL_KMOD_NONE;
 };
 
 /// Unplugs Sonde's gamepad @p pad, if it is plugged in.
@@ -1113,10 +1116,45 @@ bool gamepad(Pushed &pushed, const Sonde::InputEvent &event)
 
 /// Pushes @p event onto SDL's queue, at point (x, y) of @p window, as real input would
 /// come. Returns false for what it doesn't take: a key SDL doesn't know.
+/// Holds down `wanted` of the four modifiers, and lets go of the others held for the
+/// pointer: a key event for each that changes, as Dear ImGui reads them only from key
+/// events, and SDL's own state, for a game that asks SDL.
+bool hold(Pushed &pushed, std::uint32_t window, SDL_Keymod wanted)
+{
+    static constexpr std::array<std::pair<SDL_Keymod, SDL_Keycode>, 4> keys = { {
+            { SDL_KMOD_LSHIFT, SDLK_LSHIFT },
+            { SDL_KMOD_LCTRL, SDLK_LCTRL },
+            { SDL_KMOD_LALT, SDLK_LALT },
+            { SDL_KMOD_LGUI, SDLK_LGUI },
+    } };
+    bool ok = true;
+    const SDL_Keymod was = pushed.held;
+    pushed.held = wanted;
+    SDL_SetModState(static_cast<SDL_Keymod>((SDL_GetModState() & ~was) | wanted));
+    for (const auto &[mod, key] : keys) {
+        const bool down = (wanted & mod) != 0;
+        if (down == ((was & mod) != 0))
+            continue;
+        SDL_Event in{ };
+        in.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        in.key.windowID = window;
+        in.key.key = key;
+        in.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+        in.key.mod = wanted;
+        in.key.down = down;
+        ok = SDL_PushEvent(&in) && ok;
+    }
+    return ok;
+}
+
 bool push(Pushed &pushed, std::uint32_t window, const Sonde::InputEvent &event, float x, float y)
 {
     using Kind = Sonde::InputEvent::Kind;
     SDL_Event in{ };
+    const bool pointer = event.kind == Kind::Move || event.kind == Kind::Press
+            || event.kind == Kind::Release || event.kind == Kind::Wheel;
+    if (pointer && !hold(pushed, window, modifiers(event)))
+        return false;
     if (event.kind == Kind::Move || event.kind == Kind::Press || event.kind == Kind::Release)
         pushed.pointer = Vec{ x, y };
     switch (event.kind) {
@@ -1177,7 +1215,10 @@ bool push(Pushed &pushed, std::uint32_t window, const Sonde::InputEvent &event, 
     case Kind::GamepadAxis:
         return gamepad(pushed, event);
     }
-    return SDL_PushEvent(&in);
+    const bool ok = SDL_PushEvent(&in);
+    if (event.kind == Kind::Release) // the click is over: its modifiers come up
+        return hold(pushed, window, SDL_KMOD_NONE) && ok;
+    return ok;
 }
 
 /// The window an event of the mouse, the keyboard or text is for.
@@ -1823,28 +1864,42 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
     d->port.addSurface(Sonde::Surface{
             .name = "world",
             .size =
-                    [&world, &mapping] {
+                    [&world] {
+                        // Its picture is a pixel a cell, whatever the camera's scale.
                         return Sonde::SurfaceSize{ .width = static_cast<double>(world.width()),
                                                    .height = static_cast<double>(world.height()),
-                                                   .devicePixelRatio = static_cast<double>(
-                                                           mapping.view.scale) };
+                                                   .devicePixelRatio = 1 };
                     },
             .input =
                     [id, &mapping, pushed = &d->pushed](const Sonde::InputEvent &event) {
                         using Kind = Sonde::InputEvent::Kind;
-                        // A key has no place: only the pointer's events are checked.
-                        if (event.kind == Kind::KeyDown || event.kind == Kind::KeyUp)
+                        // Keys and text have no place: only the pointer's events are checked.
+                        if (event.kind != Kind::Move && event.kind != Kind::Press
+                            && event.kind != Kind::Release && event.kind != Kind::Wheel) {
                             return push(*pushed, id, event, 0, 0);
-                        const float cx = static_cast<float>(event.x) + 0.5f;
-                        const float cy = static_cast<float>(event.y) + 0.5f;
-                        if (!mapping.shows(cx, cy)) {
-                            throw std::invalid_argument(
-                                    "the cell isn't in the camera's view: move the camera "
-                                    "(the object camera) first");
                         }
+                        // A whole cell's number is its middle; a place between, as a
+                        // character's, is where it is.
+                        const auto middle = [](double v) {
+                            const auto f = static_cast<float>(v);
+                            return std::floor(f) == f ? f + 0.5f : f;
+                        };
+                        const float cx = middle(event.x);
+                        const float cy = middle(event.y);
                         float x = 0;
                         float y = 0;
                         mapping.unmap(cx, cy, x, y);
+                        if (!mapping.shows(cx, cy)) {
+                            // A button that went down must come up, though the camera has
+                            // moved its cell out of view: at the window's edge nearest it.
+                            if (event.kind != Kind::Release) {
+                                throw std::invalid_argument(
+                                        "the cell isn't in the camera's view: move the camera "
+                                        "(the object camera) first");
+                            }
+                            x = std::clamp(x, 0.0f, mapping.pixels_wide / mapping.density - 1);
+                            y = std::clamp(y, 0.0f, mapping.pixels_high / mapping.density - 1);
+                        }
                         return push(*pushed, id, event, x, y);
                     },
             .places = [&world, &camera,
@@ -2060,8 +2115,14 @@ void Introspection::report(const SDL_Event &event)
     case Kind::GamepadDown:
     case Kind::GamepadUp:
     case Kind::GamepadAxis: {
-        // One gamepad: the first plugged in, until it is unplugged.
+        // One gamepad: the first plugged in, until it is unplugged. Sonde's own is a
+        // joystick of SDL's like any other, and stays plugged in, but isn't the user's.
         const SDL_JoystickID which = pad_of(event);
+        if (std::ranges::any_of(d->pushed.pads, [which](SDL_Joystick *j) {
+                return j != nullptr && SDL_GetJoystickID(j) == which;
+            })) {
+            return;
+        }
         if (in->kind == Kind::GamepadAdded && d->pad == 0)
             d->pad = which;
         if (which != d->pad)
@@ -2081,8 +2142,10 @@ void Introspection::show_handover()
     // The user's turn ended: the game has the keys again, not the hand-over window, which
     // a click on "Hand back" or the reply focused (ImGui's focused window takes the keys).
     const bool users_turn = d->turn && d->turn->userHasControl && !d->turn->closed;
-    if (d->users_turn && !users_turn)
+    if (d->users_turn && !users_turn) {
         ImGui::SetWindowFocus(nullptr);
+        d->reply.clear(); // the agent ended the turn: what was typed isn't the next one's
+    }
     d->users_turn = users_turn;
     if (!d->turn || d->turn->closed)
         return;

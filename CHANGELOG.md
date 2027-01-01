@@ -851,6 +851,21 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- Sonde's input reaches the game as a person's would:
+  - A button pressed on the `world` surface always comes up. A release whose cell the
+    camera had moved out of view was refused, and so was Sonde's own attempt to let
+    go, so the game and the panels saw the button held.
+  - A click with modifiers (`input_click`'s `modifiers`) presses them around it, as key
+    events: Dear ImGui and the game saw a plain click.
+  - Text sent to `world` goes to the game, as keys did: it was checked as a click at
+    cell (0, 0).
+  - A place between cells on `world`, as a character's, is aimed at where it is, not
+    half a cell off.
+  - `window_list` gives `world` a device pixel ratio of 1, its picture's: it gave the
+    camera's scale.
+- "Show me" records the user's own gamepad, not Sonde's virtual one, which stays
+  plugged in once `input_gamepad` has used it. A reply typed but not sent when the
+  agent ends the user's turn is cleared, rather than sent with the next turn's.
 - A key binding fires whatever the case it was written in. SDL found `key:space`, so it
   was accepted, but the key it sends is named "Space", so it never fired.
 - `watch_hits` reports hits below 10 cells a second. Box2D reports a hit only from 1
