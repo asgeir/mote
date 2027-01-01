@@ -291,6 +291,51 @@ TEST_CASE("a follower near the player comes down the stairs; one waiting stays",
     CHECK(game.lua(kept + near + "]") == "nil");
 }
 
+TEST_CASE("a follower who comes down the stairs is forgotten by those left behind",
+          "[roguelike][people]")
+{
+    Game game;
+    game.run(10);
+    const std::string near = spawn(game, "adventurer", 40);
+    const std::string far = spawn(game, "adventurer", 120);
+    game.lua("local n, f = game.creatures[" + near + "], game.creatures[" + far
+             + "] n.leader, n.side = 'player', 'player' f.leader, f.side, f.waiting = 'player', "
+               "'player', true f.grudges["
+             + near + "] = true f.foe = " + near);
+    game.stairs_to_player();
+    key(game, "Down");
+    REQUIRE(game.lua("game.depth") == "1");
+    // The one left behind holds nothing against an id that is gone (design 0018, D9).
+    const std::string kept =
+            "keep.world.index.places['dungeon 1 floor 0'].kept.creatures[" + far + "]";
+    REQUIRE(game.lua(kept + ".waiting") == "true");
+    std::string grudge = kept;
+    grudge += ".grudges[" + near + "]";
+    CHECK(game.lua(grudge) == "nil");
+    CHECK(game.lua(kept + ".foe") == "nil");
+}
+
+TEST_CASE("a creature whose body goes without dying is forgotten: grudges, foe and leader",
+          "[roguelike][people]")
+{
+    Game game;
+    game.run(10);
+    const std::string gone = spawn(game, "adventurer", 60);
+    const std::string goblin = spawn(game, "goblin", 100);
+    const std::string follower = spawn(game, "adventurer", 140);
+    game.lua("local g, f = game.creatures[" + goblin + "], game.creatures[" + follower
+             + "] g.grudges[" + gone + "] = true g.foe = " + gone + " f.leader = " + gone
+             + " f.waiting = true");
+    // As a body that burns or dissolves away: the world takes it, and the game notices.
+    game.lua("world.remove_body(" + gone + ")");
+    game.run(1);
+    CHECK(field(game, gone, "kind") == "nil");
+    CHECK(field(game, goblin, "grudges[" + gone + "]") == "nil");
+    CHECK(field(game, goblin, "foe") == "nil");
+    CHECK(field(game, follower, "leader") == "nil");
+    CHECK(field(game, follower, "waiting") == "nil");
+}
+
 TEST_CASE("a creature sees past another character, not past a body", "[roguelike][people]")
 {
     Game game;

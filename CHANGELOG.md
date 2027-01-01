@@ -76,6 +76,10 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- In the roguelike, a creature that goes without dying is forgotten by the others, as
+  one that dies is: a follower who takes the stairs with the player, a body that burns
+  or dissolves away, or a villager the guild or the settlement takes away. Before, the
+  others kept their grudges against it, and it as their `foe` or `leader`.
 - `ui.window("")`, and `ui.button("")` or `ui.tabs` with an empty id or label, crashed a
   debug build: Dear ImGui asserts that a name isn't empty. They are errors now, as is a
   name with a NUL in it. Found by the chaos test.

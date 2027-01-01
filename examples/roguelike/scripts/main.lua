@@ -321,7 +321,7 @@ local function followers_near()
         local c, you = game.creatures[id], world.character(id)
         if c.leader == "player" and not c.waiting and you
             and (you.x - me.x) ^ 2 + (you.y - me.y) ^ 2 <= creatures.stairs ^ 2 then
-            game.creatures[id] = nil
+            creatures.forget(game, id)
             world.remove_body(id)
             c.foe, c.seen, c.target, c.plan, c.path, c.goal = nil, nil, nil, nil, nil, nil
             c.grudges = { player = c.grudges.player }

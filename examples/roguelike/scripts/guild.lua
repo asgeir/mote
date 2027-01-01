@@ -214,7 +214,7 @@ function guild.place(game, dungeon, depth)
     local index = here().index
     for id, c in pairs(game.creatures) do
         if c.lost and c.leader ~= "player" and not index.jobs[c.job] then
-            game.creatures[id] = nil
+            creatures.forget(game, id)
             world.remove_body(id)
         end
     end

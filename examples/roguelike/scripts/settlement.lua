@@ -259,7 +259,7 @@ function settlement.agree(game, info, s, seed, number)
                 end
             end
             if not person or not person.alive or person.lost then
-                game.creatures[id] = nil
+                creatures.forget(game, id)
                 world.remove_body(id)
             else
                 here[c.named] = true
