@@ -155,20 +155,20 @@ TEST_CASE("a place's rune, given other places, is one none of them teaches while
           "[roguelike][city]")
 {
     Game game(Start::screens);
-    // Dungeon 1's key and the temple's draw the same rune (their first picks from the
-    // world's seed agree); the temple's, given dungeon 1's, is another.
+    // In the worlds where the temple's rune is dungeon 1's, the temple's given dungeon 1's
+    // is another.
     const std::string result = game.lua(R"((function()
         local magic = require('magic')
-        for seed = 1, 50 do
+        local clashes = 0
+        for seed = 1, 200 do
             local dungeon = magic.place_rune(seed, 101)
             if magic.place_rune(seed, 201) == dungeon then
+                clashes = clashes + 1
                 local r = magic.place_rune(seed, 201, { 101 })
                 if r == dungeon then return 'seed ' .. seed .. ': ' .. r .. ' again' end
-            else
-                return 'seed ' .. seed .. ': no clash to avoid'
             end
         end
-        return 'ok'
+        return clashes > 0 and 'ok' or 'no clash to avoid'
     end)())");
     CHECK(result == "ok");
     // With every rune taught elsewhere, it is drawn as it would be without them.

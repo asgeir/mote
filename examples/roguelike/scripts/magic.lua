@@ -318,7 +318,7 @@ function magic.cast(game, spell, by, angle, mana, worn)
 end
 
 -- The rune a place teaches (D6): drawn from the world's seed and the place's key, one the
--- starting tome doesn't have. With `others`, the keys of other places, one none of them
+-- starting tome doesn't have; by random.mixed, so each place's is its own draw. With `others`, the keys of other places, one none of them
 -- teaches, if any is left (design 0071, D6); else drawn as it would be without them.
 function magic.place_rune(seed, key, others)
     local pool = {}
@@ -346,7 +346,7 @@ function magic.place_rune(seed, key, others)
             pool = left
         end
     end
-    return random.new(seed, 0x57000 + key):pick(pool)
+    return random.mixed(seed, 0x57000 + key):pick(pool)
 end
 
 -- A scroll's spell, if the runes can make it (D6): the scroll of fire is a burst of

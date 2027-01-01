@@ -28,6 +28,38 @@ function random.new(seed, depth)
     return r
 end
 
+-- The low 32 bits of a * b, for whole numbers from 0 to 2^32 - 1: in halves, so no product
+-- passes 2^53, where a double stops being exact.
+local function times(a, b)
+    local lo, hi = a % 65536, math.floor(a / 65536)
+    return (lo * b + (hi * b % 65536) * 65536) % two32
+end
+
+local function unsigned(x)
+    return x % two32
+end
+
+-- MurmurHash3's finaliser: every bit of x stirs every bit of the answer.
+local function fmix(x)
+    x = unsigned(bit.bxor(x, bit.rshift(x, 16)))
+    x = times(x, 0x85EBCA6B)
+    x = unsigned(bit.bxor(x, bit.rshift(x, 13)))
+    x = times(x, 0xC2B2AE35)
+    return unsigned(bit.bxor(x, bit.rshift(x, 16)))
+end
+
+-- A generator for the seed and the key whose draws don't follow from other keys'.
+-- random.new(seed, depth) starts from the seed XOR a number from the depth, and xorshift
+-- is linear, so the first draws of two depths differ by the same bits whatever the seed:
+-- a single pick for one depth agrees with another's in every world, or in none. Here the
+-- seed and the key are hashed together first.
+function random.mixed(seed, key)
+    local h = fmix(unsigned(key))
+    h = fmix(unsigned(bit.bxor(h, bit.tobit(math.floor(seed / two32) % two32))))
+    h = fmix(unsigned(bit.bxor(h, bit.tobit(seed % two32))))
+    return random.new(h, 0)
+end
+
 -- A number in [0, 1).
 function random:next()
     self.x = step(self.x)

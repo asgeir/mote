@@ -331,6 +331,15 @@ All in "Implement design 0057: magic" (2026-12-31).
   bolts, which falls where it dies, as a creature's pack does. It looks like a goblin:
   it has no figure of its own yet.
 
+- **A place's rune was the same draw as other places', fixed afterwards.** Each place's
+  rune was a pick from `random.new(seed, key)`, which starts from the seed XOR a number
+  from the key; xorshift is linear, so two keys' first picks differ by the same bits in
+  every world. Dungeons 1 and 3 and the temple taught the same rune in every world. Found
+  while implementing design 0071, and fixed in "Fix the rune draw: each place's rune a
+  draw of its own" (2027-01-01): `random.mixed` hashes the seed and the key together
+  first, with MurmurHash3's finaliser, and two places now agree in about one world in
+  eight. A tablet already standing keeps the rune it had.
+
 ## Alternatives considered
 
 - **Magic as consumables only,** more scrolls and wands: no system to learn; the
