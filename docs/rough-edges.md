@@ -12,6 +12,20 @@ the entry links to it.
 
 ## Open
 
+- **2027-01-01: Sonde: a long value changes the reply's form, is cut at 2,000
+  characters, and the note says calling again reads the rest, which it doesn't.**
+  Listing the engine's Lua functions for design 0073 through `lua.run`, a script read
+  each value after "Invoked run -> ", as the checking-mote skill says to. A value of
+  about 1,500 characters or more comes instead as "Invoked run -> 1,501 characters of
+  JSON, in value" and a JSON block, so the script read "}". Over 2,000 characters the
+  string is cut, with the note "Only calling the method again reads the rest"; calling
+  `object_invoke` again with the same 3,000-character value returned the same first
+  2,000 characters, byte for byte. So the rest can't be read at all, and a script
+  doesn't know which form it will get. Seen with `build/dev/sonde call object_invoke
+  '{"object":"lua","method":"run","args":{"code":"local t = {} for i = 1, 600 do t[i]
+  = string.format(\"%04d\", i) end return table.concat(t, \" \")"}}'`, twice. A fix:
+  one form for every value; a way to read a long value whole (an offset, or a file);
+  and the note saying what is true.
 - **2027-01-01: `world.count` and `world.material_at` read the cells of bodies too, and
   nothing reads only the loose cells.** The necromancer raises skeletons from loose bone
   (design 0072, D4), and a skeleton's body is bone. So his count of the bone near him
