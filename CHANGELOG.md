@@ -83,6 +83,9 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- `watch_hits` reports a slow landing of a body that was watched while it rested on
+  something. Box2D kept the body's contacts as they were before hits were on, and
+  reported nothing below about 9 cells a second.
 - In the roguelike, a creature that goes without dying is forgotten by the others, as
   one that dies is: a follower who takes the stairs with the player, a body that burns
   or dissolves away, or a villager the guild or the settlement takes away. Before, the

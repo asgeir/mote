@@ -985,6 +985,11 @@ void World::Impl::watch(std::uint32_t slot, float speed)
     Body &body = bodies[slot];
     body.watch = speed;
     b2Body_EnableHitEvents(body.b2, speed > 0);
+    // Box2D sets a contact's hit flag only when it rebuilds the contact, and keeps a
+    // contact whose bodies have barely moved ("recycling", Box2D v3.2.0): a body resting
+    // on something when it is watched would miss a slow landing there. Setting the mass
+    // again, unchanged, is what makes Box2D rebuild all of the body's contacts.
+    b2Body_SetMassData(body.b2, b2Body_GetMassData(body.b2));
 }
 
 b2AABB World::Impl::bounds(const Body &body) const
