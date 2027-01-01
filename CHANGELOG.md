@@ -851,6 +851,27 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- In the roguelike:
+  - An adventurer who has retired, or died, does nothing more. Retired, they could still
+    walk to the map, talk and take jobs, and the world was written with them in it. R
+    pressed on the tick of a death now ends the run first, so the remains are laid and
+    the jobs go back. No window of the run's, the guildmaster's or the shrine's, stays
+    open.
+  - A job done but not yet paid stops its trouble: its clock no longer fills, and a
+    clearing job's monsters no longer raid. A trouble could cost the settlement while
+    its job waited for the player to come back.
+  - `quick_start()`, and so `--start`, gives the jobs of the adventurer it puts aside
+    back to the guild, and the history says that adventurer was never seen again. The
+    chronicle called them "still out", with their jobs held for ever.
+  - The spells cast in a world are defined again when it is read, so a bolt in flight at
+    a quit still hits. Their names are kept in the world's index.
+  - A shopkeeper buys the items left in the shop in the order of their ids. With too
+    little gold for all, which were bought changed each time the floor was read.
+  - A creature hurt while aiming a throw aims again from the start, not from where it
+    was cut short.
+  - The clock's day turns at 06:00, as the guild's and the history's do. From midnight to
+    06:00 the screen said a day the jobs had not reached.
+  - The worlds screen says why a world can't be opened. It said nothing.
 - Sonde's input reaches the game as a person's would:
   - A button pressed on the `world` surface always comes up. A release whose cell the
     camera had moved out of view was refused, and so was Sonde's own attempt to let

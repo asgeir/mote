@@ -199,10 +199,11 @@ local function to_shopkeeper(game, id, c)
     if c.grudges.player then
         return "The shopkeeper: \"Get away from me!\""
     end
-    -- The player's items lying in the shop: it buys them, for half (D6).
+    -- The player's items lying in the shop: it buys them, for half (D6). In the order of
+    -- their ids, as the gold may run out: pairs' order changes when a place is read again.
     local shop, paid, bought = game.floor.shop, 0, 0
     for _, list in ipairs({ game.bottles, game.scrolls, game.torches, game.gear or {} }) do
-        for item_id, item in pairs(list) do
+        for item_id, item in sorted_pairs(list) do
             local b = world.body(item_id)
             local price = items.price(item)
             if not item.owner and price and b and inside(shop, b) and c.gold >= math.floor(price / 2) then

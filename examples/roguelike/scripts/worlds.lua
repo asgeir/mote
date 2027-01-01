@@ -130,9 +130,10 @@ function worlds.open(folder)
     return w
 end
 
--- The clock as text: "day 3, 14:05".
+-- The clock as text: "day 3, 14:05". The day turns at 06:00, as the guild's and the
+-- history's days do (days.of): from midnight to then is still the day before.
 function worlds.time(minutes)
-    local day = math.floor(minutes / (24 * 60)) + 1
+    local day = days.of(minutes) + 1
     local m = minutes % (24 * 60)
     return ("day %d, %02d:%02d"):format(day, math.floor(m / 60), m % 60)
 end

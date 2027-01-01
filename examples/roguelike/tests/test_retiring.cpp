@@ -107,6 +107,14 @@ TEST_CASE("retiring records the deeds not yet told, gives a title, and keeps the
                    "return #keep.world.index.retired, r.run, r.title, r.reputation, r.home end)()")
           == entry);
 
+    // Retired, they do nothing more: at the end of the street they stay in the settlement,
+    // and the world's index names no adventurer.
+    game.lua("local me = world.character(game.player) world.remove_body(game.player) "
+             "game.player = world.spawn_character(8, math.floor(me.y), "
+             "{ material = 'flesh', width = 6, height = 16, step = 4 })");
+    game.run(2);
+    CHECK(game.lua("game.at, keep.world.index.adventurer") == "settlement 1, nil");
+
     // The titles' bands, and the roll's order.
     CHECK(game.lua("local h = require('history') return h.title(0), h.title(99), h.title(100), "
                    "h.title(300), h.title(700), h.title(1500)")

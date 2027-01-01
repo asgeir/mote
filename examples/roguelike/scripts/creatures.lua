@@ -490,9 +490,13 @@ actions.throw = {
                 end
                 world.steer(s.id, 0, false, false)
                 local c = s.m
-                c.aim_at = c.aim_at or world.tick() + creatures.aim
+                -- An aim is the plan's: one cut short, by a hurt that made the creature
+                -- plan again, is begun again, not finished by the next throw.
+                if c.aim_for ~= c.plan then
+                    c.aim_at, c.aim_for = world.tick() + creatures.aim, c.plan
+                end
                 if world.tick() >= c.aim_at then
-                    c.aim_at = nil
+                    c.aim_at, c.aim_for = nil, nil
                     return "throwing"
                 end
             end,

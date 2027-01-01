@@ -159,6 +159,16 @@ TEST_CASE("news reaches the neighbours a day later, and isn't told on again",
           == "1");
 }
 
+TEST_CASE("the clock's day is the guild's: it turns at 06:00", "[roguelike][settlements]")
+{
+    Game game;
+    // The clock starts at 08:00 of day 0, day 1 to the player.
+    CHECK(game.lua("local w = require('worlds') return w.time(8 * 60), w.time(24 * 60 + 5 * 60), "
+                   "w.time(24 * 60 + 6 * 60)")
+          == "day 1, 08:00, day 1, 05:00, day 2, 06:00");
+    CHECK(game.lua("require('days').of(24 * 60 + 5 * 60) + 1") == "1");
+}
+
 TEST_CASE("a job past its day lapses, and its trouble fills a segment", "[roguelike][settlements]")
 {
     Game game;
@@ -170,6 +180,40 @@ TEST_CASE("a job past its day lapses, and its trouble fills a segment", "[roguel
     CHECK(game.lua("(function() for _, t in ipairs(keep.world.index.settlements[1].troubles) "
                    "do if t.size == 6 and t.kind == 'recover' then return t.clock end end end)()")
           == "1");
+}
+
+TEST_CASE("a job done but not yet paid stops its trouble's clock, and its raids",
+          "[roguelike][settlements]")
+{
+    Game game;
+    const std::string id = post(game, "kind = 'clear', count = 2, slain = 2, done = true");
+    // Every draw fills, for 30 days: the trouble of a job not done would have filled.
+    game.lua("local i = keep.world.index i.jobs[" + id
+             + "].due = nil i.clock = i.clock + 30 * 24 * 60 "
+               "require('days').rules.fill_chance = 1 require('days').catch_up(i)");
+    CHECK(game.lua("keep.world.index.jobs[" + id + "].done") == "true");
+    CHECK(game.lua("(function() for _, t in ipairs(keep.world.index.settlements[1].troubles) "
+                   "do if t.job == "
+                   + id + " then return t.clock end end end)()")
+          == "0");
+}
+
+TEST_CASE("quick_start puts the adventurer in play aside: their jobs go back, and the "
+          "history says they went",
+          "[roguelike][settlements]")
+{
+    Game game(Start::screens);
+    key(game, "E");
+    key(game, "E");
+    const std::string id = post(game, "kind = 'recover', thing = 'a test ledger'");
+    REQUIRE(game.lua("require('guild').take(game, " + id + ")").rfind("You take", 0) == 0);
+    const std::string run = game.lua("game.run");
+    game.lua("quick_start()");
+    CHECK(game.lua("keep.world.index.jobs[" + id + "].taker") == "nil");
+    CHECK(game.lua("(function() for _, a in ipairs(require('history').adventurers("
+                   "keep.world.history)) do if a.run == "
+                   + run + " then return a.ended end end end)()")
+          == "gone");
 }
 
 TEST_CASE("the guildmaster's board: a job taken, at most three held, and paid when done",

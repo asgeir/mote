@@ -115,6 +115,39 @@ TEST_CASE(
     CHECK(game.lua("keep.screen, game.at, game.run") == "nil, settlement 1, 2");
 }
 
+TEST_CASE("a spell cast before the game was quit is defined when its world is read again",
+          "[roguelike][saves]")
+{
+    // Effects aren't written with a world, only what is in flight: a bolt in the air at a
+    // quit hits, at the next start, only if its spell is defined again.
+    const Folder saves;
+    std::string name;
+    {
+        Game game(saves.path());
+        name = game.lua("require('magic').define(game.tome.pages[1])");
+        REQUIRE(name.rfind("spell:", 0) == 0);
+        game.simulation().quit();
+    }
+    Game game(saves.path());
+    CHECK(game.lua("world.play('" + name + ":hit', 100, 100) ~= 0") == "true");
+}
+
+TEST_CASE("a world that can't be opened says why on the worlds screen", "[roguelike][saves]")
+{
+    const Folder saves;
+    {
+        Game game(saves.path());
+        game.simulation().quit();
+    }
+    const std::filesystem::path world =
+            std::filesystem::directory_iterator(saves.path() / "worlds")->path();
+    std::filesystem::remove(world / "map.data");
+    Game game(saves.path(), Start::screens);
+    key(game, "E");
+    CHECK(game.lua("keep.screen") == "worlds");
+    CHECK(game.lua("keep.open_failed").rfind("That world can't be opened: ", 0) == 0);
+}
+
 TEST_CASE("a place's file the index doesn't name is removed at the next start",
           "[roguelike][saves]")
 {

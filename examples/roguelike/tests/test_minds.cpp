@@ -119,6 +119,23 @@ TEST_CASE("a goblin that sees the player throws a potion at them, and bites when
     CHECK(game.lua("game.message") == "The goblin bites you.");
 }
 
+TEST_CASE("an aim cut short by a new plan is begun again, not finished at once",
+          "[roguelike][minds]")
+{
+    Game game;
+    // The aiming state alone, with a creature that sees its foe: it aims for
+    // creatures.aim ticks, and a new plan, as after a hurt, aims again from the start.
+    game.lua("aiming = require('creatures').actions.throw.states.aiming.run "
+             "aimer = { plan = { 'throw' } } "
+             "aim_state = { m = aimer, id = game.player, sees = true } aiming(aim_state)");
+    game.run(10);
+    game.lua("aimer.plan = { 'throw' } aiming(aim_state)");
+    game.run(15); // past the first aim's end, not the second's
+    CHECK(game.lua("aiming(aim_state)").empty()); // still aiming: it returns nothing
+    game.run(10);
+    CHECK(game.lua("aiming(aim_state)") == "throwing");
+}
+
 TEST_CASE("a goblin carries the amulet, and drops it when it dies", "[roguelike][minds]")
 {
     Game game;

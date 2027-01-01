@@ -240,9 +240,15 @@ local function step_settlement(index, s, day, r)
             trade = trade + 1
         end
     end
+    -- A trouble whose job is done waits for the guild to pay, and to close it (settle): it
+    -- does no more harm, and its clock stops.
+    local function dealt_with(t)
+        local job = t.job and index.jobs[t.job]
+        return job ~= nil and job.done
+    end
     local raided = 0
     for _, t in ipairs(s.troubles) do
-        if t.kind == "clear" then
+        if t.kind == "clear" and not dealt_with(t) then
             raided = raided + 1
         end
     end
@@ -255,7 +261,8 @@ local function step_settlement(index, s, day, r)
     local i = 1
     while i <= #s.troubles do
         local t = s.troubles[i]
-        if r:next() < rules.fill_chance or s.safety == 0 then
+        -- Drawn for each trouble, done or not, so that the draws of the others don't move.
+        if (r:next() < rules.fill_chance or s.safety == 0) and not dealt_with(t) then
             t.clock = t.clock + 1
         end
         if t.clock >= t.size then
