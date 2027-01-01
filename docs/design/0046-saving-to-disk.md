@@ -6,7 +6,7 @@
 | **Created** | 2026-12-29 |
 | **Updated** | 2026-12-29 |
 | **Implemented in** | "Implement design 0046: saving to disk" (2026-12-29) |
-| **Updated by** | [0068](0068-a-clock-that-lasts-across-sessions.md) (a world's file gains a `NEXT` section) |
+| **Updated by** | [0068](0068-a-clock-that-lasts-across-sessions.md) (a world's file gains a `NEXT` section), [0069](0069-how-far-a-save-file-is-trusted.md) (what reading a file checks) |
 | **Related** | [0006](0006-scripting.md) (the scripts, and their reload), [0010](0010-state-that-survives-a-reload.md) (`keep`), [0016](0016-the-game-loop.md) (`world.save`, saved worlds in memory), [0044](0044-sound.md) (the volume, a setting), [0045](0045-input-as-actions.md) (the bindings, a setting) |
 
 ## Summary
