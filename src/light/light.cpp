@@ -810,9 +810,7 @@ void World::Impl::light_step()
 
 // The World's light and sight API.
 
-namespace {
-
-void check_light(const Light &light)
+void detail::check_light(const Light &light)
 {
     const auto ok = [](float v) { return std::isfinite(v) && v >= 0; };
     if (!std::isfinite(light.x) || !std::isfinite(light.y) || !ok(light.radius)
@@ -830,11 +828,9 @@ void check_light(const Light &light)
     }
 }
 
-} // namespace
-
 LightId World::add_light(const Light &light)
 {
-    check_light(light);
+    detail::check_light(light);
     detail::Lighting &l = d->lighting;
     const std::uint32_t id = l.next_id++;
     l.lights.push_back({ id, light });
@@ -861,7 +857,7 @@ bool World::move_light(LightId id, float x, float y)
     Light moved = slot->light;
     moved.x = x;
     moved.y = y;
-    check_light(moved);
+    detail::check_light(moved);
     slot->light = moved;
     return true;
 }
@@ -871,7 +867,7 @@ bool World::set_light(LightId id, const Light &light_)
     detail::LightSlot *slot = find_light(d->lighting, id);
     if (slot == nullptr || !light(id))
         return false;
-    check_light(light_);
+    detail::check_light(light_);
     slot->light = light_;
     return true;
 }

@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0069: how far a save file is trusted" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Updates** | [0046](0046-saving-to-disk.md) (D4 and D5: what reading a file checks), [0048](0048-places-in-the-engine.md) (D2: a world's file is read as carefully) |
@@ -195,7 +196,47 @@ Assuming the recommendations:
 
 ## Implementation notes
 
-None yet.
+"Implement design 0069: how far a save file is trusted" (2027-01-01):
+
+- **Finite is not enough for Box2D.** D2 says the floats Box2D is given are checked
+  to be finite. Fuzzing found that `b2CreateBody` also refuses a rotation whose length
+  isn't 1, and asserts in a debug build: a file with a body's rotation of (3, 0) passed
+  every check and stopped the game on load. A body's place, rotation and speed are now
+  checked with Box2D's own `b2IsValidPos`, `b2IsValidRot` and `b2IsValidVec2`, and a
+  character's mass and inertia must not be below 0, as `b2Body_SetMassData` requires.
+  The file is in `tests/fuzz/corpus/`, and `mote-file-tests` has a test for it.
+- **A body is made of air and solids, as `spawn_body` and `define_figure` require.** D2
+  didn't list it. Fuzzing found a box with a cell of sand: once stamped, the grid moved
+  it, and wrote its speed into the `vx` and `vy` bytes that hold a stamped cell's body
+  slot, so after one tick the cell named slot 65,537 of a world of 3 bodies, and the
+  light read past the bodies. A body's cells and a figure's frames must now be air or a
+  solid, and no cell held outside the grid (a body's, a frame's, a particle's) may be
+  marked as a body's, since the engine never clears that mark. This file is in the
+  corpus too, with tests.
+- **A character's mass is bounded by its capsule.** The file keeps a character's mass,
+  since its cells are a frame's and not its capsule's (design 0043), and D2 only asked
+  for it to be finite. Fuzzing found a mass of 2.4 × 10⁻⁴¹: Box2D's inverse of it was
+  infinite, and so was the speed it gave the character in its first tick. Each cell
+  weighs its material's density, so the mass must now be between one cell of the
+  character's material and all of its body's cells of it, its centre within the body,
+  and its inertia at most its mass times the body's width² + height². A body of air
+  alone is refused too: `create_body` divides by its mass.
+- **A fuzz build reads past a CRC that doesn't match.** libFuzzer changes bytes, and
+  nearly every change breaks a section's CRC, so it never reached the checks: two
+  minutes of fuzzing found nothing. With `FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION`,
+  which the `fuzz` preset defines as libFuzzer's own convention, the CRC is not checked;
+  in three minutes more it found the crash above. The replay driver, built without it,
+  mends each section's CRC before reading, so a file a fuzz run found reaches the same
+  checks in `ctest`.
+- **The checks of a character's definition are `spawn_character`'s own,** moved into
+  `World::Impl::check_character`, and those of a light and of the backdrops are moved
+  out of `add_light` and `set_backdrops` into `detail::check_light` and
+  `detail::check_backdrops`, so a file and a script are refused by the same rules and
+  messages.
+- **The corpus holds six files,** not every file the tests make: a whole world, a whole
+  save, a world section asking for 500 bodies in 1,000 bytes, and the three crashes.
+  Each broken file the unit tests make is one field away from the whole world, which
+  libFuzzer reaches by itself; together they were 6 MB.
 
 ## Open questions
 

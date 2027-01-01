@@ -23,6 +23,9 @@ struct WorldAccess
     /// world of another size or a figure that no longer compiles.
     static World::Saved read_saved(detail::ByteReader &in, const detail::Remap &remap,
                                    const World &world);
+    /// What a saved world holds, to change: for the tests of what reading a file checks
+    /// (design 0069), which break one thing in a file made whole.
+    static World::Saved::Data &data(World::Saved &saved);
     /// Sets the world's seed and tick, as a save had them.
     static void set_clock(World &world, std::uint64_t seed, std::uint64_t tick);
     /// The id the world's next body gets (design 0068, D2).

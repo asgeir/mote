@@ -126,7 +126,7 @@ std::vector<Cell> World::Impl::capsule_cells(const CharacterDef &def, int box_wi
     return local;
 }
 
-BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
+void World::Impl::check_character(const CharacterDef &def) const
 {
     if (def.material == 0 || def.material >= compiled.count())
         throw std::out_of_range("mote::World: no material " + std::to_string(def.material));
@@ -147,6 +147,11 @@ BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
         throw std::invalid_argument("mote::World: a character's speeds must be 0 or more, and "
                                     "its air_steer from 0 to 1");
     }
+}
+
+BodyId World::Impl::spawn_character(int x, int y, const CharacterDef &def)
+{
+    check_character(def);
 
     // Its figure's frames, in a box as big as the frames and the capsule, both centred along
     // its bottom (design 0043, D7).

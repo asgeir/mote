@@ -102,10 +102,14 @@ Section next_section(detail::ByteReader &in)
         throw std::runtime_error("section " + tag_text(s.tag)
                                  + " is compressed, which this Mote can't read");
     }
+#ifndef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+    // A fuzz build (the fuzz preset, design 0069) reads on past a CRC that doesn't match,
+    // so that its changed bytes reach the checks behind it.
     if (detail::crc32(s.payload) != crc) {
         throw std::runtime_error("section " + tag_text(s.tag)
                                  + " is damaged: its CRC doesn't match");
     }
+#endif
     return s;
 }
 

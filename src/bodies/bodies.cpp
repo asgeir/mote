@@ -29,8 +29,6 @@ namespace {
 constexpr std::size_t min_body_cells = 4;
 /// RDP's tolerance, in cells (D4).
 constexpr float simplify_tolerance = 1.0f;
-/// The largest body spawn_body() makes, each way, in cells.
-constexpr int max_body_size = 1024;
 /// A displaced cell slower than this, in cells a second, is put back at once, not thrown.
 constexpr float min_throw_speed = 4.0f;
 /// How far up a displaced cell looks for a free cell, before looking round about.
@@ -1238,10 +1236,10 @@ World::Impl::clear_of_terrain(std::span<const std::uint8_t> occupied, int column
 BodyId World::Impl::spawn(int x, int y, int piece_width, int piece_height,
                           std::span<const MaterialId> materials_)
 {
-    if (piece_width < 1 || piece_height < 1 || piece_width > max_body_size
-        || piece_height > max_body_size) {
-        throw std::invalid_argument("mote::World: a body is 1 to " + std::to_string(max_body_size)
-                                    + " cells each way");
+    if (piece_width < 1 || piece_height < 1 || piece_width > detail::max_body_size
+        || piece_height > detail::max_body_size) {
+        throw std::invalid_argument("mote::World: a body is 1 to "
+                                    + std::to_string(detail::max_body_size) + " cells each way");
     }
     if (materials_.size()
         != static_cast<std::size_t>(piece_width) * static_cast<std::size_t>(piece_height)) {
@@ -1376,9 +1374,10 @@ BodyId World::spawn_body(int x, int y, int width, int height, std::span<const Ma
 
 BodyId World::spawn_box(int x, int y, int width, int height, MaterialId material)
 {
-    if (width < 1 || height < 1 || width > max_body_size || height > max_body_size) {
-        throw std::invalid_argument("mote::World: a body is 1 to " + std::to_string(max_body_size)
-                                    + " cells each way");
+    if (width < 1 || height < 1 || width > detail::max_body_size
+        || height > detail::max_body_size) {
+        throw std::invalid_argument("mote::World: a body is 1 to "
+                                    + std::to_string(detail::max_body_size) + " cells each way");
     }
     const std::vector<MaterialId> cells(
             static_cast<std::size_t>(width) * static_cast<std::size_t>(height), material);
@@ -1387,9 +1386,9 @@ BodyId World::spawn_box(int x, int y, int width, int height, MaterialId material
 
 BodyId World::spawn_ball(int x, int y, int radius, MaterialId material)
 {
-    if (radius < 0 || 2 * radius + 1 > max_body_size) {
+    if (radius < 0 || 2 * radius + 1 > detail::max_body_size) {
         throw std::invalid_argument("mote::World: a ball's radius is 0 to "
-                                    + std::to_string((max_body_size - 1) / 2));
+                                    + std::to_string((detail::max_body_size - 1) / 2));
     }
     const int size = 2 * radius + 1;
     std::vector<MaterialId> cells(static_cast<std::size_t>(size) * static_cast<std::size_t>(size));

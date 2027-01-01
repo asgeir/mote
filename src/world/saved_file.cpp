@@ -9,11 +9,16 @@
 #include "world/world_impl.h"
 
 #include <algorithm>
+#include <cmath>
 #include <concepts>
+#include <exception>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 
@@ -135,6 +140,10 @@ private:
     ByteWriter &m_w;
 };
 
+/// The fewest bytes one T takes in a file (design 0069, D3), for a list's count.
+template <typename T>
+std::size_t least_bytes();
+
 /// Reads, mapping ids by the save's palette.
 class In
 {
@@ -176,7 +185,8 @@ public:
     void list(V &items, const F &each)
     {
         items.clear();
-        items.resize(m_r.count());
+        // A count no more than the file could hold, each item at its smallest (D3).
+        items.resize(m_r.count(least_bytes<typename V::value_type>()));
         for (auto &item : items)
             each(item);
     }
@@ -619,6 +629,76 @@ void visit_map(Out &io, const std::map<K, V> &items, const F &each)
     }
 }
 
+template <typename T>
+std::size_t encoded(const T &item)
+{
+    ByteWriter w;
+    Out io(w);
+    if constexpr (requires { visit(io, item); }) {
+        visit(io, item);
+    } else {
+        int none = 0; // the world a body's or character's figure would be compiled in
+        visit(io, item, none);
+    }
+    return w.size();
+}
+
+template <typename T>
+struct IsVector : std::false_type
+{
+};
+template <typename T>
+struct IsVector<std::vector<T>> : std::true_type
+{
+};
+template <typename T>
+struct IsPair : std::false_type
+{
+};
+template <typename A, typename B>
+struct IsPair<std::pair<A, B>> : std::true_type
+{
+};
+
+/// An effect part at its smallest: of whichever kind is written in the fewest bytes.
+template <std::size_t... I>
+std::size_t least_effect_part(std::index_sequence<I...> /*all*/)
+{
+    std::size_t least = std::numeric_limits<std::size_t>::max();
+    const auto with = [](auto kind) {
+        EffectPart part;
+        part.action.template emplace<decltype(kind)::value>();
+        return part;
+    };
+    ((least = std::min(least, encoded(with(std::integral_constant<std::size_t, I>{ })))), ...);
+    return least;
+}
+
+template <typename T>
+std::size_t least_bytes()
+{
+    if constexpr (Scalar<T>) {
+        return sizeof(T);
+    } else if constexpr (std::same_as<T, std::string> || IsVector<T>::value) {
+        return sizeof(std::uint32_t); // its length, and nothing in it
+    } else if constexpr (IsPair<T>::value) {
+        return least_bytes<std::remove_const_t<typename T::first_type>>()
+                + least_bytes<typename T::second_type>();
+    } else if constexpr (std::same_as<T, EffectPart>) {
+        static const std::size_t least = least_effect_part(
+                std::make_index_sequence<std::variant_size_v<EffectPart::Action>>());
+        return least;
+    } else if constexpr (
+            requires(Out &io, const T &t, int &w) { visit(io, t); }
+            || requires(Out &io, const T &t, int &w) { visit(io, t, w); }) {
+        // Written as made, a T is at its smallest: no list holds anything, no maybe a value.
+        static const std::size_t least = encoded(T{ });
+        return least;
+    } else {
+        return 1; // written field by field where it is listed: at least a byte
+    }
+}
+
 /// A World::Saved::Data, which only WorldAccess may name.
 template <typename IO, typename D, typename W>
 void visit_data(IO &io, D &d, W &world)
@@ -644,6 +724,179 @@ void visit_data(IO &io, D &d, W &world)
     io.list(d.back, [&](auto &c) { visit(io, c); });
     io(d.back_shade);
     io.list(d.backdrops, [&](auto &b) { visit(io, b); });
+}
+
+/// Throws BadBytes unless `ok`: what check_saved refuses, named.
+void need(bool ok, const std::string &what)
+{
+    if (!ok)
+        throw BadBytes(what);
+}
+
+bool finite(std::initializer_list<float> values)
+{
+    return std::ranges::all_of(values, [](float v) { return std::isfinite(v); });
+}
+
+/// A cell held outside the grid, in a body or a particle: never marked as a body's, since
+/// it is written into the grid as it is, and its marked bytes would name a body there.
+bool loose(const Cell &cell)
+{
+    return (cell.flags & body_flag) == 0;
+}
+
+/// A body's cell, or a figure's: loose, and air or a solid, as spawn_body and
+/// define_figure require. The grid moves a liquid or a powder, and writes its speed into
+/// the bytes that hold a stamped cell's body slot.
+template <typename W>
+bool body_cell(const Cell &cell, const W &world)
+{
+    return loose(cell)
+            && (cell.material == 0 || world.compiled.def(cell.material).state == State::solid);
+}
+
+/// A character's figure and animation, as its body holds them: each frame the body's size,
+/// and each index into the figure within it.
+template <typename W>
+void check_animated(const Animated &a, std::size_t cells, const W &world)
+{
+    const auto within = [](int i, std::size_t n) {
+        return i == -1 || (i >= 0 && std::cmp_less(i, n));
+    };
+    const std::size_t frames = a.figure ? a.figure->def.frames.size() : 0;
+    const std::size_t animations = a.figure ? a.figure->animations.size() : 0;
+    need(a.frames.size() == frames, "a character whose frames aren't its figure's");
+    for (const auto &frame : a.frames) {
+        need(frame.size() == cells, "a character's frame of another size than its body");
+        need(std::ranges::all_of(frame, [&](const Cell &c) { return body_cell(c, world); }),
+             "a character's frame of cells no body may have");
+    }
+    need(within(a.animation, animations) && within(a.played, animations)
+                 && within(a.shown_frame, frames),
+         "a character's animation or frame its figure hasn't");
+    if (a.animation >= 0) {
+        const auto &steps = a.figure->animations[static_cast<std::size_t>(a.animation)].steps;
+        need(a.step >= 0 && std::cmp_less(a.step, steps.size()),
+             "a character's step its animation hasn't");
+    }
+    need(std::isfinite(a.walked), "a character's walk that isn't finite");
+}
+
+/// A body: its size, its cells, its stamps, its character, and the numbers Box2D is given.
+template <typename W>
+void check_body(const SavedBody &b, std::size_t world_cells, const W &world)
+{
+    const std::string which = "body " + std::to_string(b.id);
+    need(b.width >= 1 && b.height >= 1 && b.width <= max_body_size && b.height <= max_body_size,
+         which + " of " + std::to_string(b.width) + " by " + std::to_string(b.height) + " cells");
+    const auto cells = static_cast<std::size_t>(b.width) * static_cast<std::size_t>(b.height);
+    need(b.cells.size() == cells, which + " whose cells aren't its size");
+    need(std::ranges::all_of(b.cells, [&](const Cell &c) { return body_cell(c, world); }),
+         which + " of cells no body may have");
+    // Its mass is its cells': a body of air has none, and its centre would be 0 ÷ 0.
+    need(std::ranges::any_of(b.cells, [](const Cell &c) { return c.material != 0; }),
+         which + " of no cells");
+    for (const Stamp &stamp : b.stamped) {
+        need(stamp.world >= 0 && std::cmp_less(stamp.world, world_cells) && stamp.local >= 0
+                     && std::cmp_less(stamp.local, cells),
+             which + " stamped outside the world or itself");
+    }
+    for (const int w : b.was)
+        need(w >= 0 && std::cmp_less(w, world_cells), which + " was outside the world");
+    // As b2CreateBody checks them, with Box2D's own tests: a place within its bounds, a
+    // rotation of length 1, and finite speeds; it refuses a body otherwise, or asserts.
+    need(b2IsValidPos(b.where.p) && b2IsValidRot(b.where.q) && b2IsValidVec2(b.velocity)
+                 && finite({ b.spin, b.submerged, b.liquid_density, b.watch }),
+         which + " whose place or speed isn't finite");
+    if (!b.character)
+        return;
+    const Character &c = *b.character;
+    try {
+        world.check_character(c.def);
+    } catch (const std::exception &e) {
+        throw BadBytes(which + ": " + e.what());
+    }
+    need(c.offset_x >= 0 && c.offset_y >= 0 && c.offset_x + c.def.width <= b.width
+                 && c.offset_y + c.def.height <= b.height,
+         which + " whose capsule is outside it");
+    need(finite({ c.mass.mass, c.mass.center.x, c.mass.center.y, c.mass.rotationalInertia, c.last_x,
+                  c.pogo_impulse, c.pogo_velocity, c.throttle }),
+         which + " whose character's numbers aren't finite");
+    // Its mass is its capsule's, kept because its cells are a frame's (design 0043): each
+    // cell of the capsule weighs its material's density, so it is one cell's to all of
+    // them. Box2D divides by it: a mass of 1e-41 gave an infinite speed in a tick.
+    const float density = world.compiled.def(c.def.material).density;
+    const float most = density * static_cast<float>(cells);
+    const auto w = static_cast<float>(b.width);
+    const auto h = static_cast<float>(b.height);
+    need(c.mass.mass >= density * 0.999f && c.mass.mass <= most * 1.001f && c.mass.center.x >= 0
+                 && c.mass.center.x <= w && c.mass.center.y >= 0 && c.mass.center.y <= h
+                 && c.mass.rotationalInertia >= 0
+                 && c.mass.rotationalInertia <= c.mass.mass * (w * w + h * h),
+         which + " whose mass its capsule couldn't have");
+    if (c.animated)
+        check_animated(*c.animated, cells, world);
+}
+
+/// What the file says, against itself (design 0069, D2): every index and reference in it
+/// within what it refers to, and every number Box2D is given finite. Throws BadBytes naming
+/// the first that isn't.
+template <typename D, typename W>
+void check_saved(const D &d, const W &world)
+{
+    const auto world_cells = d.cells.size();
+    constexpr int c = World::chunk_size;
+    const int chunks_x = d.width / c;
+    for (std::size_t i = 0; i < d.chunks.size(); ++i) {
+        const int x0 = static_cast<int>(i) % chunks_x * c;
+        const int y0 = static_cast<int>(i) / chunks_x * c;
+        for (const Rect &r : { d.chunks[i].first, d.chunks[i].second }) {
+            need(r.empty()
+                         || (r.x0 >= x0 && r.x1 < x0 + c && r.y0 >= y0 && r.y1 < y0 + c
+                             && r.y0 <= r.y1),
+                 "chunk " + std::to_string(i) + "'s rectangle outside it");
+        }
+    }
+
+    // Bodies (D3): a slot below the world's cells, as no world holds more bodies than it
+    // has cells, each slot and id once.
+    std::unordered_set<std::uint32_t> slots;
+    std::unordered_set<std::uint32_t> ids;
+    for (const SavedBody &b : d.bodies) {
+        need(b.slot >= 1 && b.slot <= max_slots && b.slot < world_cells,
+             "a body in slot " + std::to_string(b.slot));
+        need(slots.insert(b.slot).second, "two bodies in slot " + std::to_string(b.slot));
+        need(b.id != 0 && ids.insert(b.id).second, "two bodies with id " + std::to_string(b.id));
+        check_body(b, world_cells, world);
+    }
+    for (const Cell &cell : d.cells) {
+        const std::uint32_t slot = slot_of(cell);
+        need(slot == 0 || slots.contains(slot),
+             "a cell naming body slot " + std::to_string(slot) + ", which the file hasn't");
+    }
+
+    for (const Particle &p : d.particles) {
+        need(finite({ p.x, p.y, p.vx, p.vy }), "a particle whose place or speed isn't finite");
+        need(loose(p.cell), "a particle's cell marked as a body's");
+    }
+    try {
+        for (const LightSlot &slot : d.lights)
+            check_light(slot.light);
+        check_backdrops(d.backdrops);
+    } catch (const std::invalid_argument &e) {
+        throw BadBytes(e.what());
+    }
+    for (const auto &[id, t] : d.triggers) {
+        need(std::isfinite(t.def.radius) && t.def.radius >= 0,
+             "trigger " + std::to_string(id) + " of a radius below 0");
+    }
+    for (const auto &[id, e] : d.effects)
+        need(finite({ e.x, e.y, e.vx, e.vy }), "effect " + std::to_string(id) + " not finite");
+    for (const Projectile &p : d.projectiles) {
+        need(p.def != nullptr, "a projectile with no part");
+        need(p.trail.size() == p.def->trail.size(), "a projectile whose trail isn't its part's");
+        need(finite({ p.x, p.y, p.vx, p.vy }), "a projectile whose place or speed isn't finite");
+    }
 }
 
 } // namespace
@@ -682,6 +935,7 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
         throw detail::BadBytes("a sight's memory of another size");
     if (!data->back.empty() && data->back.size() != cells)
         throw detail::BadBytes("a back layer of another size");
+    detail::check_saved(*data, *world.d); // design 0069
     data->materials = world.d->compiled.count();
     for (auto &[id, trigger] : data->triggers) {
         // As add_trigger makes them: none for a trigger that counts no materials, which is
@@ -696,6 +950,15 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
     World::Saved saved;
     saved.d = std::move(data);
     return saved;
+}
+
+World::Saved::Data &WorldAccess::data(World::Saved &saved)
+{
+    // A Saved shares its data: this one is made its own first, so no other changes with it.
+    auto own = std::make_shared<World::Saved::Data>(*saved.d);
+    World::Saved::Data &data = *own;
+    saved.d = std::move(own);
+    return data;
 }
 
 void WorldAccess::set_clock(World &world, std::uint64_t seed, std::uint64_t tick)

@@ -1098,7 +1098,11 @@ reported, as a reload's error is, and the game goes on as it was:
 - one with a material the game hasn't: `the save has the material "sand", which this
   game hasn't`. Materials are matched by name, so a game may add materials, or reorder
   them, and still read its saves;
-- a damaged one: `section WRLD is damaged: its CRC doesn't match`.
+- a damaged one: `section WRLD is damaged: its CRC doesn't match`;
+- one whose parts don't agree with each other, damaged or edited: `the save is broken: a
+  cell naming body slot 99, which the file hasn't` ([design
+  0069](../design/0069-how-far-a-save-file-is-trusted.md)). A file is trusted for
+  nothing that could harm the game, and a world's file is read as carefully.
 
 A game that changes what it keeps in `keep` reads its old saves itself: put a version
 number in `keep`, and bring older data up to date in `on_load`.
