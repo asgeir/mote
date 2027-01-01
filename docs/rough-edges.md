@@ -12,28 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2026-12-31: Sonde: an application that draws its own window can't let its user take
-  control.** Checking design 0065's hand-over in the roguelike, the maintainer handed back
-  before reading the message, then wanted their turn again, and there was no way: the
-  agent's turn showed only "Agent working". `Sonde::ThreadPort` has `handBack()` for the
-  user, but nothing for them to take control, as Sonde's Qt panel lets them ("You took
-  control back", its `src/gui/handover.cpp`). A fix in Sonde: a
-  `ThreadPort::takeControl()`, for a button in the agent's turn.
-  Sonde 1.33.0 has `ThreadPort::takeControl()`; Mote's window doesn't have the button
-  yet.
-
-- **2026-12-31: Sonde: an object can't say which properties can be set, nor why a write
-  was refused.** In the roguelike after `quick_start()`, `sonde --app roguelike call
-  object_set '{"object":"sight","property":"following","value":0}'` answered "couldn't
-  set 'following': the application's port refused it (its write function returned
-  false, or it has none), so it may be read-only there, or not take this value", and
-  `object_inspect` lists `following = 65` beside the properties that can be set, with
-  nothing to tell them apart. `Sonde::PortObject::write` returns only a bool. A fix in
-  Sonde: let a port object name its writable properties, for `object_inspect` to mark
-  the others read-only, and let its write give a reason, as a method's throw does.
-  Sonde 1.33.0 has both (`PortObject::settable`, and a write that throws gives its
-  reason); Mote's objects don't use them yet.
-
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the
@@ -56,6 +34,31 @@ the entry links to it.
   mouse wherever it was.
 
 ## Fixed
+
+- **2026-12-31: Sonde: an object can't say which properties can be set, nor why a write
+  was refused.** In the roguelike after `quick_start()`, `sonde --app roguelike call
+  object_set '{"object":"sight","property":"following","value":0}'` answered "couldn't
+  set 'following': the application's port refused it (its write function returned
+  false, or it has none), so it may be read-only there, or not take this value", and
+  `object_inspect` lists `following = 65` beside the properties that can be set, with
+  nothing to tell them apart. `Sonde::PortObject::write` returns only a bool. A fix in
+  Sonde: let a port object name its writable properties, for `object_inspect` to mark
+  the others read-only, and let its write give a reason, as a method's throw does.
+  Sonde 1.33.0 has both (`PortObject::settable`, and a write that throws gives its
+  reason), and Mote's six writable objects use them (design 0077): the same call now says
+  "sight.following is read-only: it can set outside, darkvision, range and wall_clarity".
+  Fixed in "Implement design 0077: adopting Sonde 1.33" (2027-01-01).
+
+- **2026-12-31: Sonde: an application that draws its own window can't let its user take
+  control.** Checking design 0065's hand-over in the roguelike, the maintainer handed back
+  before reading the message, then wanted their turn again, and there was no way: the
+  agent's turn showed only "Agent working". `Sonde::ThreadPort` has `handBack()` for the
+  user, but nothing for them to take control, as Sonde's Qt panel lets them ("You took
+  control back", its `src/gui/handover.cpp`). A fix in Sonde: a
+  `ThreadPort::takeControl()`, for a button in the agent's turn.
+  Sonde 1.33.0 has `ThreadPort::takeControl()`, and Mote's window has "Take back" in the
+  agent's turn (design 0077).
+  Fixed in "Implement design 0077: adopting Sonde 1.33" (2027-01-01).
 
 - **2027-01-01: Sonde: a long value is cut at 2,000 characters, and the note says
   calling again reads the rest, which it doesn't.** Listing the engine's Lua functions
