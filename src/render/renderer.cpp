@@ -642,7 +642,7 @@ void WorldRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
     SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), 2);
     SDL_PushGPUFragmentUniformData(commands, 0, &u, sizeof(u));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-    m_minimap.draw(commands, pass, world, view, m_target_w, m_target_h, density);
+    m_minimap.draw(commands, pass, world, m_target_w, m_target_h, density);
 }
 
 void WorldRenderer::capture(SDL_GPUCopyPass *copy)

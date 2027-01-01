@@ -27,7 +27,7 @@ public:
     /// The minimap, in `pass` of `commands`, to a target `pixels_wide` × `pixels_high` of
     /// `density` pixels a point; nothing while it is hidden or the sight is off.
     void draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const World &world,
-              const View &view, int pixels_wide, int pixels_high, float density);
+              int pixels_wide, int pixels_high, float density);
 
 private:
     SDL_GPUDevice *m_device;

@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0079: a readable minimap" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Updates** | [0078](0078-a-minimap.md) (D3: how remembered blocks and open blocks are drawn) |
@@ -169,3 +170,29 @@ Nothing to set, by D3. The `map` action and where the corner shows are unchanged
 
 - [Design 0078](0078-a-minimap.md), D3 and its implementation notes.
 - [Design 0026](0026-post-processing.md), D7: the look's memory.
+
+## Implementation notes
+
+- "Implement design 0079: a readable minimap" (2027-01-01): as designed, with these
+  differences.
+- **`Memory` has a header of its own,** `<mote/memory_look.h>`. `Minimap` holds one, and
+  `minimap.h` can't include `camera.h`, which includes `world.h`, which includes
+  `minimap.h`. The look still uses it as before.
+- **The name `open_bit` was taken.** The first build drew every open block with alpha
+  127. `World::Impl` has its own `open_bit` (0x80, for the cells' offsets), and inside
+  its member functions class lookup finds it before a constant at file scope, with no
+  warning. The constant is `open_alpha_bit`. The unit tests caught it, because they
+  check the alpha of open blocks, seen and remembered.
+- **The renderer's minimap no longer takes the view.** It took it only for the look's
+  memory.
+- Checked in the roguelike through Sonde, in the lost city after `sight:reveal()`,
+  measuring the luminance of the corner's pixels on the window, in the rows the city
+  fills. With the old dimming set through Sonde (`memory_dim` 0.35, `memory_grey` 0.72,
+  `floor` 0; the look's tint isn't settable there, so left out), the 10th, 50th and
+  90th percentiles were 6.1, 15.1 and 28.6 of 255, and 13% of pixels were darker than
+  12. With the new defaults they were 40.7, 41.1 and 57.6, and none were darker than 12.
+  In the screenshots, the passages, water and brick all read, in the corner and in the
+  whole view. A `floor` of 2 was refused with "it takes a number from 0 to 1".
+- **The median sits on the floor.** Half the corner is open blocks lifted to the floor,
+  so its median is the floor itself, 41. That is what D2 asked for; whether 0.16 is the
+  right floor is worth a look in play.

@@ -693,19 +693,24 @@ follow threw: no body 99999
 ```
 
 `minimap` shows the minimap ([design 0078](../design/0078-a-minimap.md)): how it shows,
-its cells a pixel and the corner's size, which can be set, and its picture's blocks.
-The picture is kept up only while the minimap shows, and `render.minimap` gives it, a
-pixel a block, its alpha 255 where seen in the last tick, 128 where remembered, and 0
-where never seen. At the lost city's edge, after `--start city`:
+its cells a pixel, the corner's size, how remembered blocks are dimmed and greyed, and
+the least luminance of an open block ([design 0079](../design/0079-a-readable-minimap.md)),
+which can all be set, and its picture's blocks. The picture is kept up only while the
+minimap shows, and `render.minimap` gives it, a pixel a block, its alpha 255 where seen
+in the last tick, 129 where remembered, and 0 where never seen, with the low bit clear
+for an open block (254 and 128). At the lost city's edge, after `--start city`:
 
 ```text
 $ sonde --app roguelike call object_inspect '{"object":"minimap"}'
 properties:
   blocks_high = 96 (read-only)
-  blocks_seen = 562 (read-only)
+  blocks_seen = 563 (read-only)
   blocks_wide = 368 (read-only)
   cells = 4
+  floor = 0.1599999964237213
   height = 144
+  memory_dim = 0.699999988079071
+  memory_grey = 0.4000000059604645
   shown = "corner"
   width = 192
 ```

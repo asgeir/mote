@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mote/memory_look.h>
 #include <mote/world.h>
 
 #include <cstdint>
@@ -95,14 +96,6 @@ struct Vignette
     float from = 0.6f; ///< Where it starts, from the centre (0) to a corner (1).
     float softness = 0.4f; ///< How far it takes to reach its strength.
     Colour colour = { 0, 0, 0 };
-};
-
-/// How remembered cells are drawn (design 0026, D7; design 0020, D8).
-struct Memory
-{
-    float dim = 0.35f; ///< Their light, times this.
-    float grey = 0.6f; ///< From their colour (0) to grey (1).
-    Colour tint = { 1, 1, 1 };
 };
 
 /// How the picture is finished, after the composite (design 0026, D5, D6, D7).

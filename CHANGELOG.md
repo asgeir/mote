@@ -72,6 +72,14 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The minimap is easier to read ([design 0079](docs/design/0079-a-readable-minimap.md)).
+  What is remembered is dimmed by the minimap's own memory look, `minimap.memory`
+  (dim 0.7, grey 0.4 and no tint by default), not the view's. Open blocks are drawn no
+  darker than `minimap.floor` (0.16), so passages stand apart from what was never seen.
+  The picture's alpha says which blocks are open: remembered is now 129, and an open
+  block has the low bit clear (254, 128). The `minimap` Sonde object gains
+  `memory_dim`, `memory_grey` and `floor`, settable. `Memory` moves to
+  `<mote/memory_look.h>`.
 - The Sonde object `camera` says that its values are the view the last frame drew, and
   that a scale set takes at the next frame, so `object_set` answers with the one before.
 - The Sonde objects `sim_stats`, `saves`, `light`, `sight`, `renderer` and `camera` name

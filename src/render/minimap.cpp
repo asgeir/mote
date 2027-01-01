@@ -171,8 +171,7 @@ void MinimapRenderer::upload(SDL_GPUCopyPass *copy, const World &world)
 }
 
 void MinimapRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass,
-                           const World &world, const View &view, int pixels_wide, int pixels_high,
-                           float density)
+                           const World &world, int pixels_wide, int pixels_high, float density)
 {
     const Minimap &m = world.minimap();
     const MinimapPicture &p = world.minimap_picture();
@@ -222,8 +221,8 @@ void MinimapRenderer::draw(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pa
                      u.rect[1] + border + (py - v0) / texels_a_pixel, 2.5f * density, 0 };
     }
     u.marker_colour = { m.marker.r, m.marker.g, m.marker.b, 1 };
-    const Memory &memory = view.look.memory;
-    u.memory = { memory.dim, memory.grey, 0, 0 };
+    const Memory &memory = m.memory; // the minimap's own (design 0079, D1)
+    u.memory = { memory.dim, memory.grey, std::clamp(m.floor, 0.0f, 1.0f), 0 };
     u.memory_tint = { memory.tint.r, memory.tint.g, memory.tint.b, 1 };
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     const SDL_GPUTextureSamplerBinding binding{ m_texture, m_sampler };

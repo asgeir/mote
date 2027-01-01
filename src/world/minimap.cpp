@@ -15,7 +15,16 @@ namespace {
 
 /// A block's pixel's alpha (D3): seen in the last tick, remembered, never seen.
 constexpr std::uint32_t seen_alpha = 255;
-constexpr std::uint32_t remembered_alpha = 128;
+constexpr std::uint32_t remembered_alpha = 129;
+// Clear in the alpha for an open block (design 0079, D2). Not `open_bit`: World::Impl has
+// one of its own, which its member functions would find first.
+constexpr std::uint32_t open_alpha_bit = 1;
+
+/// Whether a block of the picture was seen in the last tick, open or solid.
+constexpr bool seen_now(std::uint32_t c) noexcept
+{
+    return (c >> 24U) >= (seen_alpha & ~open_alpha_bit);
+}
 
 /// Colours added up, to be averaged.
 struct Sum
@@ -101,13 +110,16 @@ std::uint32_t World::Impl::minimap_colour(int bx, int by) const
     }
     if (solid.count + open.count == 0)
         return 0;
-    const std::uint32_t rgb = solid.count > open.count ? solid.average() : open.average();
+    const bool fills = solid.count > open.count;
+    const std::uint32_t rgb = fills ? solid.average() : open.average();
     // Seen in the last tick; before the first, the mark is 0, as a block never seen is.
     const std::uint32_t mark = SightAccess::mark(sight);
     const bool lit = mark != 0
             && minimap_state.seen[static_cast<std::size_t>(by * minimap_picture.width + bx)]
                     == mark;
-    return rgb | (lit ? seen_alpha : remembered_alpha) << 24U;
+    const std::uint32_t alpha =
+            (lit ? seen_alpha : remembered_alpha) & (fills ? ~0U : ~open_alpha_bit);
+    return rgb | alpha << 24U;
 }
 
 /// The whole picture made again, for the world's size and the minimap's `cells`.
@@ -143,7 +155,7 @@ void World::Impl::minimap_remake()
                 const std::uint32_t c = minimap_colour(bx, by);
                 p.rgba[static_cast<std::size_t>(by * p.width + bx)] = c;
                 p.blocks_seen += c != 0 ? 1 : 0;
-                if ((c >> 24U) == seen_alpha)
+                if (seen_now(c))
                     s.lit.push_back(by * p.width + bx);
             }
         }
@@ -181,7 +193,7 @@ const MinimapPicture &World::update_minimap()
             std::uint32_t &was = p.rgba[static_cast<std::size_t>(block)];
             p.blocks_seen += (c != 0 ? 1 : 0) - (was != 0 ? 1 : 0);
             was = c;
-            if ((c >> 24U) == seen_alpha)
+            if (seen_now(c))
                 s.lit.push_back(block);
             s.dirty[static_cast<std::size_t>(block)] = 0;
             first = std::min(first, by);
