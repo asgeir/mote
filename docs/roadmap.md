@@ -281,6 +281,10 @@ changelog and the design documents keep it.
   why and where it was; the roguelike's polls for gone bodies become the hook ([design
   0076](design/0076-telling-the-scripts-a-body-has-gone.md)). Done: "Implement design
   0076: telling the scripts a body has gone" (2027-01-01).
+- Adopting Sonde 1.33: Mote's six writable Sonde objects name the values that can be
+  set and say why they refuse one, the hand-over window gets a "Take back" button in the
+  agent's turn, and Mote leaves marking the agent's turn at a hand-back to Sonde ([design
+  0077](design/0077-adopting-sonde-1-33.md)).
 
 ## Later
 

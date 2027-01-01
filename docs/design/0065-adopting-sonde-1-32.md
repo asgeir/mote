@@ -7,6 +7,7 @@
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0007](0007-input-from-sonde.md) (D3–D5: input from the user to Sonde), [0059](0059-tools-for-checking-through-sonde.md) (D1: descriptions in Sonde as well as the skill), [0048](0048-places-in-the-engine.md) (D2: `world_debug.clear`'s size) |
+| **Updated by** | [0077](0077-adopting-sonde-1-33.md) (D5: taking control back in the hand-over window) |
 | **Related** | [0060](0060-getting-sonde.md) (getting Sonde), [0045](0045-input-as-actions.md) (the gamepad) |
 
 ## Summary
