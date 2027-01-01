@@ -396,6 +396,14 @@ private:
             m_error = path + " holds itself, which text can't";
             return false;
         }
+        // A table reached twice would be written out each time, and read back as two: a
+        // chain of them doubles the text at each link, so a few hundred bytes of a save's
+        // info made gigabytes. Text keeps each table once.
+        if (const auto it = m_written.find(address); it != m_written.end()) {
+            m_error = path + " is the same table as " + it->second + ", which text can't keep";
+            return false;
+        }
+        m_written.emplace(address, path);
         if (depth >= max_depth || lua_checkstack(m_L, 4) == 0) {
             m_error = path + " is nested too deep to keep";
             return false;
@@ -441,6 +449,7 @@ private:
     std::string &m_out;
     std::string &m_error;
     std::vector<const void *> m_open;
+    std::unordered_map<const void *, std::string> m_written; ///< each table, and its path
 };
 
 struct CloseState

@@ -94,7 +94,7 @@ TEST_CASE("scripts get only the libraries that stay inside the game")
     REQUIRE(simulation.start());
 
     for (const char *name : { "io", "os", "ffi", "jit", "debug", "package", "dofile", "loadfile",
-                              "collectgarbage", "module" }) {
+                              "collectgarbage", "module", "newproxy", "gcinfo" }) {
         INFO(name);
         CHECK(run(simulation, std::string("type(") + name + ")") == "nil");
     }
@@ -701,6 +701,33 @@ TEST_CASE("an error in main.lua leaves the scripts unloaded, and a reload can fi
     CHECK(simulation.reload());
     CHECK(simulation.script_status().loaded);
     CHECK(run(simulation, "fixed") == "true");
+}
+
+TEST_CASE("a metatable on _G that raises for a missing global doesn't stop the game")
+{
+    // The "strict" idiom: reading a global nobody set is an error. The engine looks up
+    // hooks the game may not define, outside any protected call.
+    const Folder folder({ { "main.lua", R"(
+        ticks = 0
+        function on_tick() ticks = ticks + 1 end
+        setmetatable(_G, {
+            __index = function(_, k) error("undeclared " .. tostring(k), 2) end,
+            __newindex = function(t, k, v) rawset(t, k, v) end,
+        })
+    )" } });
+    const Folder saves({ });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    simulation.set_saves_folder(saves.path());
+    REQUIRE(simulation.start()); // no on_start
+    simulation.step(); // no on_hit, on_trigger or on_effect
+    CHECK(run(simulation, "ticks") == "1");
+    std::string error;
+    CHECK(simulation.reload(&error)); // no on_reload
+    INFO(error);
+    simulation.write_save(saves.path() / "strict.save"); // keep is read raw
+    CHECK(simulation.read_save(saves.path() / "strict.save", &error)); // no on_load
+    INFO(error);
+    CHECK(simulation.script_status().errors == 0);
 }
 
 TEST_CASE("a reload keeps the world, replaces the functions, and runs on_reload")
