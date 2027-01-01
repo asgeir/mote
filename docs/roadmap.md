@@ -242,6 +242,11 @@ changelog and the design documents keep it.
   ticks and ids a game saved stay right after a restart ([design
   0068](design/0068-a-clock-that-lasts-across-sessions.md)). Done: "Implement design
   0068: a clock that lasts across sessions" (2027-01-01).
+- How far a save file is trusted: reading a save or a world's file checks every index
+  and reference in it against the rest, and what memory it can ask for, and refuses a
+  file that fails, whole, with a message; a fuzz target, whose corpus runs as a test
+  ([design 0069](design/0069-how-far-a-save-file-is-trusted.md)). Accepted; to
+  implement.
 
 ## Later
 

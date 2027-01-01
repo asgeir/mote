@@ -79,3 +79,4 @@ new one that updates or supersedes it.
 | [0066](0066-settings-for-scripts-and-a-per-frame-hook.md) | Settings for scripts, and a per-frame hook | Implemented | 2027-01-01 |
 | [0067](0067-changing-a-standard-material.md) | Changing a standard material | Implemented | 2027-01-01 |
 | [0068](0068-a-clock-that-lasts-across-sessions.md) | A clock that lasts across sessions | Implemented | 2027-01-01 |
+| [0069](0069-how-far-a-save-file-is-trusted.md) | How far a save file is trusted | Accepted | |
