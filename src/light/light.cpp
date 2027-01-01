@@ -561,6 +561,8 @@ void World::Impl::see_cell(int i, float visibility)
     clear[ui] = v;
     ++SightAccess::seen_count(sight);
     SightAccess::memory(sight)[ui] = remember(cells[ui]);
+    if (minimap_state.active)
+        minimap_saw(i, mark);
 }
 
 namespace detail {
@@ -1029,6 +1031,7 @@ void World::remember_all()
     }
     for (std::size_t i = 0; i < d->cells.size(); ++i)
         memory[i] = d->remember(d->cells[i]);
+    ++SightAccess::generation(d->sight);
 }
 
 namespace detail {
@@ -1536,6 +1539,7 @@ bool Sight::remembered(int x, int y) const noexcept
 void Sight::forget() noexcept
 {
     std::fill(m_memory.begin(), m_memory.end(), 0);
+    ++m_generation;
 }
 
 std::size_t Sight::remembered_count() const noexcept

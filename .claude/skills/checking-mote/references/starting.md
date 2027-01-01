@@ -10,8 +10,8 @@ In the `dev` build, `sonde start` runs the sandbox, and
 `sonde start --app roguelike` the roguelike: `.sonde/config.json` names both, and they
 can run side by side. Give the other commands the same `--app` (`sonde --app roguelike
 call ...`); without it they go to the sandbox. Either program's port, `game-loop`, has
-thirteen objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
-`effects`, `projectiles`, `light`, `sight`, `lua`, `sound`, `input` and `saves`, and three
+fourteen objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
+`effects`, `projectiles`, `light`, `sight`, `minimap`, `lua`, `sound`, `input` and `saves`, and three
 more once the
 window is open: `camera`, `renderer` and `backdrops`. Sonde 1.33.0 or later is needed.
 `object_inspect` of each says what it holds and what its methods do, and `window_list`

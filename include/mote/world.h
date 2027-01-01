@@ -5,6 +5,7 @@
 #include <mote/light.h>
 #include <mote/figures.h>
 #include <mote/materials.h>
+#include <mote/minimap.h>
 #include <mote/sight.h>
 
 #include <cstddef>
@@ -631,6 +632,17 @@ public:
     const Sight &sight() const noexcept;
     /// Remembers every cell as it is now, as a map would show it.
     void remember_all();
+
+    /// The minimap's settings (design 0078).
+    Minimap &minimap() noexcept;
+    const Minimap &minimap() const noexcept;
+    /// Brings the minimap's picture up to date with the sight's memory: the blocks the
+    /// sight saw since the last call, and those it saw then and not now; the whole picture
+    /// after a clear, a load, a forget(), remember_all() or a change of `cells` (D4).
+    /// Kept up only while the minimap is shown.
+    const MinimapPicture &update_minimap();
+    /// The picture as the last update_minimap() left it.
+    const MinimapPicture &minimap_picture() const noexcept;
 
     /// What the player is shown, from (x, y), `width` × `height` cells (design 0020, D8):
     /// each cell's colour as seen, or as remembered, or 0 where unknown, with its haze in

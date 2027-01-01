@@ -125,6 +125,8 @@ void World::Impl::resize(int cx, int cy)
     SightAccess::reached(sight).clear();
     SightAccess::width(sight) = width;
     SightAccess::seen_count(sight) = 0;
+    ++SightAccess::generation(sight);
+    minimap_state.active = false; // its blocks were for the old size (design 0078)
     make_walls();
 }
 

@@ -470,6 +470,20 @@ struct World::Impl
     b2BodyId anchor = b2_nullBodyId;
     detail::Lighting lighting; ///< Design 0020.
     Sight sight;
+    /// The minimap (design 0078): its settings, its picture, and how the picture is kept.
+    Minimap minimap;
+    MinimapPicture minimap_picture;
+    struct MinimapState
+    {
+        bool active = false; ///< Shown at the last update: the sight marks blocks.
+        int world_width = 0; ///< The world's size the picture was made for.
+        int world_height = 0;
+        std::uint32_t generation = 0; ///< The sight's, when the picture was made.
+        std::vector<std::uint32_t> seen; ///< The sight's mark when a block was last seen.
+        std::vector<std::uint8_t> dirty; ///< A block to colour again.
+        std::vector<int> touched; ///< The dirty blocks, each once.
+        std::vector<int> lit; ///< The blocks drawn as seen in the last tick.
+    } minimap_state;
     /// The trigger volumes by id, and their changes in the last tick (design 0039).
     std::map<std::uint32_t, detail::Trigger> triggers;
     std::uint32_t next_trigger = 1;
@@ -722,6 +736,10 @@ struct World::Impl
     void add_glows();
     void see_from_eye();
     void see_cell(int i, float visibility);
+    void minimap_saw(int i, std::uint32_t mark);
+    void minimap_touch(int block);
+    std::uint32_t minimap_colour(int bx, int by) const;
+    void minimap_remake();
     void see_into_wall(const detail::Face &face);
     void shine(const detail::LightSlot &slot, float lx, float ly);
     void see();

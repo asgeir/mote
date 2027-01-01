@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0078: a minimap" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Related** | [0020](0020-light-sight-and-memory.md) (sight and memory), [0019](0019-the-gpu-renderer-and-the-camera.md) (the renderer and the camera), [0049](0049-the-world-map-and-travel.md) (the world map), [0071](0071-the-lost-city-in-the-jungle.md) (the lost city) |
@@ -266,3 +267,42 @@ but the world map, where it is `"hidden"`, and `"whole"` while `map` is down.
 - `src/render/renderer.h`: the renderer's upload and composite.
 - `examples/roguelike/scripts/main.lua`: the roguelike's actions.
 - The roadmap's "Later": "A minimap".
+
+## Implementation notes
+
+- "Implement design 0078: a minimap" (2027-01-01): as designed, with these differences.
+- **A passage narrower than `cells` − 1 cells can vanish.** D3's rule takes a block as
+  solid where most of what it remembers is solid, and says a passage stays open "at any
+  scale". That holds for a passage at least `cells` − 1 cells wide, which always has
+  half a block's width in one block; a one-cell passage through rock, at 4 cells a
+  pixel, is drawn as rock, as B's was said to be. The roguelike's passages are wider
+  than a character, so it doesn't show there. The scripting guide says so.
+- **Liquids count as open,** with air and gas, and are drawn in their colour; solid and
+  powder fill.
+- **The picture lives in the world,** beside the sight (`src/world/minimap.cpp`), and the
+  sight marks a block in `see_cell`, the one place it remembers a cell. The sight has a
+  generation, changed by a forget, a clear, a load and `remember_all()`, which makes the
+  picture again. The renderer's part, `MinimapRenderer` (`src/render/minimap.cpp`), is a
+  part of `WorldRenderer`, in a file of its own: it uploads in the renderer's upload, and
+  draws after the last pass, with alpha blending, one triangle over the target that
+  `minimap.frag` discards outside the frame.
+- **The texture must not be cycled.** An upload of a few rows with `cycle` true left the
+  rest of the texture undefined, drawn magenta on Metal; found in the check below.
+- **`blocks_seen` is kept as it changes,** not counted each frame: with the lost city's
+  35,328 blocks counted each frame, the update took 583 µs at the median; without, 328 µs,
+  in two runs of the same walk.
+- **Two timing marks,** `minimap.start` and `minimap.done`, round the update in the
+  frame loop, for `sonde marks`.
+- Checked in the roguelike through Sonde, at the lost city's edge (`--start city`): the
+  corner showed the place round the player, with its dot; after `sight:reveal()` the
+  corner and, with `map` held, the whole view showed the whole city over the game
+  dimmed. The first run showed a magenta band, the cycled texture above. Measured in the
+  `dev` build, which is a Debug build, in a quiet window agreed with the other sessions:
+  the update took 328 µs a frame at the median (521 µs at the 90th percentile) while the
+  player walked, and 28 ms in the one frame that made the whole picture again after the
+  reveal; a whole frame took 87 ms with the minimap hidden and 88 ms with it in the
+  corner, against a tick whose light alone took 18 ms.
+- **Dark in the roguelike.** Remembered blocks are dimmed by the look's memory, 0.35 and
+  greyed 0.72 in the roguelike, on cell colours that are dark already, so the
+  remembered map is hard to read; seen blocks are clearer. As D3 decided; whether the
+  map wants its own dimming is the maintainer's to decide.

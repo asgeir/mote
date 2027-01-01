@@ -1332,6 +1332,48 @@ TEST_CASE("light and sight from Lua, and their mistakes say what is wrong", "[li
                ContainsSubstring("sight.outside must be \"remembered\" or \"dimmed\""));
 }
 
+TEST_CASE("the minimap from Lua, and its mistakes say what is wrong", "[minimap]")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    mote::World &world = simulation.world();
+    CHECK(run(simulation, "return minimap.shown, minimap.cells, minimap.width, minimap.height")
+          == "hidden, 4, 192, 144");
+    run(simulation,
+        "minimap.shown = 'corner' minimap.cells = 6 minimap.width = 240 minimap.height = 120 "
+        "minimap.marker = { r = 0, g = 1, b = 0.5 }");
+    const mote::Minimap &m = world.minimap();
+    CHECK(m.shown == mote::MinimapShown::corner);
+    CHECK(m.cells == 6);
+    CHECK(m.width == 240);
+    CHECK(m.height == 120);
+    CHECK(m.marker == mote::Colour{ 0, 1, 0.5f });
+    CHECK(run(simulation, "return minimap.marker.g") == "1");
+    // A step larger, a cell fewer a pixel; and never past 1 or 16.
+    run(simulation, "minimap.zoom(1)");
+    CHECK(m.cells == 5);
+    run(simulation, "minimap.zoom(-40)");
+    CHECK(m.cells == 16);
+    run(simulation, "minimap.shown = 'whole'");
+    CHECK(m.shown == mote::MinimapShown::whole);
+
+    const auto error = [&](const std::string &code) {
+        const Result result = attempt(simulation, code);
+        CHECK_FALSE(result.ok);
+        return result.text;
+    };
+    CHECK_THAT(error("minimap.shown = 'big'"),
+               ContainsSubstring(R"(minimap.shown must be "corner", "whole" or "hidden")"));
+    CHECK_THAT(error("minimap.cells = 17"),
+               ContainsSubstring("minimap.cells must be from 1 to 16"));
+    CHECK_THAT(error("minimap.cells = 2.5"), ContainsSubstring("minimap.cells"));
+    CHECK_THAT(error("minimap.width = 4"), ContainsSubstring("minimap.width"));
+    CHECK_THAT(error("minimap.marker = 3"), ContainsSubstring("minimap.marker must be a colour"));
+    CHECK_THAT(error("minimap.zoom('in')"), ContainsSubstring("minimap.zoom: n"));
+    CHECK_THAT(error("minimap.new()"), ContainsSubstring("there is one minimap"));
+}
+
 namespace {
 
 mote::EffectPart part_of(mote::EffectPart::Action action, int at = 0, int every = 0, int times = 1,

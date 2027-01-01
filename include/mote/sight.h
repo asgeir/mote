@@ -76,6 +76,9 @@ private:
     std::vector<std::uint32_t> m_reached;
     std::uint32_t m_mark = 0;
     std::size_t m_seen_count = 0;
+    /// Changed each time the memory is changed other than by seeing: a forget(), a clear,
+    /// a load, remember_all(); the minimap is made again then (design 0078, D4).
+    std::uint32_t m_generation = 0;
 };
 
 } // namespace mote

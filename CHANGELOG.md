@@ -7,6 +7,13 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- A minimap ([design 0078](docs/design/0078-a-minimap.md)): the engine draws a map of the
+  place from the sight's memory, in a frame in the top-right corner or the whole place
+  over the game dimmed, set through the global `minimap` (`shown`, `cells`, `width`,
+  `height`, `marker`, `zoom`). In C++, `World::minimap()` and `update_minimap()`; in
+  Sonde, a `minimap` object and a `render.minimap` surface. The roguelike shows the
+  corner in every place but the world map, and the whole place while Tab (the pad's
+  back button) is held.
 - `on_body_gone(e)`, called after the tick for each body that went: `e.body`, `e.why`
   (`"lost"`, `"left"`, `"removed"` or `"shattered"`), and `e.x` and `e.y`, where it was
   last. In C++, `World::bodies_gone()`; in Sonde, `sim_stats`'s `bodies_gone`. The
