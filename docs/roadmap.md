@@ -169,12 +169,11 @@ changelog and the design documents keep it.
   the world's history and what a dead adventurer leaves behind ([design
   0051](design/0051-history-and-the-dead.md)). Its fifth, more kinds of place, has begun:
   the mountaintop temple ([design 0052](design/0052-the-mountaintop-temple.md)) is in,
-  climbed by levitation ([design 0053](design/0053-levitation.md)), and so is the lost
-  city in the jungle ([design 0071](design/0071-the-lost-city-in-the-jungle.md)). Next is
-  the necromancer's tower: one a world, near a settlement, climbed to the necromancer at
-  its top, its blight spreading across the map each day he lives and costing the
-  settlements it reaches; slaying him lifts it ([design
-  0072](design/0072-the-necromancers-tower.md)). Accepted; to implement.
+  climbed by levitation ([design 0053](design/0053-levitation.md)), and so are the lost
+  city in the jungle ([design 0071](design/0071-the-lost-city-in-the-jungle.md)) and the
+  necromancer's tower, whose blight spreads across the map each day he lives and costs
+  the settlements it reaches ([design 0072](design/0072-the-necromancers-tower.md)).
+  The three places that step names are all in.
 - Risk, reward and retiring: a dungeon is an optional challenge, its threat felt on its
   floors, with a goblin chief at its amulet and richer floors deeper; a run ends when
   the player retires the adventurer at a guild, with a title from their reputation,
@@ -297,7 +296,7 @@ Each needs a design document of its own.
   5. more kinds of place, one at a time: a mountaintop temple (done, design 0052), a
      lost city in a jungle (done, design 0071),
      and a necromancer's tower that spreads blight to the land and settlements near it
-     (the maintainer's idea, 2026-12-31; accepted, design 0072). Perhaps a temple is a structure set in an
+     (the maintainer's idea, 2026-12-31; implemented, design 0072). Perhaps a temple is a structure set in an
      environment that changes it: a mountaintop, a jungle, a volcano, a city buried
      underground (also the maintainer's, 2026-12-31; see design 0052's open questions).
 - **A history made before play,** as Dwarf Fortress makes one: the world ticked at a
@@ -310,6 +309,13 @@ Each needs a design document of its own.
   explored and what they haven't yet. The maintainer's idea, 2027-01-01. The lost city
   ([design 0071](design/0071-the-lost-city-in-the-jungle.md)), 1,440 cells across, is the
   first place too wide to keep in one's head.
+- **A chaos test of the Lua API:** a seeded, randomised run that calls every bound
+  function and method with wrong and random arguments (nil, a dot for a colon, numbers
+  out of range, the wrong types), then checks that the engine raises a Lua error rather
+  than crashing, and that the world's invariants still hold. The maintainer's idea,
+  2027-01-01, after a method called with a dot crashed the game (see
+  [rough-edges.md](rough-edges.md)). [Design 0069](design/0069-how-far-a-save-file-is-trusted.md)'s
+  fuzz target, whose corpus runs as a test, is the model to build on.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.

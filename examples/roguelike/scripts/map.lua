@@ -4,8 +4,8 @@
 -- A map is plain data, written once when the world is made (D4):
 --   { width, height, land = { row, ... }, road = { row, ... }, places = { place, ... } }
 -- Each row is a string, a character a tile: land by `map.kinds`' codes, road "#" or " ".
--- A place is { kind = "dungeon", "settlement", "temple" or "city", x, y, name, number,
--- ... }; a
+-- A place is { kind = "dungeon", "settlement", "temple", "city" or "tower", x, y, name,
+-- number, ... }; a
 -- settlement also has its `land` and the `line` of what it gives (design 0050).
 
 local random = require("random")
@@ -295,9 +295,83 @@ local function place_city(t)
     end
 end
 
+-- The necromancer's tower (design 0072, D1): one a world, on a marsh or forest tile 8 to
+-- 16 tiles from the nearest settlement, at least 24 from each dungeon, the temple and the
+-- city, that the settlements can reach on foot; a tile from which the blight can reach a
+-- settlement over land, within its reach (map.blight_reach), is taken first. By a random
+-- of its own, so the map's other draws are as they were. None, if no tile fits.
+map.tower_name = "the necromancer's tower"
+map.blight_reach = 16 -- tiles from the tower, by steps across and down (design 0072, D5)
+
+-- Whether the blight spreads over the land at (x, y): not water or mountain.
+function map.blights(t, x, y)
+    local land = map.land(t, x, y)
+    return land ~= "~" and land ~= "M"
+end
+
+-- Whether land the blight spreads over joins (x, y) to one of `towns` within the reach.
+local function blight_reaches(t, x, y, towns)
+    local town = {}
+    for _, p in ipairs(towns) do
+        town[index(p.x, p.y)] = true
+    end
+    local seen, todo = { [index(x, y)] = true }, { { x = x, y = y } }
+    while #todo > 0 do
+        local q = table.remove(todo)
+        for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+            local nx, ny = q.x + d[1], q.y + d[2]
+            local i = index(nx, ny)
+            if nx >= 0 and ny >= 0 and nx < t.width and ny < t.height and not seen[i]
+                and math.abs(nx - x) + math.abs(ny - y) <= map.blight_reach and map.blights(t, nx, ny) then
+                if town[i] then
+                    return true
+                end
+                seen[i] = true
+                todo[#todo + 1] = { x = nx, y = ny }
+            end
+        end
+    end
+    return false
+end
+
+local function place_tower(t)
+    local far, settlements = {}, {}
+    for _, p in ipairs(t.places) do
+        if p.kind == "tower" then
+            return
+        elseif p.kind == "settlement" then
+            settlements[#settlements + 1] = p
+        else -- the dungeons, the temple and the city
+            far[#far + 1] = p
+        end
+    end
+    local cost = cheapest(t, settlements)
+    local r = random.mixed(t.seed, 0x72001)
+    local first
+    for _, at in ipairs(tiles_of(t, r, { m = true, f = true })) do
+        local x, y = at.x, at.y
+        local nearest = math.huge
+        for _, s in ipairs(settlements) do
+            nearest = math.min(nearest, math.abs(s.x - x) + math.abs(s.y - y))
+        end
+        if cost[index(x, y)] and not map.place_at(t, x, y) and far_from(far, x, y, 24)
+            and nearest >= 8 and nearest <= 16 then
+            if blight_reaches(t, x, y, settlements) then
+                first = at
+                break
+            end
+            first = first or at
+        end
+    end
+    if first then
+        t.places[#t.places + 1] = { kind = "tower", x = first.x, y = first.y, number = 1,
+                                    name = map.tower_name }
+    end
+end
+
 -- The camps of a map made before design 0050 become settlements, in place: numbered in
 -- the order they were placed, and named. A map made before design 0052 gets its temple,
--- and one made before design 0071 its city.
+-- one made before design 0071 its city, and one made before design 0072 its tower.
 function map.settle(t)
     local n = 0
     for _, p in ipairs(t.places) do
@@ -309,6 +383,7 @@ function map.settle(t)
     end
     place_temple(t)
     place_city(t)
+    place_tower(t)
 end
 
 -- A name for the world, from its seed (D9): letters and spaces, so it names a folder.
@@ -398,14 +473,15 @@ function map.make(seed)
     error("no playable map from the seed " .. seed)
 end
 
--- The map's world: the cells of each tile, its road and its place (D1).
-function map.draw_tile(t, x, y, party)
+-- The map's world: the cells of each tile, its road and its place (D1). `blighted`, that
+-- the necromancer's blight has the tile (design 0072, D5): drawn in place of its land.
+function map.draw_tile(t, x, y, party, blighted)
     local x0, y0, s = x * map.scale, y * map.scale, map.scale
     local p = map.place_at(t, x, y)
     local material = p and ((p.kind == "dungeon" and "map dungeon")
         or (p.kind == "temple" and "map temple") or (p.kind == "city" and "map city")
-        or "map camp")
-        or map.kinds[map.land(t, x, y)].material
+        or (p.kind == "tower" and "map tower") or "map camp")
+        or (blighted and "map blight") or map.kinds[map.land(t, x, y)].material
     world.fill_rect(x0, y0, x0 + s - 1, y0 + s - 1, material)
     if not p and map.road(t, x, y) then
         world.fill_rect(x0 + 1, y0 + 1, x0 + 2, y0 + 2, "map road")

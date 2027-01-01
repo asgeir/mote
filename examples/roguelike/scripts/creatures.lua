@@ -346,6 +346,71 @@ local function castable(c)
     return nil
 end
 
+-- Raising the dead (design 0072, D4): the mana a raising costs, the cells of bone it
+-- takes, how near they must be, in cells, and the most of a raiser's raised that walk at
+-- once.
+creatures.raising = { cost = 30, bone = 40, radius = 48, most = 6,
+                      wait = 120 } -- ticks before it tries again, when the bone fell short
+
+-- Those of the raiser's raised still walking: its list, pruned of the slain.
+local function raised(game, c)
+    local alive = {}
+    for _, id in ipairs(c.raised or {}) do
+        if game.creatures[id] then
+            alive[#alive + 1] = id
+        end
+    end
+    c.raised = alive
+    return #alive
+end
+
+-- Whether the cell at (x, y) is loose bone: not a cell of a body, as a skeleton's are.
+-- world.material_at and world.count read a body's cells too.
+local function loose_bone(x, y)
+    return world.material_at(x, y) == "bone" and world.body_at(x, y) == 0
+end
+
+-- The cells of loose bone within the radius of (x, y): world.count's, less the cells of
+-- the skeletons near, as those are bone too. A skeleton partly outside the radius is
+-- taken off whole, so this may count too few, never too many.
+local function bone_count(game, x, y, radius)
+    local n = world.count(x, y, radius, "bone")
+    for id, k in pairs(game.creatures) do
+        local b = k.kind == "skeleton" and world.body(id)
+        if b and math.abs(b.x - x) <= radius + 8 and math.abs(b.y - y) <= radius + 8 then
+            n = n - b.cells
+        end
+    end
+    return n
+end
+
+-- Whether the creature can raise one now: a raiser, with the mana, room for one more, and
+-- bone enough near it.
+local function can_raise(s)
+    local c, raising = s.m, creatures.raising
+    if not c.raised or mana_of(c) < raising.cost or raised(s.game, c) >= raising.most
+        or world.tick() < (c.raise_after or 0) then
+        return false
+    end
+    return bone_count(s.game, math.floor(s.me.x), math.floor(s.me.y), raising.radius)
+        >= raising.bone
+end
+
+-- The nearest cell of loose bone to (x, y), within the radius, looked for every 2 cells;
+-- nil if none.
+local function bone_near(x, y, radius)
+    local best, bx, by
+    for dy = -radius, radius, 2 do
+        for dx = -radius, radius, 2 do
+            local d = dx * dx + dy * dy
+            if d <= radius * radius and (not best or d < best) and loose_bone(x + dx, y + dy) then
+                best, bx, by = d, x + dx, y + dy
+            end
+        end
+    end
+    return bx, by
+end
+
 local function holds_throwable(c)
     for _, item in ipairs(c.pack or {}) do
         if item.class == "potion" then
@@ -364,6 +429,7 @@ function creatures.senses(s)
         near_foe = s.sees and within(k, s.me, s.you, s.your),
         holds_throwable = holds_throwable(c),
         can_cast = castable(c) ~= nil,
+        can_raise = can_raise(s),
         hurt_badly = c.health <= k.flee,
         has_leader = s.lead ~= nil and not c.waiting,
         near_leader = s.lead ~= nil and near(s.me, s.lead, creatures.close),
@@ -544,6 +610,60 @@ actions.cast = {
                 end
                 c.mana = mana
                 s.game.message = "The " .. s.kind.name .. " casts " .. magic.name(spell) .. "!"
+                return "done"
+            end,
+        },
+    },
+}
+
+-- A skeleton raised from the bone nearest the raiser (design 0072, D4): the bone's cells
+-- round it, as many as a raising takes, turn to air, and the skeleton stands where they
+-- were, on its side.
+actions.raise = {
+    needs = { sees_foe = true, can_raise = true },
+    gives = { foe_hurt = true },
+    cost = 1,
+    start = "aiming",
+    states = {
+        aiming = actions.throw.states.aiming,
+        throwing = {
+            run = function(s)
+                local c, raising = s.m, creatures.raising
+                local x, y = math.floor(s.me.x), math.floor(s.me.y)
+                local bx, by = bone_near(x, y, raising.radius)
+                if not bx or mana_of(c) < raising.cost then
+                    c.raise_after = world.tick() + raising.wait
+                    return "failed"
+                end
+                -- The bone round (bx, by), nearest first, until enough is found; none is
+                -- taken if there is too little.
+                local found = {}
+                for r = 0, 12 do
+                    for dy = -r, r do
+                        for dx = -r, r do
+                            if math.max(math.abs(dx), math.abs(dy)) == r and #found < raising.bone
+                                and loose_bone(bx + dx, by + dy) then
+                                found[#found + 1] = { bx + dx, by + dy }
+                            end
+                        end
+                    end
+                end
+                if #found < raising.bone then
+                    c.raise_after = world.tick() + raising.wait
+                    return "failed"
+                end
+                local feet = by
+                for _, cell in ipairs(found) do
+                    world.fill_rect(cell[1], cell[2], cell[1], cell[2], "air")
+                    feet = math.max(feet, cell[2] + 1)
+                end
+                c.mana = mana_of(c) - raising.cost
+                local id = creatures.spawn(s.game, "skeleton", bx, feet)
+                if not id then
+                    return "failed"
+                end
+                c.raised[#c.raised + 1] = id
+                s.game.message = "The " .. s.kind.name .. " raises the dead!"
                 return "done"
             end,
         },

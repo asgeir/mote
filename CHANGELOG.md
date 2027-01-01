@@ -7,6 +7,21 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The roguelike's necromancer's tower ([design
+  0072](docs/design/0072-the-necromancers-tower.md)): one a world, on a marsh or forest
+  tile of the map, in purple, 8 to 16 tiles from a settlement. It is climbed, as the
+  temple is: 2 rooms across and 10 up, from a blighted marsh at its foot. Skeletons hold
+  it, and the necromancer sleeps at its top. He casts bolts of acid and fire, and raises a
+  skeleton from 40 cells of loose bone near him, up to six at once. A tablet at the top
+  teaches a rune the world's other places don't, where one is left.
+- The tower's blight: after a grace of 30 days, or once the adventurer's reputation
+  reaches 300, it spreads from the tower a tile's edge at a time across the land near it,
+  drawn grey-violet on the map. A blighted settlement loses a safety a day more, doesn't
+  trade with blighted neighbours, lies under a greyer light, and hears of it in its news.
+  The first one's guild posts a job, "Lift the blight: slay the necromancer", for 200
+  gold. Slaying him is a deed worth 150, once a world, and the blight recedes.
+  `quick_tower()` and `--start tower` go straight to the tower's foot.
+- Acid eats bone.
 - The roguelike's lost city in the jungle ([design
   0071](docs/design/0071-the-lost-city-in-the-jungle.md)): one a world, on a jungle tile
   of the map, in gold. It is one wide place, 9 rooms across and 4 down, 23 × 6 chunks,

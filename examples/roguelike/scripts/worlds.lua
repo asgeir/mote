@@ -97,6 +97,7 @@ function worlds.create(seed)
                 index = { version = 1, name = name, seed = t.seed, clock = 8 * 60, ticks = 0,
                           places = {}, found = {}, won = {}, adventurers = 0 } }
     settlement.summaries(w) -- design 0050
+    settlement.tower(w) -- design 0072
     w.index.day = days.of(w.index.clock)
     history.read(w)
     assert(saves.write_data(w.folder .. "/map", t))
@@ -125,6 +126,7 @@ function worlds.open(folder)
     map.settle(t) -- a world made before design 0050: its camps are settlements
     local w = { folder = folder, map = t, index = index }
     settlement.summaries(w)
+    settlement.tower(w) -- a world made before design 0072: its tower's blight
     index.day = index.day or days.of(index.clock)
     history.read(w)
     return w

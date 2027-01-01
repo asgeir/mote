@@ -136,10 +136,15 @@ TEST_CASE("a world's map has at most one city, on jungle far from the dungeons, 
                 end
                 if not reached then return 'seed ' .. seed .. ': not reached on foot' end
                 -- A map made before design 0071 gets the same city when it is opened.
-                table.remove(t.places, #t.places)
+                for i, q in ipairs(t.places) do
+                    if q == p then table.remove(t.places, i) break end
+                end
                 map.settle(t)
-                local again = t.places[#t.places]
-                if again.kind ~= 'city' or again.x ~= p.x or again.y ~= p.y then
+                local again
+                for _, q in ipairs(t.places) do
+                    if q.kind == 'city' then again = q end
+                end
+                if not again or again.x ~= p.x or again.y ~= p.y then
                     return 'seed ' .. seed .. ': another city when settled again'
                 end
             end

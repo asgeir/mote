@@ -585,7 +585,7 @@ function floor.lint(template)
     for r = 1, floor.rows do
         for c = 1, floor.cols do
             local t = at(c, r)
-            if (t == "i" or t == "m" or t == "b" or t == "v" or t == "c")
+            if (t == "i" or t == "m" or t == "b" or t == "v" or t == "c" or t == "o")
                 and (r == floor.rows or not solid[at(c, r + 1)]) then
                 return false, "the " .. t .. " at " .. c .. ", " .. r .. " has nothing under it"
             end

@@ -12,6 +12,29 @@ the entry links to it.
 
 ## Open
 
+- **2027-01-01: `world.count` and `world.material_at` read the cells of bodies too, and
+  nothing reads only the loose cells.** The necromancer raises skeletons from loose bone
+  (design 0072, D4), and a skeleton's body is bone. So his count of the bone near him
+  counted the skeletons he had raised, and the raise took cells out of a living
+  skeleton. Seen through Sonde: `world.material_at(x, y)` at a skeleton's centre answered
+  "bone", and `world.body_at(x, y)` its id. The game works round it: a cell is loose if
+  `world.body_at` is 0 there, and the count takes off the cells of the skeletons near, a
+  loop over every creature. The guide's "Cells of the material within the radius" doesn't
+  say either way. A fix: say in the guide that bodies count, and give `world.count` an
+  option for loose cells only, `world.count(x, y, radius, material, { loose = true })`,
+  which the grid can answer without a loop over bodies.
+- **2027-01-01: A method of an engine object called with a dot, not a colon, crashes
+  the game.** Checking the necromancer's tower through Sonde, `lua.run` with
+  `sight.reveal() return true` ended the roguelike with SIGSEGV; `sonde symbolize` put
+  it in sol2's getter for `mote::Sight`, reading a `self` that wasn't passed. The same
+  call with a colon, `sight:reveal()`, works. A slip in one line of a script, or of an
+  agent's probe, should be a Lua error with the line, not a crash that loses the run.
+  The checking-mote skill wrote it with the dot, which is how it was hit; that typo is
+  fixed. A fix, to check first: sol2's safety checks (`SOL_SAFE_USERTYPE`, or all of
+  them with `SOL_ALL_SAFES_ON`), which should turn a missing or wrong `self` into an
+  error; measure what they cost a tick. A seeded chaos test of the Lua API, on the
+  roadmap's "Later", would find the rest of this kind.
+
 - **2027-01-01: A creature that goes without dying stays in the ids other creatures
   keep.** `creatures.die` clears every grudge against the creature (design 0018, D9),
   but four other paths take a creature away without it: a follower taking the stairs

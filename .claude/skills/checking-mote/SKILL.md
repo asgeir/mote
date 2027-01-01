@@ -18,8 +18,9 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
   shows what plays.
 - In the roguelike, `quick_start()` through `lua.run` goes to dungeon 1's first level with
   a new adventurer, and gives the player's id with `return game.player`. Or start there:
-  `sonde --app roguelike start -- --start dungeon` (or `temple`, `city`, or `guild`).
-- `quick_temple()` goes to the temple's foot, `quick_city()` to the lost city's edge, and
+  `sonde --app roguelike start -- --start dungeon` (or `temple`, `city`, `tower`, or `guild`).
+- `quick_temple()` goes to the temple's foot, `quick_city()` to the lost city's edge,
+  `quick_tower()` to the necromancer's tower's foot, and
   `quick_guild()` to the first settlement's guild with its window open.
 - A run through Sonde keeps its saves in `build/dev/saves/<app>`, never the player's own,
   and every run shares it. For a run of its own, pass a fresh folder:
@@ -52,7 +53,7 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 | The user shows a bug, as steps to run again | `app_handover` with `"to": "show"`, then `event_read` of `handover` |
 | A pass of the renderer | `window_screenshot` of `render.cells`, `render.light`, `render.scene`, `render.glow`, `render.flames`, `render.medium`, `render.cloud`, `render.relief` or `render.wind` |
 | The view and its look | `camera`, `renderer` |
-| What is lit and what the player sees | `light`, `sight` (`sight.reveal()` lights a floor for a shot) |
+| What is lit and what the player sees | `light`, `sight` (`sight:reveal()` lights a floor for a shot) |
 | See from another body, or look elsewhere | `sight.follow(body)` and `camera.follow(body)`; 0 for none |
 | Triggers and effects | `triggers`, `effects` |
 | Sound | `sound` |

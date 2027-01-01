@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Makes the showcase's backdrop pictures (design 0042, D11): a sky, far mountains and a
 far cave wall, as PNG files in examples/sandbox/showcase/backdrops/; and the roguelike's
-jungle (design 0071, D5), in examples/roguelike/scripts/backdrops/. The roguelike's sky
+jungle (design 0071, D5) and blighted marsh (design 0072, D3), in
+examples/roguelike/scripts/backdrops/. The roguelike's sky
 and mountains are copies of the showcase's.
 
 The pictures are checked in; this script is too, so they can be made again. It needs
@@ -133,6 +134,36 @@ def jungle() -> tuple[int, int, list[Pixel]]:
     return width, height, pixels
 
 
+def blight() -> tuple[int, int, list[Pixel]]:
+    """A dead marsh under a grey-violet haze: bare trees and reeds, which repeat across:
+    128 × 48."""
+    width, height = 128, 48
+    rng = random.Random(72)
+    trees = [(rng.uniform(0, width), rng.uniform(1, 2.5), rng.uniform(14, 30),
+              rng.uniform(0.6, 1)) for _ in range(9)]
+    reeds = [(rng.uniform(0, width), rng.uniform(3, 9)) for _ in range(70)]
+    haze_top, haze_bottom = (54, 48, 62), (78, 74, 80)
+    pixels: list[Pixel] = []
+    for y in range(height):
+        for x in range(width):
+            c = mix(haze_top, haze_bottom, y / (height - 1))
+            for tx, half, tall, shade in trees:
+                dx = min(abs(x - tx), width - abs(x - tx)) # the nearest copy: no seam
+                if dx <= half and y >= height - tall:
+                    c = mix(c, (34 * shade, 30 * shade, 36 * shade), 0.85)
+                # A bare branch or two, slanting up from the trunk.
+                if y >= height - tall and abs(dx - (height - tall + 6 - y) * 0.8) < 0.7 \
+                        and y < height - tall + 6:
+                    c = mix(c, (34 * shade, 30 * shade, 36 * shade), 0.7)
+            for rx, tall in reeds:
+                dx = min(abs(x - rx), width - abs(x - rx))
+                if dx < 0.5 and y >= height - tall:
+                    c = mix(c, (66, 62, 56), 0.6)
+            v = rng.uniform(-3, 3)
+            pixels.append((byte(c[0] + v), byte(c[1] + v), byte(c[2] + v), 255))
+    return width, height, pixels
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, make in (("sky", sky), ("mountains", mountains), ("cave", cave)):
@@ -143,6 +174,9 @@ def main() -> None:
     width, height, pixels = jungle()
     write_png(ROGUELIKE / "jungle.png", width, height, pixels)
     print(f"jungle.png: {width} x {height}")
+    width, height, pixels = blight()
+    write_png(ROGUELIKE / "blight.png", width, height, pixels)
+    print(f"blight.png: {width} x {height}")
 
 
 if __name__ == "__main__":

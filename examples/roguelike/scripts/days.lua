@@ -9,12 +9,17 @@
 -- placed }.
 
 local random = require("random")
+local map = require("map")
 
 local days = {}
 
 -- Where a day's step tells the world's history what happened (design 0051, D2): a
 -- function of a line, set for the length of a catch_up, or nil.
 local record
+
+-- The adventurer's reputation, for the tower's grace (design 0072, D5): set for the
+-- length of a catch_up.
+local renown = 0
 
 -- The rules' numbers (D5): tuning is editing these.
 days.rules = {
@@ -33,6 +38,12 @@ days.rules = {
     deadline = { 5, 15 }, -- days to do a job
     news = 10, -- the lines a settlement keeps
     catch_up = 30, -- the most days stepped one by one; past it, one step does the rest
+    -- The necromancer's blight (design 0072, D5, D7).
+    blight_grace = 30, -- the day the grace ends, if no adventurer is renowned enough first
+    blight_renown = 300, -- the reputation that ends it: "a veteran"
+    blight_spread = 0.3, -- that a clean tile beside the blight is taken in a day
+    blight_clear = 0.6, -- that a blighted tile beside a clean one clears, once he is slain
+    lift_reward = 200, -- the guild's job to slay him
 }
 
 -- The day of a time on the clock: it turns at 06:00. The clock starts at 08:00 of day 0.
@@ -104,6 +115,8 @@ function days.describe(job)
         return "Find " .. job.who .. ", lost on " .. on_floor(job)
     elseif job.kind == "recover" then
         return "Bring back " .. job.thing .. ", lost on " .. on_floor(job)
+    elseif job.kind == "lift" then
+        return "Lift the blight: slay the necromancer"
     end
     return "Slay " .. job.count .. " of dungeon " .. job.dungeon .. "'s monsters"
 end
@@ -227,16 +240,139 @@ local function step_dungeon(index, number, d, day)
     end
 end
 
+-- The tiles beside tile `i`, by index: across and down, on the map (design 0049).
+local map_width, map_height = map.width, map.height
+local function beside(i)
+    local x, y = (i - 1) % map_width, math.floor((i - 1) / map_width)
+    local out = {}
+    if x > 0 then
+        out[#out + 1] = i - 1
+    end
+    if x < map_width - 1 then
+        out[#out + 1] = i + 1
+    end
+    if y > 0 then
+        out[#out + 1] = i - map_width
+    end
+    if y < map_height - 1 then
+        out[#out + 1] = i + map_width
+    end
+    return out
+end
+
+-- Whether the settlement numbered `n` is on a blighted tile (design 0072, D6).
+local function blighted(index, n)
+    local tower = index.tower
+    return tower ~= nil and tower.towns[n] ~= nil and tower.blight[tower.towns[n]] ~= nil
+end
+days.blighted = blighted
+
+-- The nearest settlement to the tower, by number: whose news says the grace has ended.
+local function nearest_town(tower)
+    local best, best_d
+    local tx, ty = (tower.tile - 1) % map_width, math.floor((tower.tile - 1) / map_width)
+    for _, n in ipairs(sorted(tower.towns)) do
+        local i = tower.towns[n]
+        local d = math.abs((i - 1) % map_width - tx) + math.abs(math.floor((i - 1) / map_width) - ty)
+        if not best_d or d < best_d then
+            best, best_d = n, d
+        end
+    end
+    return best
+end
+
+-- The blight's day (design 0072, D5, D7): the grace ends when the adventurer is renowned
+-- enough or the world old enough, and then the blight spreads from the tower's tile, a
+-- tile's edge at a time, until the necromancer is slain; then it recedes. Each tile is
+-- judged on the day's start, so their order doesn't matter. Settlements newly blighted or
+-- cleared have their news, and the first blighted has the guild's job to lift it.
+local function step_tower(index, day)
+    local tower, rules = index.tower, days.rules
+    if not tower.woke and not tower.slain then
+        if renown < rules.blight_renown and day < rules.blight_grace then
+            return
+        end
+        tower.woke = day
+        tower.blight[tower.tile] = day
+        local s = index.settlements[nearest_town(tower)]
+        if s then
+            days.tell(s, day, "Something stirs in the necromancer's tower.")
+        end
+        return
+    end
+    if not tower.woke then -- slain in the grace: the blight never starts
+        return
+    end
+    local r = random.mixed(index.seed, 0x72100 + day)
+    local turn = {}
+    if not tower.slain then
+        for _, i in ipairs(tower.tiles) do
+            if not tower.blight[i] then
+                local near = false
+                for _, j in ipairs(beside(i)) do
+                    near = near or tower.blight[j] ~= nil
+                end
+                if near and r:next() < rules.blight_spread then
+                    turn[#turn + 1] = i
+                end
+            end
+        end
+        for _, i in ipairs(turn) do
+            tower.blight[i] = day
+        end
+    else
+        for _, i in ipairs(tower.tiles) do
+            if tower.blight[i] then
+                local edge = false
+                for _, j in ipairs(beside(i)) do
+                    edge = edge or tower.blight[j] == nil
+                end
+                if edge and r:next() < rules.blight_clear then
+                    turn[#turn + 1] = i
+                end
+            end
+        end
+        for _, i in ipairs(turn) do
+            tower.blight[i] = nil
+        end
+    end
+    for _, n in ipairs(sorted(tower.towns)) do
+        local s = index.settlements[n]
+        local now = blighted(index, n)
+        if s and now ~= (s.blighted == true) then
+            s.blighted = now or nil
+            days.tell(s, day, now and ("The blight has reached " .. s.name .. ".")
+                or ("The blight has left " .. s.name .. "."))
+            if record then
+                record({ kind = now and "blighted" or "healed", day = day, place = s.name,
+                         text = now and ("The necromancer's blight reached " .. s.name .. ".")
+                             or ("The blight left " .. s.name .. ".") })
+            end
+            if now and not tower.job then
+                local job = { id = index.next_job, kind = "lift", settlement = n,
+                              reward = rules.lift_reward }
+                index.next_job = index.next_job + 1
+                index.jobs[job.id] = job
+                tower.job = job.id
+                days.tell(s, day, days.describe(job) .. ": the guild pays " .. job.reward .. " gold.")
+            end
+        end
+    end
+end
+
 local function step_settlement(index, s, day, r)
     local rules = days.rules
     local threat = 0
     for _, n in ipairs(s.near) do
         threat = threat + index.dungeons[n.dungeon].threat
     end
-    s.safety = clamp(s.safety + 1 - math.floor(threat / rules.threat_per_safety), 0, 10)
+    -- A blighted settlement loses a point more (design 0072, D6).
+    local blight = blighted(index, s.number) and 1 or 0
+    s.safety = clamp(s.safety + 1 - math.floor(threat / rules.threat_per_safety) - blight, 0, 10)
     local trade = 0
     for _, n in ipairs(s.neighbours) do
-        if index.settlements[n].safety > rules.safe then
+        -- A blighted neighbour doesn't trade, whatever its safety (design 0072, D6).
+        if index.settlements[n].safety > rules.safe and not blighted(index, n) then
             trade = trade + 1
         end
     end
@@ -312,6 +448,9 @@ local function step(index, day)
     for _, n in ipairs(sorted(index.dungeons)) do
         step_dungeon(index, n, index.dungeons[n], day)
     end
+    if index.tower then
+        step_tower(index, day)
+    end
     for _, n in ipairs(sorted(index.settlements)) do
         step_settlement(index, index.settlements[n], day, random.new(index.seed, day * 64 + n))
     end
@@ -319,9 +458,11 @@ end
 
 -- Steps every day the clock has crossed since the last step: the first catch_up of them
 -- one by one, and the rest in one. Returns how many steps were taken. `told`, if given,
--- is called with each line for the world's history (design 0051).
-function days.catch_up(index, told)
+-- is called with each line for the world's history (design 0051). `reputation`, the
+-- adventurer's, if there is one, for the tower's grace (design 0072, D5).
+function days.catch_up(index, told, reputation)
     record = told
+    renown = reputation or 0
     local now = days.of(index.clock)
     index.day = index.day or now
     local steps = 0
