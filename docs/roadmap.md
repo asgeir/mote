@@ -170,7 +170,10 @@ changelog and the design documents keep it.
   0051](design/0051-history-and-the-dead.md)). Its fifth, more kinds of place, has begun:
   the mountaintop temple ([design 0052](design/0052-the-mountaintop-temple.md)) is in,
   climbed by levitation ([design 0053](design/0053-levitation.md)). Next is the lost city
-  in a jungle, or the necromancer's tower, each with a design of its own.
+  in the jungle: one wide place of ruins a world, crossed to a sanctum, made by the
+  floor's generator with a path that runs across, and the first place drawn as a
+  structure in a setting ([design 0071](design/0071-the-lost-city-in-the-jungle.md)).
+  Accepted; to implement. Then the necromancer's tower, with a design of its own.
 - Risk, reward and retiring: a dungeon is an optional challenge, its threat felt on its
   floors, with a goblin chief at its amulet and richer floors deeper; a run ends when
   the player retires the adventurer at a guild, with a title from their reputation,
@@ -291,11 +294,17 @@ Each needs a design document of its own.
      clock, and an adventurers' guild's board of jobs (done, design 0050);
   4. the world's history, and what a dead adventurer leaves behind (done, design 0051);
   5. more kinds of place, one at a time: a mountaintop temple (done, design 0052), a
-     lost city in a jungle,
+     lost city in a jungle (accepted, design 0071),
      and a necromancer's tower that spreads blight to the land and settlements near it
      (the maintainer's idea, 2026-12-31). Perhaps a temple is a structure set in an
      environment that changes it: a mountaintop, a jungle, a volcano, a city buried
      underground (also the maintainer's, 2026-12-31; see design 0052's open questions).
+- **A history made before play,** as Dwarf Fortress makes one: the world ticked at a
+  very high level before the first adventurer, so its cities, ruins and dungeons are
+  where they are because of what happened there, not by a rule of the map's. The
+  maintainer's idea, 2027-01-01, on [design 0071](design/0071-the-lost-city-in-the-jungle.md)'s
+  D1; [design 0051](design/0051-history-and-the-dead.md) left it out, its history
+  starting when the world is made.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
