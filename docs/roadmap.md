@@ -295,6 +295,10 @@ changelog and the design documents keep it.
   blocks drawn no darker than a floor, so passages stand apart from the unknown ([design
   0079](design/0079-a-readable-minimap.md)).
   Done: "Implement design 0079: a readable minimap" (2027-01-01).
+- **Temperature and lava:** heat in the grid that spreads through materials and changes
+  them, hot cells that glow, and lava that moves as a thick fluid with a yield strength,
+  crusts as it cools and throws blobs while hot ([design
+  0080](design/0080-temperature-and-lava.md)).
 
 ## Later
 
@@ -354,10 +358,6 @@ Each needs a design document of its own.
   `MIX_LoadAudio`, and backdrops by `SDL_LoadPNG`. PhysicsFS and plain zip are prior art
   to weigh against an archive of Mote's own. Ogg and PNG are compressed already, so the
   gain is in the scripts, the definitions and the WAVs.
-- **Temperature:** heat in the grid that spreads through materials and changes them, so
-  ice melts, water freezes and boils, metal glows and melts, and lava cools into rock as
-  it gives its heat away, as in The Powder Toy and Noita. Materials now change only by
-  reactions with the cells beside them.
 - **Pathfinding:** the engine answers whether, and how, a walker that jumps so high, a
   swimmer or a flier gets from one place to another, as the grid changes. Monsters now
   steer straight at their goal in Lua, jumping what is in the way.
