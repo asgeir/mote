@@ -8,6 +8,7 @@
 #include "world/world_access.h"
 #include "world/world_impl.h"
 
+#include <algorithm>
 #include <concepts>
 #include <limits>
 #include <memory>
@@ -701,6 +702,16 @@ void WorldAccess::set_clock(World &world, std::uint64_t seed, std::uint64_t tick
 {
     world.d->seed = seed;
     world.d->tick = tick;
+}
+
+std::uint32_t WorldAccess::next_body(const World &world)
+{
+    return world.d->next_id;
+}
+
+void WorldAccess::advance_next_body(World &world, std::uint32_t id)
+{
+    world.d->next_id = std::max(world.d->next_id, id);
 }
 
 } // namespace mote

@@ -115,6 +115,29 @@ TEST_CASE(
     CHECK(game.lua("keep.screen, game.at, game.run") == "nil, settlement 1, 2");
 }
 
+TEST_CASE("a creature's timer, saved at a quit, is as near after the next start (design 0068)",
+          "[roguelike][saves]")
+{
+    const Folder saves;
+    std::string rat;
+    {
+        Game game(saves.path());
+        game.run(600);
+        rat = game.lua("require('monsters').spawn(game, 'rat', 360, 260)");
+        REQUIRE(rat != "nil");
+        game.lua("game.creatures[" + rat + "].bite_at = world.tick() + 60");
+        game.simulation().quit(); // writes the floor, the rat with it
+    }
+    Game game(saves.path(), Start::screens);
+    key(game, "E");
+    REQUIRE(game.lua("game.at") == "dungeon 1 floor 0");
+    // The tick is back where it was, so the rat bites within the minute it was due in.
+    CHECK(game.number("world.tick()") >= 600);
+    CHECK(game.lua("(function() for _, c in pairs(game.creatures) do if c.kind == 'rat' and "
+                   "c.bite_at then return c.bite_at - world.tick() <= 60 end end end)()")
+          == "true");
+}
+
 TEST_CASE("a spell cast before the game was quit is defined when its world is read again",
           "[roguelike][saves]")
 {

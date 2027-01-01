@@ -25,6 +25,10 @@ struct WorldAccess
                                    const World &world);
     /// Sets the world's seed and tick, as a save had them.
     static void set_clock(World &world, std::uint64_t seed, std::uint64_t tick);
+    /// The id the world's next body gets (design 0068, D2).
+    static std::uint32_t next_body(const World &world);
+    /// Makes the next body's id at least `id`: it never goes back, so no id is given twice.
+    static void advance_next_body(World &world, std::uint32_t id);
 
     /// The rectangle (corners included, in cells) each awake chunk visited in the last
     /// tick.

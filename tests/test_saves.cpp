@@ -528,6 +528,79 @@ TEST_CASE("settings.lua is read as data only: it can call nothing and can't run 
     CHECK(empty == "false");
 }
 
+TEST_CASE("a world's file read in a new session brings back its tick and the next body's id",
+          "[saves][places]")
+{
+    const Folder scripts({ { "main.lua", "" } });
+    const Folder saves;
+    std::string gone;
+    {
+        mote::Simulation before(standard(), 2, 2, 1, scripts.path());
+        before.set_saves_folder(saves.path());
+        REQUIRE(before.start());
+        for (int i = 0; i < 500; ++i)
+            before.step();
+        // A body made and taken away before the write: its id is never given again.
+        gone = run(before,
+                   "local id = world.spawn_box(10, 10, 4, 4, 'stone') "
+                   "world.remove_body(id) return id");
+        REQUIRE(run(before, "return saves.write_world('vale/floor')") == "vale/floor.1, nil");
+    }
+    mote::Simulation after(standard(), 2, 2, 1, scripts.path());
+    after.set_saves_folder(saves.path());
+    REQUIRE(after.start());
+    REQUIRE(after.world().tick() < 500);
+    CHECK(run(after, "return saves.read_world('vale/floor.1')") == "true, nil");
+    CHECK(after.world().tick() == 500); // forward to the file's (design 0068, D1)
+    CHECK(std::stoul(run(after, "return world.spawn_box(10, 10, 4, 4, 'stone')"))
+          > std::stoul(gone)); // D2
+    // A file from earlier never takes the tick back.
+    for (int i = 0; i < 100; ++i)
+        after.step();
+    CHECK(run(after, "return saves.read_world('vale/floor.1')") == "true, nil");
+    CHECK(after.world().tick() == 600);
+}
+
+TEST_CASE("a file written before NEXT is read as before; a whole save keeps the next id too",
+          "[saves][places]")
+{
+    const Folder scripts({ { "main.lua", "" } });
+    const Folder saves;
+    std::string kept;
+    std::string gone;
+    {
+        mote::Simulation before(standard(), 2, 2, 1, scripts.path());
+        before.set_saves_folder(saves.path());
+        REQUIRE(before.start());
+        kept = run(before, "return world.spawn_box(10, 10, 4, 4, 'stone')");
+        gone = run(before,
+                   "local id = world.spawn_box(30, 10, 4, 4, 'stone') "
+                   "world.remove_body(id) return id");
+        REQUIRE(run(before, "return saves.write_world('old')") == "old.1, nil");
+        before.write_save(saves / "whole.save");
+    }
+    // The file as it was before design 0068: the NEXT section, its last 17 bytes, cut off.
+    std::string bytes = saves.read("old.1.world");
+    REQUIRE(bytes.substr(bytes.size() - 17, 4) == "NEXT");
+    bytes.resize(bytes.size() - 17);
+    saves.write("old.2.world", bytes);
+    {
+        mote::Simulation after(standard(), 2, 2, 1, scripts.path());
+        after.set_saves_folder(saves.path());
+        REQUIRE(after.start());
+        CHECK(run(after, "return saves.read_world('old.2')") == "true, nil");
+        // One past the highest body loaded, as before.
+        CHECK(run(after, "return world.spawn_box(50, 10, 4, 4, 'stone')")
+              == std::to_string(std::stoul(kept) + 1));
+    }
+    mote::Simulation after(standard(), 2, 2, 1, scripts.path());
+    after.set_saves_folder(saves.path());
+    REQUIRE(after.start());
+    REQUIRE(after.read_save(saves / "whole.save"));
+    CHECK(std::stoul(run(after, "return world.spawn_box(50, 10, 4, 4, 'stone')"))
+          > std::stoul(gone));
+}
+
 TEST_CASE("saves.write_world writes a new file each time, and read_world loads it, its size too",
           "[saves][places]")
 {
@@ -560,8 +633,9 @@ TEST_CASE("saves.write_world writes a new file each time, and read_world loads i
     CHECK_THAT(run(simulation, "return saves.read_world('Amber Vale/places/floor 3')"),
                ContainsSubstring("isn't a world file's name"));
     std::string damaged = saves.read("Amber Vale/places/floor 3.2.world");
-    damaged[damaged.size() - 10] =
-            static_cast<char>(static_cast<unsigned char>(damaged[damaged.size() - 10]) ^ 0x55U);
+    // A byte of the world's section, before NEXT's 17 (tag, compression, length, CRC, id).
+    const std::size_t at = damaged.size() - 17 - 10;
+    damaged[at] = static_cast<char>(static_cast<unsigned char>(damaged[at]) ^ 0x55U);
     saves.write("Amber Vale/places/floor 3.9.world", damaged);
     CHECK_THAT(run(simulation, "return saves.read_world('Amber Vale/places/floor 3.9')"),
                ContainsSubstring("damaged"));

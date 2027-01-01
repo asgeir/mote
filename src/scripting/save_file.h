@@ -27,6 +27,9 @@ struct SaveData
     std::vector<std::byte> keep;
     std::uint64_t seed = 0;
     std::uint64_t tick = 0;
+    /// The id the world's next body gets, from the NEXT section (design 0068, D3); 0 in a
+    /// file written before it, which has none.
+    std::uint32_t next_body = 0;
     World::Saved world;
     SavedWorlds worlds;
 };
@@ -36,11 +39,12 @@ std::vector<std::byte> encode_save(const SaveData &save, const Materials &materi
 /// Reads a save for `world`. Throws std::runtime_error saying what is wrong: another
 /// format, a broken section, a material this game hasn't, a world of another size.
 SaveData decode_save(std::span<const std::byte> bytes, const World &world);
-/// A world's file (design 0048, D2): its info, the palette, and the world with its seed and
-/// tick. Read with decode_save, which gives it an empty keep and no saved worlds.
+/// A world's file (design 0048, D2): its info, the palette, and the world with its seed,
+/// tick and next body's id (design 0068). Read with decode_save, which gives it an empty
+/// keep and no saved worlds.
 std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64_t seed,
-                                    std::uint64_t tick, const World::Saved &world,
-                                    const Materials &materials);
+                                    std::uint64_t tick, std::uint32_t next_body,
+                                    const World::Saved &world, const Materials &materials);
 /// A file of plain data (design 0048, D5): its info and the data, as write_plain makes
 /// them.
 std::vector<std::byte> encode_data(std::span<const std::byte> info,

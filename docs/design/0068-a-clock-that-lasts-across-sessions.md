@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0068: a clock that lasts across sessions" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Updates** | [0048](0048-places-in-the-engine.md) (D1: the tick and the next body's id go on across sessions, not only within one), [0046](0046-saving-to-disk.md) (D4: a world's file gains a section) |
@@ -186,7 +187,17 @@ Assuming the recommendations:
 
 ## Implementation notes
 
-None yet.
+"Implement design 0068: a clock that lasts across sessions" (2027-01-01):
+
+- `NEXT` follows `WRLD` in a whole save too, before the `SAVD` sections, for the main
+  world; a saved world in memory (`world.save`) has no id of its own to keep, since the
+  world's next id only grows within a session. `decode_save` refuses a `NEXT` before
+  `WRLD`.
+- The test of a damaged world's file flipped a byte 10 from the file's end, which is now
+  in `NEXT`'s length, and read as "the bytes end early". It flips one 17 bytes earlier,
+  in the world, as before.
+- The roguelike's test sets a rat's `bite_at` by hand, 60 ticks ahead, rather than
+  having it bite, which would need the player beside it at the quit.
 
 ## Open questions
 
