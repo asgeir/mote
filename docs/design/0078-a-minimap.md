@@ -6,6 +6,7 @@
 | **Implemented in** | "Implement design 0078: a minimap" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
+| **Updated by** | [0079](0079-a-readable-minimap.md) (D3: how remembered and open blocks are drawn) |
 | **Related** | [0020](0020-light-sight-and-memory.md) (sight and memory), [0019](0019-the-gpu-renderer-and-the-camera.md) (the renderer and the camera), [0049](0049-the-world-map-and-travel.md) (the world map), [0071](0071-the-lost-city-in-the-jungle.md) (the lost city) |
 
 ## Summary
