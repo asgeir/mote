@@ -83,4 +83,4 @@ new one that updates or supersedes it.
 | [0070](0070-maths-the-same-on-every-platform.md) | Maths that is the same on every platform | Implemented | 2027-01-01 |
 | [0071](0071-the-lost-city-in-the-jungle.md) | The lost city in the jungle | Implemented | 2027-01-01 |
 | [0072](0072-the-necromancers-tower.md) | The necromancer's tower | Implemented | 2027-01-01 |
-| [0073](0073-a-chaos-test-of-the-lua-api.md) | A chaos test of the Lua API | Accepted | |
+| [0073](0073-a-chaos-test-of-the-lua-api.md) | A chaos test of the Lua API | Implemented | 2027-01-01 |

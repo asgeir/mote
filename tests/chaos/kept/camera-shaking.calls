@@ -1,0 +1,3 @@
+-- 2027-01-01: camera.shaking's messages for its fields didn't name it.
+seed 1
+camera:shaking		camera.shaking = { decay = "fast" }

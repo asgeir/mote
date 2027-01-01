@@ -1,0 +1,3 @@
+-- 2027-01-01: camera.whole = "x" gave sol2's message, which names no field.
+seed 1
+camera:whole		camera.whole = "x"

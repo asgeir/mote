@@ -1,0 +1,3 @@
+-- 2027-01-01: a method called with a dot gave sol2's message, which names no method.
+seed 1
+camera:pan		return camera.pan({ x = 1, y = 2 }, 1)

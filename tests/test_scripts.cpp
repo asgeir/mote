@@ -896,9 +896,9 @@ TEST_CASE("a method called with a dot, or on the wrong object, is an error, not 
     const Result error = attempt(simulation, "sight.reveal()");
     CHECK_FALSE(error.ok);
     INFO(error.text);
-    // sol2's words; the type's name after them is spelt as the compiler spells it.
-    CHECK_THAT(error.text, ContainsSubstring("expected userdata, received no value"));
-    CHECK_THAT(error.text, ContainsSubstring("mote::Sight"));
+    // The method checks its own object, and names itself (design 0073), where sol2 would
+    // name only C++ types.
+    CHECK_THAT(error.text, ContainsSubstring("sight:reveal is a method: call it with a colon"));
     CHECK(simulation.script_status().errors == 0); // run's errors are returned, not reported
 }
 
@@ -1189,17 +1189,17 @@ TEST_CASE("the camera table sets the camera, and its mistakes say what is wrong"
     CHECK_THAT(error("camera.follow = -1"),
                ContainsSubstring("camera: follow must be a body's id or a point"));
     CHECK_THAT(error("camera:pan({ x = 1 }, 1, 'sideways')"),
-               ContainsSubstring("camera: an ease must be"));
+               ContainsSubstring("camera:pan: an ease must be"));
     CHECK_THAT(error("camera:fade('black', 1, 1)"),
-               ContainsSubstring("camera: a colour must be a table"));
-    CHECK_THAT(error("camera:look('dark')"), ContainsSubstring("camera: a look must be a table"));
+               ContainsSubstring("camera:fade: a colour must be a table"));
+    CHECK_THAT(error("camera:look('dark')"),
+               ContainsSubstring("camera:look: a look must be a table"));
     CHECK_THAT(error("camera:look({ exposure = 'high' })"),
-               ContainsSubstring("camera: exposure must be a finite number"));
+               ContainsSubstring("camera:look: exposure must be a finite number"));
     // A zoom of 0 would divide by 0 where the view is drawn; NaN in a field lasts for ever.
-    CHECK_THAT(error("camera:zoom(0, 1)"),
-               ContainsSubstring("camera: zoom's scale must be above 0"));
+    CHECK_THAT(error("camera:zoom(0, 1)"), ContainsSubstring("camera:zoom: scale must be above 0"));
     CHECK_THAT(error("camera:shots({ { zoom = -2 } })"),
-               ContainsSubstring("camera: a shot's zoom must be above 0"));
+               ContainsSubstring("camera:shots: a shot's zoom must be above 0"));
     for (const char *field : { "camera.lead", "camera.smoothing", "camera.min_scale",
                                "camera.max_scale", "camera.offset.x", "camera.dead_zone.width",
                                "camera.shaking.frequency", "camera.sway.period" }) {

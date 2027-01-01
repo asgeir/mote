@@ -1,0 +1,3 @@
+-- 2027-01-01: world.move_light's message for a wrong id didn't name it.
+seed 1
+world.move_light		return world.move_light("one", 1, 1)

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
+| **Implemented in** | "Implement design 0073: a chaos test of the Lua API" (2027-01-01) |
 | **Related** | [0006](0006-scripting.md) (the scripts; its D7 decides that every argument is checked and every mistake is a Lua error), [0069](0069-how-far-a-save-file-is-trusted.md) (a fuzz target whose corpus runs as a test: the model here), [0059](0059-tools-for-checking-through-sonde.md) (agents running Lua through Sonde) |
 
 ## Summary
@@ -322,3 +323,68 @@ read a failure, and that a new binding needs an entry in `tests/chaos/api.lua`.
 - `tests/test_scripts.cpp`: "a method called with a dot, or on the wrong object, is an
   error, not a crash", the first test of this kind.
 - docs/guide/scripting.md: what each function takes, for people.
+
+## Implementation notes
+
+All in "Implement design 0073: a chaos test of the Lua API" (2027-01-01).
+
+- **What it found,** each now a file of calls in `tests/chaos/kept/`, which fails on the
+  engine before this commit and passes after:
+  - two crashes of a debug build: `ui.window("")`, and `ui.button("")` in a window
+    (`ui.tabs` with an empty id or label is the same). Dear ImGui asserts that a name
+    isn't empty. They are errors now, as is a name with a NUL in it, which would cut it
+    short;
+  - sol2's message for a method of `sight` or `camera` called with a dot or on another
+    object, which names no method, as D4's invariant 3 expected. A wrapper,
+    `method<T>(name, f)` in `src/scripting/lua_method.h`, checks the object itself, and
+    while the method runs its name is kept for the camera's messages, which now start
+    "camera:pan: " where they said "camera: ";
+  - `camera:new()` and `sight:new()`, which sol2's `no_constructor` leaves in the
+    metatable, failing with "sol: cannot call this constructor". sol2 can't take it
+    away, so each fails naming itself;
+  - messages that didn't name their function: `camera.whole = "x"` (bound straight to
+    the member, so sol2's words), a light's id in `world.move_light` and
+    `world.remove_light`, the fields of `world.add_light`'s table, of `camera.shaking`
+    and `camera.sway`, and `camera.follow`'s point.
+- **Kept calls, not kept seeds** (D5). A seed's calls depend on `api.lua`: the runner
+  picks entries from the sorted list of names, so a new entry changes every seed's
+  calls, and a kept seed would quietly stop testing what it found. Each file holds the
+  cut-down calls, the seed that sets the world up, and the date and what it found.
+- **The runner is `tests/chaos/main.lua`,** not `chaos.lua` (the Design): the test's
+  `Simulation` uses `tests/chaos` as its scripts folder, and a folder's scripts start at
+  `main.lua`. An entry marks a ui function with `ui = true`, not `context = "ui"`; `fails`
+  marks one no call gets through (the two `new`s), and `exact` one never given an
+  argument more (`world.clear`). `world.clear`'s sizes are wrong only as 0, −1 or NaN,
+  as D7 decided: a kind may name wrong values of its own.
+- **A check the design didn't have:** that across the 20 seeds each entry is called
+  rightly at least once. At first twelve never were: the standard materials have no
+  coatings, three entries gave fractions to functions that take whole cells, and each ui
+  call had a frame of its own with no window begun. The test now adds two coatings of
+  its own, and a ui call begins a window first, nine times in ten, in its own line so a
+  replay does too. Of the 10,000 calls, 6,527 return and 3,473 are errors.
+- **Invariants 5 and 6:** a light's place can't be read from a script (a rough edge), so
+  the check reads the light at three cells. The cells are added up every 50 calls and
+  after the last, not after each: a count of each material, over the world, is the
+  slow part.
+- **A save read starts the runner afresh.** `saves.read` reads the save before the next
+  tick, running `main.lua` again, and `script_status().reloads` doesn't count it (a
+  rough edge). The runner sets `chaos.ready`, and after each tick the test looks for
+  it; without it, `chaos.resume` picks the names up again and rebuilds the pools from
+  the world's bodies.
+- **The options are Catch2's,** in a `main` of the tests' own (`tests/main.cpp`), not
+  `Catch2WithMain`: `--chaos-seeds N` runs seeds 21 to 20 + N (`--chaos-from` moves the
+  start), not random ones, so a failure names a seed that runs again. `--replay FILE`
+  replays and cuts down. A crash can't be cut down by the process it ended, so the
+  test says where it wrote the calls, and `--cut FILE`, run by hand, cuts them down with
+  a process for each try.
+- **It takes longer than D5 said:** about 10 seconds in the `ci` build (9.3 and 10.4 s in
+  two runs of the pre-push hook, on an M-series Mac, with the other tests), not a few,
+  and a minute in `dev`'s, at `-O0`. Nearly all of it is the 10,000 ticks of the world,
+  one after each call, as D4 decided. With the suite's tests eight at a time, the hook's
+  `ctest` took 29 s with it. Fewer seeds, or a smaller world, would cut it, at the cost
+  of what the test covers.
+- **By hand, under AddressSanitizer,** in the `fuzz` preset's build: the 20 seeds, 20
+  more and the kept calls passed, with no report. In `dev`'s build, 200 seeds more (21 to
+  220) passed too.
+- **A fix outside the test:** `tests/test_sound.cpp` used `std::ranges::find` without
+  `<algorithm>`, which Homebrew's LLVM needs for the `fuzz` preset's build.

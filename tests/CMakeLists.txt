@@ -4,8 +4,10 @@ find_package(Catch2 3 CONFIG REQUIRED)
 include(Catch)
 
 add_executable(mote-tests
+    main.cpp
     test_back.cpp
     test_bodies.cpp
+    test_chaos.cpp
     test_camera.cpp
     test_characters.cpp
     test_figures.cpp
@@ -28,8 +30,10 @@ add_executable(mote-tests
     test_version.cpp
     test_world.cpp
 )
-target_link_libraries(mote-tests PRIVATE mote::engine Catch2::Catch2WithMain)
-target_compile_definitions(mote-tests PRIVATE MOTE_EXPECTED_VERSION="${PROJECT_VERSION}")
+# Its own main, for the chaos test's options (design 0073, D5 and D6).
+target_link_libraries(mote-tests PRIVATE mote::engine Catch2::Catch2)
+target_compile_definitions(mote-tests PRIVATE MOTE_EXPECTED_VERSION="${PROJECT_VERSION}"
+                                             MOTE_CHAOS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/chaos")
 mote_set_warnings(mote-tests)
 catch_discover_tests(mote-tests)
 

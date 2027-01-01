@@ -833,6 +833,45 @@ purpose changes the hash: the test prints the new value, to write in its place. 
 shouldn't, and does, is a bug. To see it on Linux from a Mac, build `ci` in Docker, as
 CI's Ubuntu does.
 
+**The chaos test** ([design 0073](../design/0073-a-chaos-test-of-the-lua-api.md)) calls
+every function and method a script can reach the way nobody means to: 20 seeds of 500
+calls on one world, each argument right, or with a chance of 1 in 4 wrong (the wrong
+type, nil, NaN, a huge number, a name nobody defined, a table missing a field). After
+each call it checks that the call returned or raised a Lua error that names the
+function, that the world steps a tick with no error, and that bodies, light, wind and
+the camera are finite; now and then, that the cells add up; and at the end, that a saved
+world reads back the same. It also checks that each function was called rightly at
+least once, so that a wrong entry doesn't test only its argument checks. The runner is
+`tests/chaos/main.lua`, and `tests/chaos/api.lua` lists what each function takes.
+
+- **A new binding needs an entry in `api.lua`:** the test "the chaos test's list has an
+  entry for every function a script can reach, and no other" fails until it has one.
+  The file's top says what an entry holds.
+- **A failure is cut down** to the fewest calls that still fail the same way, and printed
+  as Lua, to run after `chaos.setup(seed)`. On the engine before the test's fixes, the
+  first seed gave:
+
+  ```text
+  seed 1, call 1: invariant 3: an error names the function
+  stack index 1, expected userdata, received number: value is not a valid
+  userdata (bad argument into 'void(mote::Sight &)')
+  -- 1 calls, after chaos.setup(1), cut down:
+  return sight.forget((0/0))
+  ```
+
+- **A crash** ends the process, so the test writes each call to a file before it makes
+  it, and says where. `mote-tests --cut FILE` cuts that file down, running each try in a
+  process of its own, and writes what is left to `FILE.cut`; `mote-tests --replay FILE`
+  runs a file's calls, and cuts them down if they fail.
+- **What it found is kept** in `tests/chaos/kept/`, a file of calls for each, with the
+  date and what it found; the test "the calls the chaos test once failed on, kept, pass"
+  runs them all. Keep the calls, not the seed: a seed's calls change whenever `api.lua`
+  does.
+- **Longer runs:** `mote-tests "every function*" --chaos-seeds 1000` runs 1,000 seeds
+  more, from 21 (`--chaos-from` to start elsewhere). With the `fuzz` preset's
+  AddressSanitizer build (Fuzzing, below), it also finds memory errors that don't
+  crash: `ASAN_OPTIONS=detect_leaks=0 build/fuzz/tests/mote-tests "[chaos]"`.
+
 **The benchmarks** are left out of `ctest`: the grid's tick, and 100 bodies falling into a
 pool. Run them on the `release` build:
 `build/release/tests/mote-tests "[benchmark]"`.

@@ -1,5 +1,7 @@
 #include "scripting/lua_light.h"
 
+#include "scripting/lua_method.h"
+
 #include <mote/world.h>
 
 #include <sol/sol.hpp>
@@ -104,24 +106,27 @@ Flicker flicker(sol::this_state state, const sol::object &value, const std::stri
 Light light(sol::this_state state, const sol::table &t)
 {
     Light l;
-    l.body = body(state, t["body"], "light.body");
-    l.x = number(state, t["x"], "light.x", -1e6, 1e6, l.body == BodyId::none ? NAN : 0.0f);
-    l.y = number(state, t["y"], "light.y", -1e6, 1e6, l.body == BodyId::none ? NAN : 0.0f);
+    l.body = body(state, t["body"], "world.add_light: light.body");
+    l.x = number(state, t["x"], "world.add_light: light.x", -1e6, 1e6,
+                 l.body == BodyId::none ? NAN : 0.0f);
+    l.y = number(state, t["y"], "world.add_light: light.y", -1e6, 1e6,
+                 l.body == BodyId::none ? NAN : 0.0f);
     if (std::isnan(l.x) || std::isnan(l.y))
         fail(state, "world.add_light: a light needs x and y, or a body");
-    l.colour = colour(state, t["colour"], "light.colour", l.colour);
-    l.radius = number(state, t["radius"], "light.radius", 0, 4096, l.radius);
-    l.flicker = flicker(state, t["flicker"], "light.flicker");
+    l.colour = colour(state, t["colour"], "world.add_light: light.colour", l.colour);
+    l.radius = number(state, t["radius"], "world.add_light: light.radius", 0, 4096, l.radius);
+    l.flicker = flicker(state, t["flicker"], "world.add_light: light.flicker");
     return l;
 }
 
-LightId light_id(sol::this_state state, const sol::object &value)
+/// A light's id, for `function`, which its messages name.
+LightId light_id(sol::this_state state, const sol::object &value, const char *function)
 {
     if (value.get_type() != sol::type::number)
-        fail(state, "a light's id must be a number");
+        fail(state, std::string(function) + ": a light's id must be a number");
     const double n = value.as<double>();
     if (std::floor(n) != n || n < 0 || n > 4'294'967'295.0)
-        fail(state, "a light's id must be a whole number");
+        fail(state, std::string(function) + ": a light's id must be a whole number");
     return LightId{ static_cast<std::uint32_t>(n) };
 }
 
@@ -154,12 +159,12 @@ void bind_lights(sol::table &t, World *w)
     t.set_function("move_light",
                    [w](sol::this_state s, const sol::object &id, const sol::object &x,
                        const sol::object &y) {
-                       return w->move_light(light_id(s, id),
+                       return w->move_light(light_id(s, id, "world.move_light"),
                                             number(s, x, "world.move_light: x", -1e6, 1e6, 0),
                                             number(s, y, "world.move_light: y", -1e6, 1e6, 0));
                    });
     t.set_function("remove_light", [w](sol::this_state s, const sol::object &id) {
-        return w->remove_light(light_id(s, id));
+        return w->remove_light(light_id(s, id, "world.remove_light"));
     });
     t.set_function("light_at", [w](sol::this_state s, const sol::object &x, const sol::object &y) {
         const LightAt at =
@@ -225,6 +230,10 @@ void bind_sight_settings(sol::usertype<Sight> &type)
 void bind_sight_type(sol::state_view lua, World *w)
 {
     sol::usertype<Sight> type = lua.new_usertype<Sight>("mote.Sight", sol::no_constructor);
+    // sol2's no_constructor leaves a `new` that fails naming no method (design 0073).
+    type["new"] = [](sol::this_state s) {
+        luaL_error(s, "%s", "sight.new: there is one sight, the engine's");
+    };
     type["follow"] = sol::property(
             [](const Sight &v) -> sol::optional<double> {
                 if (v.follow == BodyId::none)
@@ -264,41 +273,46 @@ void bind_sight_type(sol::state_view lua, World *w)
             [](const Sight &v) { return static_cast<double>(v.viewpoints.size()); });
     // A viewpoint (design 0020): { x, y, radius, seconds, through_walls }; seconds nil for
     // ever.
-    type["viewpoint"] = [](Sight &v, sol::this_state s, const sol::object &def) {
-        const sol::table t = table(s, def, "sight:viewpoint's viewpoint");
-        Viewpoint p;
-        const sol::object x = t["x"];
-        const sol::object y = t["y"];
-        if (x.get_type() == sol::type::lua_nil || y.get_type() == sol::type::lua_nil)
-            fail(s, "sight:viewpoint needs x and y");
-        p.x = number(s, t["x"], "viewpoint.x", -1e6, 1e6, 0);
-        p.y = number(s, t["y"], "viewpoint.y", -1e6, 1e6, 0);
-        p.radius = number(s, t["radius"], "viewpoint.radius", 0, 4096, p.radius);
-        const sol::object seconds = t["seconds"];
-        if (seconds.get_type() != sol::type::lua_nil) {
-            p.ticks = static_cast<int>(
-                    std::lround(number(s, seconds, "viewpoint.seconds", 0, 1e6, 0) * 60.0f));
-        }
-        const sol::object walls = t["through_walls"];
-        if (walls.get_type() != sol::type::lua_nil) {
-            if (walls.get_type() != sol::type::boolean)
-                fail(s, "viewpoint.through_walls must be a boolean");
-            p.through_walls = walls.as<bool>();
-        }
-        v.viewpoints.push_back(p);
-    };
-    type["clear_viewpoints"] = [](Sight &v) { v.viewpoints.clear(); };
-    type["seen"] = [](const Sight &v, sol::this_state s, const sol::object &x,
-                      const sol::object &y) {
-        return v.seen(whole(s, x, "sight:seen: x"), whole(s, y, "sight:seen: y"));
-    };
-    type["remembered"] = [](const Sight &v, sol::this_state s, const sol::object &x,
-                            const sol::object &y) {
-        return v.remembered(whole(s, x, "sight:remembered: x"), whole(s, y, "sight:remembered: y"));
-    };
-    type["forget"] = [](Sight &v) { v.forget(); };
+    type["viewpoint"] = method<Sight>(
+            "sight:viewpoint", [](Sight &v, sol::this_state s, const sol::object &def) {
+                const sol::table t = table(s, def, "sight:viewpoint's viewpoint");
+                Viewpoint p;
+                const sol::object x = t["x"];
+                const sol::object y = t["y"];
+                if (x.get_type() == sol::type::lua_nil || y.get_type() == sol::type::lua_nil)
+                    fail(s, "sight:viewpoint needs x and y");
+                p.x = number(s, t["x"], "viewpoint.x", -1e6, 1e6, 0);
+                p.y = number(s, t["y"], "viewpoint.y", -1e6, 1e6, 0);
+                p.radius = number(s, t["radius"], "viewpoint.radius", 0, 4096, p.radius);
+                const sol::object seconds = t["seconds"];
+                if (seconds.get_type() != sol::type::lua_nil) {
+                    p.ticks = static_cast<int>(std::lround(
+                            number(s, seconds, "viewpoint.seconds", 0, 1e6, 0) * 60.0f));
+                }
+                const sol::object walls = t["through_walls"];
+                if (walls.get_type() != sol::type::lua_nil) {
+                    if (walls.get_type() != sol::type::boolean)
+                        fail(s, "viewpoint.through_walls must be a boolean");
+                    p.through_walls = walls.as<bool>();
+                }
+                v.viewpoints.push_back(p);
+            });
+    type["clear_viewpoints"] =
+            method<Sight>("sight:clear_viewpoints", [](Sight &v) { v.viewpoints.clear(); });
+    type["seen"] = method<Sight>(
+            "sight:seen",
+            [](const Sight &v, sol::this_state s, const sol::object &x, const sol::object &y) {
+                return v.seen(whole(s, x, "sight:seen: x"), whole(s, y, "sight:seen: y"));
+            });
+    type["remembered"] = method<Sight>(
+            "sight:remembered",
+            [](const Sight &v, sol::this_state s, const sol::object &x, const sol::object &y) {
+                return v.remembered(whole(s, x, "sight:remembered: x"),
+                                    whole(s, y, "sight:remembered: y"));
+            });
+    type["forget"] = method<Sight>("sight:forget", [](Sight &v) { v.forget(); });
     // Remembers the whole world as it is: a scroll of magic mapping.
-    type["reveal"] = [w](Sight &) { w->remember_all(); };
+    type["reveal"] = method<Sight>("sight:reveal", [w](Sight &) { w->remember_all(); });
     lua["sight"] = &w->sight();
 }
 
