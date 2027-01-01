@@ -132,6 +132,26 @@ TEST_CASE("a watched body's impact is a hit; an unwatched body's isn't", "[tools
     CHECK_FALSE(any);
 }
 
+TEST_CASE("a hit slower than Box2D's own threshold is reported at the watched speed", "[tools]")
+{
+    // Box2D reports hits from 1 m/s, 10 cells a second, unless told otherwise.
+    World world = world_with_floor();
+    const BodyId box = world.spawn_box(60, floor_y - 4, 6, 6, id("wood"));
+    for (int i = 0; i < 120; ++i)
+        world.step();
+    REQUIRE(world.watch_hits(box, 1));
+    // Up at 11 cells a second: it lands at about 8.6, below Box2D's 10.
+    REQUIRE(world.push_body(box, 0, -11 * world.body(box)->mass));
+    float fastest = 0;
+    for (int i = 0; i < 60; ++i) {
+        world.step();
+        for (const Hit &hit : world.hits())
+            fastest = std::max(fastest, hit.speed);
+    }
+    CHECK(fastest >= 1);
+    CHECK(fastest < 10);
+}
+
 TEST_CASE("a hit between two watched bodies is each one's, and names the other", "[tools]")
 {
     World world = world_with_floor();

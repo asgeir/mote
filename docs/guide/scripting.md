@@ -648,7 +648,7 @@ that can't be read fails, saying why.
 
 | Binding | What it is |
 |---|---|
-| `key:Space`, `key:A`, `key:Left` | A key, by SDL's name for it |
+| `key:Space`, `key:A`, `key:Left` | A key, by SDL's name for it, in any case: `key:space` is `key:Space` |
 | `mouse:left` | A mouse button: `left`, `middle`, `right`, `x1` or `x2` |
 | `pad:south`, `pad:dpad_left`, `pad:start` | A gamepad's button, by SDL's name in lower case. Buttons are named by place: `south` is Xbox's A and PlayStation's cross |
 | `pad:left_x`, `pad:right_trigger` | A gamepad's axis: `left_x`, `left_y`, `right_x`, `right_y`, `left_trigger` or `right_trigger`. A stick's y is positive downwards |

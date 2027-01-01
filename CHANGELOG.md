@@ -851,6 +851,19 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A key binding fires whatever the case it was written in. SDL found `key:space`, so it
+  was accepted, but the key it sends is named "Space", so it never fired.
+- `watch_hits` reports hits below 10 cells a second. Box2D reports a hit only from 1
+  m/s by default, which is 10 cells a second in Mote, whatever speed was asked for. A
+  landing slower than about 8 cells a second may still go unreported.
+- A camera shot's zoom of 0 or less is refused from Lua, and kept within `min_scale` and
+  `max_scale` from C++; it divided by 0 where the view was drawn. The camera's `lead`,
+  `smoothing`, `min_scale` and `max_scale`, and the fields of `offset`, `dead_zone`,
+  `shaking` and `sway`, refuse NaN and infinity when set one at a time from Lua, as
+  they did when set whole: NaN lasted for ever.
+- When a game's C++ hook throws, the scripts still get `on_quit` and the player's
+  settings are still written, as when the window closes, before the run ends with the
+  error.
 - A sleeping body that the grid changed just before a save breaks after the load, as it
   would have without one. Which bodies wait to be lifted at the next tick wasn't saved,
   so a plank cut in two and saved hung whole over air until something woke it. The load

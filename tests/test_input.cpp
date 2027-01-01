@@ -83,6 +83,20 @@ TEST_CASE("a press is seen by the next tick only, and a tap between ticks still 
     CHECK(input.pressed("jump"));
 }
 
+TEST_CASE("a key binding in any case fires for the key SDL names in its own case")
+{
+    // SDL finds "space" and "left shift", but sends "Space" and "Left Shift".
+    mote::Input input;
+    input.define("jump", { .bind = { "key:space" } });
+    input.define("run", { .bind = { "key:left shift" } });
+    input.key("Space", true);
+    input.key("Left Shift", true);
+    input.take();
+    CHECK(input.down("jump"));
+    CHECK(input.down("run"));
+    CHECK(input.bindings("jump") == std::vector<std::string>{ "key:space" }); // as written
+}
+
 TEST_CASE("an axis is read the same from keys and from a stick, past its dead zone")
 {
     mote::Input input;
