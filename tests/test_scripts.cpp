@@ -896,7 +896,9 @@ TEST_CASE("a method called with a dot, or on the wrong object, is an error, not 
     const Result error = attempt(simulation, "sight.reveal()");
     CHECK_FALSE(error.ok);
     INFO(error.text);
-    CHECK_THAT(error.text, ContainsSubstring("bad argument into 'void(mote::Sight &)'"));
+    // sol2's words; the type's name after them is spelt as the compiler spells it.
+    CHECK_THAT(error.text, ContainsSubstring("expected userdata, received no value"));
+    CHECK_THAT(error.text, ContainsSubstring("mote::Sight"));
     CHECK(simulation.script_status().errors == 0); // run's errors are returned, not reported
 }
 
