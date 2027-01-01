@@ -46,19 +46,6 @@ the entry links to it.
   (2027-01-01): every path calls `creatures.forget`. A follower who comes back by the
   stairs still has a new id, so nothing is held against it on the floor it left. The
   engine's hook is left, and wants a design.
-- **2027-01-01: `watch_hits` misses landings slower than about 8 cells a second.**
-  "Fix four loop, camera and input defects found in review" (2027-01-01) set Box2D's
-  `hitEventThreshold` to 0, as its default of 1 m/s is 10 cells a second in Mote's
-  units. Since then a box pushed up at 11 cells a second lands at about 8.6 and is
-  reported (the test "a hit slower than Box2D's own threshold is reported at the
-  watched speed", in `tests/test_tools.cpp`). A slower landing still gives no hit event
-  from Box2D itself, with the threshold at 0: this was checked by printing Box2D's raw
-  events. So `watch_hits(id, 1)` promises hits it never reports. Why is not known; it
-  may be that a contact which begins while the bodies are already within Box2D's
-  speculative distance never counts as an approach, but that is a guess. A fix starts
-  by reading how `b2UpdateContact` decides a hit in Box2D 3.2, and trying it in the
-  Box2D samples.
-
 - **2026-12-31: Sonde: an application isn't told when its user hands back.** Checking
   design 0065's hand-over in the roguelike, the maintainer clicked "Hand back", which
   calls `ThreadPort::handBack()`, and the `handover` event came with the steps, but the
@@ -136,6 +123,34 @@ the entry links to it.
   take a bare app name as `--app` does, as `here` for that app.
 
 ## Fixed
+
+- **2027-01-01: `watch_hits` misses landings slower than about 8 cells a second.**
+  "Fix four loop, camera and input defects found in review" (2027-01-01) set Box2D's
+  `hitEventThreshold` to 0, as its default of 1 m/s is 10 cells a second in Mote's
+  units. Since then a box pushed up at 11 cells a second lands at about 8.6 and is
+  reported (the test "a hit slower than Box2D's own threshold is reported at the
+  watched speed", in `tests/test_tools.cpp`). A slower landing still gives no hit event
+  from Box2D itself, with the threshold at 0: this was checked by printing Box2D's raw
+  events. So `watch_hits(id, 1)` promises hits it never reports.
+
+  The cause is Box2D's contact recycling, not the landing's speed. Box2D sets a
+  contact's hit flag from its shapes only in `b2UpdateContact`, and skips that for a
+  contact whose two bodies have barely moved relative to each other (Box2D v3.2.0,
+  `b2Collide` in `physics_world.c`). The test watches the box while it rests on the
+  floor, so the contact between them keeps the flag it had before hits were on. A
+  small hop never moves the box far enough for Box2D to rebuild the contact; a hop
+  that lands at about 9 cells a second or faster does. Plain Box2D 3.2 does the same,
+  at Mote's settings and with no Mote code: a box with hits on from its creation
+  reports a landing at 1.2 cells a second, and one whose hits are turned on once it
+  rests reports nothing below 12.5. `b2Body_EnableContactRecycling(false)` doesn't
+  help: it only applies to contacts made after it. Box2D's `main` still does the same.
+  The roguelike isn't affected: it watches a potion bottle as soon as it is spawned in
+  the air, and at 30 cells a second. The fix: in `World::Impl::watch`, after
+  `b2Body_EnableHitEvents`, set the body's mass again, unchanged
+  (`b2Body_SetMassData(b2, b2Body_GetMassData(b2))`), which is the one public call
+  that makes Box2D rebuild all of a body's contacts. A box watched at rest then
+  reports every landing from 1.24 cells a second up, at its speed.
+  Fixed in "Fix watch_hits missing slow landings of a body watched at rest" (2027-01-01).
 
 - **2027-01-01: A saved world keeps effects in flight, but not the definitions they
   use.** In the roguelike, each spell's effects are defined the first time it is cast

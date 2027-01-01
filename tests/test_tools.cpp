@@ -152,6 +152,27 @@ TEST_CASE("a hit slower than Box2D's own threshold is reported at the watched sp
     CHECK(fastest < 10);
 }
 
+TEST_CASE("a body watched while it rests reports a slow landing there", "[tools]")
+{
+    // Box2D keeps a contact whose bodies have barely moved, and with it whether the
+    // contact reports hits: watched at rest, a small hop used to land unreported.
+    World world = world_with_floor();
+    const BodyId box = world.spawn_box(60, floor_y - 4, 6, 6, id("wood"));
+    for (int i = 0; i < 120; ++i)
+        world.step();
+    REQUIRE(world.watch_hits(box, 1));
+    // Up at 3 cells a second: it lands at about 1.9.
+    REQUIRE(world.push_body(box, 0, -3 * world.body(box)->mass));
+    float fastest = 0;
+    for (int i = 0; i < 60; ++i) {
+        world.step();
+        for (const Hit &hit : world.hits())
+            fastest = std::max(fastest, hit.speed);
+    }
+    CHECK(fastest >= 1);
+    CHECK(fastest < 3);
+}
+
 TEST_CASE("a hit between two watched bodies is each one's, and names the other", "[tools]")
 {
     World world = world_with_floor();
