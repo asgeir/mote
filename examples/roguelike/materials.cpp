@@ -240,6 +240,48 @@ void add_snow(mote::Materials &m)
     }
 }
 
+/// Drains (design 0014, D4): iron grates in the floor that liquid beside them drains into.
+/// Nothing eats or burns them.
+void add_drain(mote::Materials &m)
+{
+    m.add({ .name = "drain",
+            .state = mote::State::solid,
+            .density = 7.8f,
+            .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) },
+            .hardness = 60 });
+    for (const char *liquid : { "water", "oil", "acid" }) {
+        m.add({ .material = "drain",
+                .neighbour = liquid,
+                .neighbour_becomes = "air",
+                .probability = 0.05f });
+    }
+}
+
+/// The lost city's vines (design 0071, D5): thin strands of a green solid, hanging from
+/// the canopy and the ruins' ceilings. They burn quickly, as moss does, flaring into fire,
+/// and acid eats them. A swing cuts them (sword.lua). Light and sight pass through.
+void add_vines(mote::Materials &m)
+{
+    m.add({ .name = "vine",
+            .state = mote::State::solid,
+            .density = 0.6f,
+            .colours = { mote::rgb(58, 118, 44), mote::rgb(74, 134, 52), mote::rgb(46, 100, 38) },
+            // Strands, with gaps between them: the eye and the light see through a curtain.
+            .clarity = 0.8f,
+            .hardness = 2 });
+    for (const auto &[hot, chance] : { std::pair{ "fire", 0.3f }, std::pair{ "embers", 0.1f } }) {
+        m.add({ .material = "vine",
+                .neighbour = hot,
+                .material_becomes = "fire",
+                .probability = chance });
+    }
+    m.add({ .material = "acid",
+            .neighbour = "vine",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.06f });
+}
+
 } // namespace
 
 /// The world map's tiles (design 0049, D1): solids that neither fall nor react, a colour
@@ -269,6 +311,7 @@ void add_map(mote::Materials &m)
     tile("map dungeon", { mote::rgb(30, 26, 30), mote::rgb(70, 30, 30) });
     tile("map camp", { mote::rgb(230, 140, 40), mote::rgb(250, 190, 70) });
     tile("map temple", { mote::rgb(200, 150, 230), mote::rgb(170, 110, 210) });
+    tile("map city", { mote::rgb(230, 214, 120), mote::rgb(196, 176, 90) });
     tile("map party", { mote::rgb(250, 250, 250) });
 }
 
@@ -377,21 +420,10 @@ mote::Materials materials()
             .colours = { mote::rgb(150, 214, 96), mote::rgb(136, 200, 84),
                          mote::rgb(164, 226, 110) },
             .hardness = 2 });
-    // Drains (design 0014, D4): iron grates in the floor that liquid beside them drains
-    // into. Nothing eats or burns them.
-    m.add({ .name = "drain",
-            .state = mote::State::solid,
-            .density = 7.8f,
-            .colours = { mote::rgb(70, 74, 80), mote::rgb(60, 64, 70), mote::rgb(82, 86, 92) },
-            .hardness = 60 });
+    add_drain(m);
     add_keepsakes(m);
     add_snow(m);
-    for (const char *liquid : { "water", "oil", "acid" }) {
-        m.add({ .material = "drain",
-                .neighbour = liquid,
-                .neighbour_becomes = "air",
-                .probability = 0.05f });
-    }
+    add_vines(m);
     return m;
 }
 

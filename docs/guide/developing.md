@@ -118,7 +118,11 @@ the world's clock; E on a dungeon's or a settlement's tile goes in, and on the
 mountain temple's, in purple beside a mountain, climbs it ([design
 0052](../design/0052-the-mountaintop-temple.md)): from the snowy flank at its foot, up
 through its halls by rising on the guild's amulet, to a shrine at the top whose one
-blessing lasts the adventurer's life. Up or W at its foot goes back out. Once a game day the
+blessing lasts the adventurer's life. Up or W at its foot goes back out. E on the lost
+city's tile, in gold in the jungle, enters it at its edge ([design
+0071](../design/0071-the-lost-city-in-the-jungle.md)): under the canopy and through the
+ruins below, a goblin warband's, to a sanctum at the far side with a tablet and a vault.
+A swing cuts its vines. Up or W at its edge goes back out. Once a game day the
 world's dungeons and settlements are stepped, whether the player is there or not. Each
 adventurer has a name, and the world keeps a history of what they did ([design
 0051](../design/0051-history-and-the-dead.md)): the worlds screen's history button, and
@@ -218,10 +222,12 @@ Invoked run -> "dungeon 1 floor 0"
 ```
 
 `quick_temple()` does the same, then goes on to the foot of the world's temple, and
-answers false if the world has none. `quick_guild()` goes instead to the first
+answers false if the world has none. `quick_city()` goes on to the edge of the world's
+lost city in the same way. `quick_guild()` goes instead to the first
 settlement's guild, with its window open, and answers the settlement's number.
 
-`--start dungeon`, `--start temple` or `--start guild` on the command line goes to the
+`--start dungeon`, `--start temple`, `--start city` or `--start guild` on the command
+line goes to the
 same places from the start, by hand or through Sonde:
 
 ```bash

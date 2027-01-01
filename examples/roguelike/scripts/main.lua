@@ -21,7 +21,8 @@
 --
 --   On the screens before play: left and right choose, E takes the choice
 --   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it,
---      and on the temple's climbs it (design 0052): at its shrine, E chooses a blessing
+--      and on the temple's climbs it (design 0052): at its shrine, E chooses a blessing;
+--      on the lost city's enters it at its edge (design 0071), to cross to its sanctum
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up; held in the air, rise on the guild's
@@ -62,6 +63,7 @@ local gear = require("gear")
 local history = require("history")
 local random = require("random")
 local temple = require("temple")
+local city = require("city")
 local magic = require("magic")
 
 -- A death counts toward a dungeon's threat and the guild's jobs (design 0050), and a
@@ -69,9 +71,11 @@ local magic = require("magic")
 creatures.on_die = function(g, _, c)
     guild.died(g, c)
     if c.kind == "chief" and keep.world and g.run then
-        local said = "slew the goblin chief of dungeon " .. (c.dungeon or g.dungeon)
+        -- A dungeon's, or the lost city's, which names its place (design 0071, D6).
+        local place = c.place or ("dungeon " .. (c.dungeon or g.dungeon))
+        local said = "slew the goblin chief of " .. place
         history.add(keep.world, { kind = "slew", run = g.run, who = g.name,
-                                  place = "dungeon " .. (c.dungeon or g.dungeon),
+                                  place = place,
                                   worth = monsters.chief_worth * math.max(c.threat or 1, 1), said = said,
                                   text = g.name .. " " .. said .. ", when its threat was " .. (c.threat or 1) .. "." })
     end
@@ -326,14 +330,17 @@ end
 
 -- What of the floor in play lives in Lua: kept with its world when the player leaves it.
 local held_with_floor = { "floor", "stairs", "up", "stairs_at", "up_at", "door", "bottles", "scrolls",
-    "amulets", "coins", "torches", "gear", "creatures", "shrine", "shrine_at", "tablets" }
+    "amulets", "coins", "torches", "gear", "creatures", "shrine", "shrine_at", "tablets", "sanctum",
+    "sanctum_at" }
 
 -- A tablet of stone that teaches the rune drawn for the place `key` of the world `seed`
 -- (design 0057, D6), standing with its foot's middle at (x, y).
 local tablet_shape = { "sss", "sss", "sss", "sss", "sss" }
 -- It stands on the nearest floor at least `from` cells to either side of (x, y), the feet
 -- of what it stands by, with room above for it; or not at all.
-local function place_tablet(seed, key, x, y, from)
+-- With `others`, the keys of other places, its rune is one none of them teaches, if any
+-- is left (design 0071, D6).
+local function place_tablet(seed, key, x, y, from, others)
     x, y = math.floor(x), math.floor(y)
     local function fits(cx)
         for dx = -1, 1 do
@@ -361,7 +368,7 @@ local function place_tablet(seed, key, x, y, from)
     end
     local id = world.spawn_body(at - 1, y - #tablet_shape, tablet_shape, { s = "stone" })
     if id ~= 0 then
-        game.tablets[id] = { rune = magic.place_rune(seed, key) }
+        game.tablets[id] = { rune = magic.place_rune(seed, key, others) }
     end
     return id
 end
@@ -403,6 +410,14 @@ end
 local function temple_place(number)
     for _, p in ipairs(here().map.places) do
         if p.kind == "temple" and p.number == number then
+            return p
+        end
+    end
+end
+
+local function city_place(number)
+    for _, p in ipairs(here().map.places) do
+        if p.kind == "city" and p.number == number then
             return p
         end
     end
@@ -511,7 +526,8 @@ end
 -- The map read into the world, the party on it at game.tile.
 local function draw_temples()
     for _, p in ipairs(here().map.places) do
-        if p.kind == "temple" then -- a world made before design 0052 has it only in memory
+        -- A world made before design 0052, or 0071, has it only in memory.
+        if p.kind == "temple" or p.kind == "city" then
             map.draw_tile(here().map, p.x, p.y)
         end
     end
@@ -581,7 +597,7 @@ end
 local function arrive(depth, way, spot)
     local w = here()
     local name = place_name(game.dungeon, depth)
-    game.depth, game.settlement, game.temple = depth, nil, nil
+    game.depth, game.settlement, game.temple, game.city = depth, nil, nil, nil
     game.at = name -- before the floor is made: its shop's goods are known by it
     game.seed = w.index.seed + game.dungeon * 1000003 -- the dungeon's floors (D10)
     local kept = worlds.enter(w, name)
@@ -645,6 +661,7 @@ local function arrive_settlement(number, spot, at_guild)
     local s = w.index.settlements[number]
     local name = "settlement " .. number
     game.at, game.settlement, game.dungeon, game.depth, game.temple = name, number, nil, nil, nil
+    game.city = nil
     local kept = worlds.enter(w, name)
     if kept then
         for _, k in ipairs(held_with_floor) do
@@ -706,6 +723,7 @@ local function arrive_temple(number, spot)
     local w = here()
     local name = "temple " .. number
     game.at, game.temple, game.dungeon, game.depth, game.settlement = name, number, nil, nil, nil
+    game.city = nil
     game.seed = w.index.seed + temple.stream + number
     local kept = worlds.enter(w, name)
     if kept then
@@ -785,6 +803,134 @@ local function bless(key)
                          .. temple.said(key) .. "." })
     keep.shrine = nil
     return "You are blessed: " .. temple.said(key) .. "."
+end
+
+-- The lost city (design 0071): read as it was left, or made from the world's seed. The
+-- player comes in at `spot`, or at its edge, the way out. Under the canopy it is a green
+-- daylight; in the ruins below, dark.
+local canopy_light = { r = 0.48, g = 0.6, b = 0.44 } -- a little under the first level's
+local function city_light()
+    local me = world.character(game.player)
+    local outdoors = me ~= nil and me.y < game.floor.canopy
+    world.set_ambient(outdoors and canopy_light or { r = 0, g = 0, b = 0 })
+    light_floor(outdoors and 0 or city.threat)
+    return outdoors
+end
+
+-- The places whose runes the city's tablet doesn't teach, if it can help it (D6): the
+-- dungeons' and the temple's, by their keys.
+local function taught_elsewhere()
+    local keys = {}
+    for _, p in ipairs(here().map.places) do
+        if p.kind == "dungeon" then
+            keys[#keys + 1] = 100 + p.number
+        elseif p.kind == "temple" then
+            keys[#keys + 1] = 200 + p.number
+        end
+    end
+    return keys
+end
+
+-- The sanctum's holders and hoard (D5, D6): the chief asleep at its mark, with its gold
+-- and a piece of gear, as a dungeon's of threat 3; and the vault, an item drawn at the
+-- vault's level at each of its marks, and gold at the first, twice a chief's.
+local function fill_sanctum(number)
+    local info = game.floor
+    if info.chief then
+        local id = monsters.spawn(game, "chief", info.chief.x, info.chief.y)
+        if id then
+            local c = game.creatures[id]
+            c.health = 60 + 10 * city.threat
+            c.gold = 20 + 5 * city.threat
+            c.pack = c.pack or {}
+            c.pack[#c.pack + 1] = gear.draw(random.new(game.seed, 0x55000 + 300 + number),
+                city.vault_level + 2)
+            c.threat, c.place = city.threat, city_place(number).name
+        end
+    end
+    local r = random.new(game.seed, city.stream + 0x20000)
+    for i, m in ipairs(info.vault) do
+        items.spawn(game, items.draw(r, r:next(), city.vault_level), m.x, m.y)
+        if i == 1 then
+            items.spawn(game, { class = "gold", amount = 2 * (20 + 5 * city.threat) }, m.x + 4, m.y)
+        end
+    end
+end
+
+local function arrive_city(number, spot)
+    local w = here()
+    local name = "city " .. number
+    game.at, game.city, game.dungeon, game.depth, game.settlement = name, number, nil, nil, nil
+    game.temple = nil
+    game.seed = w.index.seed + city.stream + number
+    local kept = worlds.enter(w, name)
+    if kept then
+        for _, k in ipairs(held_with_floor) do
+            game[k] = kept[k]
+        end
+    else
+        game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
+        game.torches, game.gear, game.tablets = {}, {}, {}
+        game.floor = city.make(game.seed)
+        game.stairs, game.door, game.shrine = nil, nil, nil
+        game.up, game.sanctum = game.floor.start, game.floor.sanctum
+        mark_stairs()
+        game.sanctum_at = world.add_trigger(floor.stairs_area(game.sanctum))
+        -- A tablet beside the sanctum, out of reach of the vault's nearest: a rune to
+        -- learn (design 0057, D6), one the world's other places don't teach (D6).
+        place_tablet(w.index.seed, 300 + number, game.sanctum.x, game.sanctum.y, items.reach + 8,
+            taught_elsewhere())
+        items.place(game, game.floor.items, game.seed, city.threat)
+        monsters.place(game, game.floor.monsters, game.seed, city.threat, game.floor.start)
+        fill_sanctum(number)
+    end
+    -- The trees under the canopy, outdoors at the city's edge.
+    local canopy = game.floor.canopy
+    world.set_backdrops({
+        { image = "backdrops/jungle.png", scroll = { x = 0.4, y = 1 }, at = { y = 0 },
+          texel = 2, area = { x0 = 0, y0 = 0, x1 = world.width() - 1, y1 = canopy - 1 },
+          tint = { r = 1.2, g = 1.2, b = 1.2 } },
+    })
+    local at = spot or game.up
+    spawn_player(at.x, at.y)
+    city_light()
+    bring_followers(at)
+end
+
+local function enter_city(number)
+    local p = city_place(number)
+    leave_here({ at = "city " .. number })
+    arrive_city(number)
+    discover(p.name, p.name)
+    game.message = "You stand at the edge of " .. p.name .. ". Its sanctum is at the far side: "
+        .. "cross the ruins, and come back the way you came."
+end
+
+local function leave_city()
+    local p = city_place(game.city)
+    game.following = followers_near()
+    game.tile = { x = p.x, y = p.y }
+    leave_here({ at = "map", x = p.x, y = p.y })
+    game.city = nil
+    show_map()
+    game.message = "You come out of " .. p.name .. "."
+end
+
+-- At the sanctum (D6, D7): a deed, once for each adventurer.
+local function reach_sanctum()
+    local w = here()
+    w.index.cities = w.index.cities or {}
+    local kept = w.index.cities[game.city] or { found = {} }
+    w.index.cities[game.city] = kept
+    if kept.found[game.run] then
+        return
+    end
+    kept.found[game.run] = true
+    local place = city_place(game.city).name
+    history.add(w, { kind = "sanctum", run = game.run, who = game.name, place = place,
+                     worth = city.worth, said = "crossed " .. place .. " to its sanctum",
+                     text = game.name .. " crossed " .. place .. " to its sanctum." })
+    game.message = "You reach the sanctum of " .. place .. "."
 end
 
 -- The camps to choose from (D5): the map, all of it shown, and the camera on the chosen.
@@ -883,6 +1029,8 @@ local function open_world(w)
         arrive_settlement(game.settlement, spot)
     elseif game.temple then
         arrive_temple(game.temple, spot)
+    elseif game.city then
+        arrive_city(game.city, spot)
     else
         arrive(game.depth, "down", spot)
     end
@@ -907,6 +1055,8 @@ local function where_words()
         return settlement_place(game.settlement).name
     elseif game.temple then
         return temple_place(game.temple).name
+    elseif game.city then
+        return city_place(game.city).name
     end
     return game.depth == 0 and ("the first level of dungeon " .. game.dungeon)
         or ("floor " .. game.depth .. " of dungeon " .. game.dungeon)
@@ -1038,7 +1188,8 @@ function on_start()
         show_worlds()
     end
     -- --start, from the command line (design 0066, D3): where an agent would start.
-    local starts = { dungeon = quick_start, temple = quick_temple, guild = quick_guild }
+    local starts = { dungeon = quick_start, temple = quick_temple, city = quick_city,
+                     guild = quick_guild }
     if args.start then
         starts[args.start]()
         print("roguelike started at the " .. args.start)
@@ -1097,6 +1248,16 @@ function quick_temple()
         return false
     end
     enter_temple(1)
+    return true
+end
+
+-- Straight to the lost city, as quick_start goes to a dungeon: false if the world has none.
+function quick_city()
+    quick_start()
+    if not city_place(1) then
+        return false
+    end
+    enter_city(1)
     return true
 end
 
@@ -1176,6 +1337,7 @@ local function step_party(dx, dy)
         discover(p.name, p.kind == "settlement" and settlement_words(p) or p.name)
         game.message = (p.kind == "dungeon" and ("The mouth of " .. p.name .. ": E to enter."))
             or (p.kind == "temple" and ("The foot of " .. p.name .. ": E to climb it."))
+            or (p.kind == "city" and ("The edge of " .. p.name .. ": E to enter it."))
             or (settlement_words(p) .. ": E to enter.")
     else
         game.message = (map.road(t, x, y) and "A road through the " or "The ") .. land .. "."
@@ -1205,6 +1367,8 @@ local function map_tick()
             enter_dungeon(p.number)
         elseif p and p.kind == "temple" then
             enter_temple(p.number)
+        elseif p and p.kind == "city" then
+            enter_city(p.number)
         elseif p then
             enter_settlement(p.number)
         end
@@ -1502,6 +1666,11 @@ local function act()
         leave_temple()
         return false
     end
+    if game.city and input.pressed("climb") and at_way_up() then
+        game.ignored.jump, game.ignored.climb = true, true
+        leave_city()
+        return false
+    end
     if input.pressed("dive") and at_stairs() then
         game.ignored.dive = true -- or they would dive on arrival
         go(game.depth + 1)
@@ -1675,6 +1844,12 @@ function on_tick()
             keep.shrine = nil -- walked away from the shrine
         end
         keep.look_depth = outdoors and 0 or temple.threat
+    elseif game.city then
+        local outdoors = city_light()
+        if stands_in(game.sanctum_at) then
+            reach_sanctum()
+        end
+        keep.look_depth = outdoors and 0 or city.threat
     else
         keep.look_depth = nil
     end
@@ -1901,6 +2076,8 @@ function on_ui()
         ui.text(game.name .. ", in " .. settlement_words(settlement_place(game.settlement)))
     elseif game.temple then
         ui.text(game.name .. ", at " .. temple_place(game.temple).name)
+    elseif game.city then
+        ui.text(game.name .. ", in " .. city_place(game.city).name)
     else
         ui.text(game.name .. ", in dungeon " .. game.dungeon .. ", " .. (game.depth == 0
             and "the first level" or ("floor " .. game.depth)))
@@ -1940,7 +2117,7 @@ function on_ui()
         ui.text("Stairs down: press Down or S.")
     end
     if at_way_up() then
-        ui.text((game.depth == 0 or game.temple) and "The way out: press Up or W."
+        ui.text((game.depth == 0 or game.temple or game.city) and "The way out: press Up or W."
             or "Stairs up: press Up or W.")
     end
     if at_shrine() then

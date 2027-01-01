@@ -67,6 +67,11 @@ Each rule ends with how it is enforced: by a check that fails, or by review.
 - **A flaky test is a timing bug.** Find what it races with, and fix that: in the code
   if users could hit the race, in the test otherwise. Never add a retry, a longer sleep
   or a looser check, and never make a test check less than its name says. *Review.*
+- **Keep out of each other's timing runs.** Before measuring anything timing-sensitive,
+  message every session that builds or tests on this machine (`ListAgents`, the Sonde
+  session among them), agree a quiet window, and tell them when you are done. Before a
+  CPU-heavy run of your own (a build, `ctest`, the pre-push hook), check that none of
+  theirs is measuring. *Review.*
 - **Check a change by using it,** not only through unit tests: run the example game or a
   sandbox scene, and drive it through Sonde (`sim_stats`, `world_debug`) or the ImGui
   panels. Say what you ran and what it showed. *Review.*

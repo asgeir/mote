@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0071: the lost city in the jungle" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Related** | [0047](0047-a-world-to-explore.md) (the requirements: this is its step 5, and its D2 on a place's size), [0052](0052-the-mountaintop-temple.md) (the first kind of place after the dungeon; its open question on structure and setting), [0011](0011-the-dungeon-floor.md) (floors made from rooms on a path), [0054](0054-risk-reward-and-retiring.md) (risk, reward, the chief and deeds), [0057](0057-magic.md) (runes found at a place's heart; its open question on the city's), [0055](0055-equipment.md) (gear as a reward), [0024](0024-coatings.md) (moss, a coating) |
@@ -312,6 +313,57 @@ city." }`; the chief's deed as a dungeon's.
 **Measured in the implementation:** the tick and memory of the city's 23 × 6 chunks,
 against the temple's 8 × 12 and the dungeon floor's 10 × 6, in the optimised build; and
 how many layouts need more than one attempt, with the loops.
+
+## Implementation notes
+
+All in "Implement design 0071: the lost city in the jungle" (2027-01-01).
+
+- **The settings are `place.settings.mountain` and `place.settings.jungle`,** in
+  `place.lua` with `place.draw`, not a module `settings`: the game already has a global
+  `settings`, its saved settings. `temple.mountain` names the mountain's.
+- **The temple is drawn cell for cell as before.** Its cells were fingerprinted, a hash
+  of every cell's material, for the seeds 104729 × 1 to 40, through Sonde, before the
+  split and after it: all 40 were the same.
+- **A shape says which way its path goes with `path`,** "down", "up" or "across", in
+  place of `up`. The dungeon's and the temple's paths are laid with the same random
+  numbers as before. The city's last room is drawn from `city_rooms.ends`, the
+  sanctum's rooms, so that its vault and chief have marks of their own, "v" and "c".
+- **Layouts:** all 200 seeds of the test lay out, in at most 3 attempts, with the chance
+  of 1 / 3 that a room off the path is open below.
+- **The canopy's top is open.** Drawn as the rooms have it, the canopy was a band of rock
+  under a stone ceiling, not "open to a green sky through the trees" as D2 has it. A
+  setting may leave rows of tiles at the top of its outdoors open (`open`, 3 for the
+  jungle): not drawn, roughened or dressed. The search only gains air from it. Vines hang
+  there from the trees, from the world's top edge.
+- **Vines let light and sight through** (a clarity of 0.8). Opaque, curtains of strands a
+  cell apart hid almost everything beyond them.
+- **The sanctum is a low plinth, with the idol beside it.** An idol on the plinth filled
+  the sanctum's trigger, so the player standing on it was never in it.
+- **The deed at the sanctum is of the kind "sanctum",** not "found": "found" is the
+  history's kind for a place first found, with no worth, which entering the city records
+  too.
+- **The tablet's rune, when every rune is taught elsewhere, is drawn as it would be
+  without them,** not one the adventurer doesn't know: the tablet is the world's, the
+  same for every adventurer.
+- **A defect found in design 0057's draw, not fixed here.** `random.new` seeds xorshift32
+  by XOR of the world's seed and the key's part, and xorshift is linear, so a place's
+  first pick is the seed's part XOR the key's. Keys whose parts agree in their top bits
+  draw the same rune in every world: dungeons 1 and 3 and the temple always teach the same
+  one. The city's key never agrees with theirs, so with today's keys its tablet teaches
+  another rune without the avoiding (D6) coming into play; a test checks the avoiding
+  with the temple's key against dungeon 1's.
+- **The vault** is an item drawn at level 6, a floor of depth 5 in a dungeon of threat 3,
+  at each of the sanctum room's four marks, and 70 gold at the first, twice a chief's of
+  threat 3. The holders are `monsters.place` at depth 3, which is rats too, as a dungeon's
+  floor of depth 3 has.
+- **Measured** in the optimised build with Sonde (`build/measure`, Release) on an Apple
+  M2 Max, 600 ticks stepped through Sonde after 60 to settle, less the time of a bare
+  call (about 0.1 s), in a new world:
+  - dungeon 1's first level, 10 × 6 chunks: 0.78 ms a tick;
+  - the temple, 8 × 12 chunks: 1.2 ms at its foot, 1.4 at its shrine;
+  - the city, 23 × 6 chunks: 1.6 ms at its edge, 2.5 in the middle of the ruins, 2.1 at
+    its sanctum; the light, in the last tick of each, 0.7 to 1.4 ms;
+  - the process at 268 MB throughout.
 
 ## Alternatives considered
 
