@@ -85,4 +85,4 @@ new one that updates or supersedes it.
 | [0072](0072-the-necromancers-tower.md) | The necromancer's tower | Implemented | 2027-01-01 |
 | [0073](0073-a-chaos-test-of-the-lua-api.md) | A chaos test of the Lua API | Implemented | 2027-01-01 |
 | [0074](0074-what-the-scripts-can-read-back.md) | What the scripts can read back | Implemented | 2027-01-01 |
-| [0075](0075-effect-definitions-in-a-saved-world.md) | Effect definitions in a saved world | Accepted | |
+| [0075](0075-effect-definitions-in-a-saved-world.md) | Effect definitions in a saved world | Implemented | 2027-01-01 |

@@ -1158,8 +1158,6 @@ end
 -- camps are shown for a new one.
 local function open_world(w)
     keep.world = w
-    w.index.spells = w.index.spells or {}
-    magic.remember(w.index.spells)
     if not w.index.adventurer then
         show_camps()
         return
@@ -1373,9 +1371,6 @@ function on_quit()
 end
 
 function on_reload()
-    if keep.world then
-        magic.remember(keep.world.index.spells or {}) -- a new state's magic module
-    end
     world.load_effects()
     world.load_figures() -- for the characters made from now on
     print("roguelike reloaded at tick " .. world.tick())

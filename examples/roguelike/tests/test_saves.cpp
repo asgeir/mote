@@ -138,21 +138,32 @@ TEST_CASE("a creature's timer, saved at a quit, is as near after the next start 
           == "true");
 }
 
-TEST_CASE("a spell cast before the game was quit is defined when its world is read again",
+TEST_CASE("a bolt in the air when the game was quit hits when its world is read again",
           "[roguelike][saves]")
 {
-    // Effects aren't written with a world, only what is in flight: a bolt in the air at a
-    // quit hits, at the next start, only if its spell is defined again.
+    // The spell is defined when it is cast; its world's file keeps the definitions what
+    // is in flight needs (design 0075), so the next start, which never cast it, plays
+    // its hit.
     const Folder saves;
-    std::string name;
+    std::string bolt;
     {
         Game game(saves.path());
-        name = game.lua("require('magic').define(game.tome.pages[1])");
-        REQUIRE(name.rfind("spell:", 0) == 0);
+        bolt = game.lua("local m = require('magic') local _, id = m.cast(game, "
+                        "game.tome.pages[1], game.player, 0, 100) return id");
+        game.run(1);
+        REQUIRE(game.lua("world.effect(" + bolt + ").projectiles") == "1");
         game.simulation().quit();
     }
     Game game(saves.path());
-    CHECK(game.lua("world.play('" + name + ":hit', 100, 100) ~= 0") == "true");
+    REQUIRE(game.lua("world.effect(" + bolt + ") ~= nil") == "true");
+    bool hit = false;
+    for (int tick = 0; tick < 60 && !hit; ++tick) {
+        game.run(1);
+        for (const mote::EffectEvent &e : game.simulation().world().effect_events()) {
+            hit = hit || e.name.ends_with(":hit");
+        }
+    }
+    CHECK(hit);
 }
 
 TEST_CASE("a world that can't be opened says why on the worlds screen", "[roguelike][saves]")

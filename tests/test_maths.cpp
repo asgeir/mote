@@ -221,7 +221,7 @@ TEST_CASE("one scene of everything ticks to the same world on every platform", "
 
     // A change to the simulation that changes the scene on purpose writes the new value
     // here: the test prints it.
-    constexpr std::uint64_t expected = 0x37d068edd1378004ULL;
+    constexpr std::uint64_t expected = 0xd80d15164616f9fcULL;
     if (hash.value() != expected)
         std::printf("the scene's hash: 0x%016llx\n", static_cast<unsigned long long>(hash.value()));
     CHECK(hash.value() == expected);

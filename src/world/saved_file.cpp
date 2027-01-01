@@ -390,6 +390,12 @@ void visit(IO &io, P &p)
     io(p.on_end);
 }
 
+template <typename IO, Is<EffectDef> D>
+void visit(IO &io, D &d)
+{
+    io.list(d.parts, [&](auto &part) { visit(io, part); });
+}
+
 template <typename IO, Is<Trigger> T>
 void visit(IO &io, T &t)
 {
@@ -950,6 +956,77 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
     World::Saved saved;
     saved.d = std::move(data);
     return saved;
+}
+
+namespace {
+
+void played_names(const EffectPart &part, std::vector<std::string> &out);
+
+/// The effects a projectile part plays: where it hits, where it ends, and along its trail.
+void played_names(const ProjectilePart &p, std::vector<std::string> &out)
+{
+    if (!p.on_hit.empty())
+        out.push_back(p.on_hit);
+    if (!p.on_end.empty())
+        out.push_back(p.on_end);
+    for (const EffectPart &part : p.trail)
+        played_names(part, out);
+}
+
+void played_names(const EffectPart &part, std::vector<std::string> &out)
+{
+    if (const auto *play = std::get_if<PlayPart>(&part.action)) {
+        out.push_back(play->name);
+    } else if (const auto *projectile = std::get_if<ProjectilePart>(&part.action)) {
+        played_names(*projectile, out);
+    }
+}
+
+} // namespace
+
+WorldAccess::EffectDefs WorldAccess::effects_needed(const World &world,
+                                                    std::span<const World::Saved *const> saved)
+{
+    std::vector<std::string> names;
+    for (const World::Saved *s : saved) {
+        if (s == nullptr || !s->d)
+            continue;
+        for (const auto &[id, effect] : s->d->effects)
+            names.push_back(effect.name);
+        for (const detail::Projectile &p : s->d->projectiles) {
+            if (p.def)
+                played_names(*p.def, names);
+        }
+    }
+    EffectDefs out;
+    while (!names.empty()) {
+        const std::string name = std::move(names.back());
+        names.pop_back();
+        if (out.contains(name))
+            continue;
+        const EffectDef *def = world.effect_def(name);
+        if (def == nullptr)
+            continue; // already missing: the world reads as it was
+        for (const EffectPart &part : def->parts)
+            played_names(part, names);
+        out.emplace(name, *def);
+    }
+    return out;
+}
+
+void WorldAccess::write_effects(detail::ByteWriter &out, const EffectDefs &defs)
+{
+    detail::Out io(out);
+    detail::visit_map(io, defs, [&](const EffectDef &def) { detail::visit(io, def); });
+}
+
+WorldAccess::EffectDefs WorldAccess::read_effects(detail::ByteReader &in,
+                                                  const detail::Remap &remap)
+{
+    EffectDefs defs;
+    detail::In io(in, remap);
+    detail::visit_map(io, defs, [&](EffectDef &def) { detail::visit(io, def); });
+    return defs;
 }
 
 World::Saved::Data &WorldAccess::data(World::Saved &saved)
