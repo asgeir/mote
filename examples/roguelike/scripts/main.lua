@@ -1035,6 +1035,13 @@ function on_start()
     else
         show_worlds()
     end
+    -- --start, from the command line (design 0066, D3): where an agent would start.
+    local starts = { dungeon = quick_start, temple = quick_temple, guild = quick_guild }
+    if args.start then
+        starts[args.start]()
+        print("roguelike started at the " .. args.start)
+        return
+    end
     print("roguelike started: choose a world and a settlement; on the map, the arrows travel and "
         .. "E enters a place")
 end

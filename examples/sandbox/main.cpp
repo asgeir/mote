@@ -96,6 +96,7 @@ Options parse(int argc, char *const *argv)
         const char *value = argv[++i];
         if (option == "--scene") {
             options.showcase = showcase_scene(value);
+            config.args["scene"] = value; // the scripts' args.scene (design 0066, D3)
         } else if (option == "--frames") {
             config.frame_limit = number(option, value, false);
         } else if (option == "--seed") {
@@ -107,11 +108,13 @@ Options parse(int argc, char *const *argv)
         }
     }
     // The scripts' source folder, so an edit takes effect at F5 with no build (design
-    // 0006, D9). The scene's scripts build it: a game's C++ can't hand its scripts a
-    // setting, so the scene is chosen by the folder (design 0032, D2).
+    // 0006, D9). Each scene has its own folder (design 0032, D2), for its backdrops,
+    // effects and figures too.
     if (scripts.empty())
         scripts = options.showcase ? MOTE_SANDBOX_SHOWCASE : MOTE_SANDBOX_SCRIPTS;
     config.scripts = scripts;
+    if (!config.args.contains("scene"))
+        config.args["scene"] = "basin";
     if (options.showcase) {
         config.title = "Mote showcase";
         config.chunks_y = 9; // a third storey, for the effects (design 0040)
@@ -173,9 +176,10 @@ public:
             m_carving = false;
     }
 
-    void on_ui(mote::World &world) override
+    void on_frame(mote::World &world, float /*seconds*/) override
     {
-        // The brush works while the world is paused too, so it isn't tied to ticks.
+        // The brush works while the world is paused too, so it isn't tied to ticks: once a
+        // frame, after the input and before the ticks (design 0066, D4).
         if (m_painting)
             world.spawn_circle(m_x, m_y, m_radius, m_material);
         if (m_carving)
@@ -183,7 +187,10 @@ public:
         if (m_click)
             click(world);
         m_click = false;
+    }
 
+    void on_ui(mote::World &world) override
+    {
         // At the top right, clear of the engine's panel at the top left, which grows as
         // the engine shows more.
         ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 10, 10),
@@ -261,7 +268,7 @@ int main(int argc, char *const *argv)
         (void)std::fprintf(
                 stderr,
                 "mote-sandbox: %s\nusage: mote-sandbox [--scene basin|showcase] [--paused] "
-                "[--frames N] [--seed S] [--scripts DIR]\n",
+                "[--frames N] [--seed S] [--scripts DIR] [--saves DIR]\n",
                 wrong.what());
         return 2;
     }

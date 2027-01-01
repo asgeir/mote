@@ -37,6 +37,18 @@ Invoked run -> "dungeon 1 floor 0"
 answers false if the world has none. `quick_guild()` goes instead to the first
 settlement's guild, with its window open, and answers the settlement's number.
 
+`--start dungeon`, `--start temple` or `--start guild` on the command line goes to the
+same places from the start, by hand or through Sonde:
+
+```bash
+sonde --app roguelike start -- --start temple
+sonde --app roguelike call object_invoke '{"object":"lua","method":"run","args":{"code":"return args.start, game.at, keep.screen"}}'
+```
+
+```text
+Invoked run -> "temple, temple 1, nil"
+```
+
 ```bash
 sonde call object_set '{"object":"sim_stats","property":"paused","value":true}'
 sonde call object_invoke '{"object":"world_debug","method":"spawn_circle","args":[320,200,15,"acid"]}'

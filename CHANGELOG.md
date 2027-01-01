@@ -7,6 +7,15 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Settings for a game's scripts, and a per-frame hook ([design
+  0066](docs/design/0066-settings-for-scripts-and-a-per-frame-hook.md)).
+  `RunConfig::args`, named strings, are the scripts' global table `args`, there before
+  `main.lua` runs and made afresh at each reload; `Simulation::set_args` sets them for a
+  test. `Game::on_frame(world, seconds)` runs once a frame, after the input and before
+  the ticks, paused or not; scripts get no twin of it, to keep them off the clock. The
+  roguelike takes `--start dungeon|temple|guild`, to start where `quick_start()`,
+  `quick_temple()` or `quick_guild()` go; the sandbox passes `args.scene`, and its brush
+  paints in `on_frame`.
 - "Show me" and `sonde record` reach Mote's games ([design
   0065](docs/design/0065-adopting-sonde-1-32.md)). The engine reports the player's input
   to Sonde, on the `window` surface, so a recording holds what they did as tool calls,

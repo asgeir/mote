@@ -232,6 +232,7 @@ changelog and the design documents keep it.
   global table `args`, with the roguelike's `--start dungeon|temple|guild` as the first
   to use it; and `Game::on_frame`, once a frame after the input, where the sandbox's
   brush moves ([design 0066](design/0066-settings-for-scripts-and-a-per-frame-hook.md)).
+  Done: "Implement design 0066: settings for scripts, and a per-frame hook" (2027-01-01).
 
 ## Later
 

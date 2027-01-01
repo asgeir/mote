@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -64,6 +65,9 @@ public:
     /// Where the saves and settings.lua are (design 0046, D3): set before start(). Empty,
     /// the default, for none: the scripts' saves fail, and no settings are read.
     void set_saves_folder(std::filesystem::path folder);
+    /// The scripts' `args` (design 0066, D2): set before start(); a later call takes
+    /// effect at the next reload.
+    void set_args(std::map<std::string, std::string> args);
     /// Writes a save of the game as it is to `file` (design 0046), with no info. Throws
     /// std::runtime_error.
     void write_save(const std::filesystem::path &file);

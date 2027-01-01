@@ -1,8 +1,11 @@
 // The roguelike (milestone 4, design 0008): its first level, and a player who walks, jumps
 // and swims. The game is its Lua scripts; this starts them.
 //
-//     mote-roguelike [--frames N] [--seed S] [--scripts DIR] [--saves DIR]
+//     mote-roguelike [--start dungeon|temple|guild] [--frames N] [--seed S]
+//                    [--scripts DIR] [--saves DIR]
 //
+//     --start S       straight to dungeon 1, the temple or the first guild, with a new
+//                     adventurer, as an agent starts through Sonde
 //     --frames N      quit after N frames, for a scripted run
 //     --seed S        the world's seed (1 by default)
 //     --scripts DIR   run the scripts in DIR, not the source folder's
@@ -41,6 +44,25 @@ std::uint64_t number(std::string_view option, const char *text, bool allow_zero)
     return n;
 }
 
+/// What an option that takes a value is missing, when it comes last.
+std::string_view needs(std::string_view option)
+{
+    if (option == "--scripts" || option == "--saves")
+        return " needs a folder";
+    if (option == "--start")
+        return " needs dungeon, temple or guild";
+    return " needs a number";
+}
+
+/// Where --start goes: dungeon, temple or guild.
+std::string place(std::string_view value)
+{
+    if (value != "dungeon" && value != "temple" && value != "guild") {
+        throw Usage("--start takes dungeon, temple or guild, not \"" + std::string(value) + "\"");
+    }
+    return std::string(value);
+}
+
 mote::RunConfig parse(int argc, char *const *argv)
 {
     // The scripts' source folder, so an edit takes effect at F5 with no build (design
@@ -51,12 +73,15 @@ mote::RunConfig parse(int argc, char *const *argv)
     for (int i = 1; i < argc; ++i) {
         const std::string_view option(argv[i]);
         const bool folder = option == "--scripts" || option == "--saves";
-        if (option != "--frames" && option != "--seed" && !folder)
+        const bool start = option == "--start";
+        if (option != "--frames" && option != "--seed" && !folder && !start)
             throw Usage("unknown argument \"" + std::string(option) + "\"");
         if (i + 1 == argc) {
-            throw Usage(std::string(option) + (folder ? " needs a folder" : " needs a number"));
+            throw Usage(std::string(option) + std::string(needs(option)));
         }
-        if (option == "--frames") {
+        if (start) {
+            config.args["start"] = place(argv[++i]); // the scripts' args.start (design 0066)
+        } else if (option == "--frames") {
             config.frame_limit = number(option, argv[++i], false);
         } else if (option == "--seed") {
             config.seed = number(option, argv[++i], true);
@@ -84,7 +109,8 @@ int main(int argc, char *const *argv)
     } catch (const Usage &problem) {
         (void)std::fprintf(stderr,
                            "mote-roguelike: %s\n"
-                           "usage: mote-roguelike [--frames N] [--seed S] [--scripts DIR]\n",
+                           "usage: mote-roguelike [--start dungeon|temple|guild] [--frames N] "
+                           "[--seed S] [--scripts DIR] [--saves DIR]\n",
                            problem.what());
         return 2;
     }

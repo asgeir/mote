@@ -230,3 +230,28 @@ TEST_CASE("a reload keeps the floors left behind", "[roguelike][loop]")
     REQUIRE(game.lua("game.depth") == "0");
     CHECK(game.lua("world.material_at(401, 101)") == "stone");
 }
+
+TEST_CASE("args.start, from --start, begins in dungeon 1, the temple or the first guild",
+          "[roguelike][loop]")
+{
+    struct Case
+    {
+        const char *start;
+        const char *read;
+        const char *expected;
+    };
+    const std::array cases = { Case{ "dungeon", "game.at", "dungeon 1 floor 0" },
+                               Case{ "temple", "game.at", "temple 1" },
+                               Case{ "guild", "keep.board ~= nil", "true" } };
+    for (const Case &c : cases) {
+        INFO(c.start);
+        const roguelike::testing::Folder saves;
+        mote::Simulation simulation(roguelike::materials(), 10, 6, 1, MOTE_ROGUELIKE_SCRIPTS);
+        simulation.set_saves_folder(saves.path());
+        simulation.set_args({ { "start", c.start } });
+        REQUIRE(simulation.start());
+        CHECK(simulation.script_status().errors == 0);
+        CHECK(simulation.lua(c.read) == c.expected);
+        CHECK(simulation.lua("keep.screen == nil") == "true");
+    }
+}

@@ -471,6 +471,13 @@ std::unique_ptr<Scripts::State> Scripts::make_state(const State *old, const Fres
         error = "copying settings: " + error;
         return nullptr;
     }
+    // The game's settings for its scripts (design 0066, D1), afresh at each load.
+    lua_createtable(L, 0, static_cast<int>(m_args.size()));
+    for (const auto &[name, value] : m_args) {
+        lua_pushstring(L, value.c_str()); // from a command line: no NUL inside
+        lua_setfield(L, -2, name.c_str());
+    }
+    lua_setglobal(L, "args");
 
     lua_pushstring(L, m_folder.c_str());
     lua_newtable(L);
@@ -810,6 +817,11 @@ namespace mote {
 void Scripts::set_saves_folder(std::filesystem::path folder)
 {
     m_saves_folder = std::move(folder);
+}
+
+void Scripts::set_args(std::map<std::string, std::string> args)
+{
+    m_args = std::move(args);
 }
 
 std::filesystem::path Scripts::saves_file(std::string_view name, std::string_view extension) const
