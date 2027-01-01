@@ -976,8 +976,10 @@ The engine draws a minimap of the place from the sight's memory ([design
 0078](../design/0078-a-minimap.md)), set through the global `minimap`. A pixel of it is a
 block of cells as the player remembers them: drawn solid where most of what is
 remembered of it is solid or powder, open otherwise, so a passage at least `cells` − 1
-cells wide stays open; black where nothing was seen; dimmed as memory is, except where
-seen in the last tick. The player's dot is where the body the sight follows is. It
+cells wide stays open; black where nothing was seen. What is remembered but not seen in
+the last tick is dimmed by the minimap's own memory look, lighter than a view's usually
+is, and an open block is drawn no darker than a floor, so a passage stands apart from
+what was never seen ([design 0079](../design/0079-a-readable-minimap.md)). The player's dot is where the body the sight follows is. It
 draws nothing while the sight is off.
 
 | | |
@@ -986,6 +988,8 @@ draws nothing while the sight is off.
 | `minimap.cells` | Cells a pixel, across and down, from 1 to 16 (4) |
 | `minimap.width`, `minimap.height` | The corner's size, in points, from 16 to 4096 (192 and 144) |
 | `minimap.marker` | The player's dot's colour, `{ r, g, b }` |
+| `minimap.memory` | How remembered blocks are drawn, `{ dim, grey, tint }`, as the look's `memory`: dim and grey from 0 to 1, the tint's parts from 0 to 2; a field left out is kept (0.7, 0.4 and white) |
+| `minimap.floor` | The least luminance an open block is drawn at, from 0 to 1, lifted in its own hue (0.16) |
 | `minimap.zoom(n)` | A step larger for 1, a cell fewer a pixel; smaller for −1; within 1 to 16 |
 
 ```lua

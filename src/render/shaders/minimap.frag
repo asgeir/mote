@@ -1,7 +1,9 @@
 // The minimap (design 0078, D2, D3): its picture, a texel a block, in a frame, with the
 // player's dot; in the whole view, the game dimmed round it. A texel's alpha says how its
-// block is known: 1 seen in the last tick, 0.5 remembered, drawn as memory is in the view,
-// 0 never seen. Texels are fetched, not filtered, so blocks stay crisp.
+// block is known: 255 seen in the last tick, 129 remembered, drawn dimmed by the minimap's
+// own memory look (design 0079, D1), 0 never seen; its low bit is clear for an open block,
+// which is drawn no darker than a floor (D2). Texels are fetched, not filtered, so blocks
+// stay crisp.
 #version 450
 
 layout(set = 2, binding = 0) uniform sampler2D map;
@@ -13,7 +15,7 @@ layout(set = 3, binding = 0, std140) uniform Minimap
     vec4 picture; // the picture's width and height in texels; 1 to dim outside the frame
     vec4 marker; // the player's dot, in the target's pixels, and its radius; 0 for none
     vec4 marker_colour;
-    vec4 memory; // how remembered blocks are dimmed and greyed (design 0026, D7)
+    vec4 memory; // how remembered blocks are dimmed and greyed; the open blocks' floor
     vec4 memory_tint; // and tinted
 } u;
 
@@ -54,14 +56,18 @@ void main()
         return;
     }
     const vec4 c = texelFetch(map, t, 0);
-    if (c.a < 0.25) {
+    const int alpha = int(round(c.a * 255.0));
+    if (alpha == 0) {
         colour = unknown;
         return;
     }
+    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
     vec3 rgb = c.rgb;
-    if (c.a < 0.75) {
-        const float grey = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-        rgb = mix(rgb, vec3(grey), u.memory.y) * u.memory.x * u.memory_tint.rgb;
+    if (alpha < 192) {
+        rgb = mix(rgb, vec3(dot(rgb, luma)), u.memory.y) * u.memory.x * u.memory_tint.rgb;
+    }
+    if ((alpha & 1) == 0) { // open: lifted to the floor in its own hue
+        rgb += vec3(max(u.memory.z - dot(rgb, luma), 0.0));
     }
     colour = vec4(rgb, 1.0);
 }

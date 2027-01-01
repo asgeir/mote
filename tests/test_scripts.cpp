@@ -1357,6 +1357,17 @@ TEST_CASE("the minimap from Lua, and its mistakes say what is wrong", "[minimap]
     CHECK(m.cells == 16);
     run(simulation, "minimap.shown = 'whole'");
     CHECK(m.shown == mote::MinimapShown::whole);
+    // Its own memory look and floor (design 0079): lighter than a view's by default, and a
+    // field left out is kept.
+    CHECK(run(simulation, "local m = minimap.memory return m.dim, m.grey, m.tint.b, minimap.floor")
+          == "0.69999998807907, 0.40000000596046, 1, 0.15999999642372");
+    run(simulation,
+        "minimap.memory = { dim = 0.5, tint = { r = 1.5, g = 1, b = 0.5 } } "
+        "minimap.floor = 0.25");
+    CHECK(m.memory.dim == 0.5f);
+    CHECK(m.memory.grey == 0.4f);
+    CHECK(m.memory.tint == mote::Colour{ 1.5f, 1, 0.5f });
+    CHECK(m.floor == 0.25f);
 
     const auto error = [&](const std::string &code) {
         const Result result = attempt(simulation, code);
@@ -1372,6 +1383,13 @@ TEST_CASE("the minimap from Lua, and its mistakes say what is wrong", "[minimap]
     CHECK_THAT(error("minimap.marker = 3"), ContainsSubstring("minimap.marker must be a colour"));
     CHECK_THAT(error("minimap.zoom('in')"), ContainsSubstring("minimap.zoom: n"));
     CHECK_THAT(error("minimap.new()"), ContainsSubstring("there is one minimap"));
+    CHECK_THAT(error("minimap.memory = 0.5"), ContainsSubstring("minimap.memory must be a table"));
+    CHECK_THAT(error("minimap.memory = { dim = 2 }"), ContainsSubstring("minimap.memory.dim"));
+    CHECK_THAT(error("minimap.memory = { tint = { r = 3 } }"),
+               ContainsSubstring("minimap.memory.tint.r"));
+    CHECK_THAT(error("minimap.floor = -1"), ContainsSubstring("minimap.floor"));
+    CHECK_THAT(error("minimap.floor = nil"), ContainsSubstring("minimap.floor must be a number"));
+    CHECK(m.memory.dim == 0.5f); // a mistake changes nothing
 }
 
 namespace {

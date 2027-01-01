@@ -386,6 +386,34 @@ void bind_minimap_type(sol::state_view lua, World *w)
                     fail(s, "minimap.marker must be a colour, { r, g, b }");
                 m.marker = colour(s, c, "minimap.marker", m.marker);
             });
+    // The minimap's own memory look, and the open blocks' floor (design 0079, D1, D2).
+    type["memory"] = sol::property(
+            [](const Minimap &m, sol::this_state s) {
+                return sol::state_view(s).create_table_with("dim", m.memory.dim, "grey",
+                                                            m.memory.grey, "tint",
+                                                            colour_table(s, m.memory.tint));
+            },
+            [](Minimap &m, sol::this_state s, const sol::object &o) {
+                if (o.get_type() != sol::type::table)
+                    fail(s, "minimap.memory must be a table, { dim, grey, tint }");
+                const sol::table t = o.as<sol::table>();
+                Memory out = m.memory;
+                out.dim = number(s, t["dim"], "minimap.memory.dim", 0, 1, out.dim);
+                out.grey = number(s, t["grey"], "minimap.memory.grey", 0, 1, out.grey);
+                if (const sol::object tint = t["tint"]; tint.get_type() != sol::type::lua_nil) {
+                    const sol::table c = table(s, tint, "minimap.memory.tint");
+                    out.tint = { number(s, c["r"], "minimap.memory.tint.r", 0, 2, out.tint.r),
+                                 number(s, c["g"], "minimap.memory.tint.g", 0, 2, out.tint.g),
+                                 number(s, c["b"], "minimap.memory.tint.b", 0, 2, out.tint.b) };
+                }
+                m.memory = out;
+            });
+    type["floor"] = sol::property([](const Minimap &m) { return m.floor; },
+                                  [](Minimap &m, sol::this_state s, const sol::object &o) {
+                                      if (o.get_type() == sol::type::lua_nil)
+                                          fail(s, "minimap.floor must be a number");
+                                      m.floor = number(s, o, "minimap.floor", 0, 1, m.floor);
+                                  });
     // A step larger for 1 (a cell fewer a pixel), smaller for -1, within 1 to 16 (D5).
     type["zoom"] = [w](sol::this_state s, const sol::object &n) {
         Minimap &m = w->minimap();

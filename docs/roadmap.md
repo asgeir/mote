@@ -294,6 +294,7 @@ changelog and the design documents keep it.
 - **A readable minimap:** the minimap's own dimming of what is remembered, and open
   blocks drawn no darker than a floor, so passages stand apart from the unknown ([design
   0079](design/0079-a-readable-minimap.md)).
+  Done: "Implement design 0079: a readable minimap" (2027-01-01).
 
 ## Later
 

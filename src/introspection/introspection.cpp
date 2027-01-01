@@ -1487,15 +1487,20 @@ Sonde::PortObject minimap_object(World &world)
                                      { "cells", static_cast<std::int64_t>(m.cells) },
                                      { "width", static_cast<double>(m.width) },
                                      { "height", static_cast<double>(m.height) },
+                                     { "memory_dim", static_cast<double>(m.memory.dim) },
+                                     { "memory_grey", static_cast<double>(m.memory.grey) },
+                                     { "floor", static_cast<double>(m.floor) },
                                      { "blocks_wide", static_cast<std::int64_t>(p.width) },
                                      { "blocks_high", static_cast<std::int64_t>(p.height) },
                                      { "blocks_seen", p.blocks_seen },
                                  };
                              } };
     object.description = "the minimap: how it shows (\"corner\", \"whole\" or \"hidden\"), its "
-                         "cells a pixel, the corner's size in points, and its picture's blocks, "
-                         "kept up only while it shows; render.minimap is the picture";
-    object.settable = { "shown", "cells", "width", "height" };
+                         "cells a pixel, the corner's size in points, how remembered blocks are "
+                         "dimmed and greyed, the least luminance of an open block, and its "
+                         "picture's blocks, kept up only while it shows; render.minimap is the "
+                         "picture";
+    object.settable = { "shown", "cells", "width", "height", "memory_dim", "memory_grey", "floor" };
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         Minimap &m = world.minimap();
         const auto &v = value.variant();
@@ -1519,6 +1524,17 @@ Sonde::PortObject minimap_object(World &world)
             if (number < 1 || number > 16 || number != std::floor(number))
                 throw std::invalid_argument("it takes a whole number from 1 to 16");
             m.cells = static_cast<int>(number);
+            return true;
+        }
+        if (name == "memory_dim" || name == "memory_grey" || name == "floor") {
+            if (!std::isfinite(number) || number < 0 || number > 1)
+                throw std::invalid_argument("it takes a number from 0 to 1");
+            float *to = &m.memory.grey;
+            if (name == "floor")
+                to = &m.floor;
+            else if (name == "memory_dim")
+                to = &m.memory.dim;
+            *to = static_cast<float>(number);
             return true;
         }
         if (!std::isfinite(number) || number < 16 || number > 4096)
@@ -2149,7 +2165,8 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
             .description = "how the materials' relief shades the light in view, grey, mid-grey "
                            "where flat; a pixel a cell" });
     // The minimap's picture, from the CPU's copy (design 0078, D6): as it is kept, alpha
-    // 255 seen, 128 remembered, 0 never seen.
+    // 255 seen, 129 remembered, 0 never seen, its low bit clear for an open block (design
+    // 0079, D2).
     d->port.addSurface(Sonde::Surface{
             .name = "render.minimap",
             .size =
@@ -2171,8 +2188,9 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                         return true;
                     },
             .description = "the minimap's picture, a pixel a block of its cells, as the player "
-                           "remembers them: alpha 255 seen in the last tick, 128 remembered, 0 "
-                           "never seen; empty until the minimap first shows" });
+                           "remembers them: alpha 255 seen in the last tick, 129 remembered, 0 "
+                           "never seen, and 254 and 128 for an open block; empty until the "
+                           "minimap first shows" });
     // The wind round the view (design 0025, D9): its direction as the hue, its speed as
     // the brightness, full at 10 cells a second.
     d->port.addSurface(Sonde::Surface{
