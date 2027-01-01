@@ -286,6 +286,10 @@ changelog and the design documents keep it.
   agent's turn, and Mote leaves marking the agent's turn at a hand-back to Sonde ([design
   0077](design/0077-adopting-sonde-1-33.md)). Done: "Implement design 0077: adopting Sonde
   1.33" (2027-01-01).
+- A minimap: the engine draws a map of the place from the sight's memory, in a framed
+  corner or the whole place on the screen, set by a `minimap` global and kept up where
+  the sight saw; the roguelike shows the corner in every place but the world map, and
+  the whole place while `map` (Tab) is held ([design 0078](design/0078-a-minimap.md)).
 
 ## Later
 
@@ -334,10 +338,6 @@ Each needs a design document of its own.
   maintainer's idea, 2027-01-01, on [design 0071](design/0071-the-lost-city-in-the-jungle.md)'s
   D1; [design 0051](design/0051-history-and-the-dead.md) left it out, its history
   starting when the world is made.
-- **A minimap:** a small map of the place the player is in, showing what they have
-  explored and what they haven't yet. The maintainer's idea, 2027-01-01. The lost city
-  ([design 0071](design/0071-the-lost-city-in-the-jungle.md)), 1,440 cells across, is the
-  first place too wide to keep in one's head.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
