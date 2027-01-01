@@ -247,6 +247,13 @@ changelog and the design documents keep it.
   file that fails, whole, with a message; a fuzz target, whose corpus runs as a test
   ([design 0069](design/0069-how-far-a-save-file-is-trusted.md)). Done: "Implement
   design 0069: how far a save file is trusted" (2027-01-01).
+- Maths that is the same on every platform: the engine and the scripts' `math` use
+  CORE-MATH's correctly rounded functions, and Lua's `^` its `pow`, in place of the C
+  library's, which differ between macOS and Linux and between versions of glibc; a
+  check keeps the C library's out of the simulation, and a scene's expected hash is
+  tested on both platforms in CI
+  ([design 0070](design/0070-maths-the-same-on-every-platform.md)). Accepted; to
+  implement.
 
 ## Later
 
