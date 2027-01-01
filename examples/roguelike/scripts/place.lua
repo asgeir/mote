@@ -252,6 +252,31 @@ function jungle.dress(info, layout, r)
     end
 end
 
-place.settings = { mountain = mountain, jungle = jungle }
+-- The blighted marsh (design 0072, D3): the bottom row of rooms is the marsh at the
+-- tower's foot, outdoors, of stone and still water; above it, the tower, of brick, dark,
+-- with a back wall. Heaps of bone lie at the rooms' "o" marks, indoors and out: what the
+-- necromancer raises the dead from.
+local blight = {
+    name = "blight",
+    outdoors = { rows = 1, at = "bottom" },
+    tiles = {
+        outdoors = { ["#"] = "stone", ["="] = "wood", ["~"] = "water" },
+        indoors = { ["#"] = "brick", ["="] = "wood", ["~"] = "water" },
+    },
+    rock = "stone",
+    back = "brick",
+    heap = 5, -- rows of a heap of bone, 14 cells wide at its foot, 2 fewer a row: 50 cells
+}
+-- A heap of bone on the foot of the tile at (c, row).
+function blight.dress_tile(c, row, tile)
+    if tile == "o" then
+        local x, y = floor.feet(c, row)
+        for k = 0, blight.heap - 1 do
+            world.fill_rect(x - 7 + k, y - 1 - k, x + 6 - k, y - 1 - k, "bone")
+        end
+    end
+end
+
+place.settings = { mountain = mountain, jungle = jungle, blight = blight }
 
 return place

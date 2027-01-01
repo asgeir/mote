@@ -66,6 +66,30 @@ monsters.kinds = {
         ignores = { acid = true }, spills = "acid",
         mind = { goals = { "kill", "survive", "rest" }, actions = { "chase", "bite", "flee", "wander" } },
     },
+    -- The necromancer's tower's dead (design 0072, D4). A skeleton is bone, so it shatters
+    -- into bone, which the necromancer raises from; it never sleeps, sees in the dark, and
+    -- poison doesn't touch it.
+    skeleton = {
+        name = "skeleton",
+        def = { material = "bone", width = 6, height = 14, step = 4, max_speed = 35, figure = "skeleton" },
+        side = "monsters", sleeps = false,
+        health = 20, reach = 3, harm = 6, sight = 140, darkvision = 140, flee = 0, drop = 14,
+        ignores = { poison_gas = true },
+        mind = { goals = { "kill", "rest" }, actions = { "chase", "bite", "wander" } },
+    },
+    -- The necromancer at the tower's top (design 0072, D4): a caster, as the shaman is, who
+    -- raises the dead from the bone in sight (creatures.lua's `raise`); asleep until woken.
+    necromancer = {
+        name = "necromancer",
+        def = { material = "flesh", width = 8, height = 18, step = 4, max_speed = 35,
+                figure = "necromancer" },
+        side = "monsters", sleeps = true, gold = 40,
+        health = 60, reach = 3, harm = 4, sight = 180, darkvision = 180, flee = 0, drop = 18,
+        mind = {
+            goals = { "kill", "rest" },
+            actions = { "raise", "cast", "chase", "bite", "wander" },
+        },
+    },
 }
 
 -- Which kinds a floor holds, by depth (D7), and how likely each is.
@@ -106,11 +130,13 @@ monsters.clear_of_start = 96 -- no monster this near where the player arrives, i
 -- mark in `taken`, by index: where a person stands (design 0018). `level`, if given, is
 -- the depth they are drawn for, deeper in a dungeon of greater threat, and their gold
 -- grows a fifth a level (design 0054, D3, D5); the random numbers stay the depth's.
-function monsters.place(game, marks, seed, depth, start, taken, level)
+-- `kinds`, if given, are drawn from in place of the depth's: the tower's skeletons
+-- (design 0072, D4).
+function monsters.place(game, marks, seed, depth, start, taken, level, kinds)
     level = level or depth
     local r = random.new(seed, depth + 0x40000)
     local chance = math.min(1, 0.4 + 0.1 * level)
-    local kinds = kinds_at(level)
+    kinds = kinds or kinds_at(level)
     for i, m in ipairs(marks) do
         local here, kind = r:next(), r:pick(kinds)
         local dx, dy = m.x - start.x, m.y - start.y
@@ -126,6 +152,15 @@ function monsters.place(game, marks, seed, depth, start, taken, level)
             end
         end
     end
+end
+
+-- The necromancer's tome (design 0072, D4): a bolt of fire, as a shaman's, and a bolt of
+-- acid; full mana; and a scroll of fire bolts in his pack, a spell he casts.
+function monsters.equip_necromancer(c)
+    c.tome = { magic.spell("bolt", "acid"), magic.spell("bolt", "fire") }
+    c.mana, c.mana_tick = magic.mana, world.tick()
+    c.raised = {}
+    c.pack[#c.pack + 1] = { class = "scroll", kind = "fire_bolt" }
 end
 
 monsters.chief_worth = 50 -- a chief slain, a point of its dungeon's threat (design 0054, D4)

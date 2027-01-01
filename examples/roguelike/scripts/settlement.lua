@@ -83,6 +83,43 @@ function settlement.summaries(w)
     end
 end
 
+-- The necromancer's tower's entry in the world's index (design 0072, D5), added if it has
+-- none (a world made before design 0072 gets it when it is opened), or nil where the map
+-- has no tower: its tile; the tiles its blight can take, within its reach, in the order
+-- the day's step looks at them; each settlement's tile, by its number; and, as the days
+-- go, the tiles blighted, by the day each was, when the grace ended (`woke`), and when
+-- the necromancer was slain.
+function settlement.tower(w)
+    local index, t = w.index, w.map
+    if index.tower then
+        return index.tower
+    end
+    local p
+    for _, q in ipairs(t.places) do
+        if q.kind == "tower" then
+            p = q
+        end
+    end
+    if not p then
+        return nil
+    end
+    local tiles, towns = {}, {}
+    for y = math.max(0, p.y - map.blight_reach), math.min(t.height - 1, p.y + map.blight_reach) do
+        for x = math.max(0, p.x - map.blight_reach), math.min(t.width - 1, p.x + map.blight_reach) do
+            if math.abs(x - p.x) + math.abs(y - p.y) <= map.blight_reach and map.blights(t, x, y) then
+                tiles[#tiles + 1] = map.index(x, y)
+            end
+        end
+    end
+    for _, q in ipairs(t.places) do
+        if q.kind == "settlement" then
+            towns[q.number] = map.index(q.x, q.y)
+        end
+    end
+    index.tower = { tile = map.index(p.x, p.y), tiles = tiles, towns = towns, blight = {} }
+    return index.tower
+end
+
 -- A building: a back wall of wood, a roof, and a wall at each end with a doorway under it
 -- where `doors` says. Returns its left and right, in cells.
 local function building(x0, width, height, doors)

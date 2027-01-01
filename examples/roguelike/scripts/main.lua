@@ -22,7 +22,8 @@
 --   On the screens before play: left and right choose, E takes the choice
 --   On the map: the arrows or A, D, W and S travel; E, on a dungeon's tile, enters it,
 --      and on the temple's climbs it (design 0052): at its shrine, E chooses a blessing;
---      on the lost city's enters it at its edge (design 0071), to cross to its sanctum
+--      on the lost city's enters it at its edge (design 0071), to cross to its sanctum;
+--      on the necromancer's tower's climbs it (design 0072), to slay him at its top
 --
 --   A and D, or the arrows: walk left and right
 --   Space, W or Up: jump; in liquid, swim up; held in the air, rise on the guild's
@@ -64,7 +65,11 @@ local history = require("history")
 local random = require("random")
 local temple = require("temple")
 local city = require("city")
+local tower = require("tower")
 local magic = require("magic")
+
+-- The necromancer slain (design 0072, D7): set below, where the world's helpers are.
+local slay_necromancer
 
 -- A death counts toward a dungeon's threat and the guild's jobs (design 0050), and a
 -- chief's is a deed (design 0054, D4).
@@ -78,6 +83,8 @@ creatures.on_die = function(g, _, c)
                                   place = place,
                                   worth = monsters.chief_worth * math.max(c.threat or 1, 1), said = said,
                                   text = g.name .. " " .. said .. ", when its threat was " .. (c.threat or 1) .. "." })
+    elseif c.kind == "necromancer" and keep.world then
+        slay_necromancer(g)
     end
 end
 
@@ -200,6 +207,7 @@ local sight_of_player = { darkvision = 12, potion = 48, range = math.ceil(math.s
 -- view there is drawn dimmed, not hidden (D7). The dungeon is dark, and out of view is
 -- as remembered.
 local daylight = { r = 0.6, g = 0.6, b = 0.6 }
+local blight_light = { r = 0.46, g = 0.44, b = 0.5 } -- daylight under the blight (design 0072)
 local function light_floor(depth)
     sight.outside = depth == 0 and "dimmed" or "remembered"
 end
@@ -423,6 +431,20 @@ local function city_place(number)
     end
 end
 
+local function tower_place(number)
+    for _, p in ipairs(here().map.places) do
+        if p.kind == "tower" and p.number == number then
+            return p
+        end
+    end
+end
+
+-- Whether the necromancer's blight has the map's tile (design 0072, D5).
+local function blighted_tile(x, y)
+    local t = here().index.tower
+    return t ~= nil and t.blight[map.index(x, y)] ~= nil
+end
+
 -- What a settlement is, as the screens and the HUD say it: "Ashford, a meadow village".
 local function settlement_words(p)
     return p.name .. ", " .. map.camps[p.land].name
@@ -431,9 +453,11 @@ end
 -- The day's step, whenever the clock moves (design 0050, D4).
 local function tick_days()
     local w = here()
+    -- The adventurer's reputation ends the tower's grace (design 0072, D5).
+    local renown = (game.run and not game.over) and history.reputation(w.history, game.run) or 0
     days.catch_up(w.index, function(line)
         history.add(w, line)
-    end)
+    end, renown)
 end
 
 -- The adventurer's name (design 0051, D1): from the world's seed and their number, and
@@ -516,21 +540,34 @@ end
 -- the camera on it.
 local map_sight = 24 -- cells, through anything
 local function mark_party()
-    map.draw_tile(here().map, game.tile.x, game.tile.y, true)
+    map.draw_tile(here().map, game.tile.x, game.tile.y, true, blighted_tile(game.tile.x, game.tile.y))
     local x, y = map.cell(game.tile.x, game.tile.y)
     sight:clear_viewpoints()
     sight:viewpoint({ x = x, y = y, radius = map_sight, through_walls = true })
     camera.follow = { x = x, y = y }
 end
 
+-- The blight as it is today (design 0072, D5): every tile it can reach, blighted or not,
+-- as the map's drawing may be from another day; the party's marker on its own.
+local function draw_blight()
+    local t, tower = here().map, here().index.tower
+    for _, i in ipairs(tower and tower.tiles or {}) do
+        local x, y = (i - 1) % t.width, math.floor((i - 1) / t.width)
+        local party = game.tile ~= nil and game.tile.x == x and game.tile.y == y
+        map.draw_tile(t, x, y, party and game.at == "map", tower.blight[i] ~= nil)
+    end
+end
+
 -- The map read into the world, the party on it at game.tile.
 local function draw_temples()
-    for _, p in ipairs(here().map.places) do
-        -- A world made before design 0052, or 0071, has it only in memory.
-        if p.kind == "temple" or p.kind == "city" then
-            map.draw_tile(here().map, p.x, p.y)
+    local t = here().map
+    for _, p in ipairs(t.places) do
+        -- A world made before design 0052, 0071 or 0072 has it only in memory.
+        if p.kind == "temple" or p.kind == "city" or p.kind == "tower" then
+            map.draw_tile(t, p.x, p.y)
         end
     end
+    draw_blight()
 end
 
 local function show_map()
@@ -557,7 +594,7 @@ local function leave_here(to)
     local w = here()
     local kept
     if game.at == "map" then
-        map.draw_tile(w.map, game.tile.x, game.tile.y)
+        map.draw_tile(w.map, game.tile.x, game.tile.y, false, blighted_tile(game.tile.x, game.tile.y))
     else
         torches.put_out(game) -- or it would be saved with the floor
         sight:clear_viewpoints()
@@ -597,7 +634,7 @@ end
 local function arrive(depth, way, spot)
     local w = here()
     local name = place_name(game.dungeon, depth)
-    game.depth, game.settlement, game.temple, game.city = depth, nil, nil, nil
+    game.depth, game.settlement, game.temple, game.city, game.tower = depth, nil, nil, nil, nil
     game.at = name -- before the floor is made: its shop's goods are known by it
     game.seed = w.index.seed + game.dungeon * 1000003 -- the dungeon's floors (D10)
     local kept = worlds.enter(w, name)
@@ -661,7 +698,7 @@ local function arrive_settlement(number, spot, at_guild)
     local s = w.index.settlements[number]
     local name = "settlement " .. number
     game.at, game.settlement, game.dungeon, game.depth, game.temple = name, number, nil, nil, nil
-    game.city = nil
+    game.city, game.tower = nil, nil
     local kept = worlds.enter(w, name)
     if kept then
         for _, k in ipairs(held_with_floor) do
@@ -679,6 +716,9 @@ local function arrive_settlement(number, spot, at_guild)
         settlement.populate(game, game.floor, s, w.index.seed, number)
     end
     light_floor(0) -- outdoors, as the first level
+    if days.blighted(w.index, number) then -- a greyer day (design 0072, D6)
+        world.set_ambient(blight_light)
+    end
     settlement.backdrops()
     settlement.agree(game, game.floor, s, w.index.seed, number)
     local at = spot or (at_guild and game.floor.start)
@@ -723,7 +763,7 @@ local function arrive_temple(number, spot)
     local w = here()
     local name = "temple " .. number
     game.at, game.temple, game.dungeon, game.depth, game.settlement = name, number, nil, nil, nil
-    game.city = nil
+    game.city, game.tower = nil, nil
     game.seed = w.index.seed + temple.stream + number
     local kept = worlds.enter(w, name)
     if kept then
@@ -861,7 +901,7 @@ local function arrive_city(number, spot)
     local w = here()
     local name = "city " .. number
     game.at, game.city, game.dungeon, game.depth, game.settlement = name, number, nil, nil, nil
-    game.temple = nil
+    game.temple, game.tower = nil, nil
     game.seed = w.index.seed + city.stream + number
     local kept = worlds.enter(w, name)
     if kept then
@@ -931,6 +971,122 @@ local function reach_sanctum()
                      worth = city.worth, said = "crossed " .. place .. " to its sanctum",
                      text = game.name .. " crossed " .. place .. " to its sanctum." })
     game.message = "You reach the sanctum of " .. place .. "."
+end
+
+-- The necromancer's tower (design 0072): read as it was left, or made from the world's
+-- seed. The player comes in at `spot`, or at its foot, the way out. The blighted marsh at
+-- its foot is a grey daylight; the tower above it, dark.
+local function tower_light()
+    local me = world.character(game.player)
+    local outdoors = me ~= nil and me.y >= game.floor.foot
+    world.set_ambient(outdoors and blight_light or { r = 0, g = 0, b = 0 })
+    light_floor(outdoors and 0 or tower.threat)
+    return outdoors
+end
+
+-- The necromancer asleep at his mark, with his tome and his scroll (D4, D7); none once he
+-- is slain.
+local function fill_top()
+    local at = game.floor.necromancer
+    local t = here().index.tower
+    if at and not (t and t.slain) then
+        local id = monsters.spawn(game, "necromancer", at.x, at.y)
+        if id then
+            monsters.equip_necromancer(game.creatures[id])
+        end
+    end
+end
+
+local function arrive_tower(number, spot)
+    local w = here()
+    local name = "tower " .. number
+    game.at, game.tower, game.dungeon, game.depth, game.settlement = name, number, nil, nil, nil
+    game.temple, game.city = nil, nil
+    game.seed = w.index.seed + tower.stream + number
+    local kept = worlds.enter(w, name)
+    if kept then
+        for _, k in ipairs(held_with_floor) do
+            game[k] = kept[k]
+        end
+    else
+        game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
+        game.torches, game.gear, game.tablets = {}, {}, {}
+        game.floor = tower.make(game.seed)
+        game.stairs, game.door, game.shrine, game.sanctum = nil, nil, nil, nil
+        game.up = game.floor.start
+        mark_stairs()
+        -- His tablet at the top: a rune the world's other places don't teach, if it can
+        -- help it (D7), the lost city's among them.
+        local others = taught_elsewhere()
+        for _, p in ipairs(w.map.places) do
+            if p.kind == "city" then
+                others[#others + 1] = 300 + p.number
+            end
+        end
+        place_tablet(w.index.seed, 400 + number, game.floor.top.x, game.floor.top.y, items.reach + 8,
+            others)
+        items.place(game, game.floor.items, game.seed, tower.threat)
+        monsters.place(game, game.floor.monsters, game.seed, tower.threat, game.floor.start, nil, nil,
+            { "skeleton" })
+        fill_top()
+    end
+    local foot = game.floor.foot
+    world.set_backdrops({
+        { image = "backdrops/blight.png", scroll = { x = 0.4, y = 1 }, at = { y = foot - 48 },
+          texel = 2, area = { x0 = 0, y0 = foot, x1 = world.width() - 1, y1 = world.height() - 1 },
+          tint = { r = 1.2, g = 1.2, b = 1.2 } },
+    })
+    local at = spot or game.up
+    spawn_player(at.x, at.y)
+    tower_light()
+    bring_followers(at)
+end
+
+local function enter_tower(number)
+    local p = tower_place(number)
+    leave_here({ at = "tower " .. number })
+    arrive_tower(number)
+    discover(p.name, p.name)
+    local t = here().index.tower
+    game.message = (t and t.slain) and ("You stand at the foot of " .. p.name .. ". It is quiet now.")
+        or ("You stand at the foot of " .. p.name .. ". The necromancer is at its top: hold Jump "
+            .. "in the air to rise on the guild's amulet.")
+end
+
+local function leave_tower()
+    local p = tower_place(game.tower)
+    game.following = followers_near()
+    game.tile = { x = p.x, y = p.y }
+    leave_here({ at = "map", x = p.x, y = p.y })
+    game.tower = nil
+    show_map()
+    game.message = "You come down from " .. p.name .. "."
+end
+
+-- The necromancer slain (D7): gone for this world, so his blight stops spreading and
+-- recedes from the next day; a deed, once a world; the guild's job paid to its taker, or
+-- taken off the board.
+slay_necromancer = function(g)
+    local w = here()
+    local t = w.index.tower
+    if not t or t.slain then
+        return
+    end
+    t.slain = days.of(w.index.clock)
+    local place = tower_place(1).name
+    if g.run then
+        history.add(w, { kind = "lifted", run = g.run, who = g.name, place = place,
+                         worth = tower.worth, said = "slew the necromancer of " .. place,
+                         text = g.name .. " slew the necromancer of " .. place .. ", and his blight "
+                             .. "began to lift." })
+    end
+    local job = t.job and w.index.jobs[t.job]
+    if job and job.taker == g.run then
+        job.done = true
+    elseif job then
+        w.index.jobs[job.id] = nil
+    end
+    g.message = "The necromancer falls. His blight will lift."
 end
 
 -- The camps to choose from (D5): the map, all of it shown, and the camera on the chosen.
@@ -1031,6 +1187,8 @@ local function open_world(w)
         arrive_temple(game.temple, spot)
     elseif game.city then
         arrive_city(game.city, spot)
+    elseif game.tower then
+        arrive_tower(game.tower, spot)
     else
         arrive(game.depth, "down", spot)
     end
@@ -1057,6 +1215,8 @@ local function where_words()
         return temple_place(game.temple).name
     elseif game.city then
         return city_place(game.city).name
+    elseif game.tower then
+        return tower_place(game.tower).name
     end
     return game.depth == 0 and ("the first level of dungeon " .. game.dungeon)
         or ("floor " .. game.depth .. " of dungeon " .. game.dungeon)
@@ -1189,7 +1349,7 @@ function on_start()
     end
     -- --start, from the command line (design 0066, D3): where an agent would start.
     local starts = { dungeon = quick_start, temple = quick_temple, city = quick_city,
-                     guild = quick_guild }
+                     tower = quick_tower, guild = quick_guild }
     if args.start then
         starts[args.start]()
         print("roguelike started at the " .. args.start)
@@ -1261,6 +1421,17 @@ function quick_city()
     return true
 end
 
+-- Straight to the necromancer's tower, as quick_start goes to a dungeon: false if the world
+-- has none.
+function quick_tower()
+    quick_start()
+    if not tower_place(1) then
+        return false
+    end
+    enter_tower(1)
+    return true
+end
+
 -- To the first settlement's guild, as quick_start goes to a dungeon, with its window open:
 -- for checking the guild's window through Sonde.
 function quick_guild()
@@ -1327,10 +1498,14 @@ local function step_party(dx, dy)
         game.message = "You can't cross the " .. land .. " on foot."
         return
     end
-    map.draw_tile(t, game.tile.x, game.tile.y)
+    map.draw_tile(t, game.tile.x, game.tile.y, false, blighted_tile(game.tile.x, game.tile.y))
     game.tile = { x = x, y = y }
     w.index.clock = w.index.clock + minutes
+    local day = w.index.day
     tick_days()
+    if w.index.day ~= day then
+        draw_blight() -- a new day's blight, as the party travels
+    end
     mark_party()
     local p = map.place_at(t, x, y)
     if p then
@@ -1338,6 +1513,7 @@ local function step_party(dx, dy)
         game.message = (p.kind == "dungeon" and ("The mouth of " .. p.name .. ": E to enter."))
             or (p.kind == "temple" and ("The foot of " .. p.name .. ": E to climb it."))
             or (p.kind == "city" and ("The edge of " .. p.name .. ": E to enter it."))
+            or (p.kind == "tower" and ("The foot of " .. p.name .. ": E to climb it."))
             or (settlement_words(p) .. ": E to enter.")
     else
         game.message = (map.road(t, x, y) and "A road through the " or "The ") .. land .. "."
@@ -1369,6 +1545,8 @@ local function map_tick()
             enter_temple(p.number)
         elseif p and p.kind == "city" then
             enter_city(p.number)
+        elseif p and p.kind == "tower" then
+            enter_tower(p.number)
         elseif p then
             enter_settlement(p.number)
         end
@@ -1671,6 +1849,11 @@ local function act()
         leave_city()
         return false
     end
+    if game.tower and input.pressed("climb") and at_way_up() then
+        game.ignored.jump, game.ignored.climb = true, true
+        leave_tower()
+        return false
+    end
     if input.pressed("dive") and at_stairs() then
         game.ignored.dive = true -- or they would dive on arrival
         go(game.depth + 1)
@@ -1850,6 +2033,9 @@ function on_tick()
             reach_sanctum()
         end
         keep.look_depth = outdoors and 0 or city.threat
+    elseif game.tower then
+        local outdoors = tower_light()
+        keep.look_depth = outdoors and 0 or tower.threat
     else
         keep.look_depth = nil
     end
@@ -2078,6 +2264,8 @@ function on_ui()
         ui.text(game.name .. ", at " .. temple_place(game.temple).name)
     elseif game.city then
         ui.text(game.name .. ", in " .. city_place(game.city).name)
+    elseif game.tower then
+        ui.text(game.name .. ", in " .. tower_place(game.tower).name)
     else
         ui.text(game.name .. ", in dungeon " .. game.dungeon .. ", " .. (game.depth == 0
             and "the first level" or ("floor " .. game.depth)))
@@ -2117,7 +2305,7 @@ function on_ui()
         ui.text("Stairs down: press Down or S.")
     end
     if at_way_up() then
-        ui.text((game.depth == 0 or game.temple or game.city) and "The way out: press Up or W."
+        ui.text((game.depth == 0 or game.temple or game.city or game.tower) and "The way out: press Up or W."
             or "Stairs up: press Up or W.")
     end
     if at_shrine() then

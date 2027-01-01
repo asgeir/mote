@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
+| **Implemented in** | "Implement design 0072: the necromancer's tower" (2027-01-01) |
 | **Related** | [0047](0047-a-world-to-explore.md) (the requirements: this is the last kind of place its step 5 names), [0050](0050-settlements.md) (the day's step, safety, trade and jobs), [0051](0051-history-and-the-dead.md) (deeds, and the bone of the dead), [0052](0052-the-mountaintop-temple.md) (a place climbed; its open question on the tower), [0053](0053-levitation.md) (the climb's reach), [0054](0054-risk-reward-and-retiring.md) (risk, reward and deeds), [0057](0057-magic.md) (casters, runes, and its open question on the tower), [0071](0071-the-lost-city-in-the-jungle.md) (places as a structure in a setting), [0013](0013-monsters.md) and [0017](0017-minds-goals-and-plans.md) (monster kinds and their minds) |
 
 ## Summary
@@ -372,6 +373,35 @@ is kept as any place; re-entered, it holds what was left, and no necromancer.
 - Whether the dead adventurers of the world's history (design 0051) rise in the tower,
   named: "the bones of Ada, once an adventurer".
 - Whether the blight reaches a dungeon, and what it would do there.
+
+## Implementation notes
+
+All in "Implement design 0072: the necromancer's tower" (2027-01-01).
+
+- **The necromancer's tome is a bolt of acid and a bolt of fire,** not the Design's bolt
+  of acid and burst of stone. The scroll he carries (D7) is to be of a spell he casts, and
+  fire is the one of his two that a scroll can hold. His figure wears a new cloth
+  material, `robe`.
+- **The walls are stone and brick as they are,** not in darker colours: the grey-violet
+  light of the foot, and the dark above it, were enough. No new terrain material was
+  needed, as D3 said.
+- **Raising takes only loose bone.** `world.count` and `world.material_at` read the cells
+  of bodies too, and a skeleton's body is bone, so at first he counted, and took from,
+  the skeletons he had raised. A cell now counts only if `world.body_at` is 0 there, and
+  the count takes off the cells of the skeletons near: a rough edge of Mote's, recorded.
+  A raising takes all 40 cells or none, and after one that falls short he waits two
+  seconds before trying again, so his mind doesn't choose a raise that can't be done
+  every tick.
+- **The blight is redrawn on the map when the day turns** while the party travels, and
+  when the map is shown; each tile it can reach is drawn blighted or as its land. The
+  tower's own tile recedes as any other does: no special case.
+- **The tablet's others include the city's key,** 300 and its number, as the Design's
+  401 avoids it; before, the temple's and the dungeons' were all a place's tablet left
+  out.
+- **Measured** in the release build, 600 ticks each, with the Sonde session agreeing a
+  quiet window: the dungeon's first level 0.76–0.79 ms a tick; the tower's foot 1.12–1.14
+  ms; its middle 2.04 ms; its top, with the necromancer awake and fighting, 1.70 ms.
+  173 MB resident at most.
 
 ## References
 

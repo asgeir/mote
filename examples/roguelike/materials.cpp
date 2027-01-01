@@ -194,6 +194,13 @@ void add_keepsakes(mote::Materials &m)
             .colours = { mote::rgb(226, 218, 196), mote::rgb(212, 204, 182),
                          mote::rgb(236, 230, 210) },
             .hardness = 30 });
+    // Acid eats bone, slowly (design 0072, D4): a heap the necromancer would raise the dead
+    // from can be taken from him.
+    m.add({ .material = "acid",
+            .neighbour = "bone",
+            .material_becomes = "air",
+            .neighbour_becomes = "air",
+            .probability = 0.04f });
 }
 
 /// The mountain's snow and ice (design 0052, D6). Loose snow is a powder that piles; beside
@@ -312,6 +319,9 @@ void add_map(mote::Materials &m)
     tile("map camp", { mote::rgb(230, 140, 40), mote::rgb(250, 190, 70) });
     tile("map temple", { mote::rgb(200, 150, 230), mote::rgb(170, 110, 210) });
     tile("map city", { mote::rgb(230, 214, 120), mote::rgb(196, 176, 90) });
+    // The necromancer's tower, and the land its blight has taken (design 0072, D5).
+    tile("map tower", { mote::rgb(90, 40, 110), mote::rgb(60, 24, 80) });
+    tile("map blight", { mote::rgb(76, 56, 88), mote::rgb(66, 48, 78), mote::rgb(86, 64, 98) });
     tile("map party", { mote::rgb(250, 250, 250) });
 }
 
@@ -340,6 +350,7 @@ mote::Materials materials()
     cloth("eye", mote::rgb(40, 30, 28), mote::rgb(34, 26, 24), mote::rgb(46, 36, 32));
     cloth("goblin skin", mote::rgb(118, 156, 76), mote::rgb(106, 144, 68), mote::rgb(128, 168, 86));
     cloth("fur", mote::rgb(124, 112, 100), mote::rgb(112, 100, 90), mote::rgb(136, 124, 110));
+    cloth("robe", mote::rgb(56, 34, 72), mote::rgb(48, 28, 62), mote::rgb(66, 42, 84));
     // Mail, blades and axe heads (design 0055): grey, heavy, and nothing eats or burns it.
     m.add({ .name = "iron",
             .state = mote::State::solid,
