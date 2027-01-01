@@ -1387,7 +1387,7 @@ Sonde::PortObject sight_object(World &world)
                              } };
     object.description = "what the player sees: what it follows, darkvision, range, wall_clarity "
                          "and outside (\"remembered\" or \"dimmed\"), and the cells seen and "
-                         "remembered; all but following can be set";
+                         "remembered; darkvision, range, wall_clarity and outside can be set";
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         if (name == "outside") {
@@ -1544,7 +1544,7 @@ Sonde::PortObject renderer_object(const std::string &backend, const WorldRendere
                                      { "passes",
                                        std::string("render.cells, render.light, render.relief, "
                                                    "render.wind, render.scene, render.glow, "
-                                                   "render.flames, render.medium") },
+                                                   "render.flames, render.medium, render.cloud") },
                                      { "cells_wide", renderer.cells_wide() },
                                      { "cells_high", renderer.cells_high() },
                                      { "glow_levels", renderer.glow_levels() },
@@ -1583,7 +1583,7 @@ Sonde::PortObject renderer_object(const std::string &backend, const WorldRendere
     return object;
 }
 
-Sonde::PortObject camera_object(Camera &camera)
+Sonde::PortObject camera_object(Camera &camera, const World &world)
 {
     Sonde::PortObject object{ "mote::Camera", "camera", [&camera] {
                                  const View &v = camera.view();
@@ -1660,15 +1660,23 @@ Sonde::PortObject camera_object(Camera &camera)
         { .name = "follow",
           .arguments = { "body" },
           .call =
-                  [&camera](Args a) {
+                  [&camera, &world](Args a) {
+                      // As the sight object's follow: a wrong id is refused with its reason.
                       const int id = int_argument(a, "body");
-                      if (id <= 0)
+                      if (id < 0)
+                          throw std::invalid_argument(
+                                  "\"body\" must be a body's id, or 0 for none");
+                      const BodyId body{ static_cast<std::uint32_t>(id) };
+                      if (body == BodyId::none) {
                           camera.stop_following();
-                      else
-                          camera.follow({ BodyId{ static_cast<std::uint32_t>(id) }, { } });
+                      } else {
+                          if (!world.body(body))
+                              throw std::invalid_argument("no body " + std::to_string(id));
+                          camera.follow({ body, { } });
+                      }
                       return Sonde::Value(true);
                   },
-          .description = "follows a body, or nothing for 0" },
+          .description = "follows a body, or nothing for 0; refuses an id no body has" },
         { .name = "fit",
           .arguments = { },
           .call =
@@ -1983,7 +1991,7 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                     },
             .description = "the wind in view: its direction as the hue, its speed as the "
                            "brightness, full at 10 cells a second; a pixel a cell" });
-    d->camera = d->port.addObject(camera_object(camera));
+    d->camera = d->port.addObject(camera_object(camera, world));
     const std::string backend(window.backend());
     d->renderer = d->port.addObject(renderer_object(backend, renderer, camera));
     d->backdrops = d->port.addObject(backdrops_object(world, renderer));
@@ -2006,6 +2014,7 @@ void Introspection::hide_surfaces()
     d->port.removeSurface("render.glow");
     d->port.removeSurface("render.flames");
     d->port.removeSurface("render.medium");
+    d->port.removeSurface("render.cloud");
     if (d->camera)
         d->port.removeObject(*d->camera);
     if (d->renderer)

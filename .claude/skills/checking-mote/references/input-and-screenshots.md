@@ -64,10 +64,12 @@ points the sight at a body, or at nothing for 0, as `camera`'s `follow(body)` po
 camera ([design 0061](../../../../docs/design/0061-pointing-the-sight-from-sonde.md)); its `following`
 shows which. Following the crate by the roguelike's oil pool, body 16, the sight saw
 24,664 cells, where from the player it had seen 33,465; following 0, none. An id no
-body has is refused:
+body has is refused, by the camera's `follow` as by the sight's:
 
 ```text
 $ sonde --app roguelike call object_invoke '{"object":"sight","method":"follow","args":{"body":99999}}'
+follow threw: no body 99999
+$ sonde --app roguelike call object_invoke '{"object":"camera","method":"follow","args":{"body":99999}}'
 follow threw: no body 99999
 ```
 

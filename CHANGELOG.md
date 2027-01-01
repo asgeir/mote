@@ -851,6 +851,11 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- Three slips in Mote's Sonde objects. The `camera` object's `follow(body)` refuses an
+  id no body has, as the `sight` object's does, where it followed nothing without a
+  word. The `render.cloud` surface is taken away with the window, as the other passes
+  are, and the `renderer` object's `passes` names it. The `sight` object's description
+  names the four properties that can be set: it said every one but `following`.
 - Two of a coating's reactions with the same neighbour each have the chance they say:
   they shared one random draw, so a rarer one after a likelier one never fired, as
   materials' reactions did before design 0037. Which coatings react changes for a seed.
