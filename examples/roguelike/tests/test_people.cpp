@@ -326,7 +326,8 @@ TEST_CASE("a creature whose body goes without dying is forgotten: grudges, foe a
     game.lua("local g, f = game.creatures[" + goblin + "], game.creatures[" + follower
              + "] g.grudges[" + gone + "] = true g.foe = " + gone + " f.leader = " + gone
              + " f.waiting = true");
-    // As a body that burns or dissolves away: the world takes it, and the game notices.
+    // Taken without creatures.forget, as a body that burns or dissolves away is: the game
+    // hears of it in on_body_gone (design 0076).
     game.lua("world.remove_body(" + gone + ")");
     game.run(1);
     CHECK(field(game, gone, "kind") == "nil");

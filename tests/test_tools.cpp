@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <vector>
 
+using mote::BodyGone;
 using mote::BodyId;
 using mote::CharacterDef;
 using mote::Hit;
@@ -247,6 +248,69 @@ TEST_CASE("a shattered body's cells fly off and land; a removed body leaves none
         }
     }
     CHECK(x1 - x0 + 1 > 6);
+}
+
+TEST_CASE("a body that goes is reported once, with why and where; one taken between steps, "
+          "after the next step",
+          "[tools]")
+{
+    // Design 0076, D2 to D4.
+    World world = world_with_floor();
+    const BodyId burnt = world.spawn_box(60, 150, 6, 6, id("wood"));
+    const BodyId removed = world.spawn_box(120, 150, 6, 6, id("stone"));
+    const BodyId shattered = world.spawn_box(180, 150, 6, 6, id("wood"));
+    run(world, 60);
+    const mote::BodyState b = *world.body(burnt);
+    const mote::BodyState r = *world.body(removed);
+    const mote::BodyState s = *world.body(shattered);
+    CHECK(world.bodies_gone().empty());
+
+    REQUIRE(world.remove_body(removed));
+    REQUIRE(world.shatter_body(shattered));
+    // Every cell of the first cut away: the next step finds nothing left to keep its id.
+    world.carve_circle(static_cast<int>(b.x), static_cast<int>(b.y), 7);
+    CHECK(world.bodies_gone().empty()); // not until the next step
+    world.step();
+    CHECK_FALSE(world.body(burnt));
+    const std::vector<BodyGone> gone(world.bodies_gone().begin(), world.bodies_gone().end());
+    REQUIRE(gone.size() == 3);
+    // Those taken between steps first, in the order they were, then the step's own.
+    CHECK(gone[0].body == removed);
+    CHECK(gone[0].why == BodyGone::Why::removed);
+    CHECK(gone[0].x == r.x);
+    CHECK(gone[0].y == r.y);
+    CHECK(gone[1].body == shattered);
+    CHECK(gone[1].why == BodyGone::Why::shattered);
+    CHECK(gone[1].x == s.x);
+    CHECK(gone[1].y == s.y);
+    CHECK(gone[2].body == burnt);
+    CHECK(gone[2].why == BodyGone::Why::lost);
+    CHECK(gone[2].x == b.x);
+    CHECK(gone[2].y == b.y);
+    world.step();
+    CHECK(world.bodies_gone().empty()); // each once
+}
+
+TEST_CASE("a clear or a load reports no body, and drops those waiting to be", "[tools]")
+{
+    // Design 0076, D2.
+    World world = world_with_floor();
+    const BodyId box = world.spawn_box(60, 150, 6, 6, id("wood"));
+    world.spawn_box(120, 150, 6, 6, id("wood"));
+    run(world, 5);
+    const World::Saved saved = world.save();
+
+    REQUIRE(world.remove_body(box));
+    world.clear();
+    world.step();
+    CHECK(world.bodies_gone().empty());
+
+    world.load(saved);
+    REQUIRE(world.remove_body(box));
+    world.load(saved);
+    world.step();
+    CHECK(world.bodies_gone().empty());
+    CHECK(world.body_count() == 2);
 }
 
 TEST_CASE("bodies_in finds bodies and characters; cut_circle cuts only bodies", "[tools]")

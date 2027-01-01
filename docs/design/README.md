@@ -86,4 +86,4 @@ new one that updates or supersedes it.
 | [0073](0073-a-chaos-test-of-the-lua-api.md) | A chaos test of the Lua API | Implemented | 2027-01-01 |
 | [0074](0074-what-the-scripts-can-read-back.md) | What the scripts can read back | Implemented | 2027-01-01 |
 | [0075](0075-effect-definitions-in-a-saved-world.md) | Effect definitions in a saved world | Implemented | 2027-01-01 |
-| [0076](0076-telling-the-scripts-a-body-has-gone.md) | Telling the scripts a body has gone | Accepted | |
+| [0076](0076-telling-the-scripts-a-body-has-gone.md) | Telling the scripts a body has gone | Implemented | 2027-01-01 |

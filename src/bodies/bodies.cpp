@@ -154,6 +154,8 @@ float buoyancy_scale(const detail::Body &body)
 
 void World::Impl::step()
 {
+    gone_now = std::move(gone_waiting); // design 0076, D3: those taken since the last step
+    gone_waiting.clear();
     step_grid();
     grow_coatings();
     MOTE_MARK("tick.grid_done", tick);
@@ -248,6 +250,7 @@ void World::Impl::rebuild(std::uint32_t slot)
     const b2WorldTransform where = b2Body_GetTransform(old.b2);
     const float spin = b2Body_GetAngularVelocity(old.b2);
     const b2BodyId old_b2 = old.b2;
+    const b2Vec2 last = b2Body_GetWorldCenter(old.b2);
     const float watched = old.watch;
     const std::uint32_t category = old.category;
     const auto found = islands(local, old.width, old.height);
@@ -324,6 +327,9 @@ void World::Impl::rebuild(std::uint32_t slot)
         // step, as they would have on the body it came from (design 0038, D2).
         stamp(piece);
     }
+    // No piece big enough to keep the id: the body is gone (design 0076, D4).
+    if (!kept)
+        gone_now.push_back({ BodyId{ id }, BodyGone::Why::lost, last.x, last.y });
 }
 
 // ---- Terrain (D5) ----
@@ -757,6 +763,7 @@ void World::Impl::stamp_bodies()
         if (box.upperBound.x < 0 || box.upperBound.y < 0
             || box.lowerBound.x > static_cast<float>(width)
             || box.lowerBound.y > static_cast<float>(height)) {
+            note_gone(slot, BodyGone::Why::left, false);
             destroy_body(slot);
             continue;
         }
@@ -1159,8 +1166,20 @@ void World::Impl::destroy_body(std::uint32_t slot)
     --live_bodies;
 }
 
+void World::Impl::note_gone(std::uint32_t slot, BodyGone::Why why, bool between_steps)
+{
+    const Body &body = bodies[slot];
+    const b2Vec2 centre = b2Body_GetWorldCenter(body.b2);
+    (between_steps ? gone_waiting : gone_now)
+            .push_back({ BodyId{ body.id }, why, centre.x, centre.y });
+}
+
 void World::Impl::destroy_all_bodies()
 {
+    // Design 0076, D2: a clear or a load takes them all at the scripts' asking, unreported,
+    // and with them any that were waiting to be.
+    gone_now.clear();
+    gone_waiting.clear();
     for (std::uint32_t slot = 1; slot < bodies.size(); ++slot) {
         if (bodies[slot].id != 0)
             destroy_body(slot);
@@ -1524,6 +1543,11 @@ bool World::watch_hits(BodyId id, float speed)
     return true;
 }
 
+std::span<const BodyGone> World::bodies_gone() const noexcept
+{
+    return d->gone_now;
+}
+
 std::span<const Hit> World::hits() const noexcept
 {
     return d->hits;
@@ -1557,6 +1581,7 @@ bool World::shatter_body(BodyId id)
                                v.y + unit(r >> 16) * scatter_speed - scatter_lift });
         }
     }
+    d->note_gone(slot, BodyGone::Why::shattered, true);
     d->destroy_body(slot);
     for (const Particle &p : flying) {
         const int x = static_cast<int>(std::floor(p.x));
@@ -1577,6 +1602,7 @@ bool World::remove_body(BodyId id)
     const auto it = d->slot_of_id.find(static_cast<std::uint32_t>(id));
     if (it == d->slot_of_id.end())
         return false;
+    d->note_gone(it->second, BodyGone::Why::removed, true);
     d->destroy_body(it->second);
     return true;
 }

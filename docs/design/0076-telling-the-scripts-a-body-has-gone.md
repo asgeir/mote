@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
+| **Implemented in** | "Implement design 0076: telling the scripts a body has gone" (2027-01-01) |
 | **Related** | [0009](0009-stains-weapons-and-potions.md) (D3: `on_hit`, the first event handed to the scripts after the tick), [0039](0039-trigger-volumes.md) (events handed to the scripts after the tick), [0068](0068-a-clock-that-lasts-across-sessions.md) (ids not handed out again), [0018](0018-people-in-the-dungeon.md) (D9: grudges cleared when a creature dies) |
 
 ## Summary
@@ -250,3 +251,22 @@ and takes `e.body` out of `game.scrolls`, `game.amulets`, `game.coins`, `game.to
   `items.lua` (`items.tidy`): the polls.
 - `docs/rough-edges.md`: "A creature that goes without dying stays in the ids other
   creatures keep".
+
+## Implementation notes
+
+- "Implement design 0076: telling the scripts a body has gone" (2027-01-01): as designed. The world's list is
+  `gone_now` in `World::Impl`, not `gone`, which local variables in `bodies.cpp`
+  already use.
+- A body that leaves the world (`"left"`) is rare: the world's edges are a chain of
+  walls, and Box2D sweeps a moving body against static ones. A box flung at a wall at up
+  to a million cells a second stayed in, so no test makes one leave. The path is the
+  one `stamp_bodies` already had for a body wholly outside, and it reports as the others
+  do.
+- Every removal the roguelike makes itself already tidied its own lists as it removed,
+  so `on_body_gone` changes nothing for those; it catches what the engine takes. A
+  creature whose body went in the tick, before the hook has run, is skipped by
+  `creatures.tick` rather than forgotten there.
+- Two of the roguelike's tests already covered the polls: "a creature whose body goes
+  without dying is forgotten: grudges, foe and leader" and "a scroll in fire burns, and
+  is gone from the floor's items". With the polls gone, they pass only through the hook,
+  and fail without it.

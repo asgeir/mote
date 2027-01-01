@@ -129,6 +129,21 @@ struct Hit
     float speed = 0; ///< How fast they met, in cells a second.
 };
 
+/// A body that went while the world went on (design 0076): not one a clear or a load took.
+struct BodyGone
+{
+    enum class Why : std::uint8_t {
+        lost, ///< It lost cells until no piece was big enough to be a body.
+        left, ///< It left the world.
+        removed, ///< remove_body().
+        shattered, ///< shatter_body().
+    };
+    BodyId body = BodyId::none;
+    Why why = Why::lost;
+    float x = 0; ///< Where it was last: its centre of mass, as body() gave it.
+    float y = 0;
+};
+
 /// A trigger volume (design 0039): an area that reports the bodies that enter and leave
 /// it, and a material that fills it or drains from it. A rectangle, corners included, or,
 /// if `radius` is above 0, a circle round (x0, y0), as spawn_circle() fills.
@@ -460,6 +475,10 @@ public:
     /// for each pair of bodies, the fastest. A hit between two watched bodies is in it
     /// twice, once for each.
     std::span<const Hit> hits() const noexcept;
+    /// The bodies the last step took, after those removed or shattered since the step
+    /// before it, each once, in the order they went (design 0076, D3): not those a clear
+    /// or a load took (D2).
+    std::span<const BodyGone> bodies_gone() const noexcept;
     /// Breaks the body into its cells, each flying off at the body's speed there, with a
     /// little scatter (design 0009, D4). False if the body is gone.
     bool shatter_body(BodyId id);

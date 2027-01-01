@@ -990,8 +990,7 @@ function creatures.tick(game)
         local k = c and creatures.kinds[c.kind]
         local me = world.character(id)
         if not c then -- killed already this tick
-        elseif not me then
-            creatures.forget(game, id) -- gone: burnt, dissolved, or as a floor is cleared
+        elseif not me then -- gone, and on_body_gone forgets it (design 0076)
         else
             local touching = me.touching
             if k.ignores then

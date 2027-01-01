@@ -28,24 +28,6 @@ the entry links to it.
   deliberate (Sonde's design 0180), and `sonde call ... --json` gives `value` in the
   same place at every length, as the checking-mote skill says to read it; the script
   that tripped on it read the text instead.
-- **2027-01-01: A creature that goes without dying stays in the ids other creatures
-  keep.** `creatures.die` clears every grudge against the creature (design 0018, D9),
-  but four other paths take a creature away without it: a follower taking the stairs
-  with the player (`main.lua`, where `game.creatures[id] = nil`), a body that burns,
-  dissolves or breaks up (`creatures.lua`, "gone, as a floor is cleared"), and
-  `guild.place` and the settlement taking away a villager whose job or person is gone.
-  Nothing clears the grudges, `foe` or `leader` that other creatures hold against that
-  id. Since design 0068 ids aren't handed out again, so a stale entry names nobody
-  rather than a newcomer; but a follower who takes the stairs comes back with a new id,
-  so a grudge against it is forgotten. Found by reading the code, not by a run. On
-  Mote's side, a body that goes tells the game nothing: `world.body(id)` is just nil
-  from then on, so the roguelike polls every creature each tick to notice. A fix: in
-  the game, one `creatures.forget(game, id)` that every path calls, clearing grudges,
-  `foe` and `leader`; in the engine, an `on_body_gone(id, why)` hook, so a game need not
-  poll. The game's half is done in "Fix the ids creatures keep of one that has gone"
-  (2027-01-01): every path calls `creatures.forget`. A follower who comes back by the
-  stairs still has a new id, so nothing is held against it on the floor it left. The
-  engine's hook is left, and wants a design.
 - **2026-12-31: Sonde: an application isn't told when its user hands back.** Checking
   design 0065's hand-over in the roguelike, the maintainer clicked "Hand back", which
   calls `ThreadPort::handBack()`, and the `handover` event came with the steps, but the
@@ -123,6 +105,27 @@ the entry links to it.
   take a bare app name as `--app` does, as `here` for that app.
 
 ## Fixed
+
+- **2027-01-01: A creature that goes without dying stays in the ids other creatures
+  keep.** `creatures.die` clears every grudge against the creature (design 0018, D9),
+  but four other paths take a creature away without it: a follower taking the stairs
+  with the player (`main.lua`, where `game.creatures[id] = nil`), a body that burns,
+  dissolves or breaks up (`creatures.lua`, "gone, as a floor is cleared"), and
+  `guild.place` and the settlement taking away a villager whose job or person is gone.
+  Nothing clears the grudges, `foe` or `leader` that other creatures hold against that
+  id. Since design 0068 ids aren't handed out again, so a stale entry names nobody
+  rather than a newcomer; but a follower who takes the stairs comes back with a new id,
+  so a grudge against it is forgotten. Found by reading the code, not by a run. On
+  Mote's side, a body that goes tells the game nothing: `world.body(id)` is just nil
+  from then on, so the roguelike polls every creature each tick to notice. A fix: in
+  the game, one `creatures.forget(game, id)` that every path calls, clearing grudges,
+  `foe` and `leader`; in the engine, an `on_body_gone(id, why)` hook, so a game need not
+  poll. The game's half is done in "Fix the ids creatures keep of one that has gone"
+  (2027-01-01): every path calls `creatures.forget`. A follower who comes back by the
+  stairs still has a new id, so nothing is held against it on the floor it left. The
+  engine's hook is [design 0076](design/0076-telling-the-scripts-a-body-has-gone.md):
+  `on_body_gone(e)`, where the roguelike now forgets a creature and tidies its items.
+  Fixed in "Implement design 0076: telling the scripts a body has gone" (2027-01-01).
 
 - **2027-01-01: `watch_hits` misses landings slower than about 8 cells a second.**
   "Fix four loop, camera and input defects found in review" (2027-01-01) set Box2D's

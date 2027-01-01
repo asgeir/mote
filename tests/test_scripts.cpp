@@ -477,6 +477,52 @@ TEST_CASE("on_trigger runs for each change in a trigger, after on_hit and before
     CHECK(run(simulation, "seen[#seen]") == run(simulation, "band .. ':enter:' .. box"));
 }
 
+TEST_CASE("on_body_gone runs for each body that went, last before on_tick; one removed in it, "
+          "in the next tick")
+{
+    // Design 0076, D1, D3 and D4.
+    const Folder folder({ { "main.lua", R"(
+        order = {}
+        seen = {}
+        function on_start()
+            world.fill_rect(0, 200, world.width() - 1, world.height() - 1, "stone")
+            a = world.spawn_box(40, 150, 6, 6, "wood")
+            b = world.spawn_box(100, 150, 6, 6, "wood")
+            box = world.spawn_box(160, 40, 10, 10, "stone")
+            world.watch_hits(box, 30)
+        end
+        function on_hit(e) order[#order + 1] = "hit" end
+        function on_body_gone(e)
+            order[#order + 1] = "gone"
+            seen[#seen + 1] = e.body .. ":" .. e.why .. "@" .. world.tick()
+            if e.body == a then
+                where = e.x == ax and e.y == ay
+                world.remove_body(b) -- reported in the next tick, not in this call
+            end
+        end
+        function on_tick()
+            order[#order + 1] = "tick"
+            if world.tick() == 100 then
+                ax, ay = world.body(a).x, world.body(a).y
+                world.remove_body(a)
+            end
+        end
+    )" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    for (int i = 0; i < 110; ++i)
+        simulation.step();
+    CHECK(simulation.script_status().errors == 0);
+    CHECK(run(simulation, "table.concat(seen, ' ')")
+          == run(simulation, "a .. ':removed@101 ' .. b .. ':removed@102'"));
+    CHECK(run(simulation, "where") == "true");
+    const std::string order = run(simulation, "table.concat(order, ' ')");
+    // The box's landing comes first of the events in its tick, and each gone is the last.
+    CHECK(order.find("hit tick") != std::string::npos);
+    CHECK(order.find("tick gone tick gone tick") != std::string::npos);
+    CHECK(order.find("gone gone") == std::string::npos);
+}
+
 TEST_CASE("world.add_trigger names what is wrong with its table")
 {
     const Folder folder({ { "main.lua", "" } });

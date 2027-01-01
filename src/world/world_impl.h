@@ -453,6 +453,10 @@ struct World::Impl
     std::unordered_map<std::int32_t, std::uint32_t> slot_of_b2;
     /// The watched bodies' impacts in the last tick (design 0009, D3).
     std::vector<Hit> hits;
+    /// The bodies the last step took, after those taken between steps (design 0076, D3).
+    std::vector<BodyGone> gone_now;
+    /// The bodies taken since the last step, for the next step's list.
+    std::vector<BodyGone> gone_waiting;
     std::uint32_t next_id = 1;
     std::unordered_map<std::uint32_t, std::uint32_t> slot_of_id;
     std::size_t live_bodies = 0;
@@ -777,6 +781,9 @@ struct World::Impl
     detail::Animated animated(std::shared_ptr<const detail::Figure> figure, int box_width,
                               int box_height, int x0, int y0) const;
     void destroy_body(std::uint32_t slot);
+    /// Notes that the body in `slot`, still there, is going, and why (design 0076): in
+    /// this step's list, or, between steps, the next one's.
+    void note_gone(std::uint32_t slot, BodyGone::Why why, bool between_steps);
     void destroy_all_bodies();
     /// Builds the walls at the world's edges, in place of any there were.
     void make_walls();
