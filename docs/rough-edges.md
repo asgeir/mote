@@ -23,18 +23,6 @@ the entry links to it.
   say either way. A fix: say in the guide that bodies count, and give `world.count` an
   option for loose cells only, `world.count(x, y, radius, material, { loose = true })`,
   which the grid can answer without a loop over bodies.
-- **2027-01-01: A method of an engine object called with a dot, not a colon, crashes
-  the game.** Checking the necromancer's tower through Sonde, `lua.run` with
-  `sight.reveal() return true` ended the roguelike with SIGSEGV; `sonde symbolize` put
-  it in sol2's getter for `mote::Sight`, reading a `self` that wasn't passed. The same
-  call with a colon, `sight:reveal()`, works. A slip in one line of a script, or of an
-  agent's probe, should be a Lua error with the line, not a crash that loses the run.
-  The checking-mote skill wrote it with the dot, which is how it was hit; that typo is
-  fixed. A fix, to check first: sol2's safety checks (`SOL_SAFE_USERTYPE`, or all of
-  them with `SOL_ALL_SAFES_ON`), which should turn a missing or wrong `self` into an
-  error; measure what they cost a tick. A seeded chaos test of the Lua API, on the
-  roadmap's "Later", would find the rest of this kind.
-
 - **2027-01-01: A creature that goes without dying stays in the ids other creatures
   keep.** `creatures.die` clears every grudge against the creature (design 0018, D9),
   but four other paths take a creature away without it: a follower taking the stairs
@@ -158,6 +146,25 @@ the entry links to it.
   take a bare app name as `--app` does, as `here` for that app.
 
 ## Fixed
+
+- **2027-01-01: A method of an engine object called with a dot, not a colon, crashes
+  the game.** Checking the necromancer's tower through Sonde, `lua.run` with
+  `sight.reveal() return true` ended the roguelike with SIGSEGV; `sonde symbolize` put
+  it in sol2's getter for `mote::Sight`, reading a `self` that wasn't passed. The same
+  call with a colon, `sight:reveal()`, works. A slip in one line of a script, or of an
+  agent's probe, should be a Lua error with the line, not a crash that loses the run.
+  The checking-mote skill wrote it with the dot, which is how it was hit; that typo is
+  fixed. A fix, to check first: sol2's safety checks (`SOL_SAFE_USERTYPE`, or all of
+  them with `SOL_ALL_SAFES_ON`), which should turn a missing or wrong `self` into an
+  error; measure what they cost a tick. A seeded chaos test of the Lua API, on the
+  roadmap's "Later", would find the rest of this kind.
+  Fixed in "Fix the crash on a method called with a dot" (2027-01-01): sol2's safeties
+  were already on, but with LuaJIT 2.1 sol2 3.5 lets C++ exceptions propagate through
+  Lua, and then checks no argument at all (its check before the call is skipped, and its
+  check during it is `#if 0`). `SOL_EXCEPTIONS_ALWAYS_UNSAFE` turns propagation off, and
+  the checks run: a call without `self` is now the Lua error "expected userdata,
+  received no value … bad argument into 'void(mote::Sight &)'". No cost showed in the
+  roguelike's ticks.
 
 - **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
   roguelike was to mist over its pools, but water comes from `standard_materials()`, and

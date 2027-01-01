@@ -46,6 +46,11 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A method of an engine object called with a dot, not a colon (`sight.reveal()`), or on
+  the wrong object, is a Lua error, not a crash. sol2 checked no argument from Lua: with
+  LuaJIT 2.1 it lets C++ exceptions propagate, and then skips its checks, whatever
+  `SOL_ALL_SAFETIES_ON` says. The engine now builds it with
+  `SOL_EXCEPTIONS_ALWAYS_UNSAFE`, so every argument is checked, as design 0006 decided.
 - In the roguelike, each place's rune is a draw of its own ([design
   0057](docs/design/0057-magic.md)'s notes): dungeons 1 and 3 and the temple taught the
   same rune in every world, because the game's generator starts from the seed XOR a number

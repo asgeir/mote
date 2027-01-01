@@ -528,6 +528,15 @@ All in "Implement design 0006: scripting in Lua" (2026-12-27).
   tests pass, the ones whose errors cross LuaJIT included. CI's Linux job checks x64.
 - **The determinism test works:** with `pairs` in place of `sorted_pairs` in its script,
   it failed three runs out of three.
+- **sol2 checked no argument, safeties or not,** until "Fix the crash on a method called
+  with a dot" (2027-01-01). With LuaJIT 2.1, sol2 3.5 lets C++ exceptions propagate
+  through Lua by default, and then skips its check before a call; its check during one
+  is disabled in its source (`#if 0` in `sol/stack.hpp`). So `SOL_ALL_SAFETIES_ON` alone
+  didn't give what D7 decided, and a method called with a dot read a missing `self` and
+  crashed the game. The engine now also defines `SOL_EXCEPTIONS_ALWAYS_UNSAFE`: the
+  checks run, and sol2 catches a C++ exception at the boundary and raises it as a Lua
+  error. The roguelike's ticks, timed in the release build before and after, were the
+  same within 0.1 ms.
 
 ## Open questions
 
