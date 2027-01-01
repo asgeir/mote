@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
+| **Implemented in** | "Implement design 0075: effect definitions in a saved world" (2027-01-01) |
 | **Related** | [0040](0040-effects.md) (effects, and D7: where they are kept), [0046](0046-saving-to-disk.md) (saving, and D5: definitions saved by value), [0048](0048-places-in-the-engine.md) (what stays when a place changes), [0068](0068-a-clock-that-lasts-across-sessions.md) (a section added to format 1), [0057](0057-magic.md) (spells, whose effects are defined as they are cast) |
 
 ## Summary
@@ -219,3 +220,28 @@ the game's own win.
   `examples/roguelike/scripts/main.lua`: `open_world`, `on_reload`.
 - docs/rough-edges.md: "A saved world keeps effects in flight, but not the definitions
   they use" (2027-01-01).
+
+## Implementation notes
+
+From "Implement design 0075: effect definitions in a saved world" (2027-01-01):
+
+- **`EFCT` is written only when there is something in it,** so a world with nothing in
+  flight writes the same bytes as before. It comes last in the file, after the saved
+  worlds, one section for the whole file.
+- **A saved definition that can't be defined refuses the read,** naming the effect, as
+  `World::define_effect`'s checks say; this is before the world is touched. Definitions
+  defined before the failing one stay, which does no harm.
+- **The roguelike's `magic.spell_of` went with `magic.remember`,** which was its only
+  caller. The roguelike's test of the workaround, that a spell defined before a quit is
+  defined at the next start, became one of what the rough edge was about: a bolt in the
+  air at a quit hits after the next start. It fails without the engine's change.
+- **The maths test's hash changed, and only by the new section.** "One scene of
+  everything ticks to the same world on every platform" hashes the world's file from
+  `WRLD` to its end, and its scene has effects in flight. Hashed up to `EFCT`, it gave the
+  old value exactly, so the simulation didn't change; the new value takes in the
+  section.
+- **Checked in the roguelike through Sonde:** a fire bolt cast in dungeon 1 and in the
+  air when `on_quit()` ran; its place's file held `EFCT` with `spell:bolt:fire:` and
+  `spell:bolt:fire::hit`; a fresh start, opening the world from the worlds screen,
+  listed both as defined in Sonde's `effects` object, though it never cast the spell.
+

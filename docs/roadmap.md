@@ -274,7 +274,8 @@ changelog and the design documents keep it.
 - Effect definitions in a saved world: a saved world writes the definitions its
   effects in flight need, by name, and a read defines those the game hasn't, so a spell
   in flight across a quit still hits; the roguelike's workaround goes ([design
-  0075](design/0075-effect-definitions-in-a-saved-world.md)). Accepted; to implement.
+  0075](design/0075-effect-definitions-in-a-saved-world.md)). Done: "Implement design
+  0075: effect definitions in a saved world" (2027-01-01).
 
 ## Later
 

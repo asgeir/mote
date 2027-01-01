@@ -1083,6 +1083,13 @@ its tick and seed; each world the scripts saved by name; and `keep`. Nothing els
 Lua state is in it, so a game that keeps its state in `keep` saves it all. Reading a save
 is a reload from disk.
 
+The effects a game defines aren't in a save, as its materials aren't: its scripts define
+them again. But a save, and a world's file, keep the definitions of what is in flight:
+each effect's, each effect a projectile plays where it hits or ends, and each one those
+play in turn. On a read, those the game hasn't defined are defined; a definition the
+game has keeps its own. So a spell defined only when it is cast still hits after a
+restart ([design 0075](../design/0075-effect-definitions-in-a-saved-world.md)).
+
 | Call | What it does |
 |---|---|
 | `saves.write(name, info)` | Writes the save now; `true`, or `nil` and a message. `info` is a small table of plain data, which `saves.list` shows |

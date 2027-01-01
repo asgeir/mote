@@ -959,6 +959,10 @@ void Scripts::write_save(const std::filesystem::path &file, std::span<const std:
     save.next_body = WorldAccess::next_body(m_world);
     save.world = m_world.save();
     save.worlds = m_saves;
+    std::vector<const World::Saved *> all{ &save.world };
+    for (const auto &[name, saved] : save.worlds)
+        all.push_back(&saved);
+    save.effects = WorldAccess::effects_needed(m_world, all); // design 0075, D1
     const std::vector<std::byte> bytes = encode_save(save, m_world.materials());
     if (!file.parent_path().empty())
         std::filesystem::create_directories(file.parent_path());
@@ -974,13 +978,33 @@ void write_file(const std::filesystem::path &file, std::span<const std::byte> by
     write_atomically(file, bytes);
 }
 
+/// Defines each of a read file's effects the game hasn't (design 0075, D2): the game's own
+/// definition of a name stays. Throws std::runtime_error for one that isn't a definition
+/// this game could make.
+void define_missing(World &world, const std::map<std::string, EffectDef> &effects)
+{
+    for (const auto &[name, def] : effects) {
+        if (world.effect_def(name) != nullptr)
+            continue;
+        try {
+            world.define_effect(name, def);
+        } catch (const std::invalid_argument &e) {
+            throw std::runtime_error(std::string("the effect \"") + name
+                                     + "\" in it can't be defined: " + e.what());
+        }
+    }
+}
+
 } // namespace
 
 void Scripts::write_world_file(const std::filesystem::path &file, std::span<const std::byte> info)
 {
+    const World::Saved world = m_world.save();
+    const std::array<const World::Saved *, 1> all{ &world };
     write_file(file,
                encode_world(info, m_world.seed(), m_world.tick(), WorldAccess::next_body(m_world),
-                            m_world.save(), m_world.materials()));
+                            world, m_world.materials(),
+                            WorldAccess::effects_needed(m_world, all))); // design 0075
 }
 
 std::string Scripts::write_world(std::string_view name, std::span<const std::byte> info)
@@ -1024,6 +1048,7 @@ void Scripts::read_world_file(const std::filesystem::path &file)
     const SaveData read = decode_save(read_whole(file), m_world);
     if (!read.keep.empty() || !read.worlds.empty())
         throw std::runtime_error("a save, not a world's file");
+    define_missing(m_world, read.effects);
     m_world.load(read.world); // its size too; the seed goes on (design 0048, D1)
     // The tick and the next body's id go on too, and come back to where they were when a
     // file from before a restart is read: forward to the file's, never back (design 0068).
@@ -1112,6 +1137,7 @@ bool Scripts::read_save(const std::filesystem::path &file, const std::string &na
     SaveData save;
     try {
         save = decode_save(read_whole(file), m_world);
+        define_missing(m_world, save.effects);
     } catch (const std::runtime_error &e) {
         error = e.what();
         return fail();

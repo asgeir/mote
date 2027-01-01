@@ -99,8 +99,8 @@ std::string read_after(const F &change)
 {
     World::Saved saved = world().save();
     change(WorldAccess::data(saved));
-    const std::vector<std::byte> bytes =
-            mote::encode_world({ }, world().seed(), world().tick(), 1, saved, world().materials());
+    const std::vector<std::byte> bytes = mote::encode_world({ }, world().seed(), world().tick(), 1,
+                                                            saved, world().materials(), { });
     keep_for_fuzzing(bytes, "world");
     try {
         mote::decode_save(bytes, world());

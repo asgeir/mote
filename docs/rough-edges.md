@@ -59,17 +59,6 @@ the entry links to it.
   by reading how `b2UpdateContact` decides a hit in Box2D 3.2, and trying it in the
   Box2D samples.
 
-- **2027-01-01: A saved world keeps effects in flight, but not the definitions they
-  use.** In the roguelike, each spell's effects are defined the first time it is cast
-  (`magic.define`), so after a restart a bolt that was in flight when the game quit
-  named an effect that no longer existed. Before the world was opened,
-  `world.play('spell:bolt:fire::hit', 300, 200)` through Sonde's `lua.run` raised an
-  error. The roguelike now keeps the names of its spells in its world's index and
-  defines them again when it opens ("Fix eight roguelike defects found in review",
-  2027-01-01). Every game that defines effects while it runs has to do the same. A fix
-  in the engine: write the definitions of the effects in flight with the world and read
-  them back, or at least refuse the load with a message that names the missing effect.
-
 - **2026-12-31: Sonde: an application isn't told when its user hands back.** Checking
   design 0065's hand-over in the roguelike, the maintainer clicked "Hand back", which
   calls `ThreadPort::handBack()`, and the `handover` event came with the steps, but the
@@ -148,6 +137,17 @@ the entry links to it.
 
 ## Fixed
 
+- **2027-01-01: A saved world keeps effects in flight, but not the definitions they
+  use.** In the roguelike, each spell's effects are defined the first time it is cast
+  (`magic.define`), so after a restart a bolt that was in flight when the game quit
+  named an effect that no longer existed. Before the world was opened,
+  `world.play('spell:bolt:fire::hit', 300, 200)` through Sonde's `lua.run` raised an
+  error. The roguelike now keeps the names of its spells in its world's index and
+  defines them again when it opens ("Fix eight roguelike defects found in review",
+  2027-01-01). Every game that defines effects while it runs has to do the same. A fix
+  in the engine: write the definitions of the effects in flight with the world and read
+  them back, or at least refuse the load with a message that names the missing effect.
+  Fixed in "Implement design 0075: effect definitions in a saved world" (2027-01-01).
 - **2027-01-01: a script can't read where a light is, or list the lights.** Writing the
   chaos test (design 0073), its check that lights are finite had to read
   `world.light_at` at a few cells instead, as `world.add_light` returns an id and

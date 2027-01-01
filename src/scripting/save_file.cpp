@@ -35,6 +35,9 @@ constexpr Tag data_tag{ 'D', 'A', 'T', 'A' };
 /// The id the next body gets (design 0068, D3): after WRLD, in format 1, so a file without
 /// it, written before, is still read.
 constexpr Tag next_tag{ 'N', 'E', 'X', 'T' };
+/// The definitions of what is in flight (design 0075, D3): last, in format 1, and only
+/// when there are any, so a file without it, written before, is still read.
+constexpr Tag effects_tag{ 'E', 'F', 'C', 'T' };
 
 std::string tag_text(const Tag &tag)
 {
@@ -57,6 +60,15 @@ void next_section(detail::ByteWriter &out, std::uint32_t next_body)
     detail::ByteWriter next;
     next.put(next_body);
     section(out, next_tag, next);
+}
+
+void effects_section(detail::ByteWriter &out, const std::map<std::string, EffectDef> &effects)
+{
+    if (effects.empty())
+        return;
+    detail::ByteWriter e;
+    WorldAccess::write_effects(e, effects);
+    section(out, effects_tag, e);
 }
 
 struct Section
@@ -180,12 +192,14 @@ std::vector<std::byte> encode_save(const SaveData &save, const Materials &materi
         WorldAccess::write_saved(s, saved);
         section(out, saved_tag, s);
     }
+    effects_section(out, save.effects);
     return std::move(out.bytes());
 }
 
 std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64_t seed,
                                     std::uint64_t tick, std::uint32_t next_body,
-                                    const World::Saved &world, const Materials &materials)
+                                    const World::Saved &world, const Materials &materials,
+                                    const std::map<std::string, EffectDef> &effects)
 {
     detail::ByteWriter out = start_file(info);
     detail::ByteWriter palette;
@@ -197,6 +211,7 @@ std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64
     WorldAccess::write_saved(w, world);
     section(out, world_tag, w);
     next_section(out, next_body);
+    effects_section(out, effects);
     return std::move(out.bytes());
 }
 
@@ -250,6 +265,10 @@ void read_world_section(const Tag &tag, detail::ByteReader &body, const detail::
         std::string name;
         body.get(name);
         save.worlds.insert_or_assign(std::move(name), WorldAccess::read_saved(body, remap, world));
+    } else if (tag == effects_tag) {
+        if (!has_world)
+            throw std::runtime_error("section EFCT comes before the world");
+        save.effects = WorldAccess::read_effects(body, remap);
     } else {
         throw std::runtime_error("a section " + tag_text(tag) + " this Mote doesn't know");
     }

@@ -7,6 +7,11 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- A save and a world's file keep the definitions of the effects in flight, and those
+  they play, in a section of their own, `EFCT` ([design
+  0075](docs/design/0075-effect-definitions-in-a-saved-world.md)). A read defines those
+  the game hasn't; the game's own definitions stay. A file written before reads as it
+  did, in the same format.
 - What the scripts can read back ([design
   0074](docs/design/0074-what-the-scripts-can-read-back.md)): `world.light(id)` reads a
   light back as `world.add_light` took it, or nil once it is gone, and `world.lights()`
@@ -55,6 +60,8 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The roguelike no longer keeps its spells' names in its world's index to define them
+  again when the world opens: a bolt in flight across a quit is kept by the engine.
 - The necromancer counts loose bone with `world.count`'s `loose`. He had counted the
   bone he carries himself, and so went on trying to raise a skeleton from too little
   bone when he could have been casting.

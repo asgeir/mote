@@ -801,3 +801,98 @@ TEST_CASE("a save read is counted apart from a reload, in the scripts' status", 
     CHECK(simulation.script_status().reads == 1);
     CHECK(simulation.script_status().reloads == 1);
 }
+
+namespace {
+
+/// A game that defines its spell only when it casts it, as the roguelike does (design
+/// 0057): a bolt that hits a wall, an effect played where it hits, one that plays in turn,
+/// and a part of the spell's own that runs after the save.
+const char *const caster = R"(
+    function on_start()
+        world.fill_rect(0, 200, 255, 255, "stone")
+        world.fill_rect(240, 100, 245, 199, "stone")
+    end
+    function cast(hit)
+        world.define_effect("spell", {
+            { projectile = { speed = 60, lifetime = 200, on_hit = "spell:hit" } },
+            { at = 30, spawn = { material = "sand", radius = 2 } },
+        })
+        world.define_effect("spell:hit", {
+            { spawn = { material = hit, radius = 1 } },
+            { effect = "spell:glow" },
+        })
+        world.define_effect("spell:glow", { { light = { radius = 10, ticks = 5 } } })
+        world.define_effect("unused", { { light = { radius = 10 } } })
+        return world.play("spell", 200.5, 180.5, { angle = 0 })
+    end
+)";
+
+} // namespace
+
+TEST_CASE("a save keeps the definitions its effects in flight need, and a fresh game runs them",
+          "[saves]")
+{
+    const Folder scripts({ { "main.lua", caster } });
+    const Folder saves;
+    {
+        mote::Simulation a(standard(), 4, 4, 1, scripts.path());
+        a.set_saves_folder(saves.path());
+        REQUIRE(a.start());
+        run(a, "cast('water')");
+        for (int i = 0; i < 5; ++i)
+            a.step();
+        REQUIRE(run(a, "return world.count('sand'), world.count('water')") == "0, 0");
+        a.write_save(saves / "cast.save");
+    }
+    // Another run, which never cast the spell: the save brings what is in flight needs.
+    mote::Simulation b(standard(), 4, 4, 1, scripts.path());
+    b.set_saves_folder(saves.path());
+    REQUIRE(b.start());
+    REQUIRE(b.read_save(saves / "cast.save"));
+    const std::vector<std::string> names = b.world().effect_names();
+    CHECK(names == std::vector<std::string>{ "spell", "spell:glow", "spell:hit" });
+    for (int i = 0; i < 80; ++i)
+        b.step();
+    CHECK(b.script_status().errors == 0);
+    CHECK(b.world().count(standard().id("sand")) > 0); // the spell's later part ran
+    CHECK(b.world().count(standard().id("water")) > 0); // and its hit played
+
+    // A game that has a definition of its own of a name keeps it (design 0075, D2).
+    mote::Simulation c(standard(), 4, 4, 1, scripts.path());
+    c.set_saves_folder(saves.path());
+    REQUIRE(c.start());
+    run(c, "world.define_effect('spell:hit', { { spawn = { material = 'oil', radius = 1 } } })");
+    REQUIRE(c.read_save(saves / "cast.save"));
+    for (int i = 0; i < 80; ++i)
+        c.step();
+    CHECK(c.world().count(standard().id("water")) == 0);
+    CHECK(c.world().count(standard().id("oil")) > 0);
+    // A name the game hasn't is still filled in, as the save's own hit played it.
+    CHECK(c.world().effect_def("spell:glow") != nullptr);
+}
+
+TEST_CASE("a world's file keeps its effects' definitions; one with nothing in flight has no "
+          "EFCT, as before",
+          "[saves][places]")
+{
+    const Folder scripts({ { "main.lua", caster } });
+    const Folder saves;
+    {
+        mote::Simulation a(standard(), 4, 4, 1, scripts.path());
+        a.set_saves_folder(saves.path());
+        REQUIRE(a.start());
+        REQUIRE(run(a, "return saves.write_world('still')") == "still.1, nil");
+        run(a, "cast('water')");
+        a.step();
+        REQUIRE(run(a, "return saves.write_world('flying')") == "flying.1, nil");
+    }
+    CHECK(saves.read("still.1.world").find("EFCT") == std::string::npos);
+    CHECK(saves.read("flying.1.world").find("EFCT") != std::string::npos);
+    mote::Simulation b(standard(), 4, 4, 1, scripts.path());
+    b.set_saves_folder(saves.path());
+    REQUIRE(b.start());
+    CHECK(run(b, "return saves.read_world('flying.1')") == "true, nil");
+    for (int i = 0; i < 80; ++i)
+        b.step();
+    CHECK(b.world().count(standard().id("water")) > 0);
+}

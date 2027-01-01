@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -32,9 +33,12 @@ struct SaveData
     std::uint32_t next_body = 0;
     World::Saved world;
     SavedWorlds worlds;
+    /// The definitions what is in flight needs, from the EFCT section (design 0075): none
+    /// in a file written before it, or with nothing in flight.
+    std::map<std::string, EffectDef> effects;
 };
 
-/// The save's bytes, with `materials`' palette.
+/// The save's bytes, with `materials`' palette. Its EFCT section is save.effects.
 std::vector<std::byte> encode_save(const SaveData &save, const Materials &materials);
 /// Reads a save for `world`. Throws std::runtime_error saying what is wrong: another
 /// format, a broken section, a material this game hasn't, a world of another size.
@@ -44,7 +48,8 @@ SaveData decode_save(std::span<const std::byte> bytes, const World &world);
 /// keep and no saved worlds.
 std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64_t seed,
                                     std::uint64_t tick, std::uint32_t next_body,
-                                    const World::Saved &world, const Materials &materials);
+                                    const World::Saved &world, const Materials &materials,
+                                    const std::map<std::string, EffectDef> &effects);
 /// A file of plain data (design 0048, D5): its info and the data, as write_plain makes
 /// them.
 std::vector<std::byte> encode_data(std::span<const std::byte> info,
