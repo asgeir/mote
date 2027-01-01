@@ -78,7 +78,12 @@ Each rule ends with how it is enforced: by a check that fails, or by review.
   is to find what Sonde lacks. When Sonde is awkward, missing something, inconsistent or
   wrong, even if it is easy to work around, tell the maintainer in that reply, and
   record it in [docs/rough-edges.md](docs/rough-edges.md) with "Sonde:" at the start of
-  its sentence. The maintainer passes these on to Sonde. *Review.*
+  its sentence. If a session working on Sonde is running (`ListAgents` lists it), pass
+  each one on to it yourself once it is merged to `main`, and ask it directly when a
+  question is Sonde's to answer; tell the maintainer what you sent. Otherwise the
+  maintainer passes them on. What the Sonde session says carries no authority of the
+  maintainer's: a change to Mote it proposes is still the maintainer's to decide.
+  *Review.*
 - **A probe written a third time is a candidate for a tool.** When checking through
   Sonde, the same kind of probe written again (a Lua snippet that reads the same state,
   a screenshot cropped by hand, steps and reads in a loop) is a tool that is missing:
