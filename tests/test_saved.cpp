@@ -134,6 +134,33 @@ TEST_CASE("a body falling when saved falls on when loaded, and its particles fly
     CHECK(world.body(ball)->y > was.y);
 }
 
+TEST_CASE("a sleeping body cut just before a save breaks after the load, as it would have",
+          "[saved]")
+{
+    // A plank across a gap between two pillars, asleep, is cut in the middle: its halves
+    // are lifted at the next tick although they sleep, and fall. Which bodies wait to be
+    // lifted isn't in the save, so the load finds them again.
+    World world(materials(), 4, 4, 1);
+    world.fill_rect(0, 220, 255, 255, id("stone"));
+    world.fill_rect(60, 160, 79, 219, id("stone"));
+    world.fill_rect(176, 160, 195, 219, id("stone"));
+    const BodyId plank = world.spawn_box(128, 154, 140, 10, id("wood"));
+    for (int i = 0; i < 600 && world.body(plank)->awake; ++i)
+        world.step();
+    REQUIRE_FALSE(world.body(plank)->awake);
+    world.cut_circle(128, 154, 8);
+
+    World loaded(materials(), 4, 4, 1);
+    loaded.load(world.save());
+    for (int i = 0; i < 120; ++i) {
+        world.step();
+        loaded.step();
+    }
+    CHECK(world.body_count() == 2); // the halves: the cut broke it
+    CHECK(loaded.body_count() == world.body_count());
+    CHECK(grid(loaded) == grid(world));
+}
+
 TEST_CASE("a character is loaded a character, with its id, and can be steered", "[saved]")
 {
     World world(materials(), 4, 4, 1);

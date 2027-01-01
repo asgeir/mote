@@ -130,6 +130,8 @@ void World::load(const Saved &saved)
     d->back_shade = data.back_shade;
     d->backdrops = data.backdrops;
     d->specks.clear(); // never saved (design 0025, D1)
+    d->wind_rescan = true; // its walls are read again, as after clear()
+    d->gusts.clear();
     for (const SavedBody &saved_body : data.bodies) {
         const std::uint32_t slot = d->create_body(
                 saved_body.id, saved_body.width, saved_body.height, saved_body.cells,
@@ -160,6 +162,21 @@ void World::load(const Saved &saved)
             b2Body_SetAwake(body.b2, saved_body.awake);
         }
         d->next_id = std::max(d->next_id, saved_body.id + 1);
+        // The bodies whose cells the grid changed since they were stamped wait to be
+        // lifted at the next tick, asleep or not, and that list isn't saved: changing the
+        // save's format would lose every save. It is found again instead, from a cell of
+        // the body's that the grid no longer holds as it was: another material, or not
+        // the body's. A cell made again as the same material is missed; it is lifted
+        // when the body next wakes.
+        for (const detail::Stamp &stamp : body.stamped) {
+            const detail::Cell &mine = body.cells[static_cast<std::size_t>(stamp.local)];
+            const detail::Cell &cell = d->cells[static_cast<std::size_t>(stamp.world)];
+            if (mine.material != 0
+                && (detail::slot_of(cell) != slot || cell.material != mine.material)) {
+                d->touched.push_back(slot);
+                break;
+            }
+        }
     }
     // Design 0039, D6: with what was in them, so the first tick reports only what changes.
     d->triggers = data.triggers;

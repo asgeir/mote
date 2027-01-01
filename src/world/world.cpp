@@ -757,6 +757,10 @@ void World::clear()
         chunk.next = detail::Rect{ };
         chunk.terrain_changed = true;
     }
+    // Its squares are read again only where a chunk is awake, and the cleared ones aren't:
+    // the old walls would still stop the wind.
+    d->wind_rescan = true;
+    d->gusts.clear();
 }
 
 void World::clear(int chunks_x, int chunks_y)

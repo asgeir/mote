@@ -683,6 +683,11 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
         throw detail::BadBytes("a back layer of another size");
     data->materials = world.d->compiled.count();
     for (auto &[id, trigger] : data->triggers) {
+        // As add_trigger makes them: none for a trigger that counts no materials, which is
+        // never filled, rather than none counted, which 0 at_least would fill.
+        trigger.counts.clear();
+        if (trigger.def.materials.empty())
+            continue;
         trigger.counts.assign(world.d->compiled.count(), 0);
         for (const MaterialId m : trigger.def.materials)
             trigger.counts[m] = 1;

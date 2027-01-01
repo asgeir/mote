@@ -851,6 +851,22 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- A sleeping body that the grid changed just before a save breaks after the load, as it
+  would have without one. Which bodies wait to be lifted at the next tick wasn't saved,
+  so a plank cut in two and saved hung whole over air until something woke it. The load
+  finds them again, from a cell of the body's that the grid no longer holds as it was;
+  the save's format is unchanged.
+- An explosion throws each cell at the speed of the nearest ray that reached it, on
+  every platform. Its cells were sorted by place only, with a sort that needn't keep
+  equal ones in order, so which ray's distance was kept could differ between macOS and
+  Linux. How far a carved cell flies may change for a seed.
+- A kind of visual particle's flicker is checked as a material's is: a size of 0 divided
+  by 0 where it was drawn.
+- A trigger that counts no materials stays unfilled after a save is read back. Its
+  counts were made again from its materials, none, as if it counted and held none, so
+  an `at_least` of 0 filled it at the first tick.
+- The wind is read again after `World::clear` and `World::load`: cleared chunks sleep,
+  so the old walls went on stilling the wind there. Gusts pushed before go too.
 - A script can no longer stop the game through a metatable on `_G`. The engine looked
   up hooks, `keep`, `settings`, `world` and `tostring` outside any protected call, so the
   "strict globals" idiom, an `__index` that raises for a global nobody set, ended the
