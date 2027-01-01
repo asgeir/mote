@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2027-01-01: Sonde: `app_handover` is "Unknown tool" just after `sonde start` says
+  ready.** Checking design 0077 in the roguelike, `sonde --app roguelike start --no-build
+  -- --start dungeon` printed "ready: local socket …", and the next command, `sonde call
+  app_handover '{"to":"user","message":"…"}'`, answered "Unknown tool: app_handover". Two
+  seconds later the same call worked. The tool is there only once the game's loop has
+  called `ThreadPort::setHandover()`, which is after the server is ready. A fix in Sonde:
+  have `start` wait for the application's tools, or answer a tool that is not there yet
+  with "not ready yet, try again" rather than "Unknown tool".
+
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
   '{"window":"window","x":1043,"y":70}'`, and `input_drag` with `"frames":3`, left the

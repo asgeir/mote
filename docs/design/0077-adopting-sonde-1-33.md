@@ -204,4 +204,7 @@ and that the user can take control back. The two rough edges move to Fixed.
   'wall_clarity': it takes a number from 0 to 1", and took a right one. After
   `app_handover` to the agent, the window showed "Agent working" with "Take back"; a
   click on it through `input_click` gave the user the turn, with "You took control
-  back.", and the handover event said "The user took control back".
+  back.", and the handover event said "The user took control back". Then, after
+  `app_handover` to the user, the maintainer clicked "Hand back": `event_wait` of the
+  handover source returned, and the window showed "Agent working" and "Take back", with
+  no message, as Sonde gives none for it; `object_set` worked again.
