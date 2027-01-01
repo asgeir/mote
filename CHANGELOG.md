@@ -29,6 +29,14 @@ What changed in each release of Mote. The design documents in
   now says which way its path goes with `path` ("down", "up" or "across") in place of
   `up`.
 
+### Fixed
+
+- In the roguelike, each place's rune is a draw of its own ([design
+  0057](docs/design/0057-magic.md)'s notes): dungeons 1 and 3 and the temple taught the
+  same rune in every world, because the game's generator starts from the seed XOR a number
+  from the key, and xorshift is linear. `random.mixed(seed, key)` hashes them together
+  first. A tablet already standing in a kept place keeps its rune.
+
 ## 0.1.0 (2027-01-01)
 
 The first release. Mote is a C++20 engine for 2D games whose worlds are simulated pixel

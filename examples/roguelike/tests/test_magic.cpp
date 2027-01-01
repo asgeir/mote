@@ -196,6 +196,38 @@ TEST_CASE("a burst of light lights the dark around the caster, and harms nothing
     CHECK(game.number("game.health") == 100);
 }
 
+TEST_CASE("each place's rune is a draw of its own: two places teach the same one in about one "
+          "world in eight, not in every world or none",
+          "[roguelike][magic]")
+{
+    Game game(Start::screens);
+    // Eight runes to draw from: two places agree by chance in one world in eight. Over 1,000
+    // worlds that is 125, with a spread of about 10: 80 to 170 is more than four either
+    // side. The worlds are fixed, so the answer is the same each run.
+    const std::string agree = game.lua(R"((function()
+        local magic = require('magic')
+        local out = {}
+        for _, pair in ipairs({ { 101, 201 }, { 101, 103 }, { 102, 301 } }) do
+            local n = 0
+            for seed = 1, 1000 do
+                local s = seed * 1000003 + 12345678901
+                if magic.place_rune(s, pair[1]) == magic.place_rune(s, pair[2]) then n = n + 1 end
+            end
+            out[#out + 1] = n
+        end
+        return table.concat(out, ' ')
+    end)())");
+    INFO("agreements in 1,000 worlds: " << agree);
+    std::size_t at = 0;
+    for (int i = 0; i < 3; ++i) {
+        const std::size_t end = agree.find(' ', at);
+        const int n = std::stoi(agree.substr(at, end - at));
+        CHECK(n > 80);
+        CHECK(n < 170);
+        at = end + 1;
+    }
+}
+
 TEST_CASE("a tablet by the temple's shrine teaches its rune once, and it is the same rune for "
           "every adventurer of the world",
           "[roguelike][magic]")

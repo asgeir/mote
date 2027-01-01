@@ -351,7 +351,8 @@ All in "Implement design 0071: the lost city in the jungle" (2027-01-01).
   draw the same rune in every world: dungeons 1 and 3 and the temple always teach the same
   one. The city's key never agrees with theirs, so with today's keys its tablet teaches
   another rune without the avoiding (D6) coming into play; a test checks the avoiding
-  with the temple's key against dungeon 1's.
+  with the temple's key against dungeon 1's. Fixed afterwards in "Fix the rune draw: each
+  place's rune a draw of its own" (2027-01-01), as design 0057's notes say.
 - **The vault** is an item drawn at level 6, a floor of depth 5 in a dungeon of threat 3,
   at each of the sanctum room's four marks, and 70 gold at the first, twice a chief's of
   threat 3. The holders are `monsters.place` at depth 3, which is rats too, as a dungeon's
