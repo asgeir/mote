@@ -291,6 +291,9 @@ changelog and the design documents keep it.
   the sight saw; the roguelike shows the corner in every place but the world map, and
   the whole place while `map` (Tab) is held ([design 0078](design/0078-a-minimap.md)).
   Done: "Implement design 0078: a minimap" (2027-01-01).
+- **A readable minimap:** the minimap's own dimming of what is remembered, and open
+  blocks drawn no darker than a floor, so passages stand apart from the unknown ([design
+  0079](design/0079-a-readable-minimap.md)).
 
 ## Later
 
