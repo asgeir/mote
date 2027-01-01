@@ -271,6 +271,10 @@ changelog and the design documents keep it.
   four rough edges of one kind, each of which cost a workaround
   ([design 0074](design/0074-what-the-scripts-can-read-back.md)). Done:
   "Implement design 0074: what the scripts can read back" (2027-01-01).
+- Effect definitions in a saved world: a saved world writes the definitions its
+  effects in flight need, by name, and a read defines those the game hasn't, so a spell
+  in flight across a quit still hits; the roguelike's workaround goes ([design
+  0075](design/0075-effect-definitions-in-a-saved-world.md)). Accepted; to implement.
 
 ## Later
 
