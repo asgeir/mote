@@ -148,6 +148,10 @@ void Camera::add(const Shot &shot)
         m_shot_scale_from = m_view.scale;
     }
     m_shots.push_back(shot);
+    // As set_scale: a scale that isn't above 0 would divide by 0 where the view is drawn.
+    if (std::optional<float> &zoom = m_shots.back().zoom;
+        zoom && (!std::isfinite(*zoom) || *zoom <= 0))
+        zoom = 1.0f;
 }
 
 void Camera::stop_moves() noexcept
@@ -273,14 +277,19 @@ void Camera::run_shots(float seconds, const World &world, int pixels_wide, int p
                 m_centre.y = m_shot_from.y + (to->y - m_shot_from.y) * e;
             }
         }
-        if (shot.zoom)
-            m_view.scale = m_shot_scale_from + (*shot.zoom - m_shot_scale_from) * e;
+        // Within the scales allowed, as wanted_scale keeps any other.
+        const std::optional<float> zoom = shot.zoom
+                ? std::optional(std::clamp(*shot.zoom, std::fmax(min_scale, 1e-3f),
+                                           std::fmax(max_scale, min_scale)))
+                : std::nullopt;
+        if (zoom)
+            m_view.scale = m_shot_scale_from + (*zoom - m_shot_scale_from) * e;
         if (t < 1.0f)
             return;
         // Done: the next shot starts from here, with what is left of the frame.
         left = shot.seconds > 0 ? m_shot_time - shot.seconds : 0;
-        if (shot.zoom)
-            m_zoomed = shot.zoom;
+        if (zoom)
+            m_zoomed = zoom;
         m_shots.pop_front();
         m_shot_time = 0;
         m_shot_from = m_centre;

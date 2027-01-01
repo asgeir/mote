@@ -26,6 +26,30 @@ float number(sol::this_state state, const sol::object &value, const char *name, 
     return static_cast<float>(value.as<double>());
 }
 
+/// A scale: a finite number above 0.
+float positive_scale(sol::this_state state, const sol::object &value, const char *name)
+{
+    const float v = number(state, value, name, 1);
+    if (!(v > 0))
+        fail(state, std::string("camera: ") + name + " must be above 0");
+    return v;
+}
+
+/// A member that Lua reads and sets as a field, a finite number: sol2's own binding of a
+/// member would take NaN, which then lasts for ever.
+template <typename T>
+auto finite_field(float T::*member, const char *name)
+{
+    return sol::property([member](const T &o) { return o.*member; },
+                         [member, name](T &o, sol::this_state s, const sol::object &v) {
+                             if (v.get_type() == sol::type::lua_nil) {
+                                 fail(s,
+                                      std::string("camera: ") + name + " must be a finite number");
+                             }
+                             o.*member = number(s, v, name, o.*member);
+                         });
+}
+
 sol::table table(sol::this_state state, const sol::object &value, const char *name)
 {
     if (value.get_type() != sol::type::table)
@@ -85,7 +109,7 @@ Shot shot(sol::this_state state, const sol::table &t)
         s.pan = target(state, pan, "a shot's pan");
     const sol::object zoom = t["zoom"];
     if (zoom.get_type() != sol::type::lua_nil)
-        s.zoom = number(state, zoom, "a shot's zoom", 1);
+        s.zoom = positive_scale(state, zoom, "a shot's zoom");
     const sol::object hold = t["hold"];
     s.seconds =
             number(state, hold.get_type() != sol::type::lua_nil ? hold : sol::object(t["seconds"]),
@@ -115,7 +139,7 @@ void bind_following(sol::usertype<Camera> &type)
     };
     type["offset"] = sol::property([](Camera &c) { return &c.offset; },
                                    vec_setter(&Camera::offset, "offset"));
-    type["lead"] = &Camera::lead;
+    type["lead"] = finite_field(&Camera::lead, "lead");
     type["dead_zone"] = sol::property(
             [](Camera &c) { return &c.dead_zone; },
             [](Camera &c, sol::this_state s, const sol::object &v) {
@@ -124,7 +148,7 @@ void bind_following(sol::usertype<Camera> &type)
                 c.dead_zone.height =
                         number(s, t["height"], "dead_zone's height", c.dead_zone.height);
             });
-    type["smoothing"] = &Camera::smoothing;
+    type["smoothing"] = finite_field(&Camera::smoothing, "smoothing");
     type["limits"] = sol::property(
             [](const Camera &c, sol::this_state s) -> sol::object {
                 sol::state_view l(s);
@@ -163,7 +187,7 @@ void bind_moves(sol::usertype<Camera> &type)
     type["zoom"] = [](Camera &c, sol::this_state s, const sol::object &scale,
                       const sol::object &seconds, const sol::object &e) {
         Shot shot;
-        shot.zoom = number(s, scale, "zoom's scale", 1);
+        shot.zoom = positive_scale(s, scale, "zoom's scale");
         shot.seconds = number(s, seconds, "zoom's seconds", 1);
         shot.ease = ease(s, e);
         c.add(shot);
@@ -294,14 +318,20 @@ void bind_look(sol::usertype<Camera> &type)
 
 void bind_camera(sol::state_view lua, Camera &camera)
 {
-    lua.new_usertype<Vec>("CameraVec", sol::no_constructor, "x", &Vec::x, "y", &Vec::y);
-    lua.new_usertype<DeadZone>("CameraDeadZone", sol::no_constructor, "width", &DeadZone::width,
-                               "height", &DeadZone::height);
-    lua.new_usertype<Shaking>("CameraShaking", sol::no_constructor, "distance", &Shaking::distance,
-                              "angle", &Shaking::angle, "frequency", &Shaking::frequency, "decay",
-                              &Shaking::decay);
-    lua.new_usertype<Sway>("CameraSway", sol::no_constructor, "distance", &Sway::distance, "angle",
-                           &Sway::angle, "period", &Sway::period);
+    lua.new_usertype<Vec>("CameraVec", sol::no_constructor, "x", finite_field(&Vec::x, "x"), "y",
+                          finite_field(&Vec::y, "y"));
+    lua.new_usertype<DeadZone>("CameraDeadZone", sol::no_constructor, "width",
+                               finite_field(&DeadZone::width, "width"), "height",
+                               finite_field(&DeadZone::height, "height"));
+    lua.new_usertype<Shaking>("CameraShaking", sol::no_constructor, "distance",
+                              finite_field(&Shaking::distance, "distance"), "angle",
+                              finite_field(&Shaking::angle, "angle"), "frequency",
+                              finite_field(&Shaking::frequency, "frequency"), "decay",
+                              finite_field(&Shaking::decay, "decay"));
+    lua.new_usertype<Sway>("CameraSway", sol::no_constructor, "distance",
+                           finite_field(&Sway::distance, "distance"), "angle",
+                           finite_field(&Sway::angle, "angle"), "period",
+                           finite_field(&Sway::period, "period"));
 
     sol::usertype<Camera> type = lua.new_usertype<Camera>("Camera", sol::no_constructor);
     // Zoom (D5).
@@ -310,8 +340,8 @@ void bind_camera(sol::state_view lua, Camera &camera)
                                       c.set_scale(number(s, v, "scale", 1));
                                   });
     type["whole"] = &Camera::whole;
-    type["min_scale"] = &Camera::min_scale;
-    type["max_scale"] = &Camera::max_scale;
+    type["min_scale"] = finite_field(&Camera::min_scale, "min_scale");
+    type["max_scale"] = finite_field(&Camera::max_scale, "max_scale");
     type["fit"] = [](Camera &c, sol::this_state s, const sol::object &w, const sol::object &h) {
         c.fit(number(s, w, "fit's width", 0), number(s, h, "fit's height", 0));
     };

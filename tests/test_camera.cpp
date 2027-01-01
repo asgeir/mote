@@ -189,6 +189,26 @@ TEST_CASE("scripted shots pan, hold and zoom in order, then the camera stays", "
     CHECK(camera.view().scale == 4);
 }
 
+TEST_CASE("a shot's zoom stays above 0 and within the camera's scales", "[camera]")
+{
+    const World w = world();
+    Camera camera;
+    camera.set_scale(8);
+    camera.update(0, w, 1280, 768);
+    // Every frame, the one it ends on too.
+    const auto least = [&](float seconds) {
+        float scale = camera.view().scale;
+        for (int i = 0; i < static_cast<int>(seconds * 60); ++i)
+            scale = std::fmin(scale, run(camera, w, 1.0f / 60).scale);
+        return scale;
+    };
+    camera.add(Shot{ std::nullopt, 0.0f, 0.5f, Ease::linear });
+    CHECK(least(1.0f) == 1); // as set_scale(0)
+    camera.add(Shot{ std::nullopt, 1000.0f, 0.5f, Ease::linear });
+    run(camera, w, 1.0f);
+    CHECK(camera.view().scale == camera.max_scale);
+}
+
 TEST_CASE("shake is trauma squared, bounded, and decays", "[camera]")
 {
     const World w = world();

@@ -53,6 +53,10 @@ World::Impl::Impl(const Materials &m, int cx, int cy, std::uint64_t s)
     b2WorldDef def = b2DefaultWorldDef();
     def.gravity = { 0.0f, detail::gravity };
     def.workerCount = 1; // one thread (design 0005, D9)
+    // Box2D reports a hit only at 1 m/s or faster by default, 10 cells a second here, and
+    // watch_hits promises any speed above 0. Only watched bodies report hits, and
+    // collect_hits keeps those at each body's own speed.
+    def.hitEventThreshold = 0;
     physics = b2CreateWorld(&def);
 
     make_walls();

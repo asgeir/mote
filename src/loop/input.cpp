@@ -62,9 +62,14 @@ bool parse(std::string_view text, Binding &out, std::string *why)
         control.remove_suffix(1);
     }
     bool analog = false;
+    std::string name(control);
     if (device == "key") {
-        if (control.empty() || SDL_GetKeyFromName(std::string(control).c_str()) == SDLK_UNKNOWN)
-            return fail("SDL has no key \"" + std::string(control) + "\"");
+        const SDL_Keycode key = control.empty() ? SDLK_UNKNOWN : SDL_GetKeyFromName(name.c_str());
+        if (key == SDLK_UNKNOWN)
+            return fail("SDL has no key \"" + name + "\"");
+        // SDL finds a name in any case, but names the key it sends in one: "space" is
+        // "Space". Kept as SDL names it, or it would never match.
+        name = SDL_GetKeyName(key);
     } else if (device == "mouse") {
         if (!one_of(mouse_buttons, control))
             return fail("a mouse button is left, middle, right, x1 or x2");
@@ -79,7 +84,7 @@ bool parse(std::string_view text, Binding &out, std::string *why)
     } else {
         return fail("the device is key, mouse or pad, not \"" + std::string(device) + "\"");
     }
-    out.control = std::string(device) + ":" + std::string(control);
+    out.control = std::string(device) + ":" + name;
     out.sign = sign;
     out.analog = analog;
     return true;

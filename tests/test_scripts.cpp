@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -1149,6 +1150,20 @@ TEST_CASE("the camera table sets the camera, and its mistakes say what is wrong"
     CHECK_THAT(error("camera:look('dark')"), ContainsSubstring("camera: a look must be a table"));
     CHECK_THAT(error("camera:look({ exposure = 'high' })"),
                ContainsSubstring("camera: exposure must be a finite number"));
+    // A zoom of 0 would divide by 0 where the view is drawn; NaN in a field lasts for ever.
+    CHECK_THAT(error("camera:zoom(0, 1)"),
+               ContainsSubstring("camera: zoom's scale must be above 0"));
+    CHECK_THAT(error("camera:shots({ { zoom = -2 } })"),
+               ContainsSubstring("camera: a shot's zoom must be above 0"));
+    for (const char *field : { "camera.lead", "camera.smoothing", "camera.min_scale",
+                               "camera.max_scale", "camera.offset.x", "camera.dead_zone.width",
+                               "camera.shaking.frequency", "camera.sway.period" }) {
+        INFO(field);
+        CHECK_THAT(error(std::string(field) + " = 0/0"),
+                   ContainsSubstring("must be a finite number"));
+    }
+    CHECK(std::isfinite(camera.lead));
+    CHECK(std::isfinite(camera.shaking.frequency));
 }
 
 TEST_CASE("light and sight from Lua, and their mistakes say what is wrong", "[light]")

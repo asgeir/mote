@@ -409,62 +409,71 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
     simulation.set_saves_folder(saves_folder(config));
     simulation.set_args(config.args);
     simulation.start();
-    game.on_start(world);
+    // A game's hook that throws ends the run, but the scripts still get on_quit and the
+    // player's settings are still written, as when the window closes.
+    try {
+        game.on_start(world);
 
-    std::uint64_t accumulated = 0;
-    std::uint64_t last = SDL_GetTicksNS();
-    for (std::uint64_t frame = 0; config.frame_limit == 0 || frame < config.frame_limit; ++frame) {
-        MOTE_MARK("frame.start", frame);
-        // Laid out before the pump, so that the world surface maps cells through this
-        // frame's layout (design 0007).
-        lay_out();
-        window.poll_readbacks();
-        introspection.pump();
-        const bool open = window.poll_events([&](const SDL_Event &in) {
-            introspection.report(in); // design 0065, D3
-            handle(in, editor, mapping, sdl_input, simulation, game);
-        });
-        if (!open)
-            break;
-        sdl_input.point(mapping); // the cell under the mouse (design 0058, D3)
-        game.on_frame(world, frame_seconds); // design 0066, D4
+        std::uint64_t accumulated = 0;
+        std::uint64_t last = SDL_GetTicksNS();
+        for (std::uint64_t frame = 0; config.frame_limit == 0 || frame < config.frame_limit;
+             ++frame) {
+            MOTE_MARK("frame.start", frame);
+            // Laid out before the pump, so that the world surface maps cells through this
+            // frame's layout (design 0007).
+            lay_out();
+            window.poll_readbacks();
+            introspection.pump();
+            const bool open = window.poll_events([&](const SDL_Event &in) {
+                introspection.report(in); // design 0065, D3
+                handle(in, editor, mapping, sdl_input, simulation, game);
+            });
+            if (!open)
+                break;
+            sdl_input.point(mapping); // the cell under the mouse (design 0058, D3)
+            game.on_frame(world, frame_seconds); // design 0066, D4
 
-        const std::uint64_t now = SDL_GetTicksNS();
-        state.ticks_last_frame = catch_up(state, accumulated, now - last);
-        last = now;
-        sound.update(frame_seconds, state.paused, camera.view().centre); // design 0044, D8
+            const std::uint64_t now = SDL_GetTicksNS();
+            state.ticks_last_frame = catch_up(state, accumulated, now - last);
+            last = now;
+            sound.update(frame_seconds, state.paused, camera.view().centre); // design 0044, D8
 
-        window.begin_frame(introspection.pointer());
-        engine_panel(world, state, introspection, scripts, sound, editor, window.backend());
-        editor.draw(world, scripts, mapping);
-        simulation.ui();
-        game.on_ui(world);
-        overlays(world, state, mapping);
-        introspection.show_handover(); // design 0065, D5
-        // ImGui focuses the first panel it makes, and with keyboard navigation on, a
-        // focused panel takes the keys: the game would get none until the world was
-        // clicked. The world has the keys at the start.
-        if (frame == 0)
-            ImGui::SetWindowFocus(nullptr);
-        const View &view = camera.view();
-        behind(world, state, scripts, renderer, reloads);
-        window.end_frame(
-                [&](SDL_GPUCopyPass *copy) {
-                    renderer.upload(copy, world, view, static_cast<int>(mapping.pixels_wide),
-                                    static_cast<int>(mapping.pixels_high));
-                },
-                [&](SDL_GPUCommandBuffer *commands, Size size) {
-                    renderer.render(commands, world, view, size.width, size.height, frame_seconds);
-                },
-                [&](SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, Size) {
-                    renderer.draw(commands, pass, view);
-                },
-                [&](SDL_GPUCopyPass *copy) { renderer.capture(copy); });
-        // Where materials emit visual particles and the wind is worked out (design 0025,
-        // D4, D5): what was just drawn.
-        world.set_view(renderer.cells_x(), renderer.cells_y(), renderer.cells_wide(),
-                       renderer.cells_high());
-        MOTE_MARK("render.done", frame);
+            window.begin_frame(introspection.pointer());
+            engine_panel(world, state, introspection, scripts, sound, editor, window.backend());
+            editor.draw(world, scripts, mapping);
+            simulation.ui();
+            game.on_ui(world);
+            overlays(world, state, mapping);
+            introspection.show_handover(); // design 0065, D5
+            // ImGui focuses the first panel it makes, and with keyboard navigation on, a
+            // focused panel takes the keys: the game would get none until the world was
+            // clicked. The world has the keys at the start.
+            if (frame == 0)
+                ImGui::SetWindowFocus(nullptr);
+            const View &view = camera.view();
+            behind(world, state, scripts, renderer, reloads);
+            window.end_frame(
+                    [&](SDL_GPUCopyPass *copy) {
+                        renderer.upload(copy, world, view, static_cast<int>(mapping.pixels_wide),
+                                        static_cast<int>(mapping.pixels_high));
+                    },
+                    [&](SDL_GPUCommandBuffer *commands, Size size) {
+                        renderer.render(commands, world, view, size.width, size.height,
+                                        frame_seconds);
+                    },
+                    [&](SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, Size) {
+                        renderer.draw(commands, pass, view);
+                    },
+                    [&](SDL_GPUCopyPass *copy) { renderer.capture(copy); });
+            // Where materials emit visual particles and the wind is worked out (design 0025,
+            // D4, D5): what was just drawn.
+            world.set_view(renderer.cells_x(), renderer.cells_y(), renderer.cells_wide(),
+                           renderer.cells_high());
+            MOTE_MARK("render.done", frame);
+        }
+    } catch (...) {
+        simulation.quit();
+        throw;
     }
     simulation.quit(); // on_quit, then the settings written (design 0046, D9)
     return 0;
