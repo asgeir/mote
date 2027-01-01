@@ -575,6 +575,26 @@ namespace {
 
 /// world's functions for impacts, breaking and cutting (design 0009, D3 to D5).
 /// What is in the cells: a cell's material and its state, and how many cells of a material.
+namespace {
+
+/// world.count's options, argument i (design 0074, D3): `loose` leaves out the cells of
+/// bodies.
+World::Count count_options(const Arguments &a, int i)
+{
+    World::Count c = World::Count::all;
+    for (const auto &[key, value] : a.table(i, "options")) {
+        if (key.get_type() != sol::type::string || key.as<std::string>() != "loose")
+            a.fail("options has one field, loose");
+        if (value.get_type() != sol::type::boolean)
+            a.fail("options.loose must be a boolean");
+        if (value.as<bool>())
+            c = World::Count::loose;
+    }
+    return c;
+}
+
+} // namespace
+
 void bind_cells(sol::table &t, const World *w)
 {
     using A = const Arguments &;
@@ -596,12 +616,20 @@ void bind_cells(sol::table &t, const World *w)
     // within a circle.
     t.set_function("count", [w](S state, const sol::variadic_args &args) {
         const Arguments a(state, "world.count", args);
-        if (args.size() == 1)
-            return static_cast<double>(w->count(a.material(*w, 0)));
-        if (args.size() != 4)
-            a.fail("takes 1 or 4 arguments, not " + std::to_string(args.size()));
-        return static_cast<double>(w->count(a.integer(0, "x"), a.integer(1, "y"),
-                                            a.integer(2, "radius"), a.material(*w, 3)));
+        const auto which = [&a](int i) { return count_options(a, i); };
+        const int n = static_cast<int>(args.size());
+        if (n == 1 || n == 2) {
+            const MaterialId m = a.material(*w, 0);
+            return static_cast<double>(w->count(m, n == 2 ? which(1) : World::Count::all));
+        }
+        if (n != 4 && n != 5)
+            a.fail("takes 1, 2, 4 or 5 arguments, not " + std::to_string(n));
+        const int x = a.integer(0, "x");
+        const int y = a.integer(1, "y");
+        const int radius = a.integer(2, "radius");
+        const MaterialId m = a.material(*w, 3);
+        return static_cast<double>(
+                w->count(x, y, radius, m, n == 5 ? which(4) : World::Count::all));
     });
 }
 
@@ -1341,6 +1369,20 @@ void bind_effects(sol::table &t, World *w)
                        out["y"] = e->y;
                        out["age"] = e->age;
                        out["projectiles"] = e->projectiles;
+                       return out;
+                   }));
+    // Where its projectiles are (design 0074, D2).
+    t.set_function("projectiles", bound("world.projectiles", 1, [w](A a, S state) -> sol::object {
+                       const auto list = w->projectiles(effect_id(a, 0));
+                       if (!list)
+                           return sol::lua_nil;
+                       sol::state_view lua(state);
+                       sol::table out = lua.create_table(static_cast<int>(list->size()), 0);
+                       for (std::size_t i = 0; i < list->size(); ++i) {
+                           const ProjectileState &p = (*list)[i];
+                           out[i + 1] = lua.create_table_with("x", p.x, "y", p.y, "vx", p.vx, "vy",
+                                                              p.vy, "age", p.age);
+                       }
                        return out;
                    }));
 }

@@ -518,6 +518,9 @@ public:
     void for_each_effect(const std::function<void(EffectId, const EffectState &)> &f) const;
     std::size_t effect_count() const noexcept;
     std::size_t projectile_count() const noexcept;
+    /// The effect's projectiles in flight, in the order they were loosed (design 0074, D2);
+    /// none once the effect has ended.
+    std::optional<std::vector<ProjectileState>> projectiles(EffectId id) const;
     /// What happened to the effects in the last tick (D6): their projectiles' hits and
     /// their signals as they ran, then the effects that ended, each in the order of their
     /// ids.
@@ -559,9 +562,13 @@ public:
     /// Cells in flight, out of the grid.
     std::size_t particle_count() const noexcept;
 
+    /// Which cells a count takes in (design 0074, D3): all of them, or only the loose ones,
+    /// leaving out the cells of bodies and characters, which are in the grid too.
+    enum class Count : std::uint8_t { all, loose };
     /// Cells of `material` within `radius` of (x, y), or in the whole world.
-    std::size_t count(int x, int y, int radius, MaterialId material) const noexcept;
-    std::size_t count(MaterialId material) const noexcept;
+    std::size_t count(int x, int y, int radius, MaterialId material,
+                      Count which = Count::all) const noexcept;
+    std::size_t count(MaterialId material, Count which = Count::all) const noexcept;
 
     /// Chunks the last tick visited, and cells it changed.
     std::size_t awake_chunks() const noexcept;
@@ -577,6 +584,8 @@ public:
     bool remove_light(LightId id);
     /// None once it is gone: removed, or its body gone.
     std::optional<Light> light(LightId id) const;
+    /// The lights there are, smallest id first (design 0074, D1): those light() gives.
+    std::vector<LightId> lights() const;
     std::size_t light_count() const noexcept;
     /// The light everywhere, before any source: white by default, so a world is lit until
     /// a game makes it dark.

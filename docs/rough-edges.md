@@ -12,18 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2027-01-01: a script can't read where a light is, or list the lights.** Writing the
-  chaos test (design 0073), its check that lights are finite had to read
-  `world.light_at` at a few cells instead, as `world.add_light` returns an id and
-  nothing reads it back: there is no `world.light(id)`, as there is `world.body(id)` and
-  `world.trigger(id)`. A fix: `world.light(id)`, giving the light's table as
-  `world.add_light` takes it, or nil once it is gone.
-- **2027-01-01: a save read runs `main.lua` afresh, but `script_status().reloads` doesn't
-  count it.** The chaos test's runner lost its tables after `saves.read`, and the count
-  it watched stayed the same; it now keeps a mark in its own table and looks for that
-  after each tick. Sonde's `lua` object shows the same count, so an agent watching it
-  can't tell either. A fix: count a save read as a reload, or count it apart
-  (`ScriptStatus::reads`).
 - **2027-01-01: Sonde: a long value is cut at 2,000 characters, and the note says
   calling again reads the rest, which it doesn't.** Listing the engine's Lua functions
   for design 0073 through `lua.run`, a value over 2,000 characters came cut, with the
@@ -40,17 +28,6 @@ the entry links to it.
   deliberate (Sonde's design 0180), and `sonde call ... --json` gives `value` in the
   same place at every length, as the checking-mote skill says to read it; the script
   that tripped on it read the text instead.
-- **2027-01-01: `world.count` and `world.material_at` read the cells of bodies too, and
-  nothing reads only the loose cells.** The necromancer raises skeletons from loose bone
-  (design 0072, D4), and a skeleton's body is bone. So his count of the bone near him
-  counted the skeletons he had raised, and the raise took cells out of a living
-  skeleton. Seen through Sonde: `world.material_at(x, y)` at a skeleton's centre answered
-  "bone", and `world.body_at(x, y)` its id. The game works round it: a cell is loose if
-  `world.body_at` is 0 there, and the count takes off the cells of the skeletons near, a
-  loop over every creature. The guide's "Cells of the material within the radius" doesn't
-  say either way. A fix: say in the guide that bodies count, and give `world.count` an
-  option for loose cells only, `world.count(x, y, radius, material, { loose = true })`,
-  which the grid can answer without a loop over bodies.
 - **2027-01-01: A creature that goes without dying stays in the ids other creatures
   keep.** `creatures.die` clears every grudge against the creature (design 0018, D9),
   but four other paths take a creature away without it: a follower taking the stairs
@@ -78,13 +55,6 @@ the entry links to it.
   speculative distance never counts as an approach, but that is a guess. A fix starts
   by reading how `b2UpdateContact` decides a hit in Box2D 3.2, and trying it in the
   Box2D samples.
-
-- **2027-01-01: Nothing reads where a projectile is.** Checking design 0070 in the
-  roguelike, a fire bolt played with `world.play("fire_bolt", x, y, { angle = -math.pi
-  / 4 })` had to be checked from a screenshot: `world.effect(id)` gives only a count of
-  projectiles, and the `effects` object's rows give where each effect was played, not
-  where its projectiles are now. A fix: a row per projectile in the `effects` object, or
-  its place and velocity in `world.effect(id)`, as `World::for_each_effect` could give.
 
 - **2027-01-01: A saved world keeps effects in flight, but not the definitions they
   use.** In the roguelike, each spell's effects are defined the first time it is cast
@@ -175,6 +145,39 @@ the entry links to it.
 
 ## Fixed
 
+- **2027-01-01: a script can't read where a light is, or list the lights.** Writing the
+  chaos test (design 0073), its check that lights are finite had to read
+  `world.light_at` at a few cells instead, as `world.add_light` returns an id and
+  nothing reads it back: there is no `world.light(id)`, as there is `world.body(id)` and
+  `world.trigger(id)`. A fix: `world.light(id)`, giving the light's table as
+  `world.add_light` takes it, or nil once it is gone.
+  Fixed in "Implement design 0074: what the scripts can read back" (2027-01-01).
+- **2027-01-01: a save read runs `main.lua` afresh, but `script_status().reloads` doesn't
+  count it.** The chaos test's runner lost its tables after `saves.read`, and the count
+  it watched stayed the same; it now keeps a mark in its own table and looks for that
+  after each tick. Sonde's `lua` object shows the same count, so an agent watching it
+  can't tell either. A fix: count a save read as a reload, or count it apart
+  (`ScriptStatus::reads`).
+  Fixed in "Implement design 0074: what the scripts can read back" (2027-01-01).
+- **2027-01-01: `world.count` and `world.material_at` read the cells of bodies too, and
+  nothing reads only the loose cells.** The necromancer raises skeletons from loose bone
+  (design 0072, D4), and a skeleton's body is bone. So his count of the bone near him
+  counted the skeletons he had raised, and the raise took cells out of a living
+  skeleton. Seen through Sonde: `world.material_at(x, y)` at a skeleton's centre answered
+  "bone", and `world.body_at(x, y)` its id. The game works round it: a cell is loose if
+  `world.body_at` is 0 there, and the count takes off the cells of the skeletons near, a
+  loop over every creature. The guide's "Cells of the material within the radius" doesn't
+  say either way. A fix: say in the guide that bodies count, and give `world.count` an
+  option for loose cells only, `world.count(x, y, radius, material, { loose = true })`,
+  which the grid can answer without a loop over bodies.
+  Fixed in "Implement design 0074: what the scripts can read back" (2027-01-01).
+- **2027-01-01: Nothing reads where a projectile is.** Checking design 0070 in the
+  roguelike, a fire bolt played with `world.play("fire_bolt", x, y, { angle = -math.pi
+  / 4 })` had to be checked from a screenshot: `world.effect(id)` gives only a count of
+  projectiles, and the `effects` object's rows give where each effect was played, not
+  where its projectiles are now. A fix: a row per projectile in the `effects` object, or
+  its place and velocity in `world.effect(id)`, as `World::for_each_effect` could give.
+  Fixed in "Implement design 0074: what the scripts can read back" (2027-01-01).
 - **2027-01-01: A method of an engine object called with a dot, not a colon, crashes
   the game.** Checking the necromancer's tower through Sonde, `lua.run` with
   `sight.reveal() return true` ended the roguelike with SIGSEGV; `sonde symbolize` put

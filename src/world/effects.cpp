@@ -765,6 +765,19 @@ void World::for_each_effect(const std::function<void(EffectId, const EffectState
     }
 }
 
+std::optional<std::vector<ProjectileState>> World::projectiles(EffectId id) const
+{
+    const auto key = static_cast<std::uint32_t>(id);
+    if (!d->effects.contains(key))
+        return std::nullopt;
+    std::vector<ProjectileState> out;
+    for (const detail::Projectile &p : d->projectiles) {
+        if (p.effect == key)
+            out.push_back({ p.x, p.y, p.vx, p.vy, p.age });
+    }
+    return out;
+}
+
 std::size_t World::effect_count() const noexcept
 {
     return d->effects.size();

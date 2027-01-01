@@ -22,6 +22,8 @@ struct ScriptStatus
 {
     bool loaded = false; ///< A state is running.
     std::uint64_t reloads = 0;
+    /// Saves read (design 0074, D4): each runs main.lua afresh, with the save's world.
+    std::uint64_t reads = 0;
     std::uint64_t errors = 0;
     std::string last_error = { };
 };

@@ -893,6 +893,17 @@ std::optional<Light> World::light(LightId id) const
     return slot->light;
 }
 
+std::vector<LightId> World::lights() const
+{
+    std::vector<LightId> out;
+    for (const detail::LightSlot &slot : d->lighting.lights) {
+        if (light(LightId{ slot.id }))
+            out.push_back(LightId{ slot.id });
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
 std::size_t World::light_count() const noexcept
 {
     return d->lighting.lights.size();

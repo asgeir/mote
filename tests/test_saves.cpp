@@ -781,3 +781,23 @@ TEST_CASE("a world's index and its places stay in step through a crash at any st
         CHECK(run(game, "return saves.read_world(index.places.cave)") == "true, nil");
     }
 }
+
+TEST_CASE("a save read is counted apart from a reload, in the scripts' status", "[saves]")
+{
+    const Folder scripts({ { "main.lua", "started = (started or 0) + 1" } });
+    const Folder saves;
+    mote::Simulation simulation(standard(), 2, 2, 1, scripts.path());
+    simulation.set_saves_folder(saves.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "return saves.write('one')") == "true, nil");
+    CHECK(run(simulation, "return saves.read('one')") == "true, nil");
+    // Read before the next tick, as the scripts' hook that asked has returned.
+    CHECK(simulation.script_status().reads == 0);
+    simulation.step();
+    CHECK(simulation.script_status().reads == 1);
+    CHECK(simulation.script_status().reloads == 0);
+    CHECK(run(simulation, "return started") == "1"); // main.lua ran afresh
+    REQUIRE(simulation.reload());
+    CHECK(simulation.script_status().reads == 1);
+    CHECK(simulation.script_status().reloads == 1);
+}

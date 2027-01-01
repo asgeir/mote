@@ -968,12 +968,14 @@ Sonde::PortObject lua(Scripts &scripts)
                                      { "folder", scripts.folder().string() },
                                      { "loaded", s.loaded },
                                      { "reloads", s.reloads },
+                                     { "reads", s.reads },
                                      { "errors", s.errors },
                                      { "last_error", s.last_error },
                                  };
                              } };
     object.description = "the game's Lua scripts: whether they are loaded, how often they were "
-                         "reloaded, and their errors; reload them, or run Lua in them";
+                         "reloaded, and saves read (each runs them afresh), and their errors; "
+                         "reload them, or run Lua in them";
     using Args = const Sonde::Values &;
     object.methods = {
         // A reload that fails is an answer, not a failed call (design 0006, D10; design
@@ -1349,6 +1351,43 @@ std::string colour_text(const Colour &c)
     return text;
 }
 
+/// The projectiles in flight (design 0074, D5): a row for each, by its effect, in the
+/// order of the effects' ids and then as they were loosed. An object of its own, as the
+/// effects object's table is the effects.
+Sonde::PortObject projectiles_object(World &world)
+{
+    Sonde::PortObject object{ "mote::Projectiles", "projectiles", [&world] {
+                                 return Sonde::Values{
+                                     { "count", world.projectile_count() },
+                                 };
+                             } };
+    object.description = "the effects' projectiles in flight: a row for each, with its effect, "
+                         "where it is and how fast it goes (cells a second), and its age in ticks";
+    object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
+        Sonde::PortRows rows{ static_cast<int>(world.projectile_count()),
+                              { "effect", "x", "y", "vx", "vy", "age" } };
+        const auto number = [](float v) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.1f", static_cast<double>(v));
+            return std::string(text);
+        };
+        int i = 0;
+        world.for_each_effect([&](EffectId id, const EffectState &) {
+            for (const ProjectileState &p :
+                 world.projectiles(id).value_or(std::vector<ProjectileState>{ })) {
+                if (i >= first && i < first + count) {
+                    rows.rows.push_back(
+                            { { std::to_string(static_cast<std::uint32_t>(id)), number(p.x),
+                                number(p.y), number(p.vx), number(p.vy), std::to_string(p.age) } });
+                }
+                ++i;
+            }
+        });
+        return rows;
+    };
+    return object;
+}
+
 /// The light (design 0020): the ambient light, the lights, and what glows.
 Sonde::PortObject light_object(World &world)
 {
@@ -1366,7 +1405,30 @@ Sonde::PortObject light_object(World &world)
                              } };
     object.description =
             "the light: the ambient light (ambient_r, _g and _b, which can be set), how many "
-            "lights and glowing cells there are, what was left out, and the light's time";
+            "lights and glowing cells there are, what was left out, and the light's time; a row "
+            "for each light";
+    // A row for each light (design 0074, D5), smallest id first.
+    object.rows = [&world](int first, int count) -> std::optional<Sonde::PortRows> {
+        const std::vector<LightId> ids = world.lights();
+        Sonde::PortRows rows{ static_cast<int>(ids.size()),
+                              { "id", "x", "y", "body", "r", "g", "b", "radius" } };
+        const auto number = [](float v) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.2f", static_cast<double>(v));
+            return std::string(text);
+        };
+        for (int i = first; i < first + count && i < static_cast<int>(ids.size()); ++i) {
+            const std::optional<Light> l = world.light(ids[static_cast<std::size_t>(i)]);
+            if (!l)
+                continue;
+            rows.rows.push_back(
+                    { { std::to_string(static_cast<std::uint32_t>(ids[i])), number(l->x),
+                        number(l->y), std::to_string(static_cast<std::uint32_t>(l->body)),
+                        number(l->colour.r), number(l->colour.g), number(l->colour.b),
+                        number(l->radius) } });
+        }
+        return rows;
+    };
     object.write = [&world](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
         double number = 0;
@@ -1806,6 +1868,7 @@ void Introspection::show(World &world, LoopState &state, Scripts &scripts)
     d->port.addObject(characters(world));
     d->port.addObject(triggers(world));
     d->port.addObject(effects(world, scripts));
+    d->port.addObject(projectiles_object(world));
     d->port.addObject(lua(scripts));
     d->port.addObject(saves_object(scripts));
     d->port.addObject(light_object(world));

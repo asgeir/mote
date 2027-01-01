@@ -1121,6 +1121,7 @@ bool Scripts::read_save(const std::filesystem::path &file, const std::string &na
         WorldAccess::set_clock(m_world, save.seed, save.tick);
         WorldAccess::advance_next_body(m_world, save.next_body); // design 0068, D2
         m_saves = std::move(save.worlds);
+        ++m_status.reads;
         return true;
     }
     // What there is now, put back if the scripts fail with the save's.
@@ -1153,6 +1154,7 @@ bool Scripts::read_save(const std::filesystem::path &file, const std::string &na
         if (ok) {
             m_state = std::move(state);
             m_status.loaded = true;
+            ++m_status.reads; // design 0074, D4
             m_last_reported.clear();
             return true;
         }

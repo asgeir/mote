@@ -788,19 +788,31 @@ int World::chunks_y() const noexcept
     return d->chunks_y;
 }
 
-std::size_t World::count(int x, int y, int radius, MaterialId material) const noexcept
+namespace {
+
+/// Whether a count takes the cell in: a body's is marked in the grid (design 0005, D1).
+bool counted(const Cell &cell, MaterialId material, World::Count which) noexcept
+{
+    return cell.material == material
+            && (which == World::Count::all || (cell.flags & detail::body_flag) == 0);
+}
+
+} // namespace
+
+std::size_t World::count(int x, int y, int radius, MaterialId material, Count which) const noexcept
 {
     std::size_t n = 0;
     d->for_each_in_circle(x, y, radius,
-                          [&](int cx, int cy) { n += d->at(cx, cy).material == material; });
+                          [&](int cx, int cy) { n += counted(d->at(cx, cy), material, which); });
     return n;
 }
 
-std::size_t World::count(MaterialId material) const noexcept
+std::size_t World::count(MaterialId material, Count which) const noexcept
 {
     return static_cast<std::size_t>(
-            std::count_if(d->cells.begin(), d->cells.end(),
-                          [material](const Cell &cell) { return cell.material == material; }));
+            std::count_if(d->cells.begin(), d->cells.end(), [material, which](const Cell &cell) {
+                return counted(cell, material, which);
+            }));
 }
 
 std::size_t World::awake_chunks() const noexcept

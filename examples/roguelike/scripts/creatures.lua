@@ -370,18 +370,10 @@ local function loose_bone(x, y)
     return world.material_at(x, y) == "bone" and world.body_at(x, y) == 0
 end
 
--- The cells of loose bone within the radius of (x, y): world.count's, less the cells of
--- the skeletons near, as those are bone too. A skeleton partly outside the radius is
--- taken off whole, so this may count too few, never too many.
-local function bone_count(game, x, y, radius)
-    local n = world.count(x, y, radius, "bone")
-    for id, k in pairs(game.creatures) do
-        local b = k.kind == "skeleton" and world.body(id)
-        if b and math.abs(b.x - x) <= radius + 8 and math.abs(b.y - y) <= radius + 8 then
-            n = n - b.cells
-        end
-    end
-    return n
+-- The cells of loose bone within the radius of (x, y), leaving out the skeletons', which
+-- are bone too (design 0074, D3).
+local function bone_count(x, y, radius)
+    return world.count(x, y, radius, "bone", { loose = true })
 end
 
 -- Whether the creature can raise one now: a raiser, with the mana, room for one more, and
@@ -392,7 +384,7 @@ local function can_raise(s)
         or world.tick() < (c.raise_after or 0) then
         return false
     end
-    return bone_count(s.game, math.floor(s.me.x), math.floor(s.me.y), raising.radius)
+    return bone_count(math.floor(s.me.x), math.floor(s.me.y), raising.radius)
         >= raising.bone
 end
 
