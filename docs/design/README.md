@@ -75,4 +75,4 @@ new one that updates or supersedes it.
 | [0062](0062-small-fixes-to-the-scripting-api.md) | Small fixes to the scripting API | Implemented | 2026-12-31 |
 | [0063](0063-light-where-it-can-be-seen.md) | Light where it can be seen | Implemented | 2026-12-31 |
 | [0064](0064-small-additions-to-the-scripting-api.md) | Small additions to the scripting API | Implemented | 2026-12-31 |
-| [0065](0065-adopting-sonde-1-32.md) | Adopting Sonde 1.32 | Accepted | |
+| [0065](0065-adopting-sonde-1-32.md) | Adopting Sonde 1.32 | Implemented | 2026-12-31 |

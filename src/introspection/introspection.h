@@ -7,6 +7,8 @@
 #include <optional>
 #include <string>
 
+union SDL_Event;
+
 namespace mote {
 
 class Camera;
@@ -52,6 +54,15 @@ public:
     void hide_surfaces();
     /// Runs agents' requests, on the loop's thread: once a frame, before anything else.
     void pump();
+    /// Tells Sonde of an event the window got, the user's or Sonde's own, for "show me"
+    /// and `sonde record` (design 0065, D3): on the surface "window", but what the
+    /// hand-over window took (D4). Call it for each event polled, before the game has it.
+    void report(const SDL_Event &event);
+    /// Draws Sonde's hand-over (design 0065, D5): in the user's turn, the turn, the agent's
+    /// message, a reply and "Hand back"; in the agent's, "Agent working" and its message,
+    /// until the agent closes the turns. Inside the frame's ImGui frame, after the game's
+    /// own windows.
+    void show_handover();
     /// Where Sonde's input last put the pointer, in the window's points; none before it
     /// has, and none without Sonde. For Window::begin_frame.
     std::optional<Vec> pointer() const;

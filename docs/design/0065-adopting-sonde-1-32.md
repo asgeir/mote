@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0065: adopting Sonde 1.32" (2026-12-31) |
 | **Created** | 2026-12-31 |
 | **Updated** | 2026-12-31 |
 | **Updates** | [0007](0007-input-from-sonde.md) (D3–D5: input from the user to Sonde), [0059](0059-tools-for-checking-through-sonde.md) (D1: descriptions in Sonde as well as the skill), [0048](0048-places-in-the-engine.md) (D2: `world_debug.clear`'s size) |
@@ -247,6 +248,48 @@ The rest is checked through Sonde, as above: it needs a Sonde client.
   calls, holds and sticks included; a second recorder would drift from it.
 - **Report into `world` as well as `window`:** every event twice; Sonde would record both
   surfaces' steps.
+
+## Implementation notes
+
+From "Implement design 0065: adopting Sonde 1.32" (2026-12-31):
+
+- **46 methods, not 48.** D1 counted 48; there are 46, `clear(chunks_x, chunks_y)` among
+  them. Each method is now written with designated initialisers, so its description is the
+  last field of its own initialiser. Checked through Sonde: every object has a
+  description, no method lacks one, and `window_list` gives one for each of the 11
+  surfaces.
+- **`camera.fit()` was described from a run.** Nothing documented it, and it calls
+  `Camera::fit(0, 0)`. In the roguelike it took the scale from 8 to 4 and the view from 320
+  cells wide to 640, the whole world, so its description says that.
+- **The mapping is a file of its own,** `src/introspection/reported.cpp`, with a test
+  program of its own, `mote-introspection-tests`, built only with Sonde, as the renderer's
+  tests reach past the public API. Alt and GUI are named "Left Alt" and "Left GUI" on
+  macOS too, where SDL calls them "Left Option" and "Left Command".
+- **D5 changed once the maintainer used it.** Three things, each found in a real turn:
+  - *The agent's turn shows too.* As decided, nothing showed while the agent worked, and
+    the maintainer, who had handed back before reading the message, couldn't tell whose
+    turn it was, nor take it back. "Agent working" and the agent's message now show from
+    the first turn until the agent closes the turns, as Sonde's own panel does. It is in
+    the agent's screenshots meanwhile. The user still can't take control: Sonde gives a
+    game no way to (a Sonde rough edge).
+  - *The title says whose turn it is, not that it records.* "Show me (recording)", as
+    Sonde's panel has it, was "slightly confusing" in the title bar; the title is "Your
+    turn", and a red line inside says "Recording what you do, for the agent".
+  - *The game keeps the keys.* The steps, run again with `sonde run`, didn't move the
+    player: the click on "Hand back" had given the window ImGui's keyboard focus, and the
+    game ignores keys while ImGui wants them; a player would have had none until they
+    clicked the world. Three fixes, each found in a turn of the maintainer's. The window
+    gives the focus back when the user's turn ends, and takes no input in the agent's.
+    "Hand back" ends the user's turn in the game itself, with "Your turn ended; the agent
+    is working.", as Sonde's panel says: Sonde calls the hand-over function only when the
+    agent takes a turn (a Sonde rough edge), so the window had stayed at "Your turn". And
+    the window has no keyboard navigation: a click on its title bar had given it the
+    keys, and Right moved to the reply field instead of the player. In the last turn the
+    player walked while Right was held, the window became "Agent working", and Right then
+    walked the player with no click first; the steps, run again, walked the player from
+    x 177.8 to 238.1, and `close` hid the window.
+- **`sonde record` from a terminal wasn't tried by hand.** It takes the same reports as
+  "show me" (Sonde's design 0183); only the hand-over was checked.
 
 ## Open questions
 

@@ -297,6 +297,27 @@ struct SurfacesShown
 };
 
 /// The overlays the engine's panel turned on.
+/// Runs the ticks the time since the last frame, `elapsed`, owes with what was left over,
+/// at most max_ticks_per_frame of them, dropping the rest when too slow; none while
+/// paused. Returns how many ran.
+int catch_up(const LoopState &state, std::uint64_t &accumulated, std::uint64_t elapsed)
+{
+    int ticks = 0;
+    if (state.paused) {
+        accumulated = 0;
+        return 0;
+    }
+    accumulated += elapsed;
+    while (accumulated >= tick_ns && ticks < max_ticks_per_frame) {
+        state.step();
+        accumulated -= tick_ns;
+        ++ticks;
+    }
+    if (accumulated >= tick_ns) // too slow: drop the rest
+        accumulated = 0;
+    return ticks;
+}
+
 void overlays(const World &world, const LoopState &state, const PointToCell &mapping)
 {
     if (state.show_chunks)
@@ -399,6 +420,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         window.poll_readbacks();
         introspection.pump();
         const bool open = window.poll_events([&](const SDL_Event &in) {
+            introspection.report(in); // design 0065, D3
             handle(in, editor, mapping, sdl_input, simulation, game);
         });
         if (!open)
@@ -406,21 +428,8 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         sdl_input.point(mapping); // the cell under the mouse (design 0058, D3)
 
         const std::uint64_t now = SDL_GetTicksNS();
-        int ticks = 0;
-        if (state.paused) {
-            accumulated = 0;
-        } else {
-            accumulated += now - last;
-            while (accumulated >= tick_ns && ticks < max_ticks_per_frame) {
-                state.step();
-                accumulated -= tick_ns;
-                ++ticks;
-            }
-            if (accumulated >= tick_ns) // too slow: drop the rest
-                accumulated = 0;
-        }
+        state.ticks_last_frame = catch_up(state, accumulated, now - last);
         last = now;
-        state.ticks_last_frame = ticks;
         sound.update(frame_seconds, state.paused, camera.view().centre); // design 0044, D8
 
         window.begin_frame(introspection.pointer());
@@ -429,6 +438,7 @@ int run_loop(Game &game, const Materials &materials, const RunConfig &config)
         simulation.ui();
         game.on_ui(world);
         overlays(world, state, mapping);
+        introspection.show_handover(); // design 0065, D5
         // ImGui focuses the first panel it makes, and with keyboard navigation on, a
         // focused panel takes the keys: the game would get none until the world was
         // clicked. The world has the keys at the start.

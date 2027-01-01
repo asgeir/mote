@@ -33,8 +33,9 @@ INTROSPECTION = ROOT / "src/introspection/introspection.cpp"
 REFERENCES = [
     ("starting.md", "Starting the game, stepping, and the tools for checking",
      "starting the sandbox, the showcase or the roguelike, stepping to the same tick, and "
-     "the places, move_body and watch.js",
-     ["Starting it", "The same shot twice", "Tools for checking"]),
+     "the places, move_body and watch.js, and \"show me\"",
+     ["Starting it", "The same shot twice", "Tools for checking",
+      "Showing the agent a bug"]),
     ("objects.md", "Mote's objects",
      "what an object gives and its methods: bodies, triggers, effects, figures, sound, "
      "actions and gamepads, saves, places in files, the back layer, backdrops and Lua",

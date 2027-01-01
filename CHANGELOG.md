@@ -7,6 +7,16 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- "Show me" and `sonde record` reach Mote's games ([design
+  0065](docs/design/0065-adopting-sonde-1-32.md)). The engine reports the player's input
+  to Sonde, on the `window` surface, so a recording holds what they did as tool calls,
+  and draws Sonde's hand-over in a window of its own: whose turn it is, the agent's
+  message, a reply and "Hand back", and "Recording what you do, for the agent" while it
+  records. What is done to that window isn't recorded.
+- Each of Mote's Sonde objects, methods and surfaces says what it is for, in
+  `object_inspect` and `window_list`: the `world` surface, for one, says that a logical
+  pixel is a world cell ([design 0065](docs/design/0065-adopting-sonde-1-32.md)).
+
 - Small additions to the scripting API ([design
   0064](docs/design/0064-small-additions-to-the-scripting-api.md)). `world.specks(x0, y0,
   x1, y1)` gives the particles in flight in a rectangle, each with its place, speed,
@@ -583,6 +593,10 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- `world_debug`'s `clear_to(chunks_x, chunks_y)` is now `clear(chunks_x, chunks_y)`, an
+  overload of `clear()`, as Sonde 1.32 tells them apart; `clear_to` is gone. Sonde's
+  server instructions for Mote's games are shorter: the objects describe themselves
+  ([design 0065](docs/design/0065-adopting-sonde-1-32.md)).
 - Mote needs Sonde 1.32.0 in the `dev` preset. `tools/sonde/watch.js` reads a method's
   value from `object_invoke`'s `value` rather than from its text, and the developing
   guide shows `window_screenshot` of a region and `object_invoke`'s `"timed": true`.

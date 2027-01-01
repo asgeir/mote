@@ -2,7 +2,7 @@
 
 # Starting the game, stepping, and the tools for checking
 
-Read this for starting the sandbox, the showcase or the roguelike, stepping to the same tick, and the places, move_body and watch.js. Sections of docs/guide/developing.md.
+Read this for starting the sandbox, the showcase or the roguelike, stepping to the same tick, and the places, move_body and watch.js, and "show me". Sections of docs/guide/developing.md.
 
 ## Starting it
 
@@ -13,6 +13,14 @@ call ...`); without it they go to the sandbox. Either program's port, `game-loop
 twelve objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
 `effects`, `light`, `sight`, `lua`, `sound`, `input` and `saves`, and three more once the
 window is open: `camera`, `renderer` and `backdrops`. Sonde 1.32.0 or later is needed.
+`object_inspect` of each says what it holds and what its methods do, and `window_list`
+what each surface shows ([design 0065](../../../../docs/design/0065-adopting-sonde-1-32.md), D1):
+
+```text
+$ sonde --app roguelike call object_inspect '{"object":"characters"}'
+...
+description: the characters: a row each, with its id, where it is in cells, how it moves, its throttle (-1 to 1), whether it is on the ground, how submerged, what it touches, and its figure's animation
+```
 
 The roguelike's walkthroughs below start in dungeon 1's first level: `quick_start()`
 goes there from the start, with a new adventurer from the world's first settlement:
@@ -122,3 +130,41 @@ sonde --app roguelike call object_invoke '{"object":"sim_stats","method":"step",
 Invoked run -> "false" in 0.1 ms
 Invoked step -> 358 in 798.5 ms
 ```
+
+## Showing the agent a bug
+
+"Show me" ([design 0065](../../../../docs/design/0065-adopting-sonde-1-32.md), D3 to D5): the agent
+hands the user control with `app_handover`, the user does what goes wrong, and the agent
+gets the steps as tool calls, to run again with `sonde run` while it fixes it. The game
+draws the turn in a window of its own at the top of its window: "Your turn", with
+"Recording what you do, for the agent" while it records, the agent's message, a reply and
+"Hand back"; then "Agent working", with "Your turn ended; the agent is working." or the
+agent's next message, until the agent closes the turns with `"to": "close"`. Clicking
+the window doesn't take the game's keys; only typing a reply does. While it is the user's turn, the tools that act on the game
+are refused. What the user does to the hand-over window itself isn't recorded.
+
+```bash
+sonde --app roguelike call app_handover '{"to":"show","message":"Hold Right or D for about a second, then click Hand back. Then press Right again."}'
+sonde --app roguelike call event_read '{"sources":["handover"]}'
+```
+
+The user held Right for about a second and handed back. The event's message:
+
+```text
+The user handed control to the agent, and showed you 2 step(s):
+  input_keys({"hold":true,"keys":"Right","window":"window"})
+  // held 1280 ms
+  input_keys({"keys":"Right","release":true,"window":"window"})
+```
+
+The steps, as a script for `sonde run`, walked the player again, from x 177.8 to 238.1:
+
+```js
+input_keys({ hold: true, keys: "Right", window: "window" });
+sleep(1280);  // held while recording
+input_keys({ keys: "Right", release: true, window: "window" });
+```
+
+The pointer is recorded on `window`, in points, and a click on a character names it, as
+`input_click` aims at it. A recording holds input only: run it from the state it was
+made in, such as after `quick_start()`.

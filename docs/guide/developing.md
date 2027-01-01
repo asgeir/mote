@@ -192,6 +192,14 @@ call ...`); without it they go to the sandbox. Either program's port, `game-loop
 twelve objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
 `effects`, `light`, `sight`, `lua`, `sound`, `input` and `saves`, and three more once the
 window is open: `camera`, `renderer` and `backdrops`. Sonde 1.32.0 or later is needed.
+`object_inspect` of each says what it holds and what its methods do, and `window_list`
+what each surface shows ([design 0065](../design/0065-adopting-sonde-1-32.md), D1):
+
+```text
+$ sonde --app roguelike call object_inspect '{"object":"characters"}'
+...
+description: the characters: a row each, with its id, where it is in cells, how it moves, its throttle (-1 to 1), whether it is on the ground, how submerged, what it touches, and its figure's animation
+```
 
 The roguelike's walkthroughs below start in dungeon 1's first level: `quick_start()`
 goes there from the start, with a new adventurer from the world's first settlement:
@@ -479,21 +487,21 @@ Places ([design 0048](../design/0048-places-in-the-engine.md)): `write_world(nam
 writes the world alone to a new file, as `saves.write_world` does, and answers with the
 file's name; `read_world(file)` loads it at once, at its own size. The `saves` object
 shows one folder at a time: set its `showing` to a folder's name, or to `""` for the top
-one. `world_debug`'s `clear_to(chunks_x, chunks_y)` empties the world and gives it a new
-size; `clear()` keeps the size. In the sandbox, a world at the cap of 24 × 16 chunks,
+one. `world_debug`'s `clear(chunks_x, chunks_y)` empties the world and gives it a new
+size; `clear()` keeps the size ([design 0065](../design/0065-adopting-sonde-1-32.md), D2). In the sandbox, a world at the cap of 24 × 16 chunks,
 written twice and read back:
 
 ```text
-$ sonde --app sandbox call object_invoke '{"object":"world_debug","method":"clear_to","args":{"chunks_x":24,"chunks_y":16}}'
-Invoked clear_to -> true
+$ sonde --app sandbox call object_invoke '{"object":"world_debug","method":"clear","args":{"chunks_x":24,"chunks_y":16}}'
+Invoked clear -> true
 $ sonde --app sandbox call object_invoke '{"object":"saves","method":"write_world","args":{"name":"places/cavern"}}'
-Invoked write_world -> {"bytes":18886941,"file":"places/cavern.1","ms":2291.053}
+Invoked write_world -> {"bytes":18886941,"file":"places/cavern.1","ms":2342.281542}
 $ sonde --app sandbox call object_invoke '{"object":"saves","method":"write_world","args":{"name":"places/cavern"}}'
-Invoked write_world -> {"bytes":18886941,"file":"places/cavern.2","ms":2273.131833}
+Invoked write_world -> {"bytes":18886941,"file":"places/cavern.2","ms":2342.629958}
 $ sonde --app sandbox call object_set '{"object":"saves","property":"showing","value":"places"}'
-@0x7f5066220 mote::Saves#saves.showing = "places"
+@0x91d211dc0 mote::Saves#saves.showing = "places"
 $ sonde --app sandbox call model_read '{"object":"saves","compact":true}'
-@0x7f5066220 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
+@0x91d211dc0 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
 {
     "columnCount": 5,
     "headers": [
@@ -510,7 +518,7 @@ $ sonde --app sandbox call model_read '{"object":"saves","compact":true}'
             "cells": [
                 "places/cavern.2",
                 "world",
-                "2026-12-30 08:11:21",
+                "2026-12-31 23:42:39",
                 "18886941",
                 "nil"
             ],
@@ -520,7 +528,7 @@ $ sonde --app sandbox call model_read '{"object":"saves","compact":true}'
             "cells": [
                 "places/cavern.1",
                 "world",
-                "2026-12-30 08:11:19",
+                "2026-12-31 23:42:36",
                 "18886941",
                 "nil"
             ],
@@ -739,6 +747,44 @@ sonde --app roguelike call object_invoke '{"object":"sim_stats","method":"step",
 Invoked run -> "false" in 0.1 ms
 Invoked step -> 358 in 798.5 ms
 ```
+
+#### Showing the agent a bug
+
+"Show me" ([design 0065](../design/0065-adopting-sonde-1-32.md), D3 to D5): the agent
+hands the user control with `app_handover`, the user does what goes wrong, and the agent
+gets the steps as tool calls, to run again with `sonde run` while it fixes it. The game
+draws the turn in a window of its own at the top of its window: "Your turn", with
+"Recording what you do, for the agent" while it records, the agent's message, a reply and
+"Hand back"; then "Agent working", with "Your turn ended; the agent is working." or the
+agent's next message, until the agent closes the turns with `"to": "close"`. Clicking
+the window doesn't take the game's keys; only typing a reply does. While it is the user's turn, the tools that act on the game
+are refused. What the user does to the hand-over window itself isn't recorded.
+
+```bash
+sonde --app roguelike call app_handover '{"to":"show","message":"Hold Right or D for about a second, then click Hand back. Then press Right again."}'
+sonde --app roguelike call event_read '{"sources":["handover"]}'
+```
+
+The user held Right for about a second and handed back. The event's message:
+
+```text
+The user handed control to the agent, and showed you 2 step(s):
+  input_keys({"hold":true,"keys":"Right","window":"window"})
+  // held 1280 ms
+  input_keys({"keys":"Right","release":true,"window":"window"})
+```
+
+The steps, as a script for `sonde run`, walked the player again, from x 177.8 to 238.1:
+
+```js
+input_keys({ hold: true, keys: "Right", window: "window" });
+sleep(1280);  // held while recording
+input_keys({ keys: "Right", release: true, window: "window" });
+```
+
+The pointer is recorded on `window`, in points, and a click on a character names it, as
+`input_click` aims at it. A recording holds input only: run it from the state it was
+made in, such as after `quick_start()`.
 
 ### Tests, benchmarks and presets
 

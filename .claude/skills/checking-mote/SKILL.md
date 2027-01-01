@@ -47,6 +47,8 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 | A screenshot | `window_screenshot` of `window`; `world` for the whole world |
 | A close look at part of it | `window_screenshot` with `x`, `y`, `width`, `height`, or `object` and `margin` |
 | How long a method ran in the game | `object_invoke` with `"timed": true` |
+| What an object holds, what a method does, what a surface's pixel is | `object_inspect`'s `description`, `window_list` |
+| The user shows a bug, as steps to run again | `app_handover` with `"to": "show"`, then `event_read` of `handover` |
 | A pass of the renderer | `window_screenshot` of `render.cells`, `render.light`, `render.scene`, `render.glow`, `render.flames`, `render.medium`, `render.cloud`, `render.relief` or `render.wind` |
 | The view and its look | `camera`, `renderer` |
 | What is lit and what the player sees | `light`, `sight` (`sight.reveal()` lights a floor for a shot) |
@@ -87,8 +89,8 @@ Sonde rough edge in `docs/rough-edges.md` if it is Sonde's to do.
 Sections of `docs/guide/developing.md`, copied by `tools/skill_references.py`. Read one
 only when you need what it says:
 
-- `references/starting.md`: starting each app, stepping to the same tick, and the tools
-  for checking, with real output.
+- `references/starting.md`: starting each app, stepping to the same tick, the tools for
+  checking, and "show me", with real output.
 - `references/objects.md`: each object's rows and methods, with real output.
 - `references/input-and-screenshots.md`: the pointer and keys on the surfaces, and every
   screenshot surface.

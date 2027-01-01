@@ -243,21 +243,21 @@ Places ([design 0048](../../../../docs/design/0048-places-in-the-engine.md)): `w
 writes the world alone to a new file, as `saves.write_world` does, and answers with the
 file's name; `read_world(file)` loads it at once, at its own size. The `saves` object
 shows one folder at a time: set its `showing` to a folder's name, or to `""` for the top
-one. `world_debug`'s `clear_to(chunks_x, chunks_y)` empties the world and gives it a new
-size; `clear()` keeps the size. In the sandbox, a world at the cap of 24 × 16 chunks,
+one. `world_debug`'s `clear(chunks_x, chunks_y)` empties the world and gives it a new
+size; `clear()` keeps the size ([design 0065](../../../../docs/design/0065-adopting-sonde-1-32.md), D2). In the sandbox, a world at the cap of 24 × 16 chunks,
 written twice and read back:
 
 ```text
-$ sonde --app sandbox call object_invoke '{"object":"world_debug","method":"clear_to","args":{"chunks_x":24,"chunks_y":16}}'
-Invoked clear_to -> true
+$ sonde --app sandbox call object_invoke '{"object":"world_debug","method":"clear","args":{"chunks_x":24,"chunks_y":16}}'
+Invoked clear -> true
 $ sonde --app sandbox call object_invoke '{"object":"saves","method":"write_world","args":{"name":"places/cavern"}}'
-Invoked write_world -> {"bytes":18886941,"file":"places/cavern.1","ms":2291.053}
+Invoked write_world -> {"bytes":18886941,"file":"places/cavern.1","ms":2342.281542}
 $ sonde --app sandbox call object_invoke '{"object":"saves","method":"write_world","args":{"name":"places/cavern"}}'
-Invoked write_world -> {"bytes":18886941,"file":"places/cavern.2","ms":2273.131833}
+Invoked write_world -> {"bytes":18886941,"file":"places/cavern.2","ms":2342.629958}
 $ sonde --app sandbox call object_set '{"object":"saves","property":"showing","value":"places"}'
-@0x7f5066220 mote::Saves#saves.showing = "places"
+@0x91d211dc0 mote::Saves#saves.showing = "places"
 $ sonde --app sandbox call model_read '{"object":"saves","compact":true}'
-@0x7f5066220 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
+@0x91d211dc0 mote::Saves#saves: read on its thread, from its port: 2 row(s) x 5 column(s).
 {
     "columnCount": 5,
     "headers": [
@@ -274,7 +274,7 @@ $ sonde --app sandbox call model_read '{"object":"saves","compact":true}'
             "cells": [
                 "places/cavern.2",
                 "world",
-                "2026-12-30 08:11:21",
+                "2026-12-31 23:42:39",
                 "18886941",
                 "nil"
             ],
@@ -284,7 +284,7 @@ $ sonde --app sandbox call model_read '{"object":"saves","compact":true}'
             "cells": [
                 "places/cavern.1",
                 "world",
-                "2026-12-30 08:11:19",
+                "2026-12-31 23:42:36",
                 "18886941",
                 "nil"
             ],

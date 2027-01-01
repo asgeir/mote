@@ -12,6 +12,31 @@ the entry links to it.
 
 ## Open
 
+- **2026-12-31: Sonde: an application isn't told when its user hands back.** Checking
+  design 0065's hand-over in the roguelike, the maintainer clicked "Hand back", which
+  calls `ThreadPort::handBack()`, and the `handover` event came with the steps, but the
+  game went on showing "Your turn": Sonde calls the function `setHandover()` gave only
+  when the agent calls `app_handover` (`handover()` and `queueHandedBack()` in
+  `src/core/surfacerecording.cpp`), though `docs/guide/without-qt.md` says it does "at
+  each change of turn". Mote now marks the agent's turn itself when it hands back. A
+  fix in Sonde: call it after a hand-back too, with the agent's turn; or say in the
+  guide that the application ends the user's turn itself.
+
+- **2026-12-31: Sonde: an application that draws its own window can't let its user take
+  control.** Checking design 0065's hand-over in the roguelike, the maintainer handed back
+  before reading the message, then wanted their turn again, and there was no way: the
+  agent's turn showed only "Agent working". `Sonde::ThreadPort` has `handBack()` for the
+  user, but nothing for them to take control, as Sonde's Qt panel lets them ("You took
+  control back", its `src/gui/handover.cpp`). A fix in Sonde: a
+  `ThreadPort::takeControl()`, for a button in the agent's turn.
+
+- **2026-12-31: Sonde: the hand-over's title "Show me (recording)" confused the
+  maintainer.** Mote's hand-over window first took its titles from Sonde's Qt panel
+  (`src/gui/handover.cpp`), and the maintainer found it "slightly confusing when the
+  title bar ... always says `(recording)`". Mote's now says whose turn it is ("Your
+  turn", "Agent working") and says it records in a red line inside. A fix in Sonde: the
+  same in its own panel.
+
 - **2026-12-31: Sonde: on macOS, SDL doesn't know the names Sonde gives Alt and GUI.**
   Checking Sonde 1.32.0's key names, `sonde --app roguelike call input_keys
   '{"window":"window","keys":"Alt+S"}'` answered "The application didn't take: key down,
@@ -32,62 +57,6 @@ the entry links to it.
   nothing to tell them apart. `Sonde::PortObject::write` returns only a bool. A fix in
   Sonde: let a port object name its writable properties, for `object_inspect` to mark
   the others read-only, and let its write give a reason, as a method's throw does.
-
-- **2026-12-31: Sonde: "show me" and `sonde record` can't record an application that
-  draws its own window.** The maintainer has found `app_handover {"to": "show"}` useful:
-  the user shows the bug, and the agent gets the steps as a repro script to run while it
-  fixes it. In Mote it can't work. The recorder (`src/gui/recorder.cpp`) sees input
-  through a Qt application event filter, on Qt windows, and the hand-over panel
-  (`src/gui/handover.cpp`) is a Qt window; both are in Sonde's Gui library. Mote's
-  window is SDL's, a `Sonde::Surface`, whose input Sonde only ever sends, never sees.
-  A fix in Sonde: let a surface report the input its user gave, as the
-  `Sonde::InputEvent`s it already takes, for the recorder; and let an application that
-  draws its own hand-over panel learn of a hand-over and hand control back, through the
-  port.
-  Sonde 1.32.0 has what this asked for: `ThreadPort::reportInput()` for the user's input
-  on a surface, and `setHandover()` and `handBack()` for a hand-over panel the
-  application draws (Sonde's design 0184). Left open until Mote uses them, which needs a
-  design: where the window reports its input, and an ImGui hand-over panel.
-
-- **2026-12-31: Sonde: an object or method can't say what it is for.** Mote's Sonde
-  objects (`characters`, `pixel_bodies`, `world_debug`, ...) already gave the positions
-  and velocities that the checks of designs 0057 and 0058 read with Lua probes, again and
-  again; nothing at the moment of writing the probe said so. `Sonde::PortObject` and
-  `Sonde::PortMethod` (`sonde/threadport.h`) have names and argument names, but no
-  description, so `object_inspect` can't say when to use one. A fix in Sonde: an
-  optional description on each, shown by `object_inspect` and with the object tree.
-  Design 0059 (D1) puts the descriptions in a skill meanwhile.
-  Sonde 1.32.0 has an optional `description` on a port object and a method, shown by
-  `object_inspect` (Sonde's design 0181). Left open until Mote's objects carry one.
-
-- **2026-12-31: Sonde: a surface can't say what its logical pixels stand for.** Mote's
-  `world` surface counts in cells: `sonde call input_move '{"window":"world","x":60,"y":320}'`
-  put the pointer at cell (60.5, 320.5) (design 0007, D1). But `window_list` shows it as
-  "'world' (thread game-loop): 640 × 384 logical pixels, device pixel ratio 8", which
-  doesn't say so. Checking design 0058, I took it for screen pixels, worked out a cell's
-  pixel on the `window` surface by hand from two moves, and recorded here that Mote
-  declared no space for its cells, which was wrong: the guide's Sonde section shows the
-  `world` surface taking cells. A fix in Sonde: let `Sonde::Surface` carry a line of
-  text that `window_list` shows, such as "a logical pixel is a world cell".
-  Sonde 1.32.0 has a `description` on a surface and a space, shown by `window_list`
-  (Sonde's design 0181). Left open until Mote's `world` surface says "a logical pixel
-  is a world cell".
-
-- **2026-12-30: Sonde: a port method's arguments can't be left out, and a second method
-  of the same name is silently never called.** Giving `world_debug.clear` an optional
-  size (design 0048, D8). With the arguments `{"chunks_x","chunks_y"}`, `object_invoke
-  '{"object":"world_debug","method":"clear"}'` answered `clear takes chunks_x,
-  chunks_y: 'chunks_x' is missing, 'chunks_y' is missing`. Two `PortMethod`s named
-  `clear`, one with no arguments and one with both, made the second unreachable:
-  `"args":{"chunks_x":3,"chunks_y":2}` answered `clear takes no arguments: 'chunks_x'
-  isn't one, 'chunks_y' isn't one`, and nothing warned when the object was made. A QObject's
-  overloads are chosen by the names given (Sonde's `docs/guide/tools.md`), so a port
-  object's could be too; or `PortMethod` could mark arguments optional. Either way, two
-  methods of one name should be chosen between or refused. Mote named the sized one
-  `clear_to`.
-  Sonde 1.32.0 chooses between methods of one name by the arguments given, and warns of
-  two it can't tell apart (Sonde's design 0177). Left open until Mote decides whether
-  `clear_to` goes back to being `clear(chunks_x, chunks_y)`.
 
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
@@ -153,6 +122,71 @@ the entry links to it.
 
 ## Fixed
 
+- **2026-12-31: Sonde: "show me" and `sonde record` can't record an application that
+  draws its own window.** The maintainer has found `app_handover {"to": "show"}` useful:
+  the user shows the bug, and the agent gets the steps as a repro script to run while it
+  fixes it. In Mote it can't work. The recorder (`src/gui/recorder.cpp`) sees input
+  through a Qt application event filter, on Qt windows, and the hand-over panel
+  (`src/gui/handover.cpp`) is a Qt window; both are in Sonde's Gui library. Mote's
+  window is SDL's, a `Sonde::Surface`, whose input Sonde only ever sends, never sees.
+  A fix in Sonde: let a surface report the input its user gave, as the
+  `Sonde::InputEvent`s it already takes, for the recorder; and let an application that
+  draws its own hand-over panel learn of a hand-over and hand control back, through the
+  port.
+  Sonde 1.32.0 has what this asked for: `ThreadPort::reportInput()` for the user's input
+  on a surface, and `setHandover()` and `handBack()` for a hand-over panel the
+  application draws (Sonde's design 0184). Left open until Mote uses them, which needs a
+  design: where the window reports its input, and an ImGui hand-over panel.
+  Mote reports its user's input on the `window` surface and draws the hand-over in an ImGui
+  window: `app_handover {"to":"show"}`, then the maintainer held Right and handed back,
+  and the event gave `input_keys` with `hold`, "held 1280 ms", and the release, which
+  `sonde run` played again, walking the player from x 177.8 to 238.1:
+  "Implement design 0065: adopting Sonde 1.32" (2026-12-31).
+- **2026-12-31: Sonde: an object or method can't say what it is for.** Mote's Sonde
+  objects (`characters`, `pixel_bodies`, `world_debug`, ...) already gave the positions
+  and velocities that the checks of designs 0057 and 0058 read with Lua probes, again and
+  again; nothing at the moment of writing the probe said so. `Sonde::PortObject` and
+  `Sonde::PortMethod` (`sonde/threadport.h`) have names and argument names, but no
+  description, so `object_inspect` can't say when to use one. A fix in Sonde: an
+  optional description on each, shown by `object_inspect` and with the object tree.
+  Design 0059 (D1) puts the descriptions in a skill meanwhile.
+  Sonde 1.32.0 has an optional `description` on a port object and a method, shown by
+  `object_inspect` (Sonde's design 0181). Left open until Mote's objects carry one.
+  Each of Mote's 15 objects and 46 methods has a description, which `object_inspect`
+  shows: "Implement design 0065: adopting Sonde 1.32" (2026-12-31).
+- **2026-12-31: Sonde: a surface can't say what its logical pixels stand for.** Mote's
+  `world` surface counts in cells: `sonde call input_move '{"window":"world","x":60,"y":320}'`
+  put the pointer at cell (60.5, 320.5) (design 0007, D1). But `window_list` shows it as
+  "'world' (thread game-loop): 640 × 384 logical pixels, device pixel ratio 8", which
+  doesn't say so. Checking design 0058, I took it for screen pixels, worked out a cell's
+  pixel on the `window` surface by hand from two moves, and recorded here that Mote
+  declared no space for its cells, which was wrong: the guide's Sonde section shows the
+  `world` surface taking cells. A fix in Sonde: let `Sonde::Surface` carry a line of
+  text that `window_list` shows, such as "a logical pixel is a world cell".
+  Sonde 1.32.0 has a `description` on a surface and a space, shown by `window_list`
+  (Sonde's design 0181). Left open until Mote's `world` surface says "a logical pixel
+  is a world cell".
+  `window_list` shows "'world' ...: a logical pixel is a world cell, from the top left,
+  the whole world seen or not; a cell out of the camera's view is refused":
+  "Implement design 0065: adopting Sonde 1.32" (2026-12-31).
+- **2026-12-30: Sonde: a port method's arguments can't be left out, and a second method
+  of the same name is silently never called.** Giving `world_debug.clear` an optional
+  size (design 0048, D8). With the arguments `{"chunks_x","chunks_y"}`, `object_invoke
+  '{"object":"world_debug","method":"clear"}'` answered `clear takes chunks_x,
+  chunks_y: 'chunks_x' is missing, 'chunks_y' is missing`. Two `PortMethod`s named
+  `clear`, one with no arguments and one with both, made the second unreachable:
+  `"args":{"chunks_x":3,"chunks_y":2}` answered `clear takes no arguments: 'chunks_x'
+  isn't one, 'chunks_y' isn't one`, and nothing warned when the object was made. A QObject's
+  overloads are chosen by the names given (Sonde's `docs/guide/tools.md`), so a port
+  object's could be too; or `PortMethod` could mark arguments optional. Either way, two
+  methods of one name should be chosen between or refused. Mote named the sized one
+  `clear_to`.
+  Sonde 1.32.0 chooses between methods of one name by the arguments given, and warns of
+  two it can't tell apart (Sonde's design 0177). Left open until Mote decides whether
+  `clear_to` goes back to being `clear(chunks_x, chunks_y)`.
+  `world_debug` has `clear()` and `clear(chunks_x, chunks_y)`; `clear` with `chunks_x`
+  alone answered "No overload of 'clear' takes chunks_x. Candidates: clear(),
+  clear(chunks_x, chunks_y)": "Implement design 0065: adopting Sonde 1.32" (2026-12-31).
 - **2026-12-31: Sonde: a script gets `object_invoke`'s result only as text.** Trying
   design 0059's step-and-watch script with `sonde run`, each `object_invoke` returned
   `{"images":[],"text":"Invoked step -> 238"}` and `{"images":[],"text":"Invoked run ->
