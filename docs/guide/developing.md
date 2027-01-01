@@ -201,7 +201,7 @@ call ...`); without it they go to the sandbox. Either program's port, `game-loop
 thirteen objects: `sim_stats`, `world_debug`, `pixel_bodies`, `characters`, `triggers`,
 `effects`, `projectiles`, `light`, `sight`, `lua`, `sound`, `input` and `saves`, and three
 more once the
-window is open: `camera`, `renderer` and `backdrops`. Sonde 1.32.0 or later is needed.
+window is open: `camera`, `renderer` and `backdrops`. Sonde 1.33.0 or later is needed.
 `object_inspect` of each says what it holds and what its methods do, and `window_list`
 what each surface shows ([design 0065](../design/0065-adopting-sonde-1-32.md), D1):
 

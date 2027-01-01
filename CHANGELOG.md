@@ -65,6 +65,10 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- Mote needs Sonde 1.33.0 in the `dev` preset. It settles five of the Sonde rough edges
+  Mote filed: a long value cut at 2,000 characters can be read whole, `sonde marks`
+  takes an app's name, an application is told when its user hands back, its hand-over
+  panel says whose turn it is, and its guide's SDL example maps Alt and GUI on macOS.
 - The roguelike no longer keeps its spells' names in its world's index to define them
   again when the world opens: a bolt in flight across a quit is kept by the engine.
 - The necromancer counts loose bone with `world.count`'s `loose`. He had counted the

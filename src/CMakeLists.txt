@@ -104,7 +104,7 @@ if(MOTE_WITH_SONDE)
     # Sonde, built with Mote at the release pinned here (design 0060), unless an install of
     # this version is on CMAKE_PREFIX_PATH. It needs Qt 6.8 or later from the system.
     # Sonde::Embedded brings QtCore and QtNetwork into the process (Sonde's design 0068).
-    mote_add_sonde(1.32.0 7797295b73125fd764631235f228d6017b65e29cc81fae4b4f34d06221b3252a)
+    mote_add_sonde(1.33.0 4561a766c64386635c9868a105408a1500809c594db745a62784c01b4a877eb7)
     # Built from the release, its programs come with any build of the engine, as
     # `sonde start` builds only the app it runs: build/dev/sonde, which mise puts on PATH.
     foreach(program IN ITEMS sonde-cli sonde-bridge)

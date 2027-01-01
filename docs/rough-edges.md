@@ -12,32 +12,6 @@ the entry links to it.
 
 ## Open
 
-- **2027-01-01: Sonde: a long value is cut at 2,000 characters, and the note says
-  calling again reads the rest, which it doesn't.** Listing the engine's Lua functions
-  for design 0073 through `lua.run`, a value over 2,000 characters came cut, with the
-  note "Only calling the method again reads the rest"; calling `object_invoke` again
-  with the same 3,000-character value returned the same first 2,000 characters, byte for
-  byte. So the rest can't be read at all. The Sonde session confirmed it (2027-01-01):
-  calling again isn't meant to page, and a fix needs a short design of Sonde's (a file,
-  or a start and length as `object_inspect` reads a long property). Seen with
-  `build/dev/sonde call object_invoke '{"object":"lua","method":"run","args":{"code":"local
-  t = {} for i = 1, 600 do t[i] = string.format(\"%04d\", i) end return table.concat(t,
-  \" \")"}}'`, twice. Not a rough edge, though it first looked like one: a value over
-  200 characters of JSON (a string of 199 characters or more) comes as "Invoked run ->
-  201 characters of JSON, in value" and a JSON block, not after the arrow. That is
-  deliberate (Sonde's design 0180), and `sonde call ... --json` gives `value` in the
-  same place at every length, as the checking-mote skill says to read it; the script
-  that tripped on it read the text instead.
-- **2026-12-31: Sonde: an application isn't told when its user hands back.** Checking
-  design 0065's hand-over in the roguelike, the maintainer clicked "Hand back", which
-  calls `ThreadPort::handBack()`, and the `handover` event came with the steps, but the
-  game went on showing "Your turn": Sonde calls the function `setHandover()` gave only
-  when the agent calls `app_handover` (`handover()` and `queueHandedBack()` in
-  `src/core/surfacerecording.cpp`), though `docs/guide/without-qt.md` says it does "at
-  each change of turn". Mote now marks the agent's turn itself when it hands back. A
-  fix in Sonde: call it after a hand-back too, with the agent's turn; or say in the
-  guide that the application ends the user's turn itself.
-
 - **2026-12-31: Sonde: an application that draws its own window can't let its user take
   control.** Checking design 0065's hand-over in the roguelike, the maintainer handed back
   before reading the message, then wanted their turn again, and there was no way: the
@@ -45,24 +19,8 @@ the entry links to it.
   user, but nothing for them to take control, as Sonde's Qt panel lets them ("You took
   control back", its `src/gui/handover.cpp`). A fix in Sonde: a
   `ThreadPort::takeControl()`, for a button in the agent's turn.
-
-- **2026-12-31: Sonde: the hand-over's title "Show me (recording)" confused the
-  maintainer.** Mote's hand-over window first took its titles from Sonde's Qt panel
-  (`src/gui/handover.cpp`), and the maintainer found it "slightly confusing when the
-  title bar ... always says `(recording)`". Mote's now says whose turn it is ("Your
-  turn", "Agent working") and says it records in a red line inside. A fix in Sonde: the
-  same in its own panel.
-
-- **2026-12-31: Sonde: on macOS, SDL doesn't know the names Sonde gives Alt and GUI.**
-  Checking Sonde 1.32.0's key names, `sonde --app roguelike call input_keys
-  '{"window":"window","keys":"Alt+S"}'` answered "The application didn't take: key down,
-  key up", and so did `Meta+S`; `Ctrl+S` and `Shift+S` were taken. Sonde names the keys
-  "Left Alt" and "Left GUI", and its guide's example passes them to
-  `SDL_GetKeyFromName()`, but SDL's Cocoa backend renames those scancodes "Left Option"
-  and "Left Command" (`SDL_SetScancodeName` in SDL 3.5.2's `SDL_cocoakeyboard.m`), so
-  the call gives `SDLK_UNKNOWN` on macOS. Mote maps the two names itself
-  (`src/introspection/introspection.cpp`). A fix in Sonde: the same two lines in the
-  guide's example, with a line on why.
+  Sonde 1.33.0 has `ThreadPort::takeControl()`; Mote's window doesn't have the button
+  yet.
 
 - **2026-12-31: Sonde: an object can't say which properties can be set, nor why a write
   was refused.** In the roguelike after `quick_start()`, `sonde --app roguelike call
@@ -73,6 +31,8 @@ the entry links to it.
   nothing to tell them apart. `Sonde::PortObject::write` returns only a bool. A fix in
   Sonde: let a port object name its writable properties, for `object_inspect` to mark
   the others read-only, and let its write give a reason, as a method's throw does.
+  Sonde 1.33.0 has both (`PortObject::settable`, and a write that throws gives its
+  reason); Mote's objects don't use them yet.
 
 - **2026-12-29: Sonde's clicks reach the sandbox but not its ImGui panels.** Trying to
   pick water in the sandbox's Brush panel, `sonde --app sandbox call input_click
@@ -95,6 +55,69 @@ the entry links to it.
   without it, with the sandbox behind other windows and in front of them, and the real
   mouse wherever it was.
 
+## Fixed
+
+- **2027-01-01: Sonde: a long value is cut at 2,000 characters, and the note says
+  calling again reads the rest, which it doesn't.** Listing the engine's Lua functions
+  for design 0073 through `lua.run`, a value over 2,000 characters came cut, with the
+  note "Only calling the method again reads the rest"; calling `object_invoke` again
+  with the same 3,000-character value returned the same first 2,000 characters, byte for
+  byte. So the rest can't be read at all. The Sonde session confirmed it (2027-01-01):
+  calling again isn't meant to page, and a fix needs a short design of Sonde's (a file,
+  or a start and length as `object_inspect` reads a long property). Seen with
+  `build/dev/sonde call object_invoke '{"object":"lua","method":"run","args":{"code":"local
+  t = {} for i = 1, 600 do t[i] = string.format(\"%04d\", i) end return table.concat(t,
+  \" \")"}}'`, twice. Not a rough edge, though it first looked like one: a value over
+  200 characters of JSON (a string of 199 characters or more) comes as "Invoked run ->
+  201 characters of JSON, in value" and a JSON block, not after the arrow. That is
+  deliberate (Sonde's design 0180), and `sonde call ... --json` gives `value` in the
+  same place at every length, as the checking-mote skill says to read it; the script
+  that tripped on it read the text instead.
+  Sonde 1.33.0 keeps the whole value: the note names a handle, and `object_inspect`
+  of it with `"property":"value","from":2000` gave "characters 2000-2998 of 2999", the
+  rest of the same 3,000-character value, in the roguelike.
+  Fixed in "Upgrade to Sonde 1.33.0" (2027-01-01).
+
+- **2026-12-31: Sonde: an application isn't told when its user hands back.** Checking
+  design 0065's hand-over in the roguelike, the maintainer clicked "Hand back", which
+  calls `ThreadPort::handBack()`, and the `handover` event came with the steps, but the
+  game went on showing "Your turn": Sonde calls the function `setHandover()` gave only
+  when the agent calls `app_handover` (`handover()` and `queueHandedBack()` in
+  `src/core/surfacerecording.cpp`), though `docs/guide/without-qt.md` says it does "at
+  each change of turn". Mote now marks the agent's turn itself when it hands back. A
+  fix in Sonde: call it after a hand-back too, with the agent's turn; or say in the
+  guide that the application ends the user's turn itself.
+  Sonde 1.33.0 calls the application's handover function when its user hands back,
+  with the agent's turn (`handedBack()` in its `src/core/surfacerecording.cpp`). Read in
+  Sonde's code, not seen in a run: a hand-back is the user's click. Mote's own marking
+  of the agent's turn is now redundant but harmless: Sonde's call then replaces its
+  message, and the window says "Agent working".
+  Fixed in "Upgrade to Sonde 1.33.0" (2027-01-01).
+
+- **2026-12-31: Sonde: the hand-over's title "Show me (recording)" confused the
+  maintainer.** Mote's hand-over window first took its titles from Sonde's Qt panel
+  (`src/gui/handover.cpp`), and the maintainer found it "slightly confusing when the
+  title bar ... always says `(recording)`". Mote's now says whose turn it is ("Your
+  turn", "Agent working") and says it records in a red line inside. A fix in Sonde: the
+  same in its own panel.
+  Sonde 1.33.0's panel says whose turn it is ("Your turn"; its `src/gui/handover.cpp`),
+  read in its code. Mote doesn't use that panel.
+  Fixed in "Upgrade to Sonde 1.33.0" (2027-01-01).
+
+- **2026-12-31: Sonde: on macOS, SDL doesn't know the names Sonde gives Alt and GUI.**
+  Checking Sonde 1.32.0's key names, `sonde --app roguelike call input_keys
+  '{"window":"window","keys":"Alt+S"}'` answered "The application didn't take: key down,
+  key up", and so did `Meta+S`; `Ctrl+S` and `Shift+S` were taken. Sonde names the keys
+  "Left Alt" and "Left GUI", and its guide's example passes them to
+  `SDL_GetKeyFromName()`, but SDL's Cocoa backend renames those scancodes "Left Option"
+  and "Left Command" (`SDL_SetScancodeName` in SDL 3.5.2's `SDL_cocoakeyboard.m`), so
+  the call gives `SDLK_UNKNOWN` on macOS. Mote maps the two names itself
+  (`src/introspection/introspection.cpp`). A fix in Sonde: the same two lines in the
+  guide's example, with a line on why.
+  Sonde 1.33.0's guide maps the two names itself in its SDL example, with a line on why
+  (`docs/guide/without-qt.md`). Mote's own mapping stays.
+  Fixed in "Upgrade to Sonde 1.33.0" (2027-01-01).
+
 - **2026-12-28: Sonde: `sonde marks` names the app differently from every other
   command.** Timing the roguelike's frame, `sonde marks roguelike` failed with "APP is
   [LABEL=]here, local:NAME, url:URL or docker:CONTAINER[:SOCKET], not 'roguelike'", where
@@ -103,8 +126,9 @@ the entry links to it.
   1.30.0: `sonde marks roguelike --legs frame.start,render.done --for 1` fails the same
   way. A fix: let `marks`
   take a bare app name as `--app` does, as `here` for that app.
-
-## Fixed
+  With Sonde 1.33.0, `sonde marks roguelike --legs frame.start,render.done --for 1`
+  reads the roguelike's marks.
+  Fixed in "Upgrade to Sonde 1.33.0" (2027-01-01).
 
 - **2027-01-01: A creature that goes without dying stays in the ids other creatures
   keep.** `creatures.die` clears every grudge against the creature (design 0018, D9),
