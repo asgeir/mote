@@ -1720,8 +1720,11 @@ Sonde::PortObject camera_object(Camera &camera, const World &world)
                                      { "overlay_alpha", static_cast<double>(v.overlay.a) },
                                  };
                              } };
-    object.description = "the view: its centre and size in cells, its scale in pixels a cell, and "
-                         "what it follows";
+    // The view is the one the last frame drew (Camera::view()), so a scale set is read
+    // back at the next frame.
+    object.description = "the view the last frame drew: its centre and size in cells, its scale "
+                         "in pixels a cell, and what it follows; a scale set takes at the next "
+                         "frame, so object_set answers with the one before";
     object.settable = { "whole", "scale", "lead", "smoothing", "trauma" };
     object.write = [&camera](const std::string &name, const Sonde::Value &value) {
         const auto &v = value.variant();
