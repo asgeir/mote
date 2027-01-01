@@ -141,12 +141,12 @@ void check_contact(const MaterialDef &material)
 
 } // namespace
 
-MaterialId Materials::add(MaterialDef material)
+namespace {
+
+/// What add() and replace() check of a material's values (design 0067, D1). Throws
+/// std::invalid_argument naming the material.
+void check_material(const MaterialDef &material)
 {
-    if (contains(material.name)) {
-        throw std::invalid_argument("mote::Materials: \"" + material.name
-                                    + "\" is already a material");
-    }
     if (material.colours.empty())
         throw std::invalid_argument("mote::Materials: \"" + material.name + "\" has no colours");
     const auto finite_non_negative = [](float v) { return std::isfinite(v) && v >= 0; };
@@ -197,10 +197,32 @@ MaterialId Materials::add(MaterialDef material)
                                     + "\"'s heat must be finite");
     }
     check_flame(material);
+}
+
+} // namespace
+
+MaterialId Materials::add(MaterialDef material)
+{
+    if (contains(material.name)) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name
+                                    + "\" is already a material");
+    }
+    check_material(material);
     if (m_materials.size() >= 0xffff)
         throw std::length_error("mote::Materials: too many materials");
     m_materials.push_back(std::move(material));
     return static_cast<MaterialId>(m_materials.size() - 1);
+}
+
+void Materials::replace(MaterialDef material)
+{
+    if (material.name == "air") {
+        throw std::invalid_argument(
+                "mote::Materials: air can't be replaced: the engine treats it as the empty cell");
+    }
+    const MaterialId id = this->id(material.name); // std::out_of_range if it isn't there
+    check_material(material);
+    m_materials[id] = std::move(material);
 }
 
 void Materials::add(Reaction reaction)
@@ -238,13 +260,15 @@ void Materials::add(CoatingReaction reaction)
     m_coating_reactions.push_back(std::move(reaction));
 }
 
-ParticleId Materials::add_particle(ParticleDef particle)
+namespace {
+
+/// What add_particle() and replace_particle() check of a particle's values (design 0067,
+/// D2). Throws std::invalid_argument naming the particle.
+void check_particle(const ParticleDef &particle)
 {
     const auto fail = [&](const std::string &what) {
         throw std::invalid_argument("mote::Materials: particle \"" + particle.name + "\" " + what);
     };
-    if (particle.name.empty() || contains_particle(particle.name))
-        fail("needs a name of its own");
     if (particle.colours.empty())
         fail("has no colours");
     // Written so that NaN fails: a comparison with NaN is false.
@@ -260,10 +284,29 @@ ParticleId Materials::add_particle(ParticleDef particle)
         || !within(g.b, 0, std::numeric_limits<float>::max())) {
         fail("needs a glow finite and 0 or more");
     }
+}
+
+} // namespace
+
+ParticleId Materials::add_particle(ParticleDef particle)
+{
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: particle \"" + particle.name + "\" " + what);
+    };
+    if (particle.name.empty() || contains_particle(particle.name))
+        fail("needs a name of its own");
+    check_particle(particle);
     if (m_particles.size() >= 0xffff)
         throw std::length_error("mote::Materials: too many particles");
     m_particles.push_back(std::move(particle));
     return static_cast<ParticleId>(m_particles.size() - 1);
+}
+
+void Materials::replace_particle(ParticleDef particle)
+{
+    const ParticleId id = this->particle(particle.name); // std::out_of_range if it isn't there
+    check_particle(particle);
+    m_particles[id] = std::move(particle);
 }
 
 ParticleId Materials::particle(std::string_view name) const

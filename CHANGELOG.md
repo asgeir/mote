@@ -7,6 +7,12 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- A game can change a standard material ([design
+  0067](docs/design/0067-changing-a-standard-material.md)). `Materials::replace` puts a
+  new definition in place of the material of the same name, which keeps its id, checked
+  as `add` checks it; it refuses air and a name that isn't there. `replace_particle` does
+  the same for a kind of visual particle. The roguelike's water mists, as design 0025
+  asked.
 - Settings for a game's scripts, and a per-frame hook ([design
   0066](docs/design/0066-settings-for-scripts-and-a-per-frame-hook.md)).
   `RunConfig::args`, named strings, are the scripts' global table `args`, there before

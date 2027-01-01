@@ -112,6 +112,62 @@ TEST_CASE("A flame needs two colours or more, finite and not negative, and a lif
     CHECK(materials.contains("fire"));
 }
 
+TEST_CASE("replace puts a material in place of the one of its name, which keeps its id")
+{
+    mote::Materials materials = mote::standard_materials();
+    const mote::MaterialId water = materials.id("water");
+    const std::size_t size = materials.size();
+    mote::MaterialDef misty = materials[water];
+    misty.emits = mote::Emits{ .particle = "spark", .chance = 0.5f };
+    misty.spread = 3;
+    materials.replace(misty);
+    CHECK(materials.size() == size);
+    CHECK(materials.id("water") == water);
+    CHECK(materials[water].spread == 3);
+    REQUIRE(materials[water].emits);
+    CHECK(materials[water].emits->particle == "spark");
+    CHECK(materials[water].covering == misty.covering); // copied, so kept
+
+    // A world made from the table has the new water, and the standard reactions with it.
+    const mote::World world(materials, 1, 1, 1);
+    CHECK(world.materials()[world.materials().id("water")].spread == 3);
+    CHECK(world.materials().reactions().size() == materials.reactions().size());
+}
+
+TEST_CASE("replace checks as add does, and refuses air and a name that isn't there")
+{
+    mote::Materials materials = mote::standard_materials();
+    const mote::MaterialId sand = materials.id("sand");
+    mote::MaterialDef bad = materials[sand];
+    bad.friction = 2;
+    CHECK_THROWS_AS(materials.replace(bad), std::invalid_argument);
+    CHECK(materials[sand].friction == 0.1f); // as it was
+    bad.colours = { };
+    bad.friction = 0;
+    CHECK_THROWS_AS(materials.replace(bad), std::invalid_argument);
+
+    CHECK_THROWS_AS(materials.replace({ .name = "lava" }), std::out_of_range);
+    CHECK_FALSE(materials.contains("lava"));
+    CHECK_THROWS_AS(materials.replace({ .name = "air", .state = mote::State::gas }),
+                    std::invalid_argument);
+}
+
+TEST_CASE("replace_particle puts a kind of particle in place of the one of its name")
+{
+    mote::Materials materials = mote::standard_materials();
+    const mote::ParticleId spark = materials.particle("spark");
+    mote::ParticleDef blue = materials.particles()[spark];
+    blue.colours = { mote::rgb(80, 120, 255) };
+    materials.replace_particle(blue);
+    CHECK(materials.particle("spark") == spark);
+    CHECK(materials.particles()[spark].colours == blue.colours);
+
+    blue.drag = -1;
+    CHECK_THROWS_AS(materials.replace_particle(blue), std::invalid_argument);
+    CHECK(materials.particles()[spark].drag == 0.03f);
+    CHECK_THROWS_AS(materials.replace_particle({ .name = "ember" }), std::out_of_range);
+}
+
 TEST_CASE("A world refuses names that aren't materials")
 {
     mote::Materials materials;

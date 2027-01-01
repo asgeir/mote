@@ -837,7 +837,11 @@ in the simulation reads them, and a save leaves them out. A kind is set in C++, 
 
 A material emits them with `MaterialDef::emits`: a few hundred cells in the camera's view
 are picked each tick, and a picked cell of the material emits one with its chance, only
-where it faces the open unless `open` is false. Out of view, nothing emits. A speck a
+where it faces the open unless `open` is false. Out of view, nothing emits. To make a
+standard material emit, or change anything else about it, copy it, change the copy and
+put it back with `Materials::replace`, before the world is made; `replace_particle` does
+the same for a kind of particle, such as the standard `spark` ([design
+0067](../design/0067-changing-a-standard-material.md)). A speck a
 material emits starts with the rise of the gas round it as well as its own speed, so a
 spark leaves a flame as fast as the flame rises, and slows as the wind takes it. Lua emits
 them with `world.emit` and its kin, at the speed given. The wind moves them: a coarse grid of air round the
@@ -845,7 +849,7 @@ view that the breeze sets going, walls stop, and a material's `heat` lifts. A sp
 shown where its cell is seen; a glowing one also wherever the eye's view reaches, even in
 the dark, but never through a wall. The standard table's fire and embers throw `spark`s.
 In the roguelike, the brazier throws them too, dust motes drift off the brick into the
-light, ceilings near water drip, and a broken bottle throws glass.
+light, ceilings near water drip, pools mist, and a broken bottle throws glass.
 
 **What falls** gathers speed, a cell a tick each tick, up to 8; past 2, it falls up to 2
 cells short of its speed, by chance, so a pour comes down as a stream, not in layers

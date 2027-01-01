@@ -80,6 +80,25 @@ void add_particles(mote::Materials &m)
                      .touch = mote::Touch::bounce,
                      .bounce = 0.4f,
                      .friction = 0.4f });
+    // Mist off a pool's face (design 0025, D10; design 0067, D3): pale, rising slowly on
+    // the air and carried by the wind, gone in a few seconds.
+    m.add_particle({ .name = "mist",
+                     .colours = { mote::rgb(176, 190, 204), mote::rgb(196, 206, 216),
+                                  mote::rgb(160, 176, 192) },
+                     .life = 90,
+                     .life_variation = 90,
+                     .gravity = -0.2f,
+                     .drag = 0.04f,
+                     .wind = 1,
+                     .touch = mote::Touch::vanish });
+}
+
+/// The standard water, changed (design 0067, D3): it mists over its open face.
+void mist_water(mote::Materials &m)
+{
+    mote::MaterialDef water = m[m.id("water")];
+    water.emits = mote::Emits{ .particle = "mist", .chance = 0.1f, .vy = -3, .spread = 1.5f };
+    m.replace(std::move(water));
 }
 
 /// The dungeon's built walls (design 0023, D7): courses of bricks, a shade each, in
@@ -307,6 +326,7 @@ mote::Materials materials()
                          .size = 4 },
             .hardness = 3 });
     add_particles(m);
+    mist_water(m);
     add_brazier(m);
     add_brick(m);
     add_coatings(m);

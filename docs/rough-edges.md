@@ -79,16 +79,6 @@ the entry links to it.
   without it, with the sandbox behind other windows and in front of them, and the real
   mouse wherever it was.
 
-- **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
-  roguelike was to mist over its pools, but water comes from `standard_materials()`, and
-  `Materials` can only add: there is no way to give the standard water an `emits`. So
-  the standard fire and embers throw sparks for every game, and no game's water mists. A
-  fix: `Materials::edit(name)`, returning the `MaterialDef` to change before a World is
-  made from it; it changes the C++ API, so it needs a design. A second case, design 0031: its
-  coverings were meant for the roguelike's `materials.cpp`, but water, oil, smoke and
-  steam are the standard ones, so they went into `standard_materials()` and every game
-  gets them.
-
 - **2026-12-28: Sonde: `sonde marks` names the app differently from every other
   command.** Timing the roguelike's frame, `sonde marks roguelike` failed with "APP is
   [LABEL=]here, local:NAME, url:URL or docker:CONTAINER[:SOCKET], not 'roguelike'", where
@@ -99,6 +89,18 @@ the entry links to it.
   take a bare app name as `--app` does, as `here` for that app.
 
 ## Fixed
+
+- **2026-12-28: A game can't change a standard material.** Implementing design 0025, the
+  roguelike was to mist over its pools, but water comes from `standard_materials()`, and
+  `Materials` can only add: there is no way to give the standard water an `emits`. So
+  the standard fire and embers throw sparks for every game, and no game's water mists. A
+  fix: `Materials::edit(name)`, returning the `MaterialDef` to change before a World is
+  made from it; it changes the C++ API, so it needs a design. A second case, design 0031: its
+  coverings were meant for the roguelike's `materials.cpp`, but water, oil, smoke and
+  steam are the standard ones, so they went into `standard_materials()` and every game
+  gets them.
+  Fixed in "Implement design 0067: changing a standard material" (2027-01-01):
+  `Materials::replace` and `replace_particle`; the roguelike's water mists.
 
 - **2026-12-27: A game has no per-frame callback other than `on_ui`.** The sandbox's
   brush paints every frame, paused or not, so it runs in `Game::on_ui`, mixed with the

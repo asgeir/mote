@@ -238,6 +238,12 @@ public:
 
     /// Adds a material; throws std::invalid_argument for a name already there.
     MaterialId add(MaterialDef material);
+    /// Puts `material` in place of the material of the same name, which keeps its id
+    /// (design 0067, D1), checked as add() checks it: copy the old one, change it, put it
+    /// back. Throws std::out_of_range for a name that isn't there, and
+    /// std::invalid_argument for air or a value add() refuses. Before a World is made from
+    /// the table, as add().
+    void replace(MaterialDef material);
     void add(Reaction reaction);
     /// Adds a coating; throws std::invalid_argument for a name already there or "none",
     /// a `most` outside 1 to 7, or a growth outside 0 to 1, and std::length_error for an
@@ -247,6 +253,10 @@ public:
     /// Adds a kind of visual particle (design 0025, D2); throws std::invalid_argument for a
     /// name already there, no colours, or numbers out of range.
     ParticleId add_particle(ParticleDef particle);
+    /// Puts `particle` in place of the kind of the same name, which keeps its id, checked
+    /// as add_particle() checks it (design 0067, D2). Throws std::out_of_range for a name
+    /// that isn't there, and std::invalid_argument for a value add_particle() refuses.
+    void replace_particle(ParticleDef particle);
     void add(CoatingReaction reaction);
 
     /// Throws std::out_of_range for an unknown name.
