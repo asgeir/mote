@@ -236,6 +236,7 @@ changelog and the design documents keep it.
 - Changing a standard material: `Materials::replace` and `replace_particle` put a new
   definition in place of one of the same name, checked as `add` checks it; the roguelike's
   water mists ([design 0067](design/0067-changing-a-standard-material.md)).
+  Done: "Implement design 0067: changing a standard material" (2027-01-01).
 
 ## Later
 

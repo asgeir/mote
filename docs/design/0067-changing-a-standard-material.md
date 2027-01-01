@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0067: changing a standard material" (2027-01-01) |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
 | **Updates** | [0003](0003-the-pixel-grid.md) (D2: the material table gains `replace`), [0025](0025-visual-particles-and-wind.md) (D10: the roguelike's water mists) |
@@ -165,6 +166,22 @@ The scripting guide's section on visual particles, which says where a material's
 - **A game builds its own table without `standard_materials()`.** It can today, but
   then copies the engine's materials and reactions and falls behind their changes, and
   what the engine tunes (design 0035's fire, 0037's steam) it would have to copy again.
+
+## Implementation notes
+
+From "Implement design 0067: changing a standard material" (2027-01-01):
+
+- **`add`'s checks are functions of their own,** `check_material` and `check_particle`
+  in `src/world/materials.cpp`, which `add`, `replace`, `add_particle` and
+  `replace_particle` call. A refused replacement leaves the table as it was.
+- **The mist, tuned through Sonde.** In the roguelike, started with `--start dungeon`, a
+  pool of water 61 cells wide was made beside the player (`world.fill_rect` through
+  `lua.run`), and `tools/sonde/watch.js` counted the `mist` specks over it. With the
+  first values (gravity −0.03, drag 0.08, chance 0.05) 2 to 4 specks sat on the surface,
+  at −0.2 cells a second. The values kept are gravity −0.2, drag 0.04, a life of 90 to
+  180 ticks, and an emit chance of 0.1 at −3 cells a second: 6 to 9 specks at once,
+  rising about 5 cells over the water. A screenshot of the window showed them as pale
+  wisps over the pool.
 
 ## Open questions
 
