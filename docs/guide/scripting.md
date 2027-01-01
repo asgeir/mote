@@ -77,11 +77,11 @@ cells, from the top left; y grows downwards.
 | `world.width()`, `world.height()` | The world's size, in cells |
 | `world.chunks_x()`, `world.chunks_y()` | The world's size, in chunks of 64 × 64 cells |
 | `world.tick()`, `world.seed()` | The tick, and the world's seed |
-| `world.material_at(x, y)` | The material's name there: `"air"` outside the world |
+| `world.material_at(x, y)` | The material's name there: `"air"` outside the world. A body's or character's cell gives its material, as the grid holds it; `world.body_at` says whether it is one |
 | `world.state_at(x, y)` | Whether the material there is `"solid"`, `"powder"`, `"liquid"` or `"gas"`: `"gas"` outside the world, as air is ([design 0058](../design/0058-aiming-from-the-hands.md)) |
 | `world.gravity()` | Gravity, in cells a second each second (98): what pulls bodies, characters, cells in flight and specks, for working out where a throw lands |
-| `world.count(x, y, radius, material)` | Cells of the material within the radius |
-| `world.count(material)` | Cells of the material in the whole world |
+| `world.count(x, y, radius, material [, options])` | Cells of the material within the radius. Bodies' and characters' cells count too, unless `options` is `{ loose = true }` ([design 0074](../design/0074-what-the-scripts-can-read-back.md)) |
+| `world.count(material [, options])` | Cells of the material in the whole world, with the same option |
 | `world.spawn_circle(x, y, radius, material)` | Fills a circle |
 | `world.carve_circle(x, y, radius)` | Fills a circle with air, cutting bodies too |
 | `world.fill_rect(x0, y0, x1, y1, material)` | Fills a rectangle, corners included |
@@ -138,7 +138,8 @@ cells, from the top left; y grows downwards.
 | `world.load_effects()` | Defines each file `effects/NAME.lua` of the scripts folder as the effect NAME, in order of name, reading the files again each call. Returns the names; none if there is no such folder. A file that fails is an error that names it |
 | `world.play(name, x, y [, opts])` | Starts the effect from the next tick; `opts` may give `vx` and `vy`, or `angle` and `speed` (1 by default), for its direction, and `by`, the body that played it. Returns its id, or 0 with 4096 in flight |
 | `world.stop_effect(id)` | Ends the effect, its projectiles and its lights, with no event; false if it had ended |
-| `world.effect(id)` | A table: `name`, `x`, `y` (where it was played), `age` in ticks, and `projectiles`; or nil once it has ended |
+| `world.effect(id)` | A table: `name`, `x`, `y` (where it was played), `age` in ticks, and `projectiles`, how many; or nil once it has ended |
+| `world.projectiles(id)` | The effect's projectiles in flight, in the order they were loosed: a list of `{ x, y, vx, vy, age }`, in cells, cells a second and ticks; nil once the effect has ended |
 
 A body or character isn't made inside terrain. If any of its cells would be on solid or
 powder terrain, or outside the world, it is made at the nearest place within 32 cells
@@ -765,7 +766,9 @@ light reaches what a straight line from it reaches, out to its radius, and falls
 nothing there; a wall throws a shadow. With `body = id`, it rides on the body, `x` and
 `y` from its centre, its own cells don't block it, and it goes when the body does.
 `world.move_light(id, x, y)` and `world.remove_light(id)` return whether the light was
-there.
+there. `world.light(id)` reads a light back as `world.add_light` took it, with `body` 0
+for none and its defaults filled in, or nil once it is gone; `world.lights()` gives every
+light's id, smallest first ([design 0074](../design/0074-what-the-scripts-can-read-back.md)).
 
 | Field | Default | What it is |
 |-------|---------|------------|
@@ -1026,7 +1029,8 @@ are Mote's, correctly rounded, and the same everywhere:
 F5, the "Reload scripts" button in the engine's panel, or Sonde's `lua.reload` reloads
 the scripts:
 - A reload builds a new Lua state and runs `main.lua` in it, then calls `on_reload()`,
-  or `on_start()` if there is none. Reading a save is a reload too ([below](#saving-to-disk)).
+  or `on_start()` if there is none. Reading a save is a reload too
+  ([below](#saving-to-disk)), though the scripts' status counts it apart, as `reads`.
 - The world is untouched. Whatever the scripts kept in their own variables starts
   afresh, except the table `keep` (below).
 - If the new scripts fail to load, the old ones keep running, and the error is
@@ -1241,6 +1245,7 @@ In the `dev` build, Sonde's `lua` object shows:
 - `folder`;
 - `loaded`, whether scripts are running;
 - `reloads`;
+- `reads`, the saves read, as each runs the scripts afresh (design 0074);
 - `errors`, the count;
 - `last_error`.
 

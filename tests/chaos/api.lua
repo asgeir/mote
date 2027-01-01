@@ -17,7 +17,7 @@ return {
     ["world.gravity"] = { args = {} },
     ["world.material_at"] = { args = { "x", "y" } },
     ["world.state_at"] = { args = { "x", "y" } },
-    ["world.count"] = { args = { "x", "y", "radius", "material" } },
+    ["world.count"] = { args = { "x", "y", "radius", "material", "count_options?" } },
     ["world.spawn_circle"] = { args = { "x", "y", "radius", "material" } },
     ["world.carve_circle"] = { args = { "x", "y", "radius" } },
     ["world.fill_rect"] = { args = { "x", "y", "x", "y", "material" } },
@@ -86,6 +86,7 @@ return {
     ["world.play"] = { args = { "effect_name", "fx", "fy", "play_opts?" }, gives = "effect" },
     ["world.stop_effect"] = { args = { "effect" } },
     ["world.effect"] = { args = { "effect" } },
+    ["world.projectiles"] = { args = { "effect" } },
 
     -- Light and sight.
     ["world.set_ambient"] = { args = { "colour" } },
@@ -94,6 +95,8 @@ return {
     ["world.move_light"] = { args = { "light", "fx", "fy" } },
     ["world.remove_light"] = { args = { "light" } },
     ["world.light_at"] = { args = { "x", "y" } },
+    ["world.light"] = { args = { "light" } },
+    ["world.lights"] = { args = {} },
     ["world.sees"] = { args = { "x", "y", "x", "y", "sees_options?" } },
 
     -- The sight.

@@ -166,6 +166,32 @@ void bind_lights(sol::table &t, World *w)
     t.set_function("remove_light", [w](sol::this_state s, const sol::object &id) {
         return w->remove_light(light_id(s, id, "world.remove_light"));
     });
+    // A light read back (design 0074, D1): as world.add_light takes it, or nil once gone.
+    t.set_function("light", [w](sol::this_state s, const sol::object &id) -> sol::object {
+        const std::optional<Light> l = w->light(light_id(s, id, "world.light"));
+        if (!l)
+            return sol::lua_nil;
+        sol::state_view lua(s);
+        sol::table out = lua.create_table();
+        out["x"] = l->x;
+        out["y"] = l->y;
+        out["body"] = static_cast<double>(static_cast<std::uint32_t>(l->body));
+        out["colour"] = colour_table(s, l->colour);
+        out["radius"] = l->radius;
+        sol::table f = lua.create_table_with("amount", l->flicker.amount, "rate", l->flicker.rate,
+                                             "size", l->flicker.size);
+        if (l->flicker.colour)
+            f["colour"] = colour_table(s, *l->flicker.colour);
+        out["flicker"] = f;
+        return out;
+    });
+    t.set_function("lights", [w](sol::this_state s) {
+        const std::vector<LightId> ids = w->lights();
+        sol::table out = sol::state_view(s).create_table(static_cast<int>(ids.size()), 0);
+        for (std::size_t i = 0; i < ids.size(); ++i)
+            out[i + 1] = static_cast<double>(static_cast<std::uint32_t>(ids[i]));
+        return out;
+    });
     t.set_function("light_at", [w](sol::this_state s, const sol::object &x, const sol::object &y) {
         const LightAt at =
                 w->light_at(whole(s, x, "world.light_at: x"), whole(s, y, "world.light_at: y"));

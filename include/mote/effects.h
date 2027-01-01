@@ -195,6 +195,16 @@ struct EffectState
     std::size_t projectiles = 0;
 };
 
+/// A projectile in flight, as it is now (design 0074, D2).
+struct ProjectileState
+{
+    float x = 0; ///< Cells.
+    float y = 0;
+    float vx = 0; ///< Cells a second.
+    float vy = 0;
+    int age = 0; ///< Ticks since it was loosed.
+};
+
 /// What the scripts hear of effects (D6).
 struct EffectEvent
 {

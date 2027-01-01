@@ -245,6 +245,7 @@ private:
                                  std::size_t n)
     {
         const std::uint64_t errors = simulation.script_status().errors;
+        const std::uint64_t reads = simulation.script_status().reads;
         const std::string result = make(simulation, call);
         const bool failed = result.starts_with("error\t");
         ++(failed ? m_tally[call.name].second : m_tally[call.name].first);
@@ -267,7 +268,7 @@ private:
                             simulation.script_status().last_error };
         }
         // A save read, in the step, runs main.lua again: the runner starts afresh.
-        if (simulation.lua("return chaos.ready") != "true")
+        if (simulation.script_status().reads != reads)
             simulation.lua("chaos.resume(" + std::to_string(m_seed * 1'000'003 + i) + ")");
         // Invariants 5 and 6: the world is whole; the cells are added up now and then.
         const bool cells = (i + 1) % 50 == 0 || i + 1 == n;

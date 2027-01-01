@@ -629,7 +629,7 @@ TEST_CASE("a mistake in a call to the world names the function and the argument"
     CHECK_THAT(error("world.carve_circle(1.5, 2, 3)"),
                ContainsSubstring("world.carve_circle: x must be a whole number"));
     CHECK_THAT(error("world.count(1, 2, 'sand')"),
-               ContainsSubstring("world.count: takes 1 or 4 arguments, not 3"));
+               ContainsSubstring("world.count: takes 1, 2, 4 or 5 arguments, not 3"));
     CHECK_THAT(error("world.count('snad')"),
                ContainsSubstring("world.count: no material \"snad\""));
     CHECK_THAT(error("world.carve_circle(1, 2)"),
@@ -1541,4 +1541,97 @@ TEST_CASE("world.load_effects with no effects folder defines nothing")
     mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
     REQUIRE(simulation.start());
     CHECK(run(simulation, "#world.load_effects()") == "0");
+}
+
+TEST_CASE("world.light reads a light back as world.add_light took it, and world.lights lists "
+          "them",
+          "[scripts]")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, R"(
+        world.fill_rect(0, 200, 255, 255, "stone")
+        box = world.spawn_box(100, 150, 8, 8, "wood")
+        torch = world.add_light({ x = 10, y = 20, colour = { r = 1, g = 0.5, b = 0.25 },
+                                  radius = 30, flicker = { amount = 0.5, rate = 2 } })
+        lantern = world.add_light({ body = box, y = -6 })
+    )");
+    CHECK(run(simulation,
+              "local l = world.light(torch) return l.x, l.y, l.body, l.colour.r, l.colour.g, "
+              "l.colour.b, l.radius, l.flicker.amount, l.flicker.rate, l.flicker.size, "
+              "l.flicker.colour")
+          == "10, 20, 0, 1, 0.5, 0.25, 30, 0.5, 2, 4, nil");
+    CHECK(run(simulation, "local l = world.light(lantern) return l.body == box, l.x, l.y")
+          == "true, 0, -6");
+    CHECK(run(simulation, "return table.concat(world.lights(), ',') == torch .. ',' .. lantern")
+          == "true");
+    CHECK(run(simulation,
+              "world.move_light(torch, 40, 50) local l = world.light(torch) "
+              "return l.x, l.y")
+          == "40, 50");
+    // A light goes when it is removed, or with its body.
+    CHECK(run(simulation, "world.remove_light(torch) return world.light(torch)") == "nil");
+    run(simulation, "world.remove_body(box)");
+    simulation.step();
+    CHECK(run(simulation, "return world.light(lantern), #world.lights()") == "nil, 0");
+    CHECK_THAT(attempt(simulation, "world.light('torch')").text,
+               ContainsSubstring("world.light: a light's id must be a number"));
+}
+
+TEST_CASE("world.projectiles gives where an effect's projectiles are, and how fast they go",
+          "[scripts]")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, R"(
+        world.define_effect("bolt", { { projectile = { speed = 60, lifetime = 30 } } })
+        world.define_effect("flash", { { light = { radius = 10, ticks = 100 } } })
+        bolt = world.play("bolt", 20.5, 100.5, { angle = 0 })
+        flash = world.play("flash", 50, 50)
+    )");
+    // Played from the next tick.
+    CHECK(run(simulation, "return #world.projectiles(bolt)") == "0");
+    for (int i = 0; i < 11; ++i)
+        simulation.step();
+    // Loosed in its effect's first tick, and moved in it: eleven ticks, at a cell a tick.
+    CHECK(run(simulation,
+              "local p = world.projectiles(bolt) return #p, p[1].vx, p[1].vy, "
+              "p[1].age, p[1].y, math.floor(p[1].x + 0.5)")
+          == "1, 60, 0, 11, 100.5, 32");
+    CHECK(run(simulation, "return world.effect(bolt).projectiles") == "1");
+    CHECK(run(simulation, "return #world.projectiles(flash)") == "0");
+    for (int i = 0; i < 40; ++i)
+        simulation.step();
+    CHECK(run(simulation, "return world.projectiles(bolt)") == "nil");
+    CHECK_THAT(attempt(simulation, "world.projectiles()").text,
+               ContainsSubstring("world.projectiles: takes 1 argument"));
+}
+
+TEST_CASE("world.count with loose leaves out the cells of bodies", "[scripts]")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    run(simulation, R"(
+        world.fill_rect(0, 200, 255, 255, "stone")
+        world.fill_rect(10, 190, 19, 199, "wood") -- 100 loose cells
+        box = world.spawn_box(100, 150, 8, 8, "wood") -- 64 in a body
+    )");
+    simulation.step();
+    CHECK(run(simulation,
+              "return world.count('wood'), world.count('wood', { loose = true }), "
+              "world.count('wood', { loose = false })")
+          == "164, 100, 164");
+    CHECK(run(simulation,
+              "return world.count(104, 154, 20, 'wood'), "
+              "world.count(104, 154, 20, 'wood', { loose = true })")
+          == "64, 0");
+    CHECK_THAT(attempt(simulation, "world.count('wood', { lose = true })").text,
+               ContainsSubstring("world.count: options has one field, loose"));
+    CHECK_THAT(attempt(simulation, "world.count('wood', { loose = 1 })").text,
+               ContainsSubstring("world.count: options.loose must be a boolean"));
+    CHECK_THAT(attempt(simulation, "world.count(1, 2, 3)").text,
+               ContainsSubstring("world.count: takes 1, 2, 4 or 5 arguments, not 3"));
 }

@@ -226,7 +226,11 @@ TEST_CASE("the necromancer raises a skeleton from loose bone in sight, and none 
              "340, 230) local c = game.creatures[keep.nid] monsters.equip_necromancer(c) "
              "c.state = 'awake' world.fill_rect(360, 235, 374, 239, 'bone')");
     REQUIRE(game.lua("keep.loose(360, 235, 374, 239)") == "75");
-    game.run(120);
+    // Read at the raise: once he can't raise again he casts at the player, and acid eats
+    // bone in its path.
+    for (int tick = 0; tick < 120 && game.lua("#game.creatures[keep.nid].raised") == "0"; ++tick) {
+        game.run(1);
+    }
     INFO("raised " << game.lua("#game.creatures[keep.nid].raised"));
     CHECK(game.lua("#game.creatures[keep.nid].raised") == "1");
     CHECK(game.lua("keep.loose(360, 235, 374, 239)") == "35");

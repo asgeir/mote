@@ -7,6 +7,15 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- What the scripts can read back ([design
+  0074](docs/design/0074-what-the-scripts-can-read-back.md)): `world.light(id)` reads a
+  light back as `world.add_light` took it, or nil once it is gone, and `world.lights()`
+  lists them; `world.projectiles(effect)` gives where an effect's projectiles are and how
+  fast they go; `world.count` takes `{ loose = true }`, to leave out the cells of bodies
+  and characters. In C++, `World::lights()`, `World::projectiles(EffectId)`,
+  `World::Count` and `ScriptStatus::reads`, the count of saves read.
+- Sonde: a `projectiles` object, with a row for each projectile in flight; a row for each
+  light in the `light` object; and `reads` in the `lua` object.
 - The roguelike's necromancer's tower ([design
   0072](docs/design/0072-the-necromancers-tower.md)): one a world, on a marsh or forest
   tile of the map, in purple, 8 to 16 tiles from a settlement. It is climbed, as the
@@ -46,6 +55,11 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The necromancer counts loose bone with `world.count`'s `loose`. He had counted the
+  bone he carries himself, and so went on trying to raise a skeleton from too little
+  bone when he could have been casting.
+- The chaos test tells a save read by `ScriptStatus::reads`, and checks every light
+  through `world.lights()`.
 - A method of `camera` or `sight` checks the object it is called on, and its messages
   name it: `camera.pan(...)`, with a dot, fails with "camera:pan is a method: call it
   with a colon", not sol2's words, and a camera method's mistakes start with its name,

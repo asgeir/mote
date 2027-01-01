@@ -56,6 +56,13 @@ clouds as blurred, the gases' colours lit and times their coverings, at a pixel 
 the glow has and the first that adds at this zoom, and the camera's look, whose fields
 `object_set` changes at once: `exposure`, `glow`, `saturation`, `contrast`, `tint_r`,
 `vignette_strength`, `memory_dim` and the others.
+`model_read` of `projectiles` gives a row for each projectile in flight: its effect,
+where it is, its `vx` and `vy` in cells a second, and its age; and of `light`, a row for
+each light: its id, `x` and `y` (from its body's centre if it has one), `body`, colour and
+radius ([design 0074](../../../../docs/design/0074-what-the-scripts-can-read-back.md)). In the
+roguelike at the tower's foot, with a light added on the player at `y = -4` and a bolt
+played at 40 cells a second, `light`'s one row was light 5 at 0.00, -4.00, and
+`projectiles`' one row was effect 1 at 26.0, 917.5.
 `light` and `sight` show the light and the player's sight; `sight`'s `reveal()` shows
 a whole dark floor, for a screenshot, and its `wall_clarity` and `outside` can be set,
 to compare how sight looks ([design

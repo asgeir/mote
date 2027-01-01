@@ -273,6 +273,7 @@ right = {
     look = function() return { exposure = between(0, 4), glow = between(0, 2), saturation = between(0, 2), contrast = between(0, 2), tint = colour(), vignette = { strength = between(0, 1), from = between(0, 1), softness = between(0, 1), colour = colour() } } end,
     shots = function() return { { pan = right.point(), seconds = right.seconds(), ease = right.ease() }, { zoom = right.scale(), seconds = right.seconds() }, { hold = right.seconds() } } end,
     outside = function() return pick({ "remembered", "dimmed" }) end,
+    count_options = function() return { loose = chance(0.5) } end,
     any = function() return pick(wrong)() end,
 }
 
@@ -371,7 +372,6 @@ local function seeded(seed)
     materials, solids = split(args.materials), split(args.solids)
     coatings, particles = split(args.coatings), split(args.particles)
     input.define(right.input_defs())
-    chaos.ready = true
     names = {}
     for name in pairs(api) do
         names[#names + 1] = name
@@ -403,7 +403,8 @@ function chaos.setup(seed)
     pools.figure[#pools.figure + 1] = "f1"
 end
 
--- After a reload, as saves.read makes: this file has run again, and what it held is gone.
+-- After a save read (ScriptStatus::reads): this file has run again, and what it held is
+-- gone.
 -- The names come back, and the bodies from the world; the rest start empty.
 function chaos.resume(seed)
     seeded(seed)
@@ -534,12 +535,11 @@ function chaos.check(cells)
             end
         end
     end
-    for _, p in ipairs({ { 1, 1 }, { w / 2, h / 2 }, { 50, 50 } }) do
-        local l = world.light_at(p[1], p[2])
-        for _, k in ipairs({ "r", "g", "b", "luminance" }) do
-            if not finite(l[k]) then
-                bad[#bad + 1] = "the light at " .. p[1] .. ", " .. p[2] .. " has " .. k .. " "
-                    .. tostring(l[k])
+    for _, id in ipairs(world.lights()) do
+        local l = world.light(id)
+        for _, v in ipairs({ l.x, l.y, l.radius, l.colour.r, l.colour.g, l.colour.b }) do
+            if not finite(v) then
+                bad[#bad + 1] = "light " .. id .. " isn't finite"
             end
         end
     end

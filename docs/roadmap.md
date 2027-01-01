@@ -269,8 +269,8 @@ changelog and the design documents keep it.
   `world.projectiles(effect)`, a `loose` option on `world.count`, and a count of save
   reads beside the count of reloads, with the lights and projectiles in Sonde's objects:
   four rough edges of one kind, each of which cost a workaround
-  ([design 0074](design/0074-what-the-scripts-can-read-back.md)). Accepted; to
-  implement.
+  ([design 0074](design/0074-what-the-scripts-can-read-back.md)). Done:
+  "Implement design 0074: what the scripts can read back" (2027-01-01).
 
 ## Later
 

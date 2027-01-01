@@ -56,6 +56,8 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 | What is lit and what the player sees | `light`, `sight` (`sight:reveal()` lights a floor for a shot) |
 | See from another body, or look elsewhere | `sight.follow(body)` and `camera.follow(body)`; 0 for none |
 | Triggers and effects | `triggers`, `effects` |
+| Where a projectile is, how fast it goes | `model_read` of `projectiles`; `world.projectiles(effect)` in Lua |
+| Where a light is | `model_read` of `light`; `world.light(id)` and `world.lights()` in Lua |
 | Sound | `sound` |
 | Saves and worlds in files | `saves` |
 | The backdrops | `backdrops` |

@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-01 |
+| **Implemented in** | "Implement design 0074: what the scripts can read back" (2027-01-01) |
 | **Related** | [0020](0020-light-sight-and-memory.md) (lights), [0040](0040-effects.md) (effects and their projectiles), [0005](0005-rigid-bodies.md) (a body's cells in the grid), [0046](0046-saving-to-disk.md) (reading a save), [0072](0072-the-necromancers-tower.md) and [0073](0073-a-chaos-test-of-the-lua-api.md) (where two of these were hit) |
 
 ## Summary
@@ -224,3 +225,27 @@ scripting.md's tables gain the functions, and say that `world.count` and
 - `src/introspection/introspection.cpp`: the `light`, `effects` and `lua` objects.
 - `tests/chaos/`: the chaos test's list and runner.
 - `examples/roguelike/scripts/creatures.lua`: the necromancer's `bone_count` and `loose_bone`.
+
+## Implementation notes
+
+From "Implement design 0074: what the scripts can read back" (2027-01-01):
+
+- **D5: the projectiles are an object of their own, `projectiles`,** not a second table
+  of `effects`. A Sonde object has one table, and `effects`' is the effects. Its count
+  is `projectile_count()`; its rows are in the order of the effects' ids, then as the
+  projectiles were loosed.
+- **The necromancer's count was wrong both ways.** The game took off each skeleton near
+  him whole, which could count too few; and it counted the 11 cells of bone he carries
+  himself, as they aren't a skeleton's, which counted too many. After raising one from
+  a pile of 75, he still saw 46 and kept trying to raise another, where now he casts at
+  the player: his first acid bolt in the tower's test came at tick 76, not 104. Acid
+  eats bone in its path, so the test, which read the pile after 120 ticks, now reads it
+  at the raise.
+- **A read is counted where the scripts start with the save's world,** in both of
+  `Scripts::read_save`'s ways of succeeding; a read that fails puts back the world as it
+  was and isn't counted.
+- **Checked in the roguelike through Sonde,** at the tower's foot: 2,234 cells of bone,
+  1,450 of them loose; a light added on the player read back with its body, at 0, −4,
+  and as a row of `light`; a bolt played at 40 cells a second read back at `vx` 40 and
+  as a row of `projectiles`; `lua`'s `reads` went from 0 to 1 on `saves.read`, and
+  `reloads` stayed 0.
