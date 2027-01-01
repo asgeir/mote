@@ -12,6 +12,34 @@ the entry links to it.
 
 ## Open
 
+- **2027-01-01: A creature that goes without dying stays in the ids other creatures
+  keep.** `creatures.die` clears every grudge against the creature (design 0018, D9),
+  but four other paths take a creature away without it: a follower taking the stairs
+  with the player (`main.lua`, where `game.creatures[id] = nil`), a body that burns,
+  dissolves or breaks up (`creatures.lua`, "gone, as a floor is cleared"), and
+  `guild.place` and the settlement taking away a villager whose job or person is gone.
+  Nothing clears the grudges, `foe` or `leader` that other creatures hold against that
+  id. Since design 0068 ids aren't handed out again, so a stale entry names nobody
+  rather than a newcomer; but a follower who takes the stairs comes back with a new id,
+  so a grudge against it is forgotten. Found by reading the code, not by a run. On
+  Mote's side, a body that goes tells the game nothing: `world.body(id)` is just nil
+  from then on, so the roguelike polls every creature each tick to notice. A fix: in
+  the game, one `creatures.forget(game, id)` that every path calls, clearing grudges,
+  `foe` and `leader`; in the engine, an `on_body_gone(id, why)` hook, so a game need not
+  poll.
+- **2027-01-01: `watch_hits` misses landings slower than about 8 cells a second.**
+  "Fix four loop, camera and input defects found in review" (2027-01-01) set Box2D's
+  `hitEventThreshold` to 0, as its default of 1 m/s is 10 cells a second in Mote's
+  units. Since then a box pushed up at 11 cells a second lands at about 8.6 and is
+  reported (the test "a hit slower than Box2D's own threshold is reported at the
+  watched speed", in `tests/test_tools.cpp`). A slower landing still gives no hit event
+  from Box2D itself, with the threshold at 0: this was checked by printing Box2D's raw
+  events. So `watch_hits(id, 1)` promises hits it never reports. Why is not known; it
+  may be that a contact which begins while the bodies are already within Box2D's
+  speculative distance never counts as an approach, but that is a guess. A fix starts
+  by reading how `b2UpdateContact` decides a hit in Box2D 3.2, and trying it in the
+  Box2D samples.
+
 - **2027-01-01: Nothing reads where a projectile is.** Checking design 0070 in the
   roguelike, a fire bolt played with `world.play("fire_bolt", x, y, { angle = -math.pi
   / 4 })` had to be checked from a screenshot: `world.effect(id)` gives only a count of
