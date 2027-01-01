@@ -1135,7 +1135,7 @@ holds the whole game, these write and read one world, and plain data:
 | Call | What it does |
 |---|---|
 | `saves.write_world(name, info)` | Writes the world as it is, alone, to a new file, and returns its name: `name.N`, N one more than any of that name in its folder. `nil` and a message if it can't |
-| `saves.read_world(file)` | Loads the world from the file of that name, now, in place of the one there is, at its own size; `true`, or `nil` and a message, with the world as it was. The tick goes on, and `keep` is untouched |
+| `saves.read_world(file)` | Loads the world from the file of that name, now, in place of the one there is, at its own size; `true`, or `nil` and a message, with the world as it was. The tick goes on, moved forward to the file's if that is later, and the next body's id likewise; `keep` is untouched |
 | `saves.write_data(name, t)` | Writes `t`, plain data as `keep` holds, to `name.data`: for a world's index. `true`, or `nil` and a message |
 | `saves.read_data(name)` | The data, or `nil` and a message |
 | `saves.tidy(folder, keep)` | Removes the world files in the folder that the list `keep` doesn't name, and any write a crash left half done; how many |
@@ -1155,6 +1155,13 @@ if old then
     saves.remove(old)
 end
 ```
+
+The tick and body ids last across sessions (design 0068). A world's file keeps the tick
+it was written at, and the id the next body would get. Reading it moves each forward to
+the file's, never back. So in a new session, reading the file the game wrote last brings
+back the tick and ids of the session before, and a tick or an id kept in a creature's
+record stays right. Read that file first: a tick or id kept in a data file
+(`saves.write_data`) that is later than the world file read can still be in the future.
 
 A world's file is written as a save is, to a temporary file renamed over it. In the
 release build, a place of 24 × 16 chunks, 1536 × 1024 cells, is a file of 19 MB, which

@@ -32,6 +32,9 @@ constexpr Tag keep_tag{ 'K', 'E', 'E', 'P' };
 constexpr Tag world_tag{ 'W', 'R', 'L', 'D' };
 constexpr Tag saved_tag{ 'S', 'A', 'V', 'D' };
 constexpr Tag data_tag{ 'D', 'A', 'T', 'A' };
+/// The id the next body gets (design 0068, D3): after WRLD, in format 1, so a file without
+/// it, written before, is still read.
+constexpr Tag next_tag{ 'N', 'E', 'X', 'T' };
 
 std::string tag_text(const Tag &tag)
 {
@@ -47,6 +50,13 @@ void section(detail::ByteWriter &out, const Tag &tag, const detail::ByteWriter &
     out.put(static_cast<std::uint32_t>(bytes.size()));
     out.put(detail::crc32(bytes));
     out.raw(bytes);
+}
+
+void next_section(detail::ByteWriter &out, std::uint32_t next_body)
+{
+    detail::ByteWriter next;
+    next.put(next_body);
+    section(out, next_tag, next);
 }
 
 struct Section
@@ -158,6 +168,7 @@ std::vector<std::byte> encode_save(const SaveData &save, const Materials &materi
     world.put(save.tick);
     WorldAccess::write_saved(world, save.world);
     section(out, world_tag, world);
+    next_section(out, save.next_body);
 
     for (const auto &[name, saved] : save.worlds) {
         detail::ByteWriter s;
@@ -169,8 +180,8 @@ std::vector<std::byte> encode_save(const SaveData &save, const Materials &materi
 }
 
 std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64_t seed,
-                                    std::uint64_t tick, const World::Saved &world,
-                                    const Materials &materials)
+                                    std::uint64_t tick, std::uint32_t next_body,
+                                    const World::Saved &world, const Materials &materials)
 {
     detail::ByteWriter out = start_file(info);
     detail::ByteWriter palette;
@@ -181,6 +192,7 @@ std::vector<std::byte> encode_world(std::span<const std::byte> info, std::uint64
     w.put(tick);
     WorldAccess::write_saved(w, world);
     section(out, world_tag, w);
+    next_section(out, next_body);
     return std::move(out.bytes());
 }
 
@@ -214,6 +226,33 @@ std::vector<std::byte> decode_data(std::span<const std::byte> bytes)
     });
 }
 
+namespace {
+
+/// A section of a save that comes after the palette: the world, the next body's id
+/// (design 0068) or a saved world.
+void read_world_section(const Tag &tag, detail::ByteReader &body, const detail::Remap &remap,
+                        const World &world, SaveData &save, bool &has_world)
+{
+    if (tag == world_tag) {
+        body.get(save.seed);
+        body.get(save.tick);
+        save.world = WorldAccess::read_saved(body, remap, world);
+        has_world = true;
+    } else if (tag == next_tag) {
+        if (!has_world)
+            throw std::runtime_error("section NEXT comes before the world");
+        body.get(save.next_body);
+    } else if (tag == saved_tag) {
+        std::string name;
+        body.get(name);
+        save.worlds.insert_or_assign(std::move(name), WorldAccess::read_saved(body, remap, world));
+    } else {
+        throw std::runtime_error("a section " + tag_text(tag) + " this Mote doesn't know");
+    }
+}
+
+} // namespace
+
 SaveData decode_save(std::span<const std::byte> bytes, const World &world)
 {
     return reading("save", [&] {
@@ -241,20 +280,7 @@ SaveData decode_save(std::span<const std::byte> bytes, const World &world)
                 throw std::runtime_error("section " + tag_text(s.tag)
                                          + " comes before the palette");
             }
-            if (s.tag == world_tag) {
-                body.get(save.seed);
-                body.get(save.tick);
-                save.world = WorldAccess::read_saved(body, *remap, world);
-                has_world = true;
-            } else if (s.tag == saved_tag) {
-                std::string name;
-                body.get(name);
-                save.worlds.insert_or_assign(std::move(name),
-                                             WorldAccess::read_saved(body, *remap, world));
-            } else {
-                throw std::runtime_error("a section " + tag_text(s.tag)
-                                         + " this Mote doesn't know");
-            }
+            read_world_section(s.tag, body, *remap, world, save, has_world);
             if (body.left() != 0)
                 throw std::runtime_error("section " + tag_text(s.tag) + " has bytes left over");
         }

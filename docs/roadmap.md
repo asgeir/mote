@@ -240,7 +240,8 @@ changelog and the design documents keep it.
 - A clock that lasts across sessions: reading a world's file moves the tick forward to
   the file's, and the next body's id past the file's, kept in a new `NEXT` section, so
   ticks and ids a game saved stay right after a restart ([design
-  0068](design/0068-a-clock-that-lasts-across-sessions.md)). Accepted; to implement.
+  0068](design/0068-a-clock-that-lasts-across-sessions.md)). Done: "Implement design
+  0068: a clock that lasts across sessions" (2027-01-01).
 
 ## Later
 

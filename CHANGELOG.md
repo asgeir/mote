@@ -851,6 +851,15 @@ What changed in each release of Mote. The design documents in
 
 ### Fixed
 
+- The tick and the next body's id last across sessions ([design
+  0068](docs/design/0068-a-clock-that-lasts-across-sessions.md)). `saves.read_world`
+  moves the tick forward to the tick the file was written at, never back; a new
+  session started again at 0, so the ticks a game kept in its data were in the future.
+  A world's file, and a whole save, keep the next body's id in a new `NEXT` section, and
+  reading one takes the larger: a new session handed out again the ids of bodies
+  removed before the save. A file written before is still read, as before. In the
+  roguelike, a rat that bit just before a quit bites again after a start, rather than
+  waiting as long as the last session lasted, and a shaman's mana isn't far below 0.
 - In the roguelike:
   - An adventurer who has retired, or died, does nothing more. Retired, they could still
     walk to the map, talk and take jobs, and the world was written with them in it. R

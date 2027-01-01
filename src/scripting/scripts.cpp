@@ -953,6 +953,7 @@ void Scripts::write_save(const std::filesystem::path &file, std::span<const std:
     save.keep = std::move(keep.bytes());
     save.seed = m_world.seed();
     save.tick = m_world.tick();
+    save.next_body = WorldAccess::next_body(m_world);
     save.world = m_world.save();
     save.worlds = m_saves;
     const std::vector<std::byte> bytes = encode_save(save, m_world.materials());
@@ -975,8 +976,8 @@ void write_file(const std::filesystem::path &file, std::span<const std::byte> by
 void Scripts::write_world_file(const std::filesystem::path &file, std::span<const std::byte> info)
 {
     write_file(file,
-               encode_world(info, m_world.seed(), m_world.tick(), m_world.save(),
-                            m_world.materials()));
+               encode_world(info, m_world.seed(), m_world.tick(), WorldAccess::next_body(m_world),
+                            m_world.save(), m_world.materials()));
 }
 
 std::string Scripts::write_world(std::string_view name, std::span<const std::byte> info)
@@ -1020,7 +1021,11 @@ void Scripts::read_world_file(const std::filesystem::path &file)
     const SaveData read = decode_save(read_whole(file), m_world);
     if (!read.keep.empty() || !read.worlds.empty())
         throw std::runtime_error("a save, not a world's file");
-    m_world.load(read.world); // its size too; the seed and the tick go on (design 0048, D1)
+    m_world.load(read.world); // its size too; the seed goes on (design 0048, D1)
+    // The tick and the next body's id go on too, and come back to where they were when a
+    // file from before a restart is read: forward to the file's, never back (design 0068).
+    WorldAccess::set_clock(m_world, m_world.seed(), std::max(m_world.tick(), read.tick));
+    WorldAccess::advance_next_body(m_world, read.next_body);
 }
 
 void Scripts::write_data(std::string_view name, std::span<const std::byte> info,
@@ -1111,6 +1116,7 @@ bool Scripts::read_save(const std::filesystem::path &file, const std::string &na
     if (!m_state) { // no scripts: the world alone
         m_world.load(save.world);
         WorldAccess::set_clock(m_world, save.seed, save.tick);
+        WorldAccess::advance_next_body(m_world, save.next_body); // design 0068, D2
         m_saves = std::move(save.worlds);
         return true;
     }
@@ -1121,6 +1127,7 @@ bool Scripts::read_save(const std::filesystem::path &file, const std::string &na
     SavedWorlds old_saves = m_saves;
     m_world.load(save.world);
     WorldAccess::set_clock(m_world, save.seed, save.tick);
+    WorldAccess::advance_next_body(m_world, save.next_body); // design 0068, D2
     m_saves = std::move(save.worlds);
 
     Fresh from_save = fresh();
