@@ -257,6 +257,14 @@ changelog and the design documents keep it.
   tested on both platforms in CI
   ([design 0070](design/0070-maths-the-same-on-every-platform.md)). Done: "Implement
   design 0070: maths that is the same on every platform" (2027-01-01).
+- A chaos test of the Lua API: every bound function and method called in seeded
+  sequences on one world, with arguments made from a list of what each takes and then
+  made wrong one at a time, checking after each call that the engine raised a Lua error
+  naming the function or returned, and that the world is whole (it ticks, its numbers
+  are finite, its cells add up, and a save reads back the same). A failure prints as a
+  cut-down Lua script. The maintainer's idea, after a method called with a dot crashed
+  the game ([design 0073](design/0073-a-chaos-test-of-the-lua-api.md)). Accepted; to
+  implement.
 
 ## Later
 
@@ -309,13 +317,6 @@ Each needs a design document of its own.
   explored and what they haven't yet. The maintainer's idea, 2027-01-01. The lost city
   ([design 0071](design/0071-the-lost-city-in-the-jungle.md)), 1,440 cells across, is the
   first place too wide to keep in one's head.
-- **A chaos test of the Lua API:** a seeded, randomised run that calls every bound
-  function and method with wrong and random arguments (nil, a dot for a colon, numbers
-  out of range, the wrong types), then checks that the engine raises a Lua error rather
-  than crashing, and that the world's invariants still hold. The maintainer's idea,
-  2027-01-01, after a method called with a dot crashed the game (see
-  [rough-edges.md](rough-edges.md)). [Design 0069](design/0069-how-far-a-save-file-is-trusted.md)'s
-  fuzz target, whose corpus runs as a test, is the model to build on.
 - **A game's own interface:** menus, a title screen and a HUD drawn in the game's own
   look, with its own fonts. The `ui` table is Dear ImGui, which looks like the engine's
   panels, not a game.
