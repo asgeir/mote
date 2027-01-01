@@ -85,8 +85,14 @@ target_link_libraries(mote_engine
             sol2::sol2
 )
 # sol2 checks every argument from Lua (design 0006, D7): Lua runs per tick and per
-# event, never per cell, so the checks cost little.
-target_compile_definitions(mote_engine PRIVATE SOL_LUAJIT=1 SOL_ALL_SAFETIES_ON=1)
+# event, never per cell, so the checks cost little. With LuaJIT 2.1, sol2 3.5 lets C++
+# exceptions propagate through Lua by default, and then checks no argument at all: its
+# check before the call is skipped, and its check during it is disabled (`#if 0` in
+# sol/stack.hpp). So a method called with a dot read a missing `self` and crashed.
+# SOL_EXCEPTIONS_ALWAYS_UNSAFE turns propagation off: the checks run, and sol2 catches a
+# C++ exception at the boundary and raises it as a Lua error.
+target_compile_definitions(mote_engine PRIVATE SOL_LUAJIT=1 SOL_ALL_SAFETIES_ON=1
+                                               SOL_EXCEPTIONS_ALWAYS_UNSAFE=1)
 # Box2D builds itself this way for determinism across platforms; the engine's own float
 # code (stamping, particles, buoyancy) must too (design 0005, D9).
 target_compile_options(mote_engine PRIVATE

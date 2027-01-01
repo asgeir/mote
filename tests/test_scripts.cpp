@@ -857,6 +857,49 @@ TEST_CASE("run returns an expression's values, runs statements, and returns erro
     CHECK(simulation.script_status().errors == 0); // run's errors are returned, not reported
 }
 
+TEST_CASE("a method called with a dot, or on the wrong object, is an error, not a crash")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 4, 4, 1, folder.path());
+    REQUIRE(simulation.start());
+    // Every method of the engine's objects, as their metatables list them, called without
+    // the object (a dot for a colon), or on a number, a table or the other object.
+    const std::string result = run(simulation, R"((function()
+        local objects = { sight = sight, camera = camera }
+        local wrong = { 5, {}, 'sight', sight, camera }
+        local called, crashed = 0, {}
+        for name, object in pairs(objects) do
+            for k, v in pairs(getmetatable(object)) do
+                local f = type(v) == 'function' and not k:find('^__') and object[k]
+                if type(f) == 'function' then
+                    local ok = pcall(f)
+                    called = called + 1
+                    if ok then crashed[#crashed + 1] = name .. '.' .. k .. '()' end
+                    for _, self in ipairs(wrong) do
+                        if self ~= object then
+                            ok = pcall(f, self)
+                            called = called + 1
+                            if ok and type(self) ~= 'userdata' then
+                                crashed[#crashed + 1] = name .. '.' .. k .. '(' .. type(self) .. ')'
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        table.sort(crashed)
+        return called > 40 and table.concat(crashed, ' ') or ('only ' .. called .. ' calls')
+    end)())");
+    // None of them succeeded without the object.
+    CHECK(result == "");
+    // And the error says what is wrong, at the line.
+    const Result error = attempt(simulation, "sight.reveal()");
+    CHECK_FALSE(error.ok);
+    INFO(error.text);
+    CHECK_THAT(error.text, ContainsSubstring("bad argument into 'void(mote::Sight &)'"));
+    CHECK(simulation.script_status().errors == 0); // run's errors are returned, not reported
+}
+
 TEST_CASE("args holds the game's settings as strings, there before main.lua runs, and afresh "
           "at a reload")
 {
