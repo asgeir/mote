@@ -65,6 +65,8 @@ What changed in each release of Mote. The design documents in
 
 ### Changed
 
+- The Sonde object `camera` says that its values are the view the last frame drew, and
+  that a scale set takes at the next frame, so `object_set` answers with the one before.
 - The Sonde objects `sim_stats`, `saves`, `light`, `sight`, `renderer` and `camera` name
   the values that can be set: `object_inspect` marks the others read-only, and
   `object_set` says why it refuses a value, such as "it takes a number from 0 to 1"

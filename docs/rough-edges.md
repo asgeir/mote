@@ -44,6 +44,16 @@ the entry links to it.
 
 ## Fixed
 
+- **2027-01-01: `object_set` of `camera.scale` answers with the scale before.** Checking
+  design 0077 in the roguelike, `sonde call object_set
+  '{"object":"camera","property":"scale","value":9}'` answered `camera.scale = 6`, the
+  scale set before it, and `object_inspect` of `camera` straight after showed 9, paused or
+  not. The `camera` object reads its values from `Camera::view()`, "the view the last
+  update() gave", and a scale set takes at the next frame's update. The renderer's look
+  fields don't lag: `look(…, 0)` sets the view's look at once. The object's description
+  now says so.
+  Fixed in "Say when the camera's scale takes, in its Sonde object" (2027-01-01).
+
 - **2026-12-31: Sonde: an object can't say which properties can be set, nor why a write
   was refused.** In the roguelike after `quick_start()`, `sonde --app roguelike call
   object_set '{"object":"sight","property":"following","value":0}'` answered "couldn't
