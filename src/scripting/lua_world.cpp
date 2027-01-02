@@ -656,10 +656,10 @@ void bind_tools(sol::table &t, World *w)
                    }));
     t.set_function("set_ambient_temperature",
                    bound("world.set_ambient_temperature", 1, [w](A a, S) {
-                       const double t = a.number(0, "degrees", 100000);
-                       if (t < absolute_zero)
+                       const double degrees = a.number(0, "degrees", 100000);
+                       if (degrees < absolute_zero)
                            a.fail("degrees must be -273.15 or more");
-                       w->set_ambient_temperature(static_cast<float>(t));
+                       w->set_ambient_temperature(static_cast<float>(degrees));
                    }));
     t.set_function("watch_hits", bound("world.watch_hits", 2, [w](A a, S) {
                        const BodyId id = a.body(0, "id");
