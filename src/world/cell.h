@@ -31,6 +31,9 @@ constexpr std::uint8_t body_flag = 1 << 1;
 /// has left, `|vx|`, and the side it last went, its sign, + to the right. A fall or a slide
 /// fills it to this many.
 constexpr int restless_moves = 120;
+/// A liquid with a yield's, so a lobe that has started keeps going a little (design 0080,
+/// D5).
+constexpr int thick_restless_moves = 6;
 /// A cloud's gas cell's `vx` is its churn (design 0037, D6): from 1 to `churn_most`, from
 /// smooth noise where it was made, so neighbouring cells start alike and the value moves
 /// with the cell. Its cloud is denser or thinner by a pulse of it, `churn_ticks` long.

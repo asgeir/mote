@@ -361,6 +361,10 @@ void World::Impl::update(int x, int y, detail::Chunk &chunk, bool gases)
         fall(x, y, chunk) || slide(x, y, chunk);
         return;
     case State::liquid:
+        if (compiled.ooze(material).thick) {
+            step_thick(x, y, chunk); // design 0080, D5
+            return;
+        }
         // It runs sideways before it slides, so on a slope it runs rather than stepping
         // down as a powder does (design 0034, D3).
         fall(x, y, chunk) || flow(x, y, def.spread, chunk) || slide(x, y, chunk);
@@ -547,7 +551,10 @@ void World::Impl::restless(int x, int y, int side) noexcept
     if (side == 0) {
         side = heading(x, y);
     }
-    cell.vx = static_cast<std::int8_t>(side * detail::restless_moves);
+    // A liquid with a yield keeps going only a few cells (design 0080, D5).
+    const int moves = compiled.ooze(cell.material).thick ? detail::thick_restless_moves
+                                                         : detail::restless_moves;
+    cell.vx = static_cast<std::int8_t>(side * moves);
 }
 
 /// The side a liquid at (x, y) goes first: the way it last went, or one from its hash.
@@ -892,9 +899,7 @@ void World::colour(std::span<std::uint32_t> rgba) const
         const int x = static_cast<int>(std::floor(p.x));
         const int y = static_cast<int>(std::floor(p.y));
         if (d->inside(x, y)) {
-            const auto &colours = d->compiled.def(p.cell.material).colours;
-            rgba[static_cast<std::size_t>(d->index(x, y))] =
-                    colours[p.cell.variant % colours.size()];
+            rgba[static_cast<std::size_t>(d->index(x, y))] = d->flying_colour(p);
         }
     }
     d->draw_specks(0, 0, d->width, d->height, rgba);
@@ -932,6 +937,16 @@ std::uint32_t World::Impl::hot_colour(std::uint32_t c, float t) noexcept
     return channel(0U, h.r) | channel(8U, h.g) | channel(16U, h.b) | (c & 0xff000000U);
 }
 
+/// A cell in flight's colour: its own, glowing by its heat (design 0080, D4, D7).
+std::uint32_t World::Impl::flying_colour(const detail::Particle &p) const noexcept
+{
+    const auto &colours = compiled.def(p.cell.material).colours;
+    const std::uint32_t c = colours[p.cell.variant % colours.size()];
+    if (p.temperature > detail::red_hot && compiled.thermal(p.cell.material).glows_when_hot)
+        return hot_colour(c, p.temperature);
+    return c;
+}
+
 void World::Impl::colour_cells(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const
 {
     for (int j = 0; j < h; ++j) {
@@ -958,8 +973,7 @@ void World::Impl::colour_cells(int x0, int y0, int w, int h, std::span<std::uint
         const int px = static_cast<int>(std::floor(p.x)) - x0;
         const int py = static_cast<int>(std::floor(p.y)) - y0;
         if (px >= 0 && py >= 0 && px < w && py < h) {
-            const auto &colours = compiled.def(p.cell.material).colours;
-            rgba[static_cast<std::size_t>(py * w + px)] = colours[p.cell.variant % colours.size()];
+            rgba[static_cast<std::size_t>(py * w + px)] = flying_colour(p);
         }
     }
 }

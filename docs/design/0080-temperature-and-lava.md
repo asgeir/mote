@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted; heat implemented |
+| **Status** | Accepted; heat and lava implemented |
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-02 |
-| **Implemented in** | "Implement design 0080, part 1: heat" (2027-01-02) |
+| **Implemented in** | "Implement design 0080, part 1: heat" (2027-01-02), "Implement design 0080, part 2: lava" (2027-01-02) |
 | **Related** | [0003](0003-the-pixel-grid.md) (the grid and its tick), [0028](0028-liquids-that-settle.md) (liquids that settle), [0034](0034-falling-and-spreading.md) (falling and spreading), [0035](0035-fire-water-oil-and-steam.md) (fire, water, oil and steam), [0020](0020-light-sight-and-memory.md) (light), [0046](0046-saving-to-disk.md) (saves) |
 
 ## Summary
@@ -469,3 +469,60 @@ boils and the lava there crusts; ice near a fire melts.
 - **The chaos test has a sound of its own,** `tests/chaos/sounds/hit.wav`. Its
   `sound.load` had only succeeded when a wrong call gave it an empty list; the new
   functions moved its seeded calls, and none did.
+- "Implement design 0080, part 2: lava" (2027-01-02): lava, its crust and basalt (D5 to
+  D7), with these differences, found by pouring it in the sandbox and tuned with the
+  maintainer there. The roguelike (D10) comes next.
+- **A flow moves by its depth as well as its drop.** D5's rule alone, a move only towards
+  a drop of at least the yield, holds one slope at any size, as sand does, so a flow fed
+  from above built a spire to its source. A cell of it now also moves when the depth of
+  the flow through it, the liquids and powders over and under it, times the drop beside
+  it is at least its yield squared, as the stress at the foot of a Bingham fluid grows
+  with its depth and its slope. So a deep flow spreads and its foot squeezes out first,
+  under the cooler top, as the maintainer suggested; its edge stops when it is thinner than
+  its yield; and D5's rule still lets a thin film run down a steep slope. The weight rule
+  of D5, a move when the yield's worth of cells stand on it, is part of the same rule.
+- **A moving cell goes on along the surface.** Only the cells at a flow's surface can
+  move, one cell a tick, so a thick flow on a gentle slope piled up at its source faster
+  than it spread. A cell that moves goes on down the open surface, along the flat only to
+  where it can go down again, up to its `spread` across (10 for lava) and three cells
+  down, so a steep run carries it several cells a tick and a smooth top carries it from
+  one step to the next. Lava crosses the sandbox's steep slope (1.6 cells down for each
+  across) at about 40 cells a second across, and its gentle one (a cell down for each four
+  across) at about 8, slowing as it thins.
+- **The hot core is carried to the front.** A cell with no room to move, under enough
+  weight, may swap with a cell of its own at least 30 °C cooler towards the shallower
+  side, so hot lava reaches the foot of the flow under its cooled edge.
+- **Stickiness depends on what bears on it.** A cell clings only to solids, not to its own
+  crust, and pushes lighter powder, its crust, aside. A cell with its own flow on it clings
+  by its stickiness over the drop beside it, or, falling, by 0.3 of it, so a stream runs
+  down a steep slope; a film with nothing on it clings by all of it, so the slope keeps a
+  coat when the flow peters out, as the maintainer asked.
+- **Lava's core doesn't cool by itself, and a glowing surface radiates.** With the slow
+  cooling of every cell from the first part, a whole pour set in about 100 seconds and its
+  crust insulated nothing. A liquid with a yield now cools only through its neighbours.
+  And a cell hotter than 500 °C that glows by its heat and has a gas beside it loses
+  0.0015 of its difference from the ambient a tick, times its hotness (D4): about a degree
+  a tick at 1100 °C. So a flow's surface sets in seconds, over a core that keeps its heat,
+  as the maintainer pointed out it does. Lava conducts 0.002, a fifth of stone's 0.01.
+- **Flowing lava melts its old floor.** Hot lava that moves melts the crust or basalt
+  under it back into lava at its own temperature, by a chance of 0.05 a tick, as the
+  maintainer suggested, so a fresh flow cuts through what an earlier one left rather than
+  only building on it. The heat it takes is not counted.
+- **Crust sets into basalt only where it rests** on a solid or a powder, so it doesn't
+  roof over a flow.
+- **Hot lava that lands hard leaps.** A cell that lands after falling at 4 cells a tick or
+  more may splash up and on as a cell in flight, by a chance of 0.25, as fast as a burst
+  throws one: the maintainer's "lava salmon", where lava catches in a gully.
+- **Bursts come from fresh lava,** above its `hot` of 1100 °C, by a chance of 0.01 a
+  tick; radiation takes a surface below that in a second or so, so they come from a vent
+  or a source. A vent in the sandbox built a broad shield 40 cells high, not a spatter
+  cone: at 10 cells a metre one would be hundreds of cells high, built over hours.
+- **Cells in flight carry their temperature,** in a new field of the particle, cooling
+  as the heat pass would with one neighbour of air; a file keeps them after the heat list,
+  and one written before has them at their materials' temperatures.
+- **What lava costs.** Timed with `sonde marks` in the sandbox's 1024 by 512 world, in a
+  Debug build, with about 2,400 cells of lava fed and flowing: a tick took 24 ms at the
+  median, against 3.6 ms for the same scene with the lava cleared. The sweeps, where lava
+  moves, took 8.7 ms against 73 µs; the heat pass and the rest of the grid after them,
+  2.2 ms against 1.4; and the steps from there to the specks, the light among them, 13 ms
+  against 2.2, with the glowing cells lighting the scene. A Release build wasn't timed.

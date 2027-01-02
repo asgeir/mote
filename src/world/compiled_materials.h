@@ -111,6 +111,11 @@ inline Colour incandescence(float t) noexcept
     return { h.r * k, h.g * k, h.b * k };
 }
 
+/// A cell in flight goes this share of the way to the ambient a tick, times the lesser of
+/// its conduction and air's: as the heat pass's exchange with one neighbour (design 0080,
+/// D7).
+constexpr float in_flight_cooling = 0.25f;
+
 /// A material's heat, with names resolved (design 0080). A change that can't happen has a
 /// threshold of infinity (or minus infinity) and becomes `CompiledMaterials::unchanged`.
 struct Thermal
@@ -127,7 +132,41 @@ struct Thermal
     bool hold = false;
     bool glows_when_hot = true;
     bool gas = false;
+    /// It cools only by conduction, as a liquid with a yield does under its crust (design
+    /// 0080, implementation notes).
+    bool insulated = false;
     bool changes = false; ///< It melts, freezes or ignites.
+};
+
+/// A liquid with a yield (design 0080, D5, D7): its yield and stickiness at its hot and
+/// cold temperatures, and how it bursts.
+struct Ooze
+{
+    bool thick = false;
+    float hot_at = 0;
+    float cold_at = 0;
+    float hot_yield = 1;
+    float cold_yield = 1;
+    float hot_stickiness = 0;
+    float cold_stickiness = 0;
+    float bursts = 0;
+    MaterialId bursts_gas = 0;
+
+    /// How far from hot to cold it is at `t`: 0 at its hot or hotter, 1 at its cold or
+    /// colder.
+    float cooled(float t) const noexcept
+    {
+        if (!(t < hot_at))
+            return 0;
+        if (!(t > cold_at))
+            return 1;
+        return (hot_at - t) / (hot_at - cold_at);
+    }
+    float yield(float t) const noexcept { return hot_yield + (cold_yield - hot_yield) * cooled(t); }
+    float stickiness(float t) const noexcept
+    {
+        return hot_stickiness + (cold_stickiness - hot_stickiness) * cooled(t);
+    }
 };
 
 /// A Materials, with names resolved to ids and what the tick asks precomputed.
@@ -165,6 +204,8 @@ struct CompiledMaterials
     const std::vector<Rule> &rules(MaterialId material) const noexcept { return m_rules[material]; }
     /// Its heat (design 0080).
     const Thermal &thermal(MaterialId id) const noexcept { return m_thermal[id]; }
+    /// Its yield and the rest, for a liquid with one (design 0080, D5).
+    const Ooze &ooze(MaterialId id) const noexcept { return m_ooze[id]; }
 
     std::size_t count() const noexcept { return m_count; }
     const MaterialDef &def(MaterialId id) const noexcept { return m_defs[id]; }
@@ -221,6 +262,7 @@ struct CompiledMaterials
 
 private:
     std::vector<Thermal> m_thermal;
+    std::vector<Ooze> m_ooze;
     void compile_coatings(const Materials &materials);
 
     std::size_t m_count = 0;

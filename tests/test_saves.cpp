@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -962,4 +963,38 @@ TEST_CASE("a world's file keeps its temperatures; one written before heat is at 
     CHECK(run(after, "return saves.read_world('cool.2')") == "true, nil");
     CHECK(after.world().ambient_temperature() == 20);
     CHECK(after.world().temperature_at(25, 25) == 20);
+}
+
+TEST_CASE("a world's file keeps the heat of its cells in flight", "[saves][heat][lava]")
+{
+    const Folder scripts({ { "main.lua", "" } });
+    const Folder saves;
+    {
+        mote::Simulation before(standard(), 2, 2, 1, scripts.path());
+        before.set_saves_folder(saves.path());
+        REQUIRE(before.start());
+        // A pool of lava a little cooler than it is made, still hot enough to throw blobs.
+        run(before,
+            "world.fill_rect(0, 70, world.width() - 1, world.height() - 1, 'stone') "
+            "world.fill_rect(10, 60, 110, 69, 'lava') world.heat(60, 65, 60, -30)");
+        for (int i = 0; i < 60 && before.world().particle_count() == 0; ++i)
+            before.world().step();
+        REQUIRE(before.world().particle_count() > 0);
+        REQUIRE(run(before, "return saves.write_world('spatter')") == "spatter.1, nil");
+    }
+    mote::Simulation after(standard(), 2, 2, 1, scripts.path());
+    after.set_saves_folder(saves.path());
+    REQUIRE(after.start());
+    CHECK(run(after, "return saves.read_world('spatter.1')") == "true, nil");
+    REQUIRE(after.world().particle_count() > 0);
+    // The blobs land as cool as they left, not at the 1150 °C lava is made at.
+    for (int i = 0; i < 120 && after.world().particle_count() > 0; ++i)
+        after.world().step();
+    float hottest = 0;
+    for (int y = 0; y < 70; ++y) {
+        for (int x = 0; x < after.world().width(); ++x)
+            hottest = std::max(hottest, after.world().temperature_at(x, y));
+    }
+    CHECK(hottest > 1000);
+    CHECK(hottest <= 1120);
 }

@@ -146,8 +146,8 @@ TEST_CASE("replace checks as add does, and refuses air and a name that isn't the
     bad.friction = 0;
     CHECK_THROWS_AS(materials.replace(bad), std::invalid_argument);
 
-    CHECK_THROWS_AS(materials.replace({ .name = "lava" }), std::out_of_range);
-    CHECK_FALSE(materials.contains("lava"));
+    CHECK_THROWS_AS(materials.replace({ .name = "quicksilver" }), std::out_of_range);
+    CHECK_FALSE(materials.contains("quicksilver"));
     CHECK_THROWS_AS(materials.replace({ .name = "air", .state = mote::State::gas }),
                     std::invalid_argument);
 }
@@ -199,12 +199,13 @@ TEST_CASE("A world refuses names that aren't materials")
     CHECK_THROWS_AS(mote::World(expiring, 1, 1, 1), std::out_of_range);
 }
 
-TEST_CASE("The standard materials are the seven of milestone 1, with embers, smoke, steam "
-          "and burning oil")
+TEST_CASE("The standard materials are the seven of milestone 1, with embers, smoke, steam, "
+          "burning oil, and lava with its crust and basalt")
 {
     const mote::Materials materials = mote::standard_materials();
-    for (const char *name : { "air", "sand", "water", "oil", "stone", "wood", "acid", "fire",
-                              "embers", "smoke", "steam", "burning oil" })
+    for (const char *name :
+         { "air", "sand", "water", "oil", "stone", "wood", "acid", "fire", "embers", "smoke",
+           "steam", "burning oil", "lava", "lava crust", "basalt" })
         CHECK(materials.contains(name));
-    CHECK(materials.size() == 12);
+    CHECK(materials.size() == 15);
 }

@@ -12,6 +12,15 @@ the entry links to it.
 
 ## Open
 
+- **2027-01-02: A script can't make or change a material, so a scene can't try a
+  variant of one.** Checking whether lava could build a spatter cone, a vent in the
+  sandbox needed lava that bursts more than the standard lava did, and the sandbox's
+  script had no way to make it: materials are made in C++ only (design 0080,
+  implementation notes), and the sandbox runs on `standard_materials()`. The standard
+  lava's `bursts` was changed and the sandbox rebuilt instead. A fix: a Lua
+  `materials.replace(name, fields)` before the world is made, or a sandbox that reads its
+  materials from a file; either needs a design, as design 0067 gave `replace` to C++.
+
 - **2027-01-01: Sonde: `app_handover` is "Unknown tool" just after `sonde start` says
   ready.** Checking design 0077 in the roguelike, `sonde --app roguelike start --no-build
   -- --start dungeon` printed "ready: local socket …", and the next command, `sonde call
