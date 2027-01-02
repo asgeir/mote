@@ -1,12 +1,12 @@
 // The roguelike (milestone 4, design 0008): its first level, and a player who walks, jumps
 // and swims. The game is its Lua scripts; this starts them.
 //
-//     mote-roguelike [--start dungeon|temple|city|tower|guild] [--frames N] [--seed S]
+//     mote-roguelike [--start dungeon|temple|volcano|city|tower|guild] [--frames N] [--seed S]
 //                    [--scripts DIR] [--saves DIR]
 //
-//     --start S       straight to dungeon 1, the temple, the lost city, the necromancer's
-//                     tower or the first guild, with a new adventurer, as an agent starts
-//                     through Sonde
+//     --start S       straight to dungeon 1, the temple, the temple as the fire temple
+//                     (design 0081), the lost city, the necromancer's tower or the first
+//                     guild, with a new adventurer, as an agent starts through Sonde
 //     --frames N      quit after N frames, for a scripted run
 //     --seed S        the world's seed (1 by default)
 //     --scripts DIR   run the scripts in DIR, not the source folder's
@@ -51,16 +51,16 @@ std::string_view needs(std::string_view option)
     if (option == "--scripts" || option == "--saves")
         return " needs a folder";
     if (option == "--start")
-        return " needs dungeon, temple, city, tower or guild";
+        return " needs dungeon, temple, volcano, city, tower or guild";
     return " needs a number";
 }
 
-/// Where --start goes: dungeon, temple, city, tower or guild.
+/// Where --start goes: dungeon, temple, volcano, city, tower or guild.
 std::string place(std::string_view value)
 {
-    if (value != "dungeon" && value != "temple" && value != "city" && value != "tower"
-        && value != "guild") {
-        throw Usage("--start takes dungeon, temple, city, tower or guild, not \""
+    if (value != "dungeon" && value != "temple" && value != "volcano" && value != "city"
+        && value != "tower" && value != "guild") {
+        throw Usage("--start takes dungeon, temple, volcano, city, tower or guild, not \""
                     + std::string(value) + "\"");
     }
     return std::string(value);
@@ -110,12 +110,12 @@ int main(int argc, char *const *argv)
     try {
         config = parse(argc, argv);
     } catch (const Usage &problem) {
-        (void)std::fprintf(
-                stderr,
-                "mote-roguelike: %s\n"
-                "usage: mote-roguelike [--start dungeon|temple|city|tower|guild] [--frames N] "
-                "[--seed S] [--scripts DIR] [--saves DIR]\n",
-                problem.what());
+        (void)std::fprintf(stderr,
+                           "mote-roguelike: %s\n"
+                           "usage: mote-roguelike [--start "
+                           "dungeon|temple|volcano|city|tower|guild] [--frames N] "
+                           "[--seed S] [--scripts DIR] [--saves DIR]\n",
+                           problem.what());
         return 2;
     }
     Roguelike game;

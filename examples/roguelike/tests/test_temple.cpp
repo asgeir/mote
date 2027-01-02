@@ -128,6 +128,13 @@ TEST_CASE("a world's map has at most one temple, on snow or hills beside a mount
                     beside = beside or map.land(t, p.x + d[1], p.y + d[2]) == 'M'
                 end
                 if not beside then return 'seed ' .. seed .. ': no mountain beside it' end
+                -- On hills, the fire temple (design 0081, D1).
+                local volcano = land == 'h'
+                if (p.setting == 'volcano') ~= volcano
+                    or (p.name == map.fire_temple_name) ~= volcano then
+                    return 'seed ' .. seed .. ': ' .. tostring(p.setting) .. ', ' .. p.name
+                        .. ' on ' .. land
+                end
                 for _, d in ipairs(dungeons) do
                     if math.abs(d.x - p.x) + math.abs(d.y - p.y) < 24 then
                         return 'seed ' .. seed .. ': near ' .. d.name
@@ -144,6 +151,12 @@ TEST_CASE("a world's map has at most one temple, on snow or hills beside a mount
                 end
                 if not again or again.x ~= p.x or again.y ~= p.y then
                     return 'seed ' .. seed .. ': another temple when settled again'
+                end
+                -- One placed before design 0081 stays on the mountain.
+                again.setting = nil
+                map.settle(t)
+                if again.setting ~= 'mountain' then
+                    return 'seed ' .. seed .. ': an old temple settled as ' .. tostring(again.setting)
                 end
             end
         end
@@ -174,7 +187,8 @@ TEST_CASE("the temple: in at its foot, up by rising, blessed once at its shrine,
     REQUIRE(game.lua("quick_temple()") == "true");
     CHECK(game.lua("game.at") == "temple 1");
     CHECK(game.lua("world.width() .. ' x ' .. world.height()") == "512 x 768");
-    CHECK(game.lua("keep.world.index.found['the mountain temple']") == "true");
+    // The test world's temple stands on hills: the fire temple (design 0081, D1).
+    CHECK(game.lua("keep.world.index.found['the fire temple']") == "true");
 
     SECTION("up from the flank's ledge into the hall above")
     {
@@ -269,4 +283,92 @@ TEST_CASE("loose snow packs beside stone, and snow and ice melt beside fire", "[
             "world.fill_rect(311, 240, 329, 249, 'fire')");
     game.run(30);
     CHECK(std::stoi(game.lua("world.count(320, 250, 14, 'water')")) > 0);
+}
+
+TEST_CASE("the fire temple: halls of basalt, pools of lava that hold their heat, and vents",
+          "[roguelike][temple][lava]")
+{
+    Game game;
+    // The test world's temple stands on hills (design 0081, D1).
+    REQUIRE(game.lua("quick_temple()") == "true");
+    CHECK(game.lua("game.floor.setting") == "volcano");
+    // Every wall and ledge of the rooms is basalt, at the middle of its tile.
+    CHECK(game.lua(R"((function()
+        local floor, temple = require('floor'), require('temple')
+        local l = temple.layout(game.seed)
+        local t = floor.tile
+        for row = 1, floor.rows * temple.shape.down do
+            for c = 1, floor.cols * temple.shape.across do
+                local tile = l.get(c, row)
+                if tile == '#' or tile == '=' then
+                    local m = world.material_at((c - 1) * t + t / 2, (row - 1) * t + t / 2)
+                    if m ~= 'basalt' and m ~= 'lava' and m ~= 'lava crust' then
+                        return m .. ' at ' .. c .. ', ' .. row
+                    end
+                end
+            end
+        end
+        return 'basalt'
+    end)())")
+          == "basalt");
+    CHECK(game.number("world.count('held lava')") > 0);
+    CHECK(game.number("#game.floor.vents") > 0);
+    // The pools keep their heat, and light the halls.
+    CHECK(game.lua(R"((function()
+        for y = 0, world.height() - 1 do
+            for x = 0, 240 do
+                if world.material_at(x, y) == 'held lava' then
+                    return world.temperature(x, y)
+                end
+            end
+        end
+    end)())")
+          == "1150");
+    // While the player is in it, the vents pour lava that flows.
+    game.run(300);
+    CHECK(game.number("world.count('lava', { loose = true })") > 0);
+    // The mountain temple of a world has none of it.
+    CHECK(game.lua("require('place').settings.mountain.tiles.indoors['~']") == "ice");
+}
+
+TEST_CASE("a vent pours lava into free air, and stops while the place holds more than its budget",
+          "[roguelike][temple][lava]")
+{
+    Game game;
+    game.lua("world.fill_rect(300, 200, 340, 260, 'air')");
+    const auto pour = [&] {
+        game.lua("keep.vent_test = { info = { vents = { { x = 320, y = 210 } } }, state = {} }");
+        for (int i = 0; i < 20; ++i) {
+            game.lua("require('temple').pour(keep.vent_test.info, keep.vent_test.state)");
+            game.run(1);
+        }
+        return game.lua("world.count(320, 230, 30, 'lava', { loose = true })");
+    };
+    CHECK(std::stoi(pour()) > 0);
+    // Over its budget: none.
+    game.lua("world.fill_rect(300, 200, 340, 260, 'air') require('temple').vent.budget = -1");
+    CHECK(pour() == "0");
+    game.lua("require('temple').vent.budget = 2000");
+    // Into a character or what has built up to it: none.
+    game.lua("world.fill_rect(300, 200, 340, 260, 'basalt')");
+    CHECK(pour() == "0");
+}
+
+TEST_CASE("lava burns and harms by its touch; the fire blessing spares it, warding halves it",
+          "[roguelike][temple][lava]")
+{
+    Game game(Start::screens);
+    const std::string lost = game.lua(R"((function()
+        local stains = require('stains')
+        local function lost(material, blessing, worn)
+            local s = stains.new()
+            local total = stains.update(s, { [material] = 10 }, blessing, worn)
+            return string.format('%.3f/%.0f', total * 60, s.burning)
+        end
+        return table.concat({ lost('lava'), lost('held lava'), lost('lava crust'),
+            lost('lava', 'fireproof'), lost('lava', nil, { warding = true }) }, ' ')
+    end)())");
+    // A second's worth: lava's 30 and burning's 5; the crust only burns; fireproof spares
+    // both; warding halves both.
+    CHECK(lost == "35.000/1 35.000/1 5.000/1 0.000/1 17.500/1");
 }

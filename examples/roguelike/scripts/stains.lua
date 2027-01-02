@@ -17,7 +17,11 @@ local makes = {
     poison_gas = "poisoned",
     elixir = "darkvision",
 }
-local hot = { fire = true, embers = true }
+-- Lava and its crust burn as fire does (design 0081, D3).
+local hot = { fire = true, embers = true, lava = true, ["held lava"] = true, ["lava crust"] = true }
+-- And lava harms by touching it, on top: health a second while it is touched (D3).
+local molten = { lava = true, ["held lava"] = true }
+stains.molten = 30
 
 local tick = 1 / 60
 local fill = tick -- a second to fill
@@ -64,6 +68,9 @@ function stains.update(s, touching, blessing, worn)
         if hot[material] then
             touched.hot = true
         end
+        if molten[material] then
+            touched.molten = true
+        end
     end
 
     for _, name in ipairs(stains.names) do
@@ -100,6 +107,10 @@ function stains.update(s, touching, blessing, worn)
             local half = (worn.warding and halved.warding == name) or (worn.healthy and halved.healthy == name)
             lost = lost + harm[name] * tick * (half and 0.5 or 1)
         end
+    end
+    -- Lava's touch (design 0081, D3): spared as burning is, and halved by warding.
+    if touched.molten and spared[blessing] ~= "burning" then
+        lost = lost + stains.molten * tick * (worn.warding and 0.5 or 1)
     end
     return lost
 end

@@ -793,7 +793,7 @@ local function arrive_temple(number, spot)
     else
         game.bottles, game.scrolls, game.amulets, game.coins, game.creatures = {}, {}, {}, {}, {}
         game.torches, game.gear, game.tablets = {}, {}, {}
-        game.floor = temple.make(game.seed)
+        game.floor = temple.make(game.seed, temple.setting(temple_place(number)))
         game.stairs, game.door = nil, nil
         game.up, game.shrine = game.floor.start, game.floor.shrine
         mark_stairs()
@@ -806,6 +806,7 @@ local function arrive_temple(number, spot)
     end
     -- The sky over the flank, outdoors at the temple's foot.
     local flank = game.floor.flank
+    keep.vents = {}
     world.set_backdrops({
         { image = "backdrops/sky.png", scroll = { x = 0, y = 1 }, at = { y = flank - 80 },
           texel = 4, area = { x0 = 0, y0 = flank, x1 = world.width() - 1, y1 = world.height() - 1 },
@@ -1361,8 +1362,8 @@ function on_start()
         show_worlds()
     end
     -- --start, from the command line (design 0066, D3): where an agent would start.
-    local starts = { dungeon = quick_start, temple = quick_temple, city = quick_city,
-                     tower = quick_tower, guild = quick_guild }
+    local starts = { dungeon = quick_start, temple = quick_temple, volcano = quick_volcano,
+                     city = quick_city, tower = quick_tower, guild = quick_guild }
     if args.start then
         starts[args.start]()
         print("roguelike started at the " .. args.start)
@@ -1416,6 +1417,27 @@ function quick_temple()
     quick_start()
     if not temple_place(1) then
         return false
+    end
+    enter_temple(1)
+    return true
+end
+
+-- Straight to the fire temple (design 0081, D1), as quick_temple goes to the temple: a
+-- world's temple on the mountain becomes the fire temple, in its map, if nobody has been
+-- in it yet, so the game and agents can reach lava in any world. False if the world has
+-- no temple, or one kept on the mountain.
+function quick_volcano()
+    quick_start()
+    local w, p = here(), temple_place(1)
+    if not p then
+        return false
+    end
+    if p.setting ~= "volcano" then
+        if w.index.places["temple 1"] then
+            return false
+        end
+        p.setting, p.name = "volcano", map.fire_temple_name
+        assert(saves.write_data(w.folder .. "/map", w.map))
     end
     enter_temple(1)
     return true
@@ -2051,6 +2073,8 @@ function on_tick()
             keep.shrine = nil -- walked away from the shrine
         end
         keep.look_depth = outdoors and 0 or temple.threat
+        keep.vents = keep.vents or {}
+        temple.pour(game.floor, keep.vents) -- the fire temple's (design 0081, D2)
     elseif game.city then
         local outdoors = city_light()
         if stands_in(game.sanctum_at) then

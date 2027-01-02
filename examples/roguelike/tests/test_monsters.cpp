@@ -254,6 +254,22 @@ TEST_CASE("a monster stops at a drop it couldn't climb, and goes down it to the 
             600));
 }
 
+TEST_CASE("a monster keeps out of a pool of lava too shallow to be a drop",
+          "[roguelike][monsters][lava]")
+{
+    Game game;
+    game.run(10);
+    // A pool 3 cells deep between the player, at 30, and a rat: no drop, but lava (design
+    // 0081, D4). Held lava, so it doesn't flow or set.
+    game.lua("world.fill_rect(38, 344, 47, 346, 'held lava')");
+    const std::string rat = spawn(game, "rat", 56);
+    game.run(300);
+    INFO("the rat at " << where(game, rat));
+    CHECK(goal(game, rat) == "kill");
+    CHECK(game.number("world.character(" + rat + ").x") > 47);
+    CHECK(game.lua("game.creatures[" + rat + "] ~= nil") == "true");
+}
+
 TEST_CASE("a monster sees through its own body, and through no wall", "[roguelike][monsters]")
 {
     Game game;

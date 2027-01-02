@@ -223,11 +223,14 @@ Invoked run -> "dungeon 1 floor 0"
 ```
 
 `quick_temple()` does the same, then goes on to the foot of the world's temple, and
-answers false if the world has none. `quick_city()` goes on to the edge of the world's
+answers false if the world has none. `quick_volcano()` goes to the same temple as the fire
+temple, with its lava ([design 0081](../design/0081-a-volcano-temple.md)): if the
+world's temple stands on the mountain and nobody has been in it, it becomes the fire
+temple in the world's map; if somebody has, it answers false. `quick_city()` goes on to the edge of the world's
 lost city in the same way, and `quick_tower()` to the foot of its necromancer's tower. `quick_guild()` goes instead to the first
 settlement's guild, with its window open, and answers the settlement's number.
 
-`--start dungeon`, `--start temple`, `--start city`, `--start tower` or `--start guild` on the command
+`--start dungeon`, `--start temple`, `--start volcano`, `--start city`, `--start tower` or `--start guild` on the command
 line goes to the
 same places from the start, by hand or through Sonde:
 
