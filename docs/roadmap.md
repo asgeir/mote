@@ -300,8 +300,9 @@ changelog and the design documents keep it.
   crusts as it cools and throws blobs while hot ([design
   0080](design/0080-temperature-and-lava.md)). Heat done: "Implement design 0080, part
   1: heat" (2027-01-02). Lava done: "Implement design 0080, part 2: lava" (2027-01-02).
-  Next, the roguelike: lava in a place, such as a volcano temple or the lost city, to see
-  how it works with the engine's other systems before it is tuned further.
+  Next, the roguelike: the fire temple, a volcano ([design
+  0081](design/0081-a-volcano-temple.md)), to see how lava works with the engine's other
+  systems before it is tuned further; then the dungeons' deepest floors.
 
 ## Later
 

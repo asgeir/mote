@@ -6,6 +6,7 @@
 | **Created** | 2027-01-01 |
 | **Updated** | 2027-01-02 |
 | **Implemented in** | "Implement design 0080, part 1: heat" (2027-01-02), "Implement design 0080, part 2: lava" (2027-01-02) |
+| **Updated by** | [0081](0081-a-volcano-temple.md) (D10: the place of its own for lava, a volcano) |
 | **Related** | [0003](0003-the-pixel-grid.md) (the grid and its tick), [0028](0028-liquids-that-settle.md) (liquids that settle), [0034](0034-falling-and-spreading.md) (falling and spreading), [0035](0035-fire-water-oil-and-steam.md) (fire, water, oil and steam), [0020](0020-light-sight-and-memory.md) (light), [0046](0046-saving-to-disk.md) (saves) |
 
 ## Summary
