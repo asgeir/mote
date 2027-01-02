@@ -143,6 +143,39 @@ void check_contact(const MaterialDef &material)
 
 namespace {
 
+/// Its heat (design 0080): a conduction from 0 to 1, temperatures a cell can have, changes
+/// that name what they become, and a temperature to hold. Written so that NaN fails each.
+void check_thermal(const MaterialDef &material)
+{
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name + "\"'s " + what);
+    };
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    const auto warm = [&](float t) { return within(t, absolute_zero, hottest); };
+    if (material.conduction && !within(*material.conduction, 0, 1))
+        fail("conduction must be from 0 to 1");
+    if (material.temperature && !warm(*material.temperature))
+        fail("temperature must be from -273.15 to 100000");
+    for (const auto &[change, name] :
+         { std::pair{ &material.melts, "melts" }, std::pair{ &material.freezes, "freezes" },
+           std::pair{ &material.ignites, "ignites" } }) {
+        if (!change->has_value())
+            continue;
+        if (!warm((*change)->at))
+            fail(std::string(name) + " must be at a temperature from -273.15 to 100000");
+        if ((*change)->becomes.empty())
+            fail(std::string(name) + " must name what it becomes");
+    }
+    if (material.melts && material.freezes && !(material.freezes->at < material.melts->at))
+        fail("freezes must be at a lower temperature than it melts");
+    if (material.hold && !material.temperature)
+        fail("hold needs a temperature to hold");
+}
+
+} // namespace
+
+namespace {
+
 /// What add() and replace() check of a material's values (design 0067, D1). Throws
 /// std::invalid_argument naming the material.
 void check_material(const MaterialDef &material)
@@ -197,6 +230,7 @@ void check_material(const MaterialDef &material)
                                     + "\"'s heat must be finite");
     }
     check_flame(material);
+    check_thermal(material);
 }
 
 } // namespace
@@ -459,6 +493,46 @@ Surface surface_of(const MaterialDef &def)
     return s;
 }
 
+/// A material's heat, with the names of what it becomes resolved (design 0080).
+Thermal thermal_of(const MaterialDef &def, const Materials &materials)
+{
+    Thermal t;
+    float by_state = 0.1f;
+    switch (def.state) {
+    case State::solid:
+        break;
+    case State::powder:
+        by_state = 0.05f;
+        break;
+    case State::liquid:
+        by_state = 0.2f;
+        break;
+    case State::gas:
+        by_state = 0.05f;
+        break;
+    }
+    t.conduction = def.conduction.value_or(by_state);
+    t.made_hot = def.temperature.has_value();
+    t.temperature = def.temperature.value_or(0.0f);
+    if (def.melts) {
+        t.melts_at = def.melts->at;
+        t.melts_to = materials.id(def.melts->becomes);
+    }
+    if (def.freezes) {
+        t.freezes_at = def.freezes->at;
+        t.freezes_to = materials.id(def.freezes->becomes);
+    }
+    if (def.ignites) {
+        t.ignites_at = def.ignites->at;
+        t.ignites_to = materials.id(def.ignites->becomes);
+    }
+    t.hold = def.hold;
+    t.glows_when_hot = def.glows_when_hot;
+    t.gas = def.state == State::gas;
+    t.changes = !def.hold && (def.melts || def.freezes || def.ignites);
+    return t;
+}
+
 } // namespace
 
 CompiledMaterials::CompiledMaterials(const Materials &materials)
@@ -488,6 +562,7 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
         m_clouds.push_back(cloud ? 1 : 0);
         m_clouding = m_clouding || cloud;
         m_flaming = m_flaming || def.flame.has_value();
+        m_thermal.push_back(thermal_of(def, materials));
     }
     for (std::size_t m = 0; m < m_count; ++m) {
         for (std::size_t t = 0; t < m_count; ++t) {
@@ -679,7 +754,8 @@ void add_gases(Materials &m)
             .clarity = 0.85f,
             .covering = 0.5f,
             .rise = 0.9f, // steadily, so a puff keeps together (design 0035, D5)
-            .drift = 0.4f });
+            .drift = 0.4f,
+            .temperature = 100 }); // design 0080, D8
 }
 
 /// Oil that has caught (design 0035, D3): a liquid lighter than oil, so it rises to the
@@ -698,7 +774,10 @@ void add_burning_oil(Materials &m)
             .glow = { 0.7f, 0.28f, 0.06f },
             .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
             .emits = Emits{ .particle = "spark", .chance = 0.1f, .vy = -4, .spread = 3 },
-            .heat = 0.5f });
+            .heat = 0.5f,
+            // Design 0080, D8: hot, lighting by its own glow rather than its heat's.
+            .temperature = 600,
+            .glows_when_hot = false });
 }
 
 } // namespace
@@ -734,7 +813,10 @@ Materials standard_materials()
             .spread = 15,
             .clarity = 0.95f,
             // Design 0031, D6: what is in it looks in it.
-            .covering = 0.45f });
+            .covering = 0.45f,
+            // Design 0080: it carries heat better than rock or air, and boils.
+            .conduction = 0.3f,
+            .melts = Change{ .at = 100, .becomes = "steam" } });
     m.add({ .name = "oil",
             .state = State::liquid,
             .density = 0.8f,
@@ -757,7 +839,8 @@ Materials standard_materials()
             .state = State::solid,
             .density = 0.7f,
             .colours = { rgb(112, 76, 42), rgb(122, 84, 46), rgb(102, 70, 38) },
-            .hardness = 5 });
+            .hardness = 5,
+            .ignites = Change{ .at = 300, .becomes = "embers" } }); // design 0080, D8
     m.add({ .name = "acid",
             .state = State::liquid,
             .density = 1.1f,
@@ -789,7 +872,13 @@ Materials standard_materials()
             // Design 0025: it throws sparks, and lifts the wind above it.
             .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -6, .spread = 4 },
             .heat = 1,
-            .flame = fire_flame() });
+            .flame = fire_flame(),
+            // Design 0080, D8: hot, lighting by its flame rather than its heat. It passes
+            // on little of it, so a brazier warms its alcove without making it glow
+            // (implementation notes).
+            .conduction = 0.01f,
+            .temperature = 800,
+            .glows_when_hot = false });
     // Wood that has caught: it stays put and burns down, giving off flames, where fire,
     // a gas, would rise off the wood before the fire could spread into it.
     m.add({ .name = "embers",
@@ -803,7 +892,9 @@ Materials standard_materials()
             .flicker = { .amount = 0.3f, .rate = 3, .size = 2 },
             .emits = Emits{ .particle = "spark", .chance = 0.3f, .vy = -4, .spread = 3 },
             .heat = 0.5f,
-            .hardness = 5 });
+            .hardness = 5,
+            .temperature = 700, // design 0080, D8
+            .glows_when_hot = false });
     add_gases(m);
     add_burning_oil(m);
     add_reactions(m);

@@ -84,6 +84,63 @@ int int_argument(const Sonde::Values &arguments, const std::string &name)
     return static_cast<int>(number);
 }
 
+/// A temperature as a colour (design 0080, D9): blue at the ambient or below, to red at
+/// 500 °C, then through yellow to white at 1500.
+std::array<std::uint8_t, 3> temperature_colour(float t, float ambient)
+{
+    const auto byte = [](float v) {
+        return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255));
+    };
+    if (t <= 500) {
+        const float f = std::clamp((t - ambient) / std::max(1.0f, 500 - ambient), 0.0f, 1.0f);
+        return { byte(f), 0, byte(1 - f) };
+    }
+    const float f = std::clamp((t - 500) / 1000, 0.0f, 1.0f);
+    return { 255, byte(2 * f), byte(2 * f - 1) };
+}
+
+/// The cells' temperatures in view, as temperature_colour() draws them.
+Sonde::Surface temperature_surface(const WorldRenderer &renderer, const World &world)
+{
+    return Sonde::Surface{
+        .name = "render.temperature",
+        .size =
+                [&renderer] {
+                    return Sonde::SurfaceSize{ .width = static_cast<double>(renderer.cells_wide()),
+                                               .height = static_cast<double>(renderer.cells_high()),
+                                               .devicePixelRatio = 1 };
+                },
+        .frame =
+                [&renderer, &world](Sonde::SurfaceFrame &frame) {
+                    const int w = renderer.cells_wide();
+                    const int h = renderer.cells_high();
+                    if (w <= 0 || h <= 0)
+                        return false;
+                    frame.width = w;
+                    frame.height = h;
+                    frame.rgba.resize(static_cast<std::size_t>(w) * static_cast<std::size_t>(h)
+                                      * 4);
+                    const float ambient = world.ambient_temperature();
+                    for (int j = 0; j < h; ++j) {
+                        for (int i = 0; i < w; ++i) {
+                            const auto rgb =
+                                    temperature_colour(world.temperature_at(renderer.cells_x() + i,
+                                                                            renderer.cells_y() + j),
+                                                       ambient);
+                            const auto k = 4 * static_cast<std::size_t>(j * w + i);
+                            frame.rgba[k] = rgb[0];
+                            frame.rgba[k + 1] = rgb[1];
+                            frame.rgba[k + 2] = rgb[2];
+                            frame.rgba[k + 3] = 255;
+                        }
+                    }
+                    return true;
+                },
+        .description = "the cells' temperatures in view: blue at the ambient or below, to red "
+                       "at 500 °C, then through yellow to white at 1500; a pixel a cell"
+    };
+}
+
 /// The wind as a colour: its direction the hue, its speed the brightness (design 0025, D9).
 std::array<std::uint8_t, 3> wind_colour(float vx, float vy)
 {
@@ -186,6 +243,7 @@ Sonde::PortObject sim_stats(World &world, LoopState &state)
                                      { "specks", world.speck_count() },
                                      { "specks_emitted", world.specks_emitted() },
                                      { "specks_dropped", world.specks_dropped() },
+                                     { "warm_cells", world.warm_cells() }, // design 0080
                                  };
                              } };
     object.description =
@@ -305,6 +363,15 @@ Sonde::PortObject world_debug(World &world, const Scripts &scripts)
                                                   .name);
                   },
           .description = "the material at a cell, by name" },
+        // Heat (design 0080, D9): a cell's temperature, in degrees Celsius.
+        { .name = "temperature_at",
+          .arguments = { "x", "y" },
+          .call =
+                  [&world](Args a) {
+                      return Sonde::Value(static_cast<double>(
+                              world.temperature_at(int_argument(a, "x"), int_argument(a, "y"))));
+                  },
+          .description = "a cell's temperature, in degrees Celsius" },
         // Coatings (design 0024, D8): what coats a cell, as "moss 3", or "" for none; and
         // coat one, so an agent can try growth.
         { .name = "coating_at",
@@ -1725,7 +1792,8 @@ Sonde::PortObject renderer_object(const std::string &backend, const WorldRendere
                                      { "backend", backend },
                                      { "passes",
                                        std::string("render.cells, render.light, render.relief, "
-                                                   "render.wind, render.scene, render.glow, "
+                                                   "render.wind, render.temperature, render.scene, "
+                                                   "render.glow, "
                                                    "render.flames, render.medium, render.cloud") },
                                      { "cells_wide", renderer.cells_wide() },
                                      { "cells_high", renderer.cells_high() },
@@ -2230,6 +2298,7 @@ void Introspection::show(Window &window, WorldRenderer &renderer, Camera &camera
                     },
             .description = "the wind in view: its direction as the hue, its speed as the "
                            "brightness, full at 10 cells a second; a pixel a cell" });
+    d->port.addSurface(temperature_surface(renderer, world)); // design 0080, D9
     d->camera = d->port.addObject(camera_object(camera, world));
     const std::string backend(window.backend());
     d->renderer = d->port.addObject(renderer_object(backend, renderer, camera));
@@ -2249,6 +2318,7 @@ void Introspection::hide_surfaces()
     d->port.removeSurface("render.light");
     d->port.removeSurface("render.relief");
     d->port.removeSurface("render.wind");
+    d->port.removeSurface("render.temperature");
     d->port.removeSurface("render.scene");
     d->port.removeSurface("render.glow");
     d->port.removeSurface("render.flames");

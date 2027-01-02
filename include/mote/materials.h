@@ -108,6 +108,18 @@ struct Flame
     std::vector<Colour> colours = { };
 };
 
+/// The coldest and hottest a cell can be, in degrees Celsius (design 0080, D1).
+constexpr float absolute_zero = -273.15f;
+constexpr float hottest = 100000.0f;
+
+/// A change a material goes through at a temperature (design 0080, D3, D8): past `at`, in
+/// degrees Celsius, a cell of it becomes `becomes`, keeping its temperature.
+struct Change
+{
+    float at = 0;
+    std::string becomes = { };
+};
+
 /// One row of the material table.
 // Every member has a default, so designated initializers may leave any out (GCC's
 // -Wmissing-field-initializers).
@@ -180,6 +192,25 @@ struct MaterialDef
     /// strength a ray loses carving one of its cells. 0 carves it freely, and infinity
     /// never; liquids and gases are never carved.
     float hardness = 0;
+    /// How well heat passes through it, from 0 to 1 (design 0080, D2): a pair of cells
+    /// exchanges heat by the lesser of theirs. By default, by its state: solids 0.1,
+    /// powders 0.05, liquids 0.2, gases 0.05. A gas relaxes towards the world's ambient
+    /// temperature by it too.
+    std::optional<float> conduction = { };
+    /// The temperature a cell of it is made at, in degrees Celsius (D8); by default the
+    /// world's ambient temperature.
+    std::optional<float> temperature = { };
+    /// Hotter than `melts.at`, it becomes `melts.becomes`; colder than `freezes.at`,
+    /// `freezes.becomes` (D3); hotter than `ignites.at`, it catches fire, becoming
+    /// `ignites.becomes` (D8). Each by a chance a tick that grows with how far past it is.
+    std::optional<Change> melts = { };
+    std::optional<Change> freezes = { };
+    std::optional<Change> ignites = { };
+    /// Whether a hot cell of it glows by its temperature, from about 500 °C (D4).
+    bool glows_when_hot = true;
+    /// Its cells keep its `temperature`, which it then needs, and never melt, freeze or
+    /// catch fire by heat (design 0080, "Materials that hold their temperature").
+    bool hold = false;
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

@@ -298,7 +298,8 @@ changelog and the design documents keep it.
 - **Temperature and lava:** heat in the grid that spreads through materials and changes
   them, hot cells that glow, and lava that moves as a thick fluid with a yield strength,
   crusts as it cools and throws blobs while hot ([design
-  0080](design/0080-temperature-and-lava.md)).
+  0080](design/0080-temperature-and-lava.md)). Heat done: "Implement design 0080, part
+  1: heat" (2027-01-02). Next, lava, then the roguelike's deepest floors.
 
 ## Later
 

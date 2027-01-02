@@ -20,7 +20,9 @@ weighs 1, wood 0.7, stone 2.5) moves 50 cells a second faster for 5000.
 `sim_stats` counts the bodies, the awake ones, the Box2D shapes and the particles, and
 the cells picked and grown last tick for their coatings (`coatings_picked`,
 `coatings_grown`), and the visual particles: how many there are, and how many were
-emitted and dropped at the cap last tick (`specks`, `specks_emitted`, `specks_dropped`);
+emitted and dropped at the cap last tick (`specks`, `specks_emitted`, `specks_dropped`),
+and the cells the last tick's heat pass visited (`warm_cells`, [design
+0080](../../../../docs/design/0080-temperature-and-lava.md));
 its `show_shapes`, `show_chunks` and `show_triggers` turn the overlays on.
 `model_read` of `triggers` gives a row for each trigger volume (design 0039): its id,
 shape, mask, materials and `at_least`, the bodies in it, its count, and whether it is
@@ -45,8 +47,9 @@ return {
 ```
  `world_debug`'s `coating_at(x,
 y)` names a cell's coating and amount, as `"moss 3"`, and `coat(x, y, coating, amount)`
-puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second, and
-`emit(x, y, particle, n)` emits specks.
+puts one there; `wind_at(x, y)` gives the wind, as `"vx vy"` in cells a second,
+`emit(x, y, particle, n)` emits specks, and `temperature_at(x, y)` gives a cell's
+temperature in degrees Celsius.
 
 ## Figures
 

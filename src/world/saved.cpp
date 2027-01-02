@@ -31,7 +31,7 @@ std::size_t World::Saved::bytes() const noexcept
             + d->particles.size() * sizeof(detail::Particle)
             + d->memory.size() * sizeof(std::uint32_t)
             + d->lights.size() * sizeof(detail::LightSlot)
-            + d->back.size() * sizeof(detail::BackCell);
+            + d->back.size() * sizeof(detail::BackCell) + d->heat.size() * sizeof(d->heat[0]);
     for (const auto &[id, trigger] : d->triggers) {
         n += sizeof(trigger) + trigger.counts.size() + trigger.bodies.size() * sizeof(std::uint32_t)
                 + trigger.def.materials.size() * sizeof(MaterialId);
@@ -72,6 +72,11 @@ World::Saved World::save() const
     data->back = d->back; // design 0042, D9
     data->back_shade = d->back_shade;
     data->backdrops = d->backdrops;
+    data->ambient_temperature = d->ambient_temperature; // design 0080, D9
+    for (std::size_t i = 0; i < d->temperature.size(); ++i) {
+        if (d->temperature[i] != d->ambient_temperature)
+            data->heat.emplace_back(static_cast<std::uint32_t>(i), d->temperature[i]);
+    }
     for (std::uint32_t slot = 1; slot < d->bodies.size(); ++slot) {
         const Body &body = d->bodies[slot];
         if (body.id == 0)
@@ -127,6 +132,16 @@ void World::load(const Saved &saved)
     }
     d->particles = data.particles;
     d->back = data.back; // design 0042, D9
+    // Its heat (design 0080, D9): the ambient, and the cells that differ from it, which the
+    // heat pass visits again.
+    d->ambient_temperature = data.ambient_temperature;
+    std::fill(d->temperature.begin(), d->temperature.end(), d->ambient_temperature);
+    for (detail::Chunk &chunk : d->chunks)
+        chunk.heat_current = chunk.heat_next = detail::Rect{ };
+    for (const auto &[i, t] : data.heat) {
+        d->temperature[i] = t;
+        d->warm_up(static_cast<int>(i) % d->width, static_cast<int>(i) / d->width);
+    }
     d->back_shade = data.back_shade;
     d->backdrops = data.backdrops;
     d->specks.clear(); // never saved (design 0025, D1)

@@ -637,6 +637,30 @@ void bind_tools(sol::table &t, World *w)
 {
     using A = const Arguments &;
     using S = sol::this_state;
+    // Heat (design 0080, D9): a cell's temperature, heat added round a place, and the open
+    // air's temperature, in degrees Celsius.
+    t.set_function("temperature", bound("world.temperature", 2, [w](A a, S) {
+                       return static_cast<double>(
+                               w->temperature_at(a.integer(0, "x"), a.integer(1, "y")));
+                   }));
+    t.set_function("heat", bound("world.heat", 4, [w](A a, S) {
+                       const int x = a.integer(0, "x");
+                       const int y = a.integer(1, "y");
+                       const int radius = a.integer(2, "radius");
+                       if (radius < 0 || radius > 1000)
+                           a.fail("radius must be from 0 to 1000");
+                       w->heat(x, y, radius, static_cast<float>(a.number(3, "degrees", 100000)));
+                   }));
+    t.set_function("ambient_temperature", bound("world.ambient_temperature", 0, [w](A, S) {
+                       return static_cast<double>(w->ambient_temperature());
+                   }));
+    t.set_function("set_ambient_temperature",
+                   bound("world.set_ambient_temperature", 1, [w](A a, S) {
+                       const double t = a.number(0, "degrees", 100000);
+                       if (t < absolute_zero)
+                           a.fail("degrees must be -273.15 or more");
+                       w->set_ambient_temperature(static_cast<float>(t));
+                   }));
     t.set_function("watch_hits", bound("world.watch_hits", 2, [w](A a, S) {
                        const BodyId id = a.body(0, "id");
                        const auto speed = static_cast<float>(a.number(1, "speed", 1e6));

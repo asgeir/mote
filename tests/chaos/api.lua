@@ -26,6 +26,12 @@ return {
     ["world.load"] = { args = { "saved" } },
     ["world.forget"] = { args = { "saved" } },
 
+    -- Heat (design 0080).
+    ["world.temperature"] = { args = { "x", "y" } },
+    ["world.heat"] = { args = { "x", "y", "radius", "degrees" } },
+    ["world.ambient_temperature"] = { args = {} },
+    ["world.set_ambient_temperature"] = { args = { "degrees" } },
+
     -- Coatings, and the back layer.
     ["world.coat"] = { args = { "x", "y", "coating", "amount" } },
     ["world.coat_rect"] = { args = { "x", "y", "x", "y", "coating", "amount" } },

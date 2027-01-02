@@ -1741,3 +1741,24 @@ TEST_CASE("world.count with loose leaves out the cells of bodies", "[scripts]")
     CHECK_THAT(attempt(simulation, "world.count(1, 2, 3)").text,
                ContainsSubstring("world.count: takes 1, 2, 4 or 5 arguments, not 3"));
 }
+
+TEST_CASE("world.temperature, heat and the ambient temperature, and their mistakes", "[heat]")
+{
+    const Folder folder({ { "main.lua", "" } });
+    mote::Simulation simulation(standard(), 2, 2, 1, folder.path());
+    REQUIRE(simulation.start());
+    CHECK(run(simulation, "return world.ambient_temperature()") == "20");
+    run(simulation, "world.fill_rect(10, 10, 20, 20, 'stone') world.heat(15, 15, 1, 100)");
+    CHECK(run(simulation, "return world.temperature(15, 15)") == "120");
+    CHECK(run(simulation, "return world.temperature(17, 15)") == "20");
+    run(simulation, "world.set_ambient_temperature(-10)");
+    CHECK(run(simulation, "return world.temperature(19, 19)") == "-10");
+    CHECK_THAT(attempt(simulation, "world.set_ambient_temperature(-400)").text,
+               ContainsSubstring("world.set_ambient_temperature: degrees must be -273.15 or more"));
+    CHECK_THAT(attempt(simulation, "world.heat(1, 2, -1, 5)").text,
+               ContainsSubstring("world.heat: radius must be from 0 to 1000"));
+    CHECK_THAT(attempt(simulation, "world.heat(1, 2, 3, 0/0)").text,
+               ContainsSubstring("world.heat: degrees must be a finite number"));
+    CHECK_THAT(attempt(simulation, "world.temperature(1)").text,
+               ContainsSubstring("world.temperature: takes 2 arguments, not 1"));
+}

@@ -2,7 +2,9 @@
 
 #include <mote/materials.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace mote::detail {
@@ -80,6 +82,54 @@ struct Emitting
     float spread = 0;
 };
 
+/// Below this, in degrees Celsius, nothing glows by its temperature; at `white_hot`, it is
+/// white (design 0080, D4).
+constexpr float red_hot = 500.0f;
+constexpr float white_hot = 1500.0f;
+
+/// How far from red hot to white hot a temperature is, from 0 to 1.
+inline float hotness(float t) noexcept
+{
+    return std::clamp((t - red_hot) / (white_hot - red_hot), 0.0f, 1.0f);
+}
+
+/// The hue of a hot thing, from 0 to 1 a channel: dull red through orange and yellow to
+/// white as it gets hotter.
+inline Colour hot_hue(float hot) noexcept
+{
+    return { 1.0f, std::clamp(1.6f * hot - 0.25f, 0.0f, 1.0f),
+             std::clamp(2.5f * hot - 1.5f, 0.0f, 1.0f) };
+}
+
+/// The light a cell at temperature `t` gives off by its heat, in light's units (design
+/// 0020, D4): none below red hot, about as bright as fire at 1500 °C.
+inline Colour incandescence(float t) noexcept
+{
+    const float hot = hotness(t);
+    const float k = 2.5f * hot * hot;
+    const Colour h = hot_hue(hot);
+    return { h.r * k, h.g * k, h.b * k };
+}
+
+/// A material's heat, with names resolved (design 0080). A change that can't happen has a
+/// threshold of infinity (or minus infinity) and becomes `CompiledMaterials::unchanged`.
+struct Thermal
+{
+    float conduction = 0;
+    bool made_hot = false; ///< It has a `temperature` of its own, not the ambient.
+    float temperature = 0;
+    float melts_at = std::numeric_limits<float>::infinity();
+    MaterialId melts_to = 0xffff;
+    float freezes_at = -std::numeric_limits<float>::infinity();
+    MaterialId freezes_to = 0xffff;
+    float ignites_at = std::numeric_limits<float>::infinity();
+    MaterialId ignites_to = 0xffff;
+    bool hold = false;
+    bool glows_when_hot = true;
+    bool gas = false;
+    bool changes = false; ///< It melts, freezes or ignites.
+};
+
 /// A Materials, with names resolved to ids and what the tick asks precomputed.
 struct CompiledMaterials
 {
@@ -113,6 +163,8 @@ struct CompiledMaterials
     }
 
     const std::vector<Rule> &rules(MaterialId material) const noexcept { return m_rules[material]; }
+    /// Its heat (design 0080).
+    const Thermal &thermal(MaterialId id) const noexcept { return m_thermal[id]; }
 
     std::size_t count() const noexcept { return m_count; }
     const MaterialDef &def(MaterialId id) const noexcept { return m_defs[id]; }
@@ -168,6 +220,7 @@ struct CompiledMaterials
     std::size_t particles() const noexcept { return m_particles.size(); }
 
 private:
+    std::vector<Thermal> m_thermal;
     void compile_coatings(const Materials &materials);
 
     std::size_t m_count = 0;

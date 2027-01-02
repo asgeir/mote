@@ -7,6 +7,18 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Heat ([design 0080](docs/design/0080-temperature-and-lava.md), its first part): every
+  cell has a temperature that moves with it and passes to its neighbours; the open air
+  cools towards an ambient temperature, and everything else does too, slowly. `MaterialDef` gains `conduction`,
+  `temperature`, `melts`, `freezes` and `ignites` (each a `Change{ at, becomes }`),
+  `glows_when_hot` and `hold`; a cell hotter than 500 °C glows by its heat, in its colour
+  and in the light. In C++, `World::temperature_at`, `set_temperature`, `heat`,
+  `ambient_temperature`, `set_ambient_temperature` and `warm_cells`; in Lua,
+  `world.temperature`, `world.heat`, `world.ambient_temperature` and
+  `world.set_ambient_temperature`; in Sonde, `world_debug.temperature_at`, `sim_stats`'s
+  `warm_cells` and a `render.temperature` surface. A saved world keeps its temperatures,
+  and a file written before reads as all at the ambient. The standard fire, embers,
+  burning oil and steam are made hot, water boils at 100 °C and wood catches at 300.
 - A minimap ([design 0078](docs/design/0078-a-minimap.md)): the engine draws a map of the
   place from the sight's memory, in a frame in the top-right corner or the whole place
   over the game dimmed, set through the global `minimap` (`shown`, `cells`, `width`,

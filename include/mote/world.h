@@ -633,6 +633,22 @@ public:
     /// Remembers every cell as it is now, as a map would show it.
     void remember_all();
 
+    // ---- Heat (design 0080) ----
+    /// A cell's temperature, in degrees Celsius; the ambient outside the world.
+    float temperature_at(int x, int y) const noexcept;
+    /// Sets a cell's temperature; throws std::invalid_argument for one below −273.15 or
+    /// above 100000. Nothing outside the world.
+    void set_temperature(int x, int y, float degrees);
+    /// Adds `degrees` (or takes them away) to the cells within `radius` of (x, y), kept
+    /// within −273.15 and 100000; throws std::invalid_argument for degrees not finite.
+    void heat(int x, int y, int radius, float degrees);
+    /// The open air's temperature, which gases cool or warm towards (D2): 20 by default.
+    /// Setting it moves each cell still at the old one to the new.
+    float ambient_temperature() const noexcept;
+    void set_ambient_temperature(float degrees);
+    /// The cells the last tick's heat pass visited.
+    std::size_t warm_cells() const noexcept;
+
     /// The minimap's settings (design 0078).
     Minimap &minimap() noexcept;
     const Minimap &minimap() const noexcept;
