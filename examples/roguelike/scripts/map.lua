@@ -240,8 +240,10 @@ end
 
 -- The temple (design 0052, D2): one a world, on snow or hills beside a mountain, at least
 -- 24 tiles from each dungeon, on a tile the settlements can reach on foot; by a random of
--- its own, so the map's other draws are as they were. None, if no tile fits.
+-- its own, so the map's other draws are as they were. None, if no tile fits. On hills it
+-- stands on a volcano, as the fire temple (design 0081, D1): its `setting`.
 map.temple_name = "the mountain temple"
+map.fire_temple_name = "the fire temple"
 local function place_temple(t)
     local dungeons, settlements = {}, {}
     for _, p in ipairs(t.places) do
@@ -261,8 +263,10 @@ local function place_temple(t)
             or map.land(t, x, y - 1) == "M" or map.land(t, x, y + 1) == "M"
         if mountain and cost[index(x, y)] and not map.place_at(t, x, y)
             and far_from(dungeons, x, y, 24) then
+            local volcano = map.land(t, x, y) == "h"
             t.places[#t.places + 1] = { kind = "temple", x = x, y = y, number = 1,
-                                        name = map.temple_name }
+                                        name = volcano and map.fire_temple_name or map.temple_name,
+                                        setting = volcano and "volcano" or "mountain" }
             return
         end
     end
@@ -371,10 +375,14 @@ end
 
 -- The camps of a map made before design 0050 become settlements, in place: numbered in
 -- the order they were placed, and named. A map made before design 0052 gets its temple,
--- one made before design 0071 its city, and one made before design 0072 its tower.
+-- one made before design 0071 its city, and one made before design 0072 its tower. A
+-- temple placed before design 0081 stays on the mountain, wherever it stands.
 function map.settle(t)
     local n = 0
     for _, p in ipairs(t.places) do
+        if p.kind == "temple" and not p.setting then
+            p.setting = "mountain"
+        end
         if p.kind == "camp" or p.kind == "settlement" then
             n = n + 1
             p.kind, p.number = "settlement", n

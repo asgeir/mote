@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Implemented |
+| **Implemented in** | "Implement design 0081: the fire temple" (2027-01-02) |
 | **Created** | 2027-01-02 |
 | **Updated** | 2027-01-02 |
 | **Updates** | [0080](0080-temperature-and-lava.md): its D10 left "a place of its own for lava, a volcano" for a later design; this is it |
@@ -213,6 +214,40 @@ movement, by `world.material_at`.
 - Whether the poured lava, over a long visit, fills the climb's way up. The budget
   bounds what flows, not what sets; a way up blocked by basalt may need the vents to
   stop once the basalt near them passes a height.
+
+## Implementation notes
+
+- "Implement design 0081: the fire temple" (2027-01-02), with these differences.
+- **A temple placed before this stays on the mountain,** even one nobody has been in. The
+  map is written once, when the world is made, so a temple's setting is kept in its place
+  on the map (`setting`), and `map.settle` gives one placed before it the mountain. A
+  world's temple keeps one look and one name.
+- **`quick_volcano()` and `--start volcano` change the world's map.** So the fire temple
+  can be reached in any world for checking, they make the world's temple the fire temple,
+  and write the map, if nobody has been in it; if somebody has, they answer false.
+- **The pools' lava is `held lava`,** the standard lava with `hold` and no bursts: a held
+  cell thrown as a blob would land as more held lava, which never sets. Water that meets
+  it boils, by a reaction of its own, and the lava is unchanged.
+- **The pools lie in the halls' floors, a tile wide,** in three of the five rooms, and
+  vents in two. The floor's search reads a pool as a place to stand, so the path may cross
+  one: a tile, 8 cells, is a jump.
+- **A vent pours a cell every two ticks,** alternating between two columns, into free air
+  only. The test world's temple has 13 vents; the lava reached the budget in about 30
+  seconds, and the vents then stopped, with about 2,000 cells of lava and 650 of crust
+  on the halls' floors.
+- **The crust burns but doesn't harm by its touch;** only `lava` and `held lava` do. The
+  braziers stay stone, as the mountain's.
+- **A character stands on lava.** The first open question: through Sonde, the player put
+  over a pool stood on its surface, touching it, not sunk in it, and lost 23 health in
+  about two seconds, burning.
+- **What the fire temple costs.** In a Debug build, timed with `sonde marks` in a quiet
+  window after the vents had stopped: 40 ms a tick at the median, of which 28 ms from
+  the grid to the specks, the light among them, with the pools and the lava glowing; the
+  heat pass and the rest of the grid 8.8 ms; the sweeps 3.4 ms. That is slow for a Debug
+  build, and the light is most of it, as in 0080's timing. A Release build wasn't timed.
+- **A kept fire temple is read as it was left:** through Sonde, the lava, crust and held
+  lava were within a few cells of their counts after leaving and coming back, and the lava
+  was still hot.
 
 ## References
 

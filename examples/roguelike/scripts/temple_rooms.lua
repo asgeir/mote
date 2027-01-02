@@ -8,13 +8,16 @@
 --   i  an item            m  a monster             the mountain's flank
 --   b  a brazier, standing on the tile below   %  ice
 --      (in the halls only: none outdoors, on the flank)
---   (i, m and b are air)
+--   ~  a pool: lava that holds its heat on the volcano, ice on the mountain (design 0081)
+--   ^  a vent: on the volcano, lava pours from the top of the tile (design 0081, D2)
+--   (i, m, b and ^ are air)
+-- On the volcano, stone, wood and ice are basalt.
 
 local temple_rooms = {
     -- A hall with a ledge under the way up.
     {
         "#########..#########",
-        "###..............###",
+        "###..^...........###",
         "##b................#",
         "#####............###",
         "#........==........#",
@@ -22,7 +25,7 @@ local temple_rooms = {
         "....................",
         "....................",
         "...m............i...",
-        "#########..#########",
+        "####~####..#########",
         "#########..#########",
         "#########..#########",
     },
@@ -37,7 +40,7 @@ local temple_rooms = {
         "....................",
         "....................",
         "..i..............m..",
-        "#########..#########",
+        "#########..####~####",
         "#########..#########",
         "#########..#########",
     },
@@ -52,7 +55,7 @@ local temple_rooms = {
         ".........##.........",
         "....................",
         "..m......##......i..",
-        "#########..#########",
+        "####~####..#########",
         "#########..#########",
         "#########..#########",
     },
@@ -74,7 +77,7 @@ local temple_rooms = {
     -- Steps up to the right, a shrine room's shape.
     {
         "#########..#########",
-        "##b................#",
+        "##b....^...........#",
         "###.........m......#",
         "#..........===.....#",
         "#..........#.......#",

@@ -7,6 +7,12 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- The fire temple ([design 0081](docs/design/0081-a-volcano-temple.md)): in the
+  roguelike, a world's temple on hills stands on a volcano, with halls of basalt, pools of
+  lava that hold their heat, and vents that pour lava while the player is there, up to
+  2,000 cells of it. Lava burns and takes 30 health a second by its touch, spared by the
+  fire blessing and halved by warding; monsters keep out of it. A temple placed before
+  stays on the mountain. `--start volcano` and `quick_volcano()` go to it.
 - Lava ([design 0080](docs/design/0080-temperature-and-lava.md), its second part): a
   liquid may have a `yield`, with a `stickiness` and `hot` and `cold` values
   (`Thickness{ at, yield, stickiness }`), so it holds a mound, spreads by its depth, runs

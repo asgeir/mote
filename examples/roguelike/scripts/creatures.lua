@@ -174,9 +174,28 @@ local function sign(v)
     return v > 0 and 1 or (v < 0 and -1 or 0)
 end
 
+-- Lava and its crust, which a creature keeps out of as it keeps off a drop (design 0081,
+-- D4), unless its kind ignores them.
+local molten = { "lava", "held lava", "lava crust" }
+
+-- Whether lava or its crust is where a creature's feet would go in the column x: from a
+-- cell above its feet to two below.
+local function molten_at(k, x, feet)
+    for y = feet - 1, feet + 2 do
+        local m = world.material_at(x, y)
+        for _, name in ipairs(molten) do
+            if m == name and not (k.ignores and k.ignores[name]) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 -- Whether there is a drop deeper than the kind's `drop` just ahead of it, going the way
 -- `throttle` says (design 0014, D6): in any column from its front to as far as it goes
 -- before it thinks again, and a little more. Liquid isn't ground: a deep pool is a drop.
+-- Lava ahead is one too, however shallow (design 0081, D4).
 local function drop_ahead(id, k, me, throttle)
     local feet = math.floor(me.y + k.def.height / 2)
     local front = me.x + throttle * k.def.width / 2
@@ -185,7 +204,7 @@ local function drop_ahead(id, k, me, throttle)
     local drop = false
     for i = 1, reach do
         local x = math.floor(front + throttle * i)
-        if world.cast(x, feet - 1, x, feet + k.drop, walls) == nil then
+        if world.cast(x, feet - 1, x, feet + k.drop, walls) == nil or molten_at(k, x, feet) then
             drop = true
             break
         end

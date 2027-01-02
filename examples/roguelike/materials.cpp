@@ -249,6 +249,29 @@ void add_snow(mote::Materials &m)
 
 /// Drains (design 0014, D4): iron grates in the floor that liquid beside them drains into.
 /// Nothing eats or burns them.
+/// The volcano's (design 0081, D2): lava in a pool that holds its heat, so it lights the
+/// hall and never sets, and throws no blobs, which would land as more of it; and ash, on
+/// the flank where snow lies on the mountain.
+void add_volcano(mote::Materials &m)
+{
+    mote::MaterialDef held = m[m.id("lava")];
+    held.name = "held lava";
+    held.hold = true;
+    held.bursts = 0;
+    m.add(held);
+    m.add({ .material = "held lava",
+            .neighbour = "water",
+            .material_becomes = "held lava",
+            .neighbour_becomes = "steam",
+            .probability = 0.05f });
+    m.add({ .name = "ash",
+            .state = mote::State::powder,
+            .density = 0.6f,
+            .colours = { mote::rgb(92, 90, 88), mote::rgb(80, 78, 77), mote::rgb(104, 101, 98) },
+            .friction = 0.4f,
+            .hardness = 1 });
+}
+
 void add_drain(mote::Materials &m)
 {
     m.add({ .name = "drain",
@@ -434,6 +457,7 @@ mote::Materials materials()
     add_drain(m);
     add_keepsakes(m);
     add_snow(m);
+    add_volcano(m);
     add_vines(m);
     return m;
 }

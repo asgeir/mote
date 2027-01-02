@@ -48,13 +48,14 @@ local function brazier(x, y)
 end
 
 -- Draws the layout in the setting, in a world already cleared to its size, with `r` for
--- the look. Returns the marks: { items, monsters, vault, chief, edge }, in cells, the feet
--- of each; `edge` is place.edge's row.
+-- the look. Returns the marks: { items, monsters, vault, chief, vents, edge }, in cells,
+-- the feet of each, but a vent's is the top of its tile, where lava pours from (design
+-- 0081, D2); `edge` is place.edge's row.
 function place.draw(layout, s, r)
     local get, t = layout.get, floor.tile
     local w, h = floor.cols * layout.shape.across, floor.rows * layout.shape.down
     local edge = place.edge(layout, s)
-    local info = { items = {}, monsters = {}, vault = {}, chief = {}, edge = edge }
+    local info = { items = {}, monsters = {}, vault = {}, chief = {}, vents = {}, edge = edge }
 
     -- Whether the row of tiles is open to the sky.
     local function open(row)
@@ -118,6 +119,8 @@ function place.draw(layout, s, r)
                 info.vault[#info.vault + 1] = { x = x, y = y }
             elseif tile == "c" then
                 info.chief[#info.chief + 1] = { x = x, y = y }
+            elseif tile == "^" then -- a vent (design 0081, D2): the top of its tile
+                info.vents[#info.vents + 1] = { x = x, y = (row - 1) * t }
             elseif tile == "b" and inside then -- none outdoors
                 brazier(x, y)
             elseif s.dress_tile and not open(row) then
@@ -145,8 +148,9 @@ local mountain = {
     name = "mountain",
     outdoors = { rows = 1, at = "bottom" },
     tiles = {
-        outdoors = { ["#"] = "stone", ["="] = "ice", ["%"] = "ice" },
-        indoors = { ["#"] = "stone", ["="] = "wood", ["%"] = "ice" },
+        -- A pool of the volcano's rooms (design 0081) is ice on the mountain.
+        outdoors = { ["#"] = "stone", ["="] = "ice", ["%"] = "ice", ["~"] = "ice" },
+        indoors = { ["#"] = "stone", ["="] = "wood", ["%"] = "ice", ["~"] = "ice" },
     },
     rock = "stone",
     back = "stone",
@@ -277,6 +281,37 @@ function blight.dress_tile(c, row, tile)
     end
 end
 
-place.settings = { mountain = mountain, jungle = jungle, blight = blight }
+-- The volcano (design 0081, D1): the temple's rooms on a volcano, where its site on the
+-- map is hills. The bottom row of rooms is its flank, outdoors, of basalt with ash where
+-- the sky falls on it; above it, the temple's halls, of basalt, with a back wall. Ledges
+-- are basalt, which doesn't burn; ice is basalt too; the rooms' pools ("~") are lava that
+-- holds its heat (D2). The rooms' vents ("^") are the game's to pour from: see
+-- place.draw's `vents`.
+local volcano_solid = { basalt = true, stone = true }
+local volcano = {
+    name = "volcano",
+    outdoors = { rows = 1, at = "bottom" },
+    tiles = {
+        outdoors = { ["#"] = "basalt", ["="] = "basalt", ["%"] = "basalt", ["~"] = "held lava" },
+        indoors = { ["#"] = "basalt", ["="] = "basalt", ["%"] = "basalt", ["~"] = "held lava" },
+    },
+    rock = "basalt",
+    back = "basalt",
+    ash = 2, -- cells of ash on the flank's rock
+}
+function volcano.dress(info, layout)
+    local w = floor.cols * layout.shape.across * floor.tile
+    local h = floor.rows * layout.shape.down * floor.tile
+    for x = 0, w - 1 do
+        for y = info.edge + 1, h - 1 do
+            if world.material_at(x, y - 1) == "air" and is(x, y, volcano_solid) then
+                world.fill_rect(x, y - volcano.ash, x, y - 1, "ash")
+                break
+            end
+        end
+    end
+end
+
+place.settings = { mountain = mountain, jungle = jungle, blight = blight, volcano = volcano }
 
 return place
