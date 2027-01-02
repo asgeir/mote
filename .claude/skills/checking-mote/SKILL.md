@@ -32,9 +32,9 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 |---|---|
 | Where a character is, how it moves, what it touches, its animation | `model_read` of `characters` |
 | Where a body is, its mass, whether it is awake | `model_read` of `pixel_bodies` |
-| A cell's material, coating, back, wind | `world_debug`: `material_at`, `coating_at`, `back_at`, `wind_at` |
+| A cell's material, coating, back, wind, temperature | `world_debug`: `material_at`, `coating_at`, `back_at`, `wind_at`, `temperature_at` |
 | How much of a material is near | `world_debug.count_material` |
-| The tick, the bodies awake, the specks, the particles | `object_inspect` of `sim_stats` |
+| The tick, the bodies awake, the specks, the particles, the cells heat is moving in | `object_inspect` of `sim_stats` |
 | Pause, or step N ticks | `sim_stats`: `paused`, `step_once`, `step` (it pauses) |
 | Step and watch a value | `sonde run tools/sonde/watch.js TICKS EVERY 'LUA'` |
 | Any value the scripts know | `lua`: `run` with `return ...` |
@@ -51,7 +51,7 @@ Sonde's tools in general; this one covers what Mote adds. Design 0059 says why i
 | How long a method ran in the game | `object_invoke` with `"timed": true` |
 | What an object holds, what a method does, what a surface's pixel is | `object_inspect`'s `description`, `window_list` |
 | The user shows a bug, as steps to run again | `app_handover` with `"to": "show"`, then `event_read` of `handover` |
-| A pass of the renderer | `window_screenshot` of `render.cells`, `render.light`, `render.scene`, `render.glow`, `render.flames`, `render.medium`, `render.cloud`, `render.relief` or `render.wind` |
+| A pass of the renderer | `window_screenshot` of `render.cells`, `render.light`, `render.scene`, `render.glow`, `render.flames`, `render.medium`, `render.cloud`, `render.relief`, `render.wind` or `render.temperature` |
 | The view and its look | `camera`, `renderer` |
 | What is lit and what the player sees | `light`, `sight` (`sight:reveal()` lights a floor for a shot) |
 | The minimap, and its picture | `minimap`; `window_screenshot` of `render.minimap`, a pixel a block |

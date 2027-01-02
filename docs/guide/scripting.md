@@ -156,6 +156,44 @@ world.spawn_body(100, 40, { "##########", "#        #", "##########",
                             " ##    ## ", " ##    ## " }, { ["#"] = "wood" })
 ```
 
+## Heat
+
+Every cell has a temperature, in degrees Celsius, which moves with it ([design
+0080](../design/0080-temperature-and-lava.md)). Neighbouring cells pass heat between them
+by the lesser of their materials' conduction, and the open air cools or warms towards the
+world's ambient temperature, 20 unless set. Everything else cools towards it too, much
+more slowly, losing about half its difference in two minutes, so the warmth round a
+steady fire stops spreading. Only where heat is still moving, between cells more than 2 °C
+apart, is it worked out, so a world at rest costs nothing.
+
+| Function | What it does |
+|----------|--------------|
+| `world.temperature(x, y)` | The cell's temperature; the ambient outside the world |
+| `world.heat(x, y, radius, degrees)` | Adds degrees to the cells within the radius, or takes them away when negative, kept from −273.15 to 100000 |
+| `world.ambient_temperature()` | The open air's temperature |
+| `world.set_ambient_temperature(degrees)` | Sets it. Cells at the old ambient go to the new one; the rest find it through the air |
+
+A material's heat is set in C++, in `MaterialDef`:
+
+- `conduction`, from 0 to 1: how well heat passes through it. By default 0.1 for solids,
+  0.05 for powders and gases, and 0.2 for liquids. The standard water has 0.3.
+- `temperature`: what its cells are made at. By default the ambient; the standard fire is
+  made at 800, embers at 700, burning oil at 600 and steam at 100. The standard fire has a
+  conduction of 0.01, so a brazier warms the rock round it without making it glow.
+- `melts`, `freezes` and `ignites`, each `{ at, becomes }`: hotter than `melts.at` it
+  becomes `melts.becomes`, colder than `freezes.at` it becomes `freezes.becomes`, and
+  hotter than `ignites.at` it catches fire. Each happens by a chance a tick that grows with
+  how far past it a cell is, and the cell keeps its temperature. Set a freezing point a
+  little below the melting point, so a cell at the line doesn't flicker between them. The
+  standard water boils at 100; the standard wood catches at 300.
+- `hold`: its cells keep their `temperature`, and never melt, freeze or catch fire by
+  heat. For coals in a brazier, or a pool that should never set.
+- `glows_when_hot`, true unless set: a cell hotter than 500 °C glows by its heat, dull red
+  to white at 1500, in its colour and in the light. The standard fire, embers and burning
+  oil glow by their own `glow` instead.
+
+A saved world keeps its ambient temperature and every cell's that differs from it.
+
 ## The back layer and backdrops
 
 Behind the cells there are two things, both from [design

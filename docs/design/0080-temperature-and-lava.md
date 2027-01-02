@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Accepted; heat implemented |
 | **Created** | 2027-01-01 |
-| **Updated** | 2027-01-01 |
+| **Updated** | 2027-01-02 |
+| **Implemented in** | "Implement design 0080, part 1: heat" (2027-01-02) |
 | **Related** | [0003](0003-the-pixel-grid.md) (the grid and its tick), [0028](0028-liquids-that-settle.md) (liquids that settle), [0034](0034-falling-and-spreading.md) (falling and spreading), [0035](0035-fire-water-oil-and-steam.md) (fire, water, oil and steam), [0020](0020-light-sight-and-memory.md) (light), [0046](0046-saving-to-disk.md) (saves) |
 
 ## Summary
@@ -428,3 +429,43 @@ boils and the lava there crusts; ice near a fire melts.
   [Bingham plastic](https://en.wikipedia.org/wiki/Bingham_plastic): Wikipedia, read
   2027-01-01.
 - The maintainer's videos, `lava_river.mov` and `lava_waterfall.mov`.
+
+## Implementation notes
+
+- "Implement design 0080, part 1: heat" (2027-01-02): the heat (D1 to D4, D8, D9 and the
+  held materials), with these differences. Lava (D5 to D7) and the roguelike (D10) come
+  next.
+- **Everything cools slowly, not only the gases.** As designed, the heat pass conserved
+  heat, and only the open air lost it. In the roguelike's lost city, the braziers' flames
+  then warmed their brick farther and farther: the heat pass visited 27,000 cells a tick
+  at the start and 142,000 after 75 seconds, still rising, taking 12 ms of a 27 ms tick
+  (a Debug build, timed in a quiet window). The brick touching a flame swung between
+  360 and 580 °C, so brazier alcoves glowed red on and off. With the maintainer
+  (2027-01-02), every cell that isn't held and isn't a gas now goes a ten-thousandth of
+  the way to the ambient a tick, about half in two minutes, in the cells the pass visits.
+  A held coal at 600 °C in rock then settles about 50 cells across, at about 8,500 cells
+  visited, after about 16,000 ticks. A lava pool left alone will cool over minutes.
+- **Cells closer than 2 °C pass no heat.** The design's warm rectangle held the cells
+  more than a degree off the ambient. It holds instead the cells whose heat moved that
+  tick, a pending change and gases off the ambient, so a warm place at rest goes to sleep.
+  Below a 2 °C difference no heat passes, so the fringe of a warm place doesn't creep
+  outwards a fraction of a degree a tick.
+- **Fire conducts 0.01,** so a brazier warms its alcove without making it glow. In the
+  city its brick now tops out at about 244 °C. After these two changes the city's heat
+  pass visits about 68,000 cells a tick, level from tick 8,000 to 14,000, and takes
+  6.7 ms of a 20 ms tick (a Debug build, in a quiet window).
+- **A change of state happens by a chance** of 0.02, plus a twenty-fifth for each degree
+  past the point, at most 1 a tick.
+- **A cell in flight, or pushed aside by a body, lands at its material's temperature.**
+  Cells in flight carry their temperature with D7, in the lava part. A body's cells take
+  no part in heat, and the air a body leaves is at the ambient.
+- **The standard stone doesn't melt yet.** It needs lava to become, which is the next
+  part's.
+- **Materials are defined in C++ only,** so the fields of D9 are `MaterialDef`'s. Lua
+  has the world's functions.
+- **A world's bytes end with the ambient temperature and the cells that differ from it,**
+  in format 1: a world written before has none, and reads as all at the ambient, as the
+  sections NEXT and EFCT were added.
+- **The chaos test has a sound of its own,** `tests/chaos/sounds/hit.wav`. Its
+  `sound.load` had only succeeded when a wrong call gave it an empty list; the new
+  functions moved its seeded calls, and none did.

@@ -26,7 +26,8 @@ enum class Purpose : std::uint8_t {
     ageing, ///< Whether a cell's lifetime counts down this tick (design 0037, D2).
     effect, ///< An effect's chances and scatter (design 0040).
     back_growth, ///< Whether a back cell's coating grows, and where (design 0042, D2).
-    back_reaction ///< Whether a back cell's coating reacts with the cell in front.
+    back_reaction, ///< Whether a back cell's coating reacts with the cell in front.
+    heat_change ///< Whether a cell past a temperature changes this tick (design 0080, D3).
 };
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.

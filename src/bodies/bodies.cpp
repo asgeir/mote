@@ -232,6 +232,9 @@ void World::Impl::lift(std::uint32_t slot, bool read_back)
         if (detail::slot_of(cell) != slot)
             continue;
         cell = air;
+        // A body's cells take no part in heat (design 0080): the air it leaves is the
+        // ambient's.
+        temperature[static_cast<std::size_t>(stamp.world)] = ambient_temperature;
         body.was.push_back(stamp.world);
         wake(stamp.world % width, stamp.world / width);
     }
@@ -590,6 +593,12 @@ void World::Impl::put(int x, int y, const Cell &cell)
 {
     Cell &target = at(x, y);
     target = cell;
+    // At its material's temperature: a cell in flight, or pushed aside, doesn't yet carry
+    // its heat (design 0080, implementation notes).
+    const float t = made_temperature(cell.material);
+    temperature[static_cast<std::size_t>(index(x, y))] = t;
+    if (heat_matters(cell.material, t))
+        warm_up(x, y);
     target.flags &= detail::coating_bits;
     target.vx = 0;
     target.vy = 0;

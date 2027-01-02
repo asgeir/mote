@@ -14,6 +14,7 @@
 #include <box2d/box2d.h>
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <deque>
 #include <map>
@@ -61,6 +62,10 @@ struct Chunk
     /// It may hold a coated cell (design 0024, D3): set when one is coated, and found
     /// again by a scan of a chunk a tick, so a stale true costs picks, never growth.
     bool coated = false;
+    /// Cells whose heat is still moving (design 0080, D2): visited by this tick's heat pass,
+    /// and gathered for the next.
+    Rect heat_current;
+    Rect heat_next;
 };
 
 constexpr std::array<std::array<int, 2>, 4> neighbours = {
@@ -374,6 +379,9 @@ struct World::Saved::Data
     std::vector<detail::BackCell> back;
     float back_shade = 0.55f;
     std::vector<Backdrop> backdrops;
+    // Design 0080, D9: the ambient temperature, and each cell's that differs from it.
+    float ambient_temperature = 20;
+    std::vector<std::pair<std::uint32_t, float>> heat;
 };
 
 struct World::Impl
@@ -397,6 +405,12 @@ struct World::Impl
     std::vector<detail::Chunk> chunks;
     std::size_t awake = 0;
     std::size_t updated = 0;
+    // ---- Heat (design 0080) ----
+    /// Each cell's temperature, in degrees Celsius, beside the cells (D1). The open air's,
+    /// which gases relax towards (D2), is ambient_temperature, beside back_drawn: packed.
+    std::vector<float> temperature;
+    /// Cells the last heat pass visited.
+    std::size_t warm = 0;
     // ---- Coatings (design 0024) ----
     int coating_picks = 4; ///< Cells picked a tick from each chunk that may hold one.
     float back_shade = 0.55f; ///< The back layer's colour times this (design 0042, D3).
@@ -439,6 +453,8 @@ struct World::Impl
     std::vector<float> wind_lift;
     bool wind_rescan = true; ///< Every square's cells are read again in the next tick.
     bool back_drawn = true; ///< False to tell the back layer from the front (design 0042).
+    /// The open air's temperature (design 0080, D2): here, after the two bools, packed.
+    float ambient_temperature = 20;
     /// The tick a body last covered each square, plus 1: a body moves without waking its
     /// chunk, so the squares it covers, and covered, are read again.
     std::vector<std::uint64_t> wind_bodied;
@@ -535,6 +551,38 @@ struct World::Impl
     /// A cell of `material` as `make` would make it at (x, y): colour and lifetime drawn.
     detail::Cell new_cell(int x, int y, MaterialId material) const noexcept;
     void make(int x, int y, MaterialId material) noexcept;
+    /// Makes (x, y) a new cell of `material` that keeps its temperature, as a change by heat
+    /// does (design 0080, D3).
+    void change_keeping_heat(int x, int y, MaterialId material) noexcept;
+    /// The temperature a cell of `material` is made at: its own, or the ambient (D8).
+    float made_temperature(MaterialId material) const noexcept
+    {
+        const detail::Thermal &t = compiled.thermal(material);
+        return t.made_hot ? t.temperature : ambient_temperature;
+    }
+    /// The heat pass after the sweeps (design 0080, D2): conduction, the air's cooling,
+    /// changes of state and held temperatures, only where heat is moving.
+    void step_heat();
+    /// A cell's colour drawn towards the hue of its heat (D4).
+    static std::uint32_t hot_colour(std::uint32_t c, float t) noexcept;
+    detail::Rect heat_visit(int cx, int cy, bool settling) const noexcept;
+    void exchange_heat(int x, int y, int tx, int ty) noexcept;
+    void settle_heat(int x, int y) noexcept;
+    /// (x, y)'s heat is visited by the next heat pass.
+    void warm_up(int x, int y) noexcept { chunk_of(x, y).heat_next.add(x, y); }
+    /// Whether cell i glows by its temperature (design 0080, D4). A body's cells don't.
+    bool glows_hot(std::size_t i) const noexcept
+    {
+        const detail::Cell &cell = cells[i];
+        return temperature[i] > detail::red_hot && (cell.flags & detail::body_flag) == 0
+                && compiled.thermal(cell.material).glows_when_hot && cell.material != 0;
+    }
+    /// Whether a cell of `material` needs the heat pass from when it is made.
+    bool heat_matters(MaterialId material, float t) const noexcept
+    {
+        const detail::Thermal &th = compiled.thermal(material);
+        return th.changes || th.hold || std::abs(t - ambient_temperature) > 0.5f;
+    }
     void swap(int x, int y, int tx, int ty, detail::Chunk &visiting);
 
     // The grid (world.cpp).

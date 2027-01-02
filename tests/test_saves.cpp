@@ -896,3 +896,70 @@ TEST_CASE("a world's file keeps its effects' definitions; one with nothing in fl
         b.step();
     CHECK(b.world().count(standard().id("water")) > 0);
 }
+
+namespace {
+
+/// The CRC-32 of zlib and PNG, as a section's is (design 0046, D4).
+std::uint32_t crc32(std::string_view bytes)
+{
+    std::uint32_t crc = 0xffffffffU;
+    for (const char c : bytes) {
+        crc ^= static_cast<unsigned char>(c);
+        for (int k = 0; k < 8; ++k)
+            crc = (crc >> 1U) ^ (0xedb88320U & (0U - (crc & 1U)));
+    }
+    return ~crc;
+}
+
+void put_u32(std::string &bytes, std::size_t at, std::uint32_t v)
+{
+    for (int i = 0; i < 4; ++i)
+        bytes[at + static_cast<std::size_t>(i)] = static_cast<char>((v >> (8U * i)) & 0xffU);
+}
+
+} // namespace
+
+TEST_CASE("a world's file keeps its temperatures; one written before heat is at the ambient",
+          "[saves][heat]")
+{
+    const Folder scripts({ { "main.lua", "" } });
+    const Folder saves;
+    {
+        mote::Simulation before(standard(), 2, 2, 1, scripts.path());
+        before.set_saves_folder(saves.path());
+        REQUIRE(before.start());
+        // A file at the ambient everywhere, then one with a hot stone and a cold ambient.
+        REQUIRE(run(before, "return saves.write_world('cool')") == "cool.1, nil");
+        run(before,
+            "world.fill_rect(20, 20, 30, 30, 'stone') world.set_ambient_temperature(-5) "
+            "world.heat(25, 25, 2, 600)");
+        REQUIRE(run(before, "return saves.write_world('hot')") == "hot.1, nil");
+    }
+    // The cool file as it was before design 0080: its world section without the ambient
+    // temperature and the empty list of cells that differ from it, its last 8 bytes.
+    std::string bytes = saves.read("cool.1.world");
+    const std::size_t tag = bytes.find("WRLD");
+    REQUIRE(tag != std::string::npos);
+    const std::size_t length_at = tag + 5;
+    std::uint32_t length = 0;
+    for (int i = 3; i >= 0; --i) {
+        length = (length << 8U)
+                | static_cast<unsigned char>(bytes[length_at + static_cast<std::size_t>(i)]);
+    }
+    const std::size_t payload = length_at + 8;
+    bytes.erase(payload + length - 8, 8);
+    put_u32(bytes, length_at, length - 8);
+    put_u32(bytes, length_at + 4, crc32(std::string_view(bytes).substr(payload, length - 8)));
+    saves.write("cool.2.world", bytes);
+
+    mote::Simulation after(standard(), 2, 2, 1, scripts.path());
+    after.set_saves_folder(saves.path());
+    REQUIRE(after.start());
+    CHECK(run(after, "return saves.read_world('hot.1')") == "true, nil");
+    CHECK(after.world().ambient_temperature() == -5);
+    CHECK(after.world().temperature_at(25, 25) == 595);
+    CHECK(after.world().temperature_at(5, 5) == -5);
+    CHECK(run(after, "return saves.read_world('cool.2')") == "true, nil");
+    CHECK(after.world().ambient_temperature() == 20);
+    CHECK(after.world().temperature_at(25, 25) == 20);
+}

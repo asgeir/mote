@@ -187,6 +187,7 @@ right = {
     seconds = function() return between(0, 2) end,
     angle = function() return between(-math.pi, math.pi) end,
     number = function() return between(-100, 100) end,
+    degrees = function() return between(-300, 2000) end, -- some below absolute zero
     positive = function() return between(0.01, 100) end,
     impulse = function() return between(-300, 300) end,
     bits = function() return below(15) end,

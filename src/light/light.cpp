@@ -243,7 +243,7 @@ bool World::Impl::glows(const detail::Cell &cell) const noexcept
 
 bool World::Impl::glows_at(std::size_t i) const noexcept
 {
-    if (glows(cells[i]))
+    if (glows(cells[i]) || glows_hot(i))
         return true;
     if (back.empty())
         return false;
@@ -333,6 +333,11 @@ Colour World::Impl::own_glow(std::size_t i) const noexcept
                 static_cast<float>(detail::amount_of(cells[i])) / static_cast<float>(on.most);
         c = { c.r + on.glow.r * k, c.g + on.glow.g * k, c.b + on.glow.b * k };
     }
+    // By its heat (design 0080, D4).
+    if (glows_hot(i)) {
+        const Colour h = detail::incandescence(temperature[i]);
+        c = { c.r + h.r, c.g + h.g, c.b + h.b };
+    }
     // The back's coating's, where the front is open, not darkened (design 0042, D3).
     if (!back.empty() && compiled.def(cells[i].material).state == State::gas) {
         if (const std::uint8_t coating = detail::coating_of(back[i]); coating != 0) {
@@ -360,7 +365,9 @@ int World::Impl::seed_glows()
         l.crowd.assign(static_cast<std::size_t>(l.crowd_width * crowd_height), 0);
     l.found.clear();
     for (std::size_t k = 0; k < chunks.size(); ++k) {
-        if (!l.look_everywhere && chunks[k].current.empty() && l.chunk_glows[k] == 0)
+        // Or where heat moved, which may make a cell glow without moving it (design 0080).
+        if (!l.look_everywhere && chunks[k].current.empty() && chunks[k].heat_current.empty()
+            && l.chunk_glows[k] == 0)
             continue;
         const int cx = static_cast<int>(k) % chunks_x * World::chunk_size;
         const int cy = static_cast<int>(k) / chunks_x * World::chunk_size;
@@ -403,10 +410,10 @@ void World::Impl::spread_glow(int i, int bucket)
     const auto ui = static_cast<std::size_t>(i);
     const int x = i % width;
     const int y = i / width;
-    // A glowing cell gives off its glow, whatever it is; others pass on what they let
-    // through.
+    // A glowing cell gives off its glow, whatever it is, as does one hot enough to glow
+    // (design 0080, D4); others pass on what they let through.
     const std::uint32_t blockers = category::terrain | category::body;
-    const float out = glows(cells[ui]) ? 1.0f : passes(x, y, blockers, 0);
+    const float out = glows(cells[ui]) || glows_hot(ui) ? 1.0f : passes(x, y, blockers, 0);
     if (out <= 0)
         return;
     static const float keep_diagonal = maths::pow(detail::glow_keep, detail::diagonal);

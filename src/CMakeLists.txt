@@ -57,6 +57,7 @@ add_library(mote_engine STATIC
     world/effect_source.cpp
     world/triggers.cpp
     world/wind.cpp
+    world/heat.cpp
     world/world.cpp
 )
 add_library(mote::engine ALIAS mote_engine)

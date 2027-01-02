@@ -59,6 +59,7 @@ World::Impl::Impl(const Materials &m, int cx, int cy, std::uint64_t s)
     def.hitEventThreshold = 0;
     physics = b2CreateWorld(&def);
 
+    temperature.assign(cells.size(), ambient_temperature); // design 0080, D1
     make_walls();
 }
 
@@ -92,6 +93,9 @@ void World::Impl::resize(int cx, int cy)
     const std::size_t n = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     cells.assign(n, Cell{ });
     cells.shrink_to_fit();
+    temperature.assign(n, ambient_temperature); // design 0080, D1
+    temperature.shrink_to_fit();
+    warm = 0;
     chunks =
             std::vector<detail::Chunk>(static_cast<std::size_t>(cx) * static_cast<std::size_t>(cy));
     terrain = std::vector<detail::Terrain>(chunks.size());
@@ -210,6 +214,19 @@ void World::Impl::make(int x, int y, MaterialId material) noexcept
     }
     if (was_terrain != is_terrain(cell))
         chunk_of(x, y).terrain_changed = true;
+    // It is made at its material's temperature, or the ambient (design 0080, D8).
+    const float t = made_temperature(material);
+    temperature[static_cast<std::size_t>(index(x, y))] = t;
+    if (heat_matters(material, t))
+        warm_up(x, y);
+}
+
+void World::Impl::change_keeping_heat(int x, int y, MaterialId material) noexcept
+{
+    const float t = temperature[static_cast<std::size_t>(index(x, y))];
+    make(x, y, material);
+    temperature[static_cast<std::size_t>(index(x, y))] = t;
+    warm_up(x, y);
 }
 
 /// The cell at (x, y) moves to (tx, ty), and what was there to (x, y). Both are marked as
@@ -228,6 +245,14 @@ void World::Impl::swap(int x, int y, int tx, int ty, detail::Chunk &visiting)
         chunk_of(tx, ty).terrain_changed = true;
     }
     std::swap(at(x, y), at(tx, ty));
+    // Its heat goes with it (design 0080, D1); where it differs, the heat pass looks.
+    float &here = temperature[static_cast<std::size_t>(index(x, y))];
+    float &there = temperature[static_cast<std::size_t>(index(tx, ty))];
+    std::swap(here, there);
+    if (here != there) {
+        warm_up(x, y);
+        warm_up(tx, ty);
+    }
     const bool gas_aside = compiled.def(at(x, y).material).state == State::gas
             && compiled.def(at(tx, ty).material).state != State::gas;
     if (!gas_aside || (at(x, y).flags & detail::moved_flag) != 0)
@@ -258,6 +283,8 @@ void World::Impl::step_grid()
         }
         chunk.moved.clear();
     }
+    MOTE_MARK("tick.sweeps_done", tick);
+    step_heat(); // design 0080, D2: after the sweeps
 }
 
 /// One of the tick's two sweeps (design 0033, D2): what falls from the bottom chunk row
@@ -746,6 +773,9 @@ void World::clear()
 {
     d->destroy_all_bodies();
     std::fill(d->cells.begin(), d->cells.end(), Cell{ });
+    std::fill(d->temperature.begin(), d->temperature.end(), d->ambient_temperature);
+    for (detail::Chunk &chunk : d->chunks)
+        chunk.heat_current = chunk.heat_next = detail::Rect{ };
     d->lighting.lights.clear();
     d->lighting.look_everywhere = true;
     d->sight.forget();
@@ -853,6 +883,10 @@ void World::colour(std::span<std::uint32_t> rgba) const
             }
         }
     }
+    for (std::size_t i = 0; i < d->cells.size(); ++i) { // hot cells glow (design 0080, D4)
+        if (d->glows_hot(i))
+            rgba[i] = Impl::hot_colour(rgba[i], d->temperature[i]);
+    }
     // Particles in flight are drawn over the grid, and visual particles over them.
     for (const detail::Particle &p : d->particles) {
         const int x = static_cast<int>(std::floor(p.x));
@@ -883,6 +917,21 @@ void World::colour(int x, int y, int width, int height, std::span<std::uint32_t>
 
 /// The cells of a rectangle, with their coatings and rims, and the particles in flight over
 /// them; not the visual particles, which World::shown draws by the sight (design 0025, D7).
+/// A cell's colour `c` drawn towards the hue of its heat, wholly from a little past orange
+/// (design 0080, D4), so lava is bright while hot and its rock's own colour once cold.
+std::uint32_t World::Impl::hot_colour(std::uint32_t c, float t) noexcept
+{
+    const float hot = detail::hotness(t);
+    const float k = std::min(1.0f, hot * 1.5f);
+    const Colour h = detail::hot_hue(hot);
+    const auto channel = [&](unsigned shift, float target) {
+        const auto was = static_cast<float>((c >> shift) & 0xffU);
+        const float v = was + (target * 255.0f - was) * k;
+        return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 255.0f))) << shift;
+    };
+    return channel(0U, h.r) | channel(8U, h.g) | channel(16U, h.b) | (c & 0xff000000U);
+}
+
 void World::Impl::colour_cells(int x0, int y0, int w, int h, std::span<std::uint32_t> rgba) const
 {
     for (int j = 0; j < h; ++j) {
@@ -898,8 +947,11 @@ void World::Impl::colour_cells(int x0, int y0, int w, int h, std::span<std::uint
             std::uint32_t c = colours[cell.variant % colours.size()];
             if (compiled.coatings() > 0)
                 c = coated(x0 + i, y0 + j, c);
-            rgba[static_cast<std::size_t>(j * w + i)] =
-                    compiled.surfaced() ? rimmed(x0 + i, y0 + j, c) : c;
+            c = compiled.surfaced() ? rimmed(x0 + i, y0 + j, c) : c;
+            const auto at = static_cast<std::size_t>(index(x0 + i, y0 + j));
+            if (glows_hot(at))
+                c = hot_colour(c, temperature[at]);
+            rgba[static_cast<std::size_t>(j * w + i)] = c;
         }
     }
     for (const detail::Particle &p : particles) {

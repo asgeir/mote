@@ -41,7 +41,10 @@ and `render.light`, its light there ([design
 `render.relief`, how the materials' relief shades that light, grey, mid-grey where flat
 ([design 0023](../../../../docs/design/0023-how-materials-look.md)); and `render.wind`, the wind there,
 its direction as the hue and its speed as the brightness, full at 10 cells a second
-([design 0025](../../../../docs/design/0025-visual-particles-and-wind.md)); and, at the window's
+([design 0025](../../../../docs/design/0025-visual-particles-and-wind.md)); and `render.temperature`,
+the cells' temperatures there, blue at the ambient or below, to red at 500 °C, then
+through yellow to white at 1500 ([design 0080](../../../../docs/design/0080-temperature-and-lava.md));
+and, at the window's
 resolution, `render.scene`, the picture before its last pass, untoned and clipped at
 1, and `render.glow`, the glow added to it, at half the resolution ([design
 0026](../../../../docs/design/0026-post-processing.md)); and `render.flames`, the flames' image as the

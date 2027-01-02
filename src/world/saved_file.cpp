@@ -916,6 +916,12 @@ void WorldAccess::write_saved(detail::ByteWriter &out, const World::Saved &saved
     detail::Out io(out);
     const World::Impl *none = nullptr;
     detail::visit_data(io, *saved.d, none);
+    // Last, in format 1 (design 0080, D9), so a world written before, without it, is read.
+    io(saved.d->ambient_temperature);
+    io.list(saved.d->heat, [&](auto &h) {
+        io(h.first);
+        io(h.second);
+    });
 }
 
 World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap &remap,
@@ -924,6 +930,13 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
     auto data = std::make_shared<World::Saved::Data>();
     detail::In io(in, remap);
     detail::visit_data(io, *data, *world.d);
+    if (in.left() > 0) {
+        io(data->ambient_temperature);
+        io.list(data->heat, [&](auto &h) {
+            io(h.first);
+            io(h.second);
+        });
+    }
     // A world of any size (design 0048, D1), as long as its parts agree with it.
     constexpr int c = World::chunk_size;
     if (data->width < c || data->height < c || data->width % c != 0 || data->height % c != 0
@@ -941,6 +954,13 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
         throw detail::BadBytes("a sight's memory of another size");
     if (!data->back.empty() && data->back.size() != cells)
         throw detail::BadBytes("a back layer of another size");
+    const auto warmth = [](float t) { return t >= absolute_zero && t <= hottest; };
+    if (!warmth(data->ambient_temperature))
+        throw detail::BadBytes("an ambient temperature out of range");
+    for (const auto &[i, t] : data->heat) {
+        if (i >= cells || !warmth(t))
+            throw detail::BadBytes("a cell's temperature out of range, or outside the world");
+    }
     detail::check_saved(*data, *world.d); // design 0069
     data->materials = world.d->compiled.count();
     for (auto &[id, trigger] : data->triggers) {
