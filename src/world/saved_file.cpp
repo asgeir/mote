@@ -905,6 +905,21 @@ void check_saved(const D &d, const W &world)
     }
 }
 
+/// Each cell in flight's temperature, after the heat list (design 0080, D7); one written
+/// without it is at its material's temperature.
+void read_flying_heat(In &io, bool written, std::vector<Particle> &particles,
+                      const CompiledMaterials &compiled, float ambient)
+{
+    for (Particle &p : particles) {
+        if (written) {
+            io(p.temperature);
+        } else {
+            const Thermal &th = compiled.thermal(p.cell.material);
+            p.temperature = th.made_hot ? th.temperature : ambient;
+        }
+    }
+}
+
 } // namespace
 
 } // namespace detail
@@ -922,6 +937,9 @@ void WorldAccess::write_saved(detail::ByteWriter &out, const World::Saved &saved
         io(h.first);
         io(h.second);
     });
+    // Then each cell in flight's, in order (D7).
+    for (const detail::Particle &p : saved.d->particles)
+        io(p.temperature);
 }
 
 World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap &remap,
@@ -937,6 +955,8 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
             io(h.second);
         });
     }
+    detail::read_flying_heat(io, in.left() > 0, data->particles, world.d->compiled,
+                             data->ambient_temperature);
     // A world of any size (design 0048, D1), as long as its parts agree with it.
     constexpr int c = World::chunk_size;
     if (data->width < c || data->height < c || data->width % c != 0 || data->height % c != 0
@@ -960,6 +980,10 @@ World::Saved WorldAccess::read_saved(detail::ByteReader &in, const detail::Remap
     for (const auto &[i, t] : data->heat) {
         if (i >= cells || !warmth(t))
             throw detail::BadBytes("a cell's temperature out of range, or outside the world");
+    }
+    for (const detail::Particle &p : data->particles) {
+        if (!warmth(p.temperature))
+            throw detail::BadBytes("a cell in flight's temperature out of range");
     }
     detail::check_saved(*data, *world.d); // design 0069
     data->materials = world.d->compiled.count();

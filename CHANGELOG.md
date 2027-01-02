@@ -7,6 +7,14 @@ What changed in each release of Mote. The design documents in
 
 ### Added
 
+- Lava ([design 0080](docs/design/0080-temperature-and-lava.md), its second part): a
+  liquid may have a `yield`, with a `stickiness` and `hot` and `cold` values
+  (`Thickness{ at, yield, stickiness }`), so it holds a mound, spreads by its depth, runs
+  fast down a steep slope and clings to solids; and `bursts` and `bursts_gas`, so it throws
+  blobs of itself that carry their heat. The standard materials gain `lava`, `lava crust`,
+  which rides on it, and `basalt`; stone conducts less and melts into lava at 1200 °C; and
+  water that meets lava boils and crusts it. Cells in flight carry their temperature, and
+  a file keeps it. A glowing cell open to the air loses its heat faster, as light.
 - Heat ([design 0080](docs/design/0080-temperature-and-lava.md), its first part): every
   cell has a temperature that moves with it and passes to its neighbours; the open air
   cools towards an ambient temperature, and everything else does too, slowly. `MaterialDef` gains `conduction`,

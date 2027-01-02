@@ -1,5 +1,6 @@
 #include <mote/materials.h>
 
+#include "world/cell.h"
 #include "world/compiled_materials.h"
 
 #include <algorithm>
@@ -172,6 +173,42 @@ void check_thermal(const MaterialDef &material)
         fail("hold needs a temperature to hold");
 }
 
+/// A liquid's yield, stickiness and bursts (design 0080, D5, D7, D9).
+void check_ooze(const MaterialDef &material)
+{
+    const auto fail = [&](const std::string &what) {
+        throw std::invalid_argument("mote::Materials: \"" + material.name + "\"'s " + what);
+    };
+    const auto within = [](float v, float least, float most) { return v >= least && v <= most; };
+    const bool thick = material.yield || material.hot || material.cold || material.stickiness != 0
+            || material.bursts != 0;
+    if (!thick)
+        return;
+    if (material.state != State::liquid || !material.yield)
+        fail("yield, stickiness, hot, cold and bursts are for a liquid with a yield");
+    const auto check = [&](float yield, float stickiness) {
+        if (!within(yield, 1, static_cast<float>(detail::max_move)))
+            fail("yield must be from 1 to 32 cells");
+        if (!within(stickiness, 0, 1))
+            fail("stickiness must be from 0 to 1");
+    };
+    check(material.yield.value_or(0), material.stickiness);
+    if (material.hot.has_value() != material.cold.has_value())
+        fail("hot and cold go together");
+    if (material.hot && material.cold) {
+        const Thickness &hot = *material.hot;
+        const Thickness &cold = *material.cold;
+        check(hot.yield, hot.stickiness);
+        check(cold.yield, cold.stickiness);
+        if (!within(cold.at, absolute_zero, hottest) || !within(hot.at, absolute_zero, hottest)
+            || !(cold.at < hot.at)) {
+            fail("hot must be at a higher temperature than cold, both from -273.15 to 100000");
+        }
+    }
+    if (!within(material.bursts, 0, 1))
+        fail("bursts must be from 0 to 1");
+}
+
 } // namespace
 
 namespace {
@@ -231,6 +268,7 @@ void check_material(const MaterialDef &material)
     }
     check_flame(material);
     check_thermal(material);
+    check_ooze(material);
 }
 
 } // namespace
@@ -529,8 +567,35 @@ Thermal thermal_of(const MaterialDef &def, const Materials &materials)
     t.hold = def.hold;
     t.glows_when_hot = def.glows_when_hot;
     t.gas = def.state == State::gas;
+    t.insulated = def.yield.has_value();
     t.changes = !def.hold && (def.melts || def.freezes || def.ignites);
     return t;
+}
+
+/// A liquid's yield and the rest, with names resolved (design 0080, D5, D7). Without hot
+/// and cold, its yield and stickiness at every temperature.
+Ooze ooze_of(const MaterialDef &def, const Materials &materials)
+{
+    Ooze o;
+    if (!def.yield)
+        return o;
+    o.thick = true;
+    const Thickness same{ .at = 0, .yield = *def.yield, .stickiness = def.stickiness };
+    const Thickness hot = def.hot.value_or(same);
+    const Thickness cold = def.cold.value_or(same);
+    o.hot_at = hot.at; // both 0 without them, where hot and cold are the same
+    o.cold_at = cold.at;
+    o.hot_yield = hot.yield;
+    o.cold_yield = cold.yield;
+    o.hot_stickiness = hot.stickiness;
+    o.cold_stickiness = cold.stickiness;
+    o.bursts = def.bursts;
+    o.bursts_gas = materials.id(def.bursts_gas);
+    if (materials[o.bursts_gas].state != State::gas) {
+        throw std::invalid_argument("mote::Materials: \"" + def.name + "\"'s bursts_gas \""
+                                    + def.bursts_gas + "\" isn't a gas");
+    }
+    return o;
 }
 
 } // namespace
@@ -563,6 +628,7 @@ CompiledMaterials::CompiledMaterials(const Materials &materials)
         m_clouding = m_clouding || cloud;
         m_flaming = m_flaming || def.flame.has_value();
         m_thermal.push_back(thermal_of(def, materials));
+        m_ooze.push_back(ooze_of(def, materials));
     }
     for (std::size_t m = 0; m < m_count; ++m) {
         for (std::size_t t = 0; t < m_count; ++t) {
@@ -780,6 +846,63 @@ void add_burning_oil(Materials &m)
             .glows_when_hot = false });
 }
 
+/// Lava, its crust and the rock it sets into (design 0080, D5 to D7). After the other
+/// standard materials, so theirs keep their ids.
+void add_lava(Materials &m)
+{
+    // Thicker than honey: it holds a lobe a cell or two deep when hot, and stiffens as it
+    // cools, clinging to what it runs over. Its own glow is its heat's (D4).
+    m.add({ .name = "lava",
+            .state = State::liquid,
+            .density = 2.6f,
+            .colours = { rgb(150, 50, 20), rgb(170, 64, 24), rgb(130, 40, 18) },
+            .spread = 10,
+            .clarity = 0,
+            .heat = 0.6f,
+            .conduction = 0.002f,
+            .temperature = 1150,
+            .freezes = Change{ .at = 700, .becomes = "lava crust" },
+            .yield = 1.5f,
+            .stickiness = 0.75f,
+            .hot = Thickness{ .at = 1100, .yield = 1.5f, .stickiness = 0.75f },
+            .cold = Thickness{ .at = 750, .yield = 5, .stickiness = 0.95f },
+            .bursts = 0.01f,
+            .bursts_gas = "smoke" });
+    // Its surface, set into loose dark blocks that ride on the flow beneath (D6). Lighter
+    // than lava, so it floats; lava hot enough melts it again.
+    m.add({ .name = "lava crust",
+            .state = State::powder,
+            .density = 2.3f,
+            .colours = { rgb(52, 44, 40), rgb(40, 35, 33), rgb(62, 52, 46), rgb(34, 30, 29) },
+            .friction = 0.2f,
+            .hardness = 8,
+            .conduction = 0.008f,
+            .melts = Change{ .at = 1000, .becomes = "lava" },
+            .freezes = Change{ .at = 300, .becomes = "basalt" } });
+    m.add({ .name = "basalt",
+            .state = State::solid,
+            .density = 2.8f,
+            .colours = { rgb(60, 58, 60), rgb(50, 48, 51), rgb(68, 65, 66), rgb(44, 43, 46) },
+            .heights = { 0.7f, 0.5f, 1, 0.45f },
+            .relief = 0.35f,
+            .hardness = 20,
+            .conduction = 0.01f,
+            .melts = Change{ .at = 1200, .becomes = "lava" } });
+    // Water that meets lava boils, and quenches the lava there into crust (design 0080,
+    // D10).
+    m.add({ .material = "lava",
+            .neighbour = "water",
+            .material_becomes = "lava crust",
+            .neighbour_becomes = "steam",
+            .probability = 0.05f });
+    // Rock conducts heat poorly, and melts hotter than lava is made ("The standard
+    // materials").
+    MaterialDef stone = m[m.id("stone")];
+    stone.conduction = 0.01f;
+    stone.melts = Change{ .at = 1200, .becomes = "lava" };
+    m.replace(std::move(stone));
+}
+
 } // namespace
 
 Materials standard_materials()
@@ -897,6 +1020,7 @@ Materials standard_materials()
             .glows_when_hot = false });
     add_gases(m);
     add_burning_oil(m);
+    add_lava(m);
     add_reactions(m);
     return m;
 }

@@ -26,6 +26,9 @@ constexpr float relax_rate = 0.5f;
 /// in it, and this is the rest of the world it would lose heat to; without it, a steady
 /// fire warms its rock farther and farther for ever (implementation notes).
 constexpr float cooling = 0.0001f;
+/// A glowing cell open to a gas goes this share of the way to the ambient a tick, times
+/// its hotness (D4): about a degree a tick at 1100 °C.
+constexpr float radiation = 0.0015f;
 /// Degrees: two cells closer than this pass no heat, so the fringe of a warm place goes
 /// to sleep rather than creep outwards a fraction of a degree a tick.
 constexpr float still = 2.0f;
@@ -154,6 +157,31 @@ void World::Impl::exchange_heat(int x, int y, int tx, int ty) noexcept
     warm_up(tx, ty);
 }
 
+/// Whether a cell at (x, y) has a gas beside it, above or below, as a glowing cell's
+/// surface does.
+bool World::Impl::open_to_gas(int x, int y) const noexcept
+{
+    return std::ranges::any_of(detail::neighbours, [&](const auto &n) {
+        const int nx = x + n[0];
+        const int ny = y + n[1];
+        return inside(nx, ny) && compiled.thermal(at(nx, ny).material).gas;
+    });
+}
+
+/// Whether a cell at (x, y) may set into `becomes`: a loose cell sets into a solid only
+/// where it rests on a solid or a powder, so a crust riding a flow doesn't roof it over
+/// (design 0080, D6).
+bool World::Impl::at_rest(int x, int y, MaterialId becomes) const noexcept
+{
+    const State now = compiled.def(at(x, y).material).state;
+    if (now == State::solid || compiled.def(becomes).state != State::solid)
+        return true;
+    if (!inside(x, y + 1))
+        return true;
+    const State below = compiled.def(at(x, y + 1).material).state;
+    return below == State::solid || below == State::powder;
+}
+
 /// After the exchanges: a held cell takes its temperature again; a gas cools towards the
 /// ambient; a cell past a threshold may change (D3, D8).
 void World::Impl::settle_heat(int x, int y) noexcept
@@ -175,7 +203,15 @@ void World::Impl::settle_heat(int x, int y) noexcept
             warm_up(x, y);
         }
     } else {
-        t += (ambient_temperature - t) * cooling;
+        if (!th.insulated)
+            t += (ambient_temperature - t) * cooling;
+        if (t > detail::red_hot && th.glows_when_hot && open_to_gas(x, y)) {
+            // A glowing cell open to the air gives its heat off as light, the brighter the
+            // faster, so the surface of a flow sets into crust over a core that stays
+            // molten (implementation notes).
+            t += (ambient_temperature - t) * radiation * detail::hotness(t);
+            warm_up(x, y);
+        }
     }
     if (!th.changes)
         return;
@@ -187,7 +223,7 @@ void World::Impl::settle_heat(int x, int y) noexcept
     } else if (t > th.melts_at) {
         past = t - th.melts_at;
         becomes = th.melts_to;
-    } else if (t < th.freezes_at) {
+    } else if (t < th.freezes_at && at_rest(x, y, th.freezes_to)) {
         past = th.freezes_at - t;
         becomes = th.freezes_to;
     }

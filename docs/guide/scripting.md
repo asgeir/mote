@@ -190,9 +190,37 @@ A material's heat is set in C++, in `MaterialDef`:
   heat. For coals in a brazier, or a pool that should never set.
 - `glows_when_hot`, true unless set: a cell hotter than 500 °C glows by its heat, dull red
   to white at 1500, in its colour and in the light. The standard fire, embers and burning
-  oil glow by their own `glow` instead.
+  oil glow by their own `glow` instead. A glowing cell with a gas beside it also loses its
+  heat faster, as light, so the surface of a hot flow cools first.
 
-A saved world keeps its ambient temperature and every cell's that differs from it.
+A saved world keeps its ambient temperature, every cell's that differs from it, and the
+temperature of each cell in flight.
+
+### Lava
+
+A liquid with a `yield`, in cells, is thick, as lava is. It moves sideways only where the
+depth of the flow through it times the drop beside it is at least its yield squared, or
+where the drop alone is at least its yield. So a deep flow spreads, its edge stops when it
+is thinner than its yield, and it runs fast down a steep slope. Its other fields, in
+`MaterialDef`:
+
+- `stickiness`, from 0 to 1: the chance a tick that a cell touching a solid holds on, so
+  it creeps over the ground and leaves a coat on a slope. With its own flow bearing down
+  on it, it clings less, the steeper the slope.
+- `hot` and `cold`, each `Thickness{ at, yield, stickiness }`: its yield and stickiness
+  at those temperatures, and between them in proportion. So a flow thickens and stops as
+  it cools.
+- `bursts`, from 0 to 1, and `bursts_gas`: the chance a tick that a cell at the surface,
+  hotter than its `hot`, throws a blob of itself into the air, leaving a puff of that gas.
+  A hot cell that lands hard after a fall may leap out again.
+
+It loses heat only through its neighbours, so its crust keeps its core molten. The
+standard `lava` is made at 1150 °C, thickens from a yield of 1.5 at 1100 to 5 at 750,
+and sets into `lava crust` below 700. The crust is a powder that rides on the lava and
+melts back into it at 1000; at rest and below 300 it sets into `basalt`. Flowing lava
+melts the crust and basalt under it, so a fresh flow cuts through an old one. Stone melts
+into lava at 1200, so lava runs over it without melting it, and water that meets lava
+boils and crusts it.
 
 ## The back layer and backdrops
 

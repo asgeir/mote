@@ -120,6 +120,15 @@ struct Change
     std::string becomes = { };
 };
 
+/// How thick a liquid with a yield is at a temperature (design 0080, D5, D9): its `yield`
+/// and `stickiness` at `at` degrees Celsius.
+struct Thickness
+{
+    float at = 0;
+    float yield = 1;
+    float stickiness = 0;
+};
+
 /// One row of the material table.
 // Every member has a default, so designated initializers may leave any out (GCC's
 // -Wmissing-field-initializers).
@@ -211,6 +220,25 @@ struct MaterialDef
     /// Its cells keep its `temperature`, which it then needs, and never melt, freeze or
     /// catch fire by heat (design 0080, "Materials that hold their temperature").
     bool hold = false;
+    /// For a liquid, a yield strength, in cells, from 1 to 32 (design 0080, D5): it moves
+    /// sideways only towards a drop of at least its yield, or when at least its yield of
+    /// cells that aren't gases stand on it, so it holds a mound and a slope. With none, it
+    /// flows as any liquid (design 0028).
+    std::optional<float> yield = { };
+    /// For a liquid with a yield, the chance a tick, from 0 to 1, that a cell touching a
+    /// solid or a powder holds rather than moving, so it clings to walls and creeps over
+    /// the ground (D5).
+    float stickiness = 0;
+    /// For a liquid with a yield, its yield and stickiness at a hot and a cold temperature,
+    /// both or neither, `hot` the hotter: between them they go from one to the other, and
+    /// past either they are that one's (D5).
+    std::optional<Thickness> hot = { };
+    std::optional<Thickness> cold = { };
+    /// For a liquid with a yield, the chance a tick, from 0 to 1, that a cell of it at the
+    /// open surface, hotter than its `hot`, throws a blob of itself into the air, leaving a
+    /// puff of `bursts_gas` (D7).
+    float bursts = 0;
+    std::string bursts_gas = "air";
 };
 
 /// When a cell of `material` is next to one of `neighbour`, with `probability` a tick for

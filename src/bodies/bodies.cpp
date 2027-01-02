@@ -474,11 +474,18 @@ void World::Impl::step_particles()
         if (gone)
             continue;
         if (landed) {
-            place(cx, cy, p.cell);
+            place(cx, cy, p.cell, 0, p.temperature);
             continue;
         }
         p.x += dx;
         p.y += dy;
+        // It cools into the air it flies through, as a cell in the grid would into one
+        // neighbour of air at the ambient (design 0080, D7).
+        const detail::Thermal &th = compiled.thermal(p.cell.material);
+        if (!th.hold) {
+            p.temperature += (ambient_temperature - p.temperature) * detail::in_flight_cooling
+                    * std::min(th.conduction, compiled.thermal(0).conduction);
+        }
         particles[kept++] = p;
     }
     particles.resize(kept);
@@ -503,14 +510,15 @@ void World::Impl::displace(int x, int y, const Cell &cell, float vx, float vy, s
     Cell flying = cell;
     flying.flags &= detail::coating_bits; // the coating flies with it (design 0024, D6)
     particles.push_back({ flying, static_cast<float>(spot->first) + 0.5f,
-                          static_cast<float>(spot->second) + 0.5f, vx, vy });
+                          static_cast<float>(spot->second) + 0.5f, vx, vy,
+                          made_temperature(cell.material) });
 }
 
 /// Into the first free cell from (x, y), as free_spot() finds it; failing that, the first
 /// air above it through powders and liquids, so a cell buried in a heap that has fallen
 /// over it comes out on top; failing that, the nearest air within 64 cells (design 0040,
 /// implementation notes). Lost only when there is none.
-void World::Impl::place(int x, int y, const Cell &cell, std::uint32_t from)
+void World::Impl::place(int x, int y, const Cell &cell, std::uint32_t from, std::optional<float> t)
 {
     std::optional<std::pair<int, int>> spot = free_spot(x, y, from);
     for (int k = 0; !spot && inside(x, y - k); ++k) {
@@ -534,7 +542,7 @@ void World::Impl::place(int x, int y, const Cell &cell, std::uint32_t from)
         }
     }
     if (spot)
-        put(spot->first, spot->second, cell);
+        put(spot->first, spot->second, cell, t);
 }
 
 /// The first free cell up from (x, y), through liquids, gases and bodies; failing that, the
@@ -589,15 +597,15 @@ std::optional<std::pair<int, int>> World::Impl::free_spot(int x, int y, std::uin
 }
 
 /// Into (x, y), still.
-void World::Impl::put(int x, int y, const Cell &cell)
+void World::Impl::put(int x, int y, const Cell &cell, std::optional<float> t)
 {
     Cell &target = at(x, y);
     target = cell;
-    // At its material's temperature: a cell in flight, or pushed aside, doesn't yet carry
-    // its heat (design 0080, implementation notes).
-    const float t = made_temperature(cell.material);
-    temperature[static_cast<std::size_t>(index(x, y))] = t;
-    if (heat_matters(cell.material, t))
+    // At the heat it carries, or its material's temperature: a cell pushed aside doesn't
+    // carry its heat (design 0080, implementation notes).
+    const float degrees = t.value_or(made_temperature(cell.material));
+    temperature[static_cast<std::size_t>(index(x, y))] = degrees;
+    if (heat_matters(cell.material, degrees))
         warm_up(x, y);
     target.flags &= detail::coating_bits;
     target.vx = 0;
@@ -1587,7 +1595,8 @@ bool World::shatter_body(BodyId id)
             Cell loose = cell;
             loose.flags &= detail::coating_bits;
             flying.push_back({ loose, p.x, p.y, v.x + unit(r) * scatter_speed,
-                               v.y + unit(r >> 16) * scatter_speed - scatter_lift });
+                               v.y + unit(r >> 16) * scatter_speed - scatter_lift,
+                               d->made_temperature(cell.material) });
         }
     }
     d->note_gone(slot, BodyGone::Why::shattered, true);

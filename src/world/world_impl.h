@@ -208,6 +208,8 @@ struct Particle
     float y = 0;
     float vx = 0;
     float vy = 0;
+    /// Degrees Celsius: it carries its heat, and cools as it flies (design 0080, D7).
+    float temperature = 0;
 };
 
 /// The wind's squares, cells a side (design 0025, D5).
@@ -726,6 +728,19 @@ struct World::Impl
     Reach reach(int x, int y, int side, int distance) const noexcept;
     void left_by_liquid(int x, int y, MaterialId left) noexcept;
 
+    // A liquid with a yield, such as lava (lava.cpp; design 0080, D5 to D7).
+    void step_thick(int x, int y, detail::Chunk &chunk);
+    bool ooze(int x, int y, float grip, detail::Chunk &chunk);
+    bool advance(int x, int y, int need, bool clings, detail::Chunk &chunk);
+    bool burst(int x, int y, detail::Chunk &chunk);
+    bool leap(int x, int y, detail::Chunk &chunk);
+    void wear(int x, int y, float t, detail::Chunk &chunk);
+    bool touches_ground(int x, int y, bool below) const noexcept;
+    int drop_beside(int x, int y, int side, int most) const noexcept;
+    int flow_depth(int x, int y, int most) const noexcept;
+    bool at_rest(int x, int y, MaterialId becomes) const noexcept;
+    bool open_to_gas(int x, int y) const noexcept;
+
     // Bodies and particles (bodies.cpp).
     void step();
     void lift_bodies();
@@ -861,10 +876,13 @@ struct World::Impl
     /// cell with too many particles in flight. Lost when there is none.
     void displace(int x, int y, const detail::Cell &cell, float vx, float vy,
                   std::uint32_t from = 0);
-    void place(int x, int y, const detail::Cell &cell, std::uint32_t from = 0);
+    /// At `t` degrees, or its material's temperature for none (design 0080, D7).
+    void place(int x, int y, const detail::Cell &cell, std::uint32_t from = 0,
+               std::optional<float> t = std::nullopt);
     std::optional<std::pair<int, int>> free_spot(int x, int y, std::uint32_t from, float vx = 0,
                                                  float vy = 0) const;
-    void put(int x, int y, const detail::Cell &cell);
+    void put(int x, int y, const detail::Cell &cell, std::optional<float> t = std::nullopt);
+    std::uint32_t flying_colour(const detail::Particle &p) const noexcept;
     bool fluid(const detail::Cell &cell) const;
     std::vector<std::pair<int, int>> left_behind(const detail::Body &body, b2Vec2 u) const;
     void pair_round(std::vector<std::pair<int, int>> &left, std::vector<std::size_t> &flowing,

@@ -90,4 +90,4 @@ new one that updates or supersedes it.
 | [0077](0077-adopting-sonde-1-33.md) | Adopting Sonde 1.33 | Implemented | 2027-01-01 |
 | [0078](0078-a-minimap.md) | A minimap | Implemented | 2027-01-01 |
 | [0079](0079-a-readable-minimap.md) | A readable minimap | Implemented | 2027-01-01 |
-| [0080](0080-temperature-and-lava.md) | Temperature and lava | Accepted; heat implemented | |
+| [0080](0080-temperature-and-lava.md) | Temperature and lava | Accepted; heat and lava implemented | |

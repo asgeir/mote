@@ -27,7 +27,10 @@ enum class Purpose : std::uint8_t {
     effect, ///< An effect's chances and scatter (design 0040).
     back_growth, ///< Whether a back cell's coating grows, and where (design 0042, D2).
     back_reaction, ///< Whether a back cell's coating reacts with the cell in front.
-    heat_change ///< Whether a cell past a temperature changes this tick (design 0080, D3).
+    heat_change, ///< Whether a cell past a temperature changes this tick (design 0080, D3).
+    stick, ///< Whether a liquid with a yield holds to what it touches (design 0080, D5).
+    yield, ///< Whether a fractional yield rounds up this tick (D5).
+    burst ///< Whether hot lava throws a blob, and how (D7).
 };
 
 /// SplitMix64's output function: a well-mixed 64-bit value from any 64-bit input.
